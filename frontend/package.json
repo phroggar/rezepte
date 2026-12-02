@@ -58,9 +58,14 @@
 		"fflate": "^0.8.3",
 		"modern-screenshot": "^4.7.0",
 		"svelte-dnd-action": "^0.9.79",
-		"svelte-sonner": "^1.2.1"
+		"svelte-sonner": "^1.2.1",
+		"tesseract.js": "7.0.0",
+		"tesseract.js-core": "^7.0.0"
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"
+	},
+	"patchedDependencies": {
+		"tesseract.js@7.0.0": "patches/tesseract.js@7.0.0.patch"
 	}
 }

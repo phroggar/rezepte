@@ -90,6 +90,15 @@
       matchManagers: ['mise'],
       prBodyNotes: ['Run `mise lock` on this branch and commit mise.lock before merging.'],
     },
+    // tesseract.js carries a bun patch (frontend/patches/, see
+    // docs/memory/content/features/photo-scan.mdx) that stops applying on
+    // any new version, and its core moves with it. Updates wait in the
+    // Dependency Dashboard until someone ticks them and rechecks the patch.
+    {
+      matchPackageNames: ['tesseract.js', 'tesseract.js-core'],
+      dependencyDashboardApproval: true,
+      prBodyNotes: ['Check whether upstream fixed the lang-object bug; refresh or drop `frontend/patches/tesseract.js@*.patch` before merging.'],
+    },
     // The compose file points at our own published image.
     {
       matchPackageNames: ['ghcr.io/s-frei/rezepte'],

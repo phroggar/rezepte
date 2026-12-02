@@ -1,0 +1,39 @@
+---
+title: Photo scan
+description: Recipe pages photographed and read on the device, then turned into a recipe draft
+---
+
+A member photographs up to four pages of a printed recipe, and Rezepte turns them into a draft. The text is recognized in the browser by tesseract.js (`frontend/src/lib/scan/`), which loads only from Rezepte's own origin.
+
+<Callout type="warn" title="Traps">
+
+- tesseract.js 7.0.0 names languages passed as data by their bytes, so `createWorker` never settles; `frontend/patches/tesseract.js@7.0.0.patch` fixes it, and Renovate holds the package for manual review ([Loading the files](#loading-the-files)).
+- npm's `latest` tag of `tesseract.js-core` lags at 6.x while tesseract.js 7 needs core 7; `bun add tesseract.js-core` without a range installs the wrong one.
+- The language files are plain git binaries, not LFS: CI checks out no LFS file, so an LFS pointer would be embedded into the release binary.
+- A wrong asset path is answered `200 index.html` by the SPA fallback, so a name tesseract.js builds itself fails as corrupt data, not as a 404.
+- `workerBlobURL: false` starts the worker from its own `_app/immutable` URL; the default starts it from a `blob:` URL, which a Content-Security-Policy would have to allow as well.
+
+</Callout>
+
+## How it works
+
+### OCR in the browser
+
+**One worker reads every page of a scan, German and English, and is terminated afterwards.** `createReader` in `ocr.ts` starts it with `OEM.LSTM_ONLY` and `blocks` output; `read` returns the text and each word's box as fractions of the page, so a stage can draw them at any size. Aborting the signal terminates the worker. `prepare` in `photo.ts` first applies the photo's EXIF orientation and scales it to at most 1600 px on the long edge as a JPEG of quality 0.85; `galleryFile` keeps the original for the gallery only when the upload takes it as it is.
+
+### Loading the files
+
+**Every OCR file is a `?url` import, so Vite emits it hashed into `_app/immutable` and the service serves it with a one-year immutable cache.** The worker is `tesseract.js/dist/worker.min.js`, and the core is the single-file `tesseract-core-simd-lstm.wasm.js`, used as given because its path ends in `js`. tesseract.js builds `${langPath}/${lang}.traineddata.gz` itself, which a hashed name never matches, so `createReader` fetches both language files and passes them as `{code, data}` with `cacheMethod: 'none'`. The language data is tessdata_fast, gzipped with `gzip -9 -n`. The emitted files measure 6.51 MiB, against a budget of 8 MiB added to the binary.
+
+## Why it is this way
+
+**Recognition stays on the device and on Rezepte's own origin.** No scan sends a request to another origin, so the defaults that load the core and the languages from jsDelivr are all replaced. tessdata_fast is used instead of the `best_int` data tesseract.js ships, which would take the total to about 8.3 MB.
+
+## Rejected
+
+- Serving the language files unhashed from `static/`: they would fall outside `_app/immutable` and its cache.
+- Prefilling tesseract.js's IndexedDB cache from the page, or rewriting the worker's messages in a wrapper worker: both work around the lang-object bug less visibly than the patch.
+
+## Limits
+
+- A browser without WebAssembly SIMD (Safari before 16.4) cannot run the core.

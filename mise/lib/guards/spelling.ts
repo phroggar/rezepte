@@ -27,6 +27,7 @@ const EXCLUDED: [RegExp, string][] = [
 	[/\.de\.json$/, 'German sample data such as the German recipes'],
 	[/^docs\/memory\/content\/conventions\/language\.mdx$/, 'quotes the forbidden spellings'],
 	[/(^|\/)(bun\.lock|mise\.lock|go\.sum)$/, 'lockfiles name third-party packages, such as @img/colour'],
+	[/^frontend\/patches\/.*\.patch$/, "patches quote a third-party package's own code"],
 	[/^mise\/lib\/guards\/spelling(\.test)?\.ts$/, 'this checker lists the spellings it forbids']
 ];
 

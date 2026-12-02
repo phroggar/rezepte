@@ -2,6 +2,8 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS frontend
 WORKDIR /src
 COPY frontend/package.json frontend/bun.lock ./frontend/
+# bun.lock's patchedDependencies point here; the install applies them.
+COPY frontend/patches ./frontend/patches/
 RUN cd frontend && bun install --frozen-lockfile
 COPY frontend ./frontend
 # The list of languages sits in the Go module so the service can embed it;

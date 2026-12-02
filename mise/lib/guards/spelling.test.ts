@@ -15,11 +15,12 @@ test('leaves American spellings and other words alone', () => {
 	expect(hits('greyhound, decolourize, analyses, centered')).toEqual([]);
 });
 
-test('excludes German data, the language page and lockfiles', () => {
+test('excludes German data, the language page, lockfiles and patches', () => {
 	expect(excluded('frontend/messages/de.json')).toBe(true);
 	expect(excluded('service/internal/recipe/testdata/recipes.de.json')).toBe(true);
 	expect(excluded('docs/memory/content/conventions/language.mdx')).toBe(true);
 	expect(excluded('docs/user/bun.lock')).toBe(true);
+	expect(excluded('frontend/patches/tesseract.js@7.0.0.patch')).toBe(true);
 	expect(excluded('frontend/messages/en.json')).toBe(false);
 	expect(excluded('assets/brand/mascot/prompts.md')).toBe(false);
 });
