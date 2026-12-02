@@ -125,7 +125,7 @@
 	// Files the images section has queued for a not-yet-created recipe; the
 	// `save` callback uploads them once the recipe exists.
 	let pendingFiles = $state<QueuedPhoto[]>(
-		untrack(() => (imported?.photo ? [{ key: newId(), file: imported.photo }] : []))
+		untrack(() => (imported?.photos ?? []).map((file) => ({ key: newId(), file })))
 	);
 	// An import's keywords that would be new tags; not part of
 	// `form`, since only the accepted ones are saved.

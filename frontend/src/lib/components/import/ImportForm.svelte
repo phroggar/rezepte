@@ -176,11 +176,11 @@
 	}
 
 	async function open(draft: RecipeDraft, signal: AbortSignal) {
-		let photo: File | null = null;
+		let photos: File[] = [];
 		let photoFailed = false;
 		if (draft.photo) {
 			try {
-				photo = await fetchDraftPhoto(draft.photo.href, signal);
+				photos = [await fetchDraftPhoto(draft.photo.href, signal)];
 			} catch {
 				photoFailed = true;
 			}
@@ -189,7 +189,7 @@
 		// Also from /recipes/new itself: the navigation lets an editor with
 		// unsaved changes ask first (RecipeForm's leave guard), and its
 		// "Keep editing" drops the draft again.
-		putDraft({ draft, photo, photoFailed });
+		putDraft({ draft, photos, photoFailed });
 		ondone();
 		await goto(resolve('/recipes/new'));
 	}

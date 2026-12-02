@@ -2,7 +2,7 @@ import type { RecipeDraft } from '#lib/api/drafts.js';
 
 /** An import on its way from the dialog to /recipes/new. Not reactive:
  * the editor reads it once, the way RecipeForm reads `initial`. */
-export type ImportedDraft = { draft: RecipeDraft; photo: File | null; photoFailed: boolean };
+export type ImportedDraft = { draft: RecipeDraft; photos: File[]; photoFailed: boolean };
 
 let held: ImportedDraft | null = null;
 

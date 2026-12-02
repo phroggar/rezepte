@@ -4,7 +4,7 @@ import { session } from '#lib/auth.svelte.js';
 import { signedOutTarget } from '#lib/device-accounts.js';
 import { resolvePath } from '#lib/paths.js';
 
-const BASE = '/api/v1';
+export const BASE = '/api/v1';
 const LOGIN_PATH = '/api/v1/auth/login';
 const ME_PATH = '/api/v1/auth/me';
 const LOGOUT_PATH = '/api/v1/auth/logout';
