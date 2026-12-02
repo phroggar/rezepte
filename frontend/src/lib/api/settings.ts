@@ -28,7 +28,10 @@ export type Settings = {
 	/** Whether the service can render PDFs. */
 	pdf: { available: boolean };
 	/** The models behind the AI import; null when none is set up. */
-	ai: { text: { name: string } | null; image: { name: string } | null };
+	ai: {
+		text: { name: string; local: boolean } | null;
+		image: { name: string; local: boolean } | null;
+	};
 };
 
 export function getSettings(): Promise<Settings> {

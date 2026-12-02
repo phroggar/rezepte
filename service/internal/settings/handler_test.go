@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/config"
 	"github.com/s-frei/rezepte/service/internal/db/dbtest"
@@ -38,7 +39,7 @@ func newHandlerWith(t *testing.T, pdfInfo func() settings.PDFInfo) http.Handler 
 		APIMiddleware: auth.Middleware(sessions, tokens, false),
 	})
 	auth.Register(srv.API(), sessions, auth.NewDevice(make([]byte, 32)), false)
-	settings.Register(srv.API(), settings.NewService(conn), func(context.Context) bool { return false }, pdfInfo)
+	settings.Register(srv.API(), settings.NewService(conn), func(context.Context) bool { return false }, pdfInfo, noAI)
 	return srv.Handler()
 }
 
@@ -223,3 +224,5 @@ func TestDigestHourAbove23Names(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func noAI(context.Context) ai.AIAvailability { return ai.AIAvailability{} }

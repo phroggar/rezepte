@@ -1,0 +1,377 @@
+package ai
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// Errors Stream returns.
+var (
+	ErrUnreachable = errors.New("the model's address cannot be reached")
+	ErrRefused     = errors.New("the model's provider refused the request")
+	ErrTimeout     = errors.New("the model stopped answering")
+	ErrTooLong     = errors.New("the model's answer is too long")
+	ErrEmpty       = errors.New("the model answered nothing")
+)
+
+// ProviderError is a 4xx or 5xx answer, wrapped in ErrRefused.
+type ProviderError struct {
+	Status  int
+	Message string
+}
+
+func (e *ProviderError) Error() string {
+	return fmt.Sprintf("provider answered %d: %s", e.Status, e.Message)
+}
+
+// firstByteTimeout applies until the first byte of the response body: a
+// local model reads photos silently for minutes. idleTimeout applies after.
+var (
+	firstByteTimeout = 30 * time.Minute
+	idleTimeout      = 10 * time.Minute
+)
+
+const (
+	maxAnswer  = 64 << 10
+	maxRaw     = 1 << 20 // content including a leading <think> block
+	maxMessage = 300
+	openThink  = "<think>"
+	closeThink = "</think>"
+)
+
+// Part is one piece of the user message: exactly one of Text or Image.
+type Part struct {
+	Text  string
+	Image []byte
+	MIME  string
+}
+
+// Request is one chat turn.
+type Request struct {
+	System string
+	User   []Part
+}
+
+// Client talks to OpenAI-compatible chat completion endpoints.
+type Client struct {
+	http     *http.Client
+	mu       sync.Mutex
+	noEffort map[string]bool // base URL + model id that reject reasoning_effort
+}
+
+// NewClient returns a client that uses no proxy, follows no redirect and
+// refuses link-local addresses (cloud metadata). Loopback and private
+// ranges stay allowed: a local Ollama is the common case.
+func NewClient() *Client {
+	dialer := &net.Dialer{Timeout: 30 * time.Second, Control: refuseLinkLocal}
+	return &Client{
+		http: &http.Client{
+			Transport:     &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 30 * time.Second},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		noEffort: map[string]bool{},
+	}
+}
+
+func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("split %q: %w", address, err)
+	}
+	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+		return fmt.Errorf("refusing link-local address %s", host)
+	}
+	return nil
+}
+
+type contentPart struct {
+	Type     string    `json:"type"`
+	Text     string    `json:"text,omitempty"`
+	ImageURL *imageURL `json:"image_url,omitempty"`
+}
+
+type imageURL struct {
+	URL string `json:"url"`
+}
+
+type chatMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+type chatRequest struct {
+	Model           string        `json:"model"`
+	Messages        []chatMessage `json:"messages"`
+	Stream          bool          `json:"stream"`
+	Temperature     float64       `json:"temperature"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+}
+
+type chatChunk struct {
+	Choices []struct {
+		Delta struct {
+			Content          string `json:"content"`
+			Reasoning        string `json:"reasoning"`
+			ReasoningContent string `json:"reasoning_content"`
+		} `json:"delta"`
+	} `json:"choices"`
+	Error json.RawMessage `json:"error"`
+}
+
+// Stream sends req to m and reads the streamed answer. It returns the whole
+// content with a leading <think> block stripped, calls onDelta per content
+// chunk after stripping, and onAlive for every line that carries no content.
+func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(string), onAlive func()) (string, error) {
+	key := m.BaseURL + "\x00" + m.ModelID
+	c.mu.Lock()
+	effort := !c.noEffort[key]
+	c.mu.Unlock()
+	out, err := c.stream(ctx, m, req, effort, onDelta, onAlive)
+	var pe *ProviderError
+	if effort && errors.As(err, &pe) && pe.Status == http.StatusBadRequest && strings.Contains(pe.Message, "reasoning_effort") {
+		c.mu.Lock()
+		c.noEffort[key] = true
+		c.mu.Unlock()
+		return c.stream(ctx, m, req, false, onDelta, onAlive)
+	}
+	return out, err
+}
+
+func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, onDelta func(string), onAlive func()) (string, error) {
+	body, err := json.Marshal(chatBody(m, req, effort))
+	if err != nil {
+		return "", fmt.Errorf("encode chat request: %w", err)
+	}
+	// One timer is both deadlines: it starts at firstByteTimeout and every
+	// read of the body resets it to idleTimeout.
+	rctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var timedOut atomic.Bool
+	timer := time.AfterFunc(firstByteTimeout, func() { timedOut.Store(true); cancel() })
+	defer timer.Stop()
+	fail := func(err error, otherwise error) error {
+		if ctx.Err() != nil {
+			return fmt.Errorf("ai stream: %w", ctx.Err())
+		}
+		if timedOut.Load() {
+			// not %w: a timeout must not read as the caller's context.Canceled
+			return fmt.Errorf("%w: %s", ErrTimeout, err.Error())
+		}
+		return fmt.Errorf("%w: %w", otherwise, err)
+	}
+
+	hreq, err := http.NewRequestWithContext(rctx, http.MethodPost, m.BaseURL+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrUnreachable, err)
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	hreq.Header.Set("Accept", "text/event-stream")
+	if m.Key != "" {
+		hreq.Header.Set("Authorization", "Bearer "+m.Key)
+	}
+	resp, err := c.http.Do(hreq)
+	if err != nil {
+		return "", fail(err, ErrUnreachable)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return "", fmt.Errorf("%w: redirected with %d", ErrUnreachable, resp.StatusCode)
+	}
+	r := &resetReader{r: resp.Body, timer: timer}
+	if resp.StatusCode >= 400 {
+		raw, _ := io.ReadAll(io.LimitReader(r, 64<<10))
+		return "", fmt.Errorf("%w: %w", ErrRefused, providerError(resp.StatusCode, raw))
+	}
+
+	var t thinkFilter
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), maxRaw)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(sc.Text(), "data:")
+		data = strings.TrimSpace(data)
+		if data == "[DONE]" {
+			break
+		}
+		var chunk chatChunk
+		if !ok || json.Unmarshal([]byte(data), &chunk) != nil {
+			onAlive() // blank lines, comments, event names
+			continue
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			return "", fmt.Errorf("%w: %w", ErrRefused, providerError(resp.StatusCode, []byte(data)))
+		}
+		var text string
+		for _, ch := range chunk.Choices {
+			text += ch.Delta.Content
+		}
+		d, err := t.add(text)
+		if err != nil {
+			return "", err
+		}
+		if d != "" {
+			onDelta(d)
+		} else {
+			onAlive()
+		}
+	}
+	if err := sc.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return "", fmt.Errorf("%w: %w", ErrTooLong, err)
+		}
+		return "", fail(err, ErrUnreachable)
+	}
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("ai stream: %w", ctx.Err())
+	}
+	if t.text() == "" {
+		return "", ErrEmpty
+	}
+	return t.text(), nil
+}
+
+func chatBody(m Model, req Request, effort bool) chatRequest {
+	parts := make([]contentPart, 0, len(req.User))
+	for _, p := range req.User {
+		if p.Image != nil {
+			parts = append(parts, contentPart{Type: "image_url", ImageURL: &imageURL{
+				URL: "data:" + p.MIME + ";base64," + base64.StdEncoding.EncodeToString(p.Image),
+			}})
+		} else {
+			parts = append(parts, contentPart{Type: "text", Text: p.Text})
+		}
+	}
+	var msgs []chatMessage
+	if req.System != "" {
+		msgs = append(msgs, chatMessage{Role: "system", Content: req.System})
+	}
+	cr := chatRequest{Model: m.ModelID, Messages: append(msgs, chatMessage{Role: "user", Content: parts}), Stream: true, Temperature: 0.2}
+	if effort {
+		cr.ReasoningEffort = "none"
+	}
+	return cr
+}
+
+// providerError reads an OpenAI-style {"error":{"message":…}}, an Ollama
+// {"error":"…"} or falls back to the raw body.
+func providerError(status int, raw []byte) *ProviderError {
+	var e struct {
+		Error json.RawMessage `json:"error"`
+	}
+	msg := strings.TrimSpace(string(raw))
+	if json.Unmarshal(raw, &e) == nil && len(e.Error) > 0 {
+		var obj struct {
+			Message string `json:"message"`
+		}
+		var s string
+		if json.Unmarshal(e.Error, &obj) == nil && obj.Message != "" {
+			msg = obj.Message
+		} else if json.Unmarshal(e.Error, &s) == nil && s != "" {
+			msg = s
+		}
+	}
+	if r := []rune(msg); len(r) > maxMessage {
+		msg = string(r[:maxMessage])
+	}
+	return &ProviderError{Status: status, Message: msg}
+}
+
+// resetReader pushes the idle deadline out on every byte received.
+type resetReader struct {
+	r     io.Reader
+	timer *time.Timer
+}
+
+func (r *resetReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if n > 0 {
+		r.timer.Reset(idleTimeout)
+	}
+	return n, err
+}
+
+// thinkFilter holds back content while it is, or may still become, a
+// leading <think> block, so onDelta never sees thinking.
+type thinkFilter struct {
+	raw      strings.Builder
+	closeEnd int // end of </think>, 0 until found
+	start    int // where the visible text begins, once decided
+	sent     int
+	decided  bool
+}
+
+// add appends a content chunk and returns the newly visible text.
+func (f *thinkFilter) add(chunk string) (string, error) {
+	prev := f.raw.Len()
+	f.raw.WriteString(chunk)
+	s := f.raw.String()
+	if len(s) > maxRaw {
+		return "", ErrTooLong
+	}
+	if !f.decided {
+		t := strings.TrimLeft(s, " \t\r\n")
+		switch {
+		case strings.HasPrefix(openThink, t):
+			// may still open a think block
+		case strings.HasPrefix(t, openThink):
+			if f.closeEnd == 0 {
+				// search only the new tail so a long think stays linear
+				from := max(len(s)-len(t)+len(openThink), prev-len(closeThink)+1)
+				if i := strings.Index(s[from:], closeThink); i >= 0 {
+					f.closeEnd = from + i + len(closeThink)
+				}
+			}
+			if f.closeEnd > 0 {
+				if v := strings.TrimLeft(s[f.closeEnd:], " \t\r\n"); v != "" {
+					f.decided, f.start = true, len(s)-len(v)
+				}
+			}
+		default:
+			f.decided = true
+		}
+		f.sent = f.start
+	}
+	if !f.decided {
+		return "", nil
+	}
+	if len(s)-f.start > maxAnswer {
+		return "", ErrTooLong
+	}
+	d := s[f.sent:]
+	f.sent = len(s)
+	return d, nil
+}
+
+func (f *thinkFilter) text() string {
+	if !f.decided {
+		return ""
+	}
+	return f.raw.String()[f.start:]
+}
+
+// StripThink removes a leading <think>…</think> block and the whitespace
+// after it. An unclosed leading block leaves nothing. Stream applies it
+// already.
+func StripThink(s string) string {
+	t := strings.TrimLeft(s, " \t\r\n")
+	if !strings.HasPrefix(t, openThink) {
+		return s
+	}
+	_, after, ok := strings.Cut(t[len(openThink):], closeThink)
+	if !ok {
+		return ""
+	}
+	return strings.TrimLeft(after, " \t\r\n")
+}

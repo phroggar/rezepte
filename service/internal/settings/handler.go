@@ -10,20 +10,23 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 // settings is Settings plus what the settings service does not own: whether
-// mail is on (package mail) and what PDF rendering can do (package pdf).
+// mail is on (package mail), what PDF rendering can do (package pdf) and which AI
+// models are set up (package ai).
 // huma names a schema after its Go type
 // with the first letter raised, so this lowercase name keeps the API
 // schema called Settings.
 type settings struct {
 	Settings
-	MailEnabled bool    `json:"mailEnabled" doc:"Whether Rezepte can send mail, which switches the Add account dialog"`
-	PDF         PDFInfo `json:"pdf" doc:"Whether the service can render PDFs"`
+	MailEnabled bool              `json:"mailEnabled" doc:"Whether Rezepte can send mail, which switches the Add account dialog"`
+	PDF         PDFInfo           `json:"pdf" doc:"Whether the service can render PDFs"`
+	AI          ai.AIAvailability `json:"ai" doc:"Which AI models are set up, by name; never an address or key"`
 }
 
 // PDFInfo is what package pdf reports about rendering.
@@ -89,9 +92,9 @@ type updateSettingsInput struct {
 
 // Register installs get-settings (any session or a recipes:read token) and
 // update-settings (the owner's session only).
-func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool, pdfInfo func() PDFInfo) {
+func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool, pdfInfo func() PDFInfo, aiAvailable func(context.Context) ai.AIAvailability) {
 	out := func(ctx context.Context, s Settings) *settingsOutput {
-		return &settingsOutput{Body: settings{Settings: s, MailEnabled: mailEnabled(ctx), PDF: pdfInfo()}}
+		return &settingsOutput{Body: settings{Settings: s, MailEnabled: mailEnabled(ctx), PDF: pdfInfo(), AI: aiAvailable(ctx)}}
 	}
 	huma.Register(api, huma.Operation{
 		OperationID: "get-settings",

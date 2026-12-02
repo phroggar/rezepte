@@ -23,10 +23,12 @@ import (
 	// none: mails show times in the server's zone.
 	_ "time/tzdata"
 
+	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/avatar"
 	"github.com/s-frei/rezepte/service/internal/config"
 	"github.com/s-frei/rezepte/service/internal/db"
+	"github.com/s-frei/rezepte/service/internal/db/sqlc"
 	"github.com/s-frei/rezepte/service/internal/demo"
 	"github.com/s-frei/rezepte/service/internal/httpserver"
 	"github.com/s-frei/rezepte/service/internal/image"
@@ -348,10 +350,19 @@ func run() error {
 	runnable := pdf.LoadTemplates(ctx, renderer, templateDir, logger)
 	pdfs := pdf.NewService(renderer, recipes, images, instance, cfg.PublicURL, version, pdfAvailable && runnable, logger)
 	pdf.Register(srv.API(), pdfs)
-	settings.Register(srv.API(), instance, mailer.Enabled, pdfs.Info)
+	aiSettings := ai.NewSettings(sqlc.New(conn))
+	settings.Register(srv.API(), instance, mailer.Enabled, pdfs.Info, func(ctx context.Context) ai.AIAvailability {
+		s, err := aiSettings.Get(ctx)
+		if err != nil {
+			logger.Warn("ai: read settings failed", "err", err)
+		}
+		return s.Available()
+	})
 	update.Register(srv.API(), updates)
 	mailapi.Register(srv.API(), mailer, users)
 	oidc.RegisterSettings(srv.API(), oidcSettings)
+	ai.RegisterSettings(srv.API(), aiSettings)
+	ai.RegisterTest(srv.API(), aiSettings, ai.NewClient())
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)
 	share.RegisterPublic(srv.API(), shares, recipes, images, avatars)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/avatar"
 	"github.com/s-frei/rezepte/service/internal/config"
@@ -101,7 +102,7 @@ func newFullApp(t *testing.T) fullApp {
 	image.RegisterUploadLink(srv.API(), images, links)
 	transfer.Register(srv.API(), transfer.NewService(recipes, images, dataDir, transfer.InputValidator(srv.API())))
 	pdf.Register(srv.API(), pdf.NewService(pdf.NewRenderer(dataDir, 1), recipes, images, instance, "", "test", true, slog.New(slog.DiscardHandler)))
-	settings.Register(srv.API(), instance, func(context.Context) bool { return false }, func() settings.PDFInfo { return settings.PDFInfo{} })
+	settings.Register(srv.API(), instance, func(context.Context) bool { return false }, func() settings.PDFInfo { return settings.PDFInfo{} }, func(context.Context) ai.AIAvailability { return ai.AIAvailability{} })
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)
 	avatars := avatar.NewService(conn, t.TempDir(), images)

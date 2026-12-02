@@ -1,0 +1,117 @@
+package ai
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/s-frei/rezepte/service/internal/auth"
+	"github.com/s-frei/rezepte/service/internal/user"
+)
+
+//go:embed testdata/word.png
+var wordPNG []byte
+
+// testTimeout bounds a connection test; it is not the scan's idle deadline.
+const testTimeout = 60 * time.Second
+
+// TestResult is the outcome of a connection test; a failed test is a normal
+// answer, not an HTTP error.
+type TestResult struct {
+	OK      bool   `json:"ok"`
+	Reply   string `json:"reply,omitempty" doc:"What the model answered, when ok"`
+	Reason  string `json:"reason,omitempty" enum:"refused,unreachable,timeout,no-image" doc:"Why the test failed"`
+	Status  int    `json:"status,omitempty" doc:"The provider's HTTP status, for refused"`
+	Message string `json:"message,omitempty" doc:"The provider's message, for refused"`
+}
+
+type testInput struct {
+	Kind string `path:"kind" enum:"text,image"`
+	Body struct {
+		BaseURL string  `json:"baseUrl" minLength:"1"`
+		Model   string  `json:"model" minLength:"1"`
+		Key     *string `json:"key,omitempty" doc:"Omitted uses the stored key, but only for the stored address"`
+	}
+}
+
+type testOutput struct{ Body TestResult }
+
+// RunTest asks the model for a joke (text) or to read a word from an image
+// (image). The stored key goes only to the stored address.
+func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m Model, key *string, locale string) (TestResult, error) {
+	base, err := normalizeBaseURL(m.BaseURL)
+	if err != nil {
+		return TestResult{}, err
+	}
+	m.BaseURL = base
+	switch {
+	case key != nil:
+		m.Key = *key
+	default:
+		cur, err := svc.Get(ctx)
+		if err != nil {
+			return TestResult{}, err
+		}
+		stored := cur.Text
+		if kind == KindImage {
+			stored = cur.Image
+		}
+		if stored.BaseURL == base {
+			m.Key = stored.Key
+		}
+	}
+	req := Request{User: []Part{{Text: text(locale, "ai_test_joke_prompt")}}}
+	if kind == KindImage {
+		req.User = []Part{{Text: text(locale, "ai_test_image_prompt")}, {Image: wordPNG, MIME: "image/png"}}
+	}
+	ctx, cancel := context.WithTimeout(ctx, testTimeout)
+	defer cancel()
+	reply, err := c.Stream(ctx, m, req, func(string) {}, func() {})
+	res := TestResult{OK: true, Reply: strings.TrimSpace(reply)}
+	var pe *ProviderError
+	switch {
+	case err == nil:
+		if kind == KindImage && !strings.Contains(strings.ToLower(reply), "apfel") {
+			res = TestResult{Reason: "no-image", Reply: res.Reply}
+		}
+	case errors.As(err, &pe):
+		res = TestResult{Reason: "refused", Status: pe.Status, Message: pe.Message}
+	case errors.Is(err, ErrTimeout), errors.Is(err, context.DeadlineExceeded):
+		res = TestResult{Reason: "timeout"}
+	default:
+		// Unreachable, an empty or oversized answer: the address does not
+		// speak the protocol.
+		res = TestResult{Reason: "unreachable"}
+	}
+	slog.Info("ai model test", "kind", kind, "ok", res.OK, "status", res.Status, "reason", res.Reason)
+	return res, nil
+}
+
+// RegisterTest installs the owner's connection test.
+func RegisterTest(api huma.API, svc *SettingsService, c *Client) {
+	huma.Register(api, huma.Operation{
+		OperationID: "test-ai-model", Method: http.MethodPost, Path: "/api/v1/settings/ai/{kind}/test",
+		Summary: "Test an AI model", Tags: []string{"settings"},
+		Description: "Sends a short request to the model and reports whether it answered; a failed test is a 200 with ok false.",
+		Security:    auth.SessionSecurity, Errors: []int{401, 403, 422},
+	}, func(ctx context.Context, in *testInput) (*testOutput, error) {
+		u, err := auth.RequireRole(ctx, user.RoleSuperadmin)
+		if err != nil {
+			return nil, err
+		}
+		res, err := RunTest(ctx, c, svc, Kind(in.Kind), Model{BaseURL: in.Body.BaseURL, ModelID: in.Body.Model}, in.Body.Key, string(u.Locale))
+		if errors.Is(err, ErrInvalidBaseURL) {
+			return nil, huma.Error422UnprocessableEntity("validation failed", &huma.ErrorDetail{Location: "body.baseUrl", Message: err.Error()})
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &testOutput{Body: res}, nil
+	})
+}

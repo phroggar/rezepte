@@ -1,0 +1,199 @@
+package ai_test
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/s-frei/rezepte/service/internal/ai"
+	"github.com/s-frei/rezepte/service/internal/auth"
+	"github.com/s-frei/rezepte/service/internal/config"
+	"github.com/s-frei/rezepte/service/internal/db/dbtest"
+	"github.com/s-frei/rezepte/service/internal/db/sqlc"
+	"github.com/s-frei/rezepte/service/internal/httpserver"
+	"github.com/s-frei/rezepte/service/internal/settings"
+	"github.com/s-frei/rezepte/service/internal/user"
+)
+
+const aiPath = "/api/v1/settings/ai"
+
+type apiEnv struct {
+	h                 http.Handler
+	owner, admin, mem *http.Cookie
+	token             string
+}
+
+func newAPI(t *testing.T) *apiEnv {
+	t.Helper()
+	ctx := context.Background()
+	conn := dbtest.Open(t)
+	users := user.NewService(conn, "")
+	cookies := map[user.Role]*http.Cookie{}
+	sessions := auth.NewService(conn, users)
+	var ownerID string
+	for name, role := range map[string]user.Role{"olga": user.RoleSuperadmin, "adam": user.RoleAdmin, "mia": user.RoleUser} {
+		u, err := users.Create(ctx, user.CreateParams{Username: name, Password: "pw", Role: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := sessions.StartSession(ctx, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cookies[role] = &http.Cookie{Name: auth.CookieName, Value: sess.Token}
+		if role == user.RoleSuperadmin {
+			ownerID = u.ID
+		}
+	}
+	tokens := auth.NewTokenService(conn, users)
+	raw, _, err := tokens.Create(ctx, ownerID, "reader", []string{auth.ScopeRecipesRead}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := config.LoadFrom(map[string]string{})
+	srv := httpserver.New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{}, httpserver.Options{
+		APIMiddleware:   auth.Middleware(sessions, tokens, false),
+		SecuritySchemes: auth.SecuritySchemes(),
+	})
+	svc := ai.NewSettings(sqlc.New(conn))
+	ai.RegisterSettings(srv.API(), svc)
+	ai.RegisterTest(srv.API(), svc, ai.NewClient())
+	settings.Register(srv.API(), settings.NewService(conn), func(context.Context) bool { return false },
+		func() settings.PDFInfo { return settings.PDFInfo{} },
+		func(ctx context.Context) ai.AIAvailability {
+			s, _ := svc.Get(ctx)
+			return s.Available()
+		})
+	return &apiEnv{h: srv.Handler(), owner: cookies[user.RoleSuperadmin], admin: cookies[user.RoleAdmin], mem: cookies[user.RoleUser], token: raw}
+}
+
+func (e *apiEnv) do(method, path, body string, c *http.Cookie, bearer string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "localhost:8060"
+	req.Header.Set("Origin", "http://localhost:8060")
+	if c != nil {
+		req.AddCookie(c)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	return got
+}
+
+const textBody = `{"name":"Qwen lokal","baseUrl":"http://box:11434/v1/","model":"qwen3","key":"s3cr3t-key"}`
+
+func TestOwnerReadsWithoutKey(t *testing.T) {
+	e := newAPI(t)
+	if rec := e.do("PUT", aiPath+"/text", textBody, e.owner, ""); rec.Code != 200 || strings.Contains(rec.Body.String(), "s3cr3t-key") {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := e.do("GET", aiPath, "", e.owner, "")
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "s3cr3t-key") {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body.String())
+	}
+	got := decode(t, rec)
+	text, _ := got["text"].(map[string]any)
+	want := map[string]any{"name": "Qwen lokal", "baseUrl": "http://box:11434/v1", "model": "qwen3", "keySet": true}
+	for k, v := range want {
+		if text[k] != v {
+			t.Errorf("text.%s = %v, want %v", k, text[k], v)
+		}
+	}
+	image, _ := got["image"].(map[string]any)
+	if image["keySet"] != false || image["baseUrl"] != "" {
+		t.Errorf("image = %v", image)
+	}
+}
+
+func TestOwnerOnly(t *testing.T) {
+	e := newAPI(t)
+	for _, c := range []*http.Cookie{e.admin, e.mem} {
+		for _, m := range []string{"GET", "PUT", "DELETE"} {
+			p := aiPath
+			if m != "GET" {
+				p += "/text"
+			}
+			if rec := e.do(m, p, textBody, c, ""); rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s: %d", m, c.Value[:4], rec.Code)
+			}
+		}
+	}
+	for _, m := range []string{"GET", "PUT", "DELETE"} {
+		p := aiPath
+		if m != "GET" {
+			p += "/text"
+		}
+		if rec := e.do(m, p, textBody, nil, e.token); rec.Code != http.StatusForbidden {
+			t.Errorf("%s token: %d", m, rec.Code)
+		}
+		if rec := e.do(m, p, textBody, nil, ""); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s anonymous: %d", m, rec.Code)
+		}
+	}
+}
+
+func TestPutKeepsOrClearsKey(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/image", `{"name":"V","baseUrl":"http://v/v1","model":"m","key":"k"}`, e.owner, "")
+	rec := e.do("PUT", aiPath+"/image", `{"name":"V2","baseUrl":"http://v/v1","model":"m"}`, e.owner, "")
+	if img := decode(t, rec)["image"].(map[string]any); rec.Code != 200 || img["keySet"] != true || img["name"] != "V2" {
+		t.Fatalf("keep: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = e.do("PUT", aiPath+"/image", `{"name":"V2","baseUrl":"http://v/v1","model":"m","key":""}`, e.owner, "")
+	if img := decode(t, rec)["image"].(map[string]any); img["keySet"] != false {
+		t.Fatalf("clear: %s", rec.Body.String())
+	}
+}
+
+func TestPutRefusesBadBaseURL(t *testing.T) {
+	e := newAPI(t)
+	rec := e.do("PUT", aiPath+"/text", `{"baseUrl":"box:11434","model":"m"}`, e.owner, "")
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.do("PUT", aiPath+"/nope", textBody, e.owner, ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("kind: %d", rec.Code)
+	}
+}
+
+func TestDeleteResetsKind(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+	if rec := e.do("DELETE", aiPath+"/text", "", e.owner, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d", rec.Code)
+	}
+	text := decode(t, e.do("GET", aiPath, "", e.owner, ""))["text"].(map[string]any)
+	if text["baseUrl"] != "" || text["keySet"] != false || text["name"] != "" {
+		t.Fatalf("%v", text)
+	}
+}
+
+func TestGetSettingsShowsAvailability(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+	rec := e.do("GET", "/api/v1/settings", "", e.mem, "")
+	if strings.Contains(rec.Body.String(), "s3cr3t-key") || strings.Contains(rec.Body.String(), "box:11434") {
+		t.Fatalf("leak: %s", rec.Body.String())
+	}
+	got := decode(t, rec)["ai"].(map[string]any)
+	if got["text"].(map[string]any)["name"] != "Qwen lokal" || got["image"] != nil {
+		t.Fatalf("%v", got)
+	}
+}

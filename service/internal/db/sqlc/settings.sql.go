@@ -24,6 +24,28 @@ func (q *Queries) ClaimRecipeDigestDay(ctx context.Context, day string) (int64, 
 	return result.RowsAffected()
 }
 
+const clearAIImageModel = `-- name: ClearAIImageModel :exec
+UPDATE instance_settings
+SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = ''
+WHERE id = 1
+`
+
+func (q *Queries) ClearAIImageModel(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearAIImageModel)
+	return err
+}
+
+const clearAITextModel = `-- name: ClearAITextModel :exec
+UPDATE instance_settings
+SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = ''
+WHERE id = 1
+`
+
+func (q *Queries) ClearAITextModel(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, clearAITextModel)
+	return err
+}
+
 const clearMailSettings = `-- name: ClearMailSettings :exec
 UPDATE instance_settings
 SET smtp_host = '', smtp_port = 587, smtp_security = 'starttls',
@@ -45,6 +67,40 @@ WHERE id = 1
 func (q *Queries) ClearOIDCSettings(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, clearOIDCSettings)
 	return err
+}
+
+const getAISettings = `-- name: GetAISettings :one
+SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model,
+       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model
+FROM instance_settings WHERE id = 1
+`
+
+type GetAISettingsRow struct {
+	AiTextName     string
+	AiTextBaseUrl  string
+	AiTextKey      string
+	AiTextModel    string
+	AiImageName    string
+	AiImageBaseUrl string
+	AiImageKey     string
+	AiImageModel   string
+}
+
+// The one query that reads the AI keys.
+func (q *Queries) GetAISettings(ctx context.Context) (GetAISettingsRow, error) {
+	row := q.db.QueryRowContext(ctx, getAISettings)
+	var i GetAISettingsRow
+	err := row.Scan(
+		&i.AiTextName,
+		&i.AiTextBaseUrl,
+		&i.AiTextKey,
+		&i.AiTextModel,
+		&i.AiImageName,
+		&i.AiImageBaseUrl,
+		&i.AiImageKey,
+		&i.AiImageModel,
+	)
+	return i, err
 }
 
 const getInstanceSettings = `-- name: GetInstanceSettings :one
@@ -298,5 +354,51 @@ type SetShareLifetimesParams struct {
 // could see a default the new maximum already forbids.
 func (q *Queries) SetShareLifetimes(ctx context.Context, arg SetShareLifetimesParams) error {
 	_, err := q.db.ExecContext(ctx, setShareLifetimes, arg.PublicShareDefaultDays, arg.PublicShareMaxDays)
+	return err
+}
+
+const updateAIImageModel = `-- name: UpdateAIImageModel :exec
+UPDATE instance_settings
+SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?
+WHERE id = 1
+`
+
+type UpdateAIImageModelParams struct {
+	AiImageName    string
+	AiImageBaseUrl string
+	AiImageKey     string
+	AiImageModel   string
+}
+
+func (q *Queries) UpdateAIImageModel(ctx context.Context, arg UpdateAIImageModelParams) error {
+	_, err := q.db.ExecContext(ctx, updateAIImageModel,
+		arg.AiImageName,
+		arg.AiImageBaseUrl,
+		arg.AiImageKey,
+		arg.AiImageModel,
+	)
+	return err
+}
+
+const updateAITextModel = `-- name: UpdateAITextModel :exec
+UPDATE instance_settings
+SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?
+WHERE id = 1
+`
+
+type UpdateAITextModelParams struct {
+	AiTextName    string
+	AiTextBaseUrl string
+	AiTextKey     string
+	AiTextModel   string
+}
+
+func (q *Queries) UpdateAITextModel(ctx context.Context, arg UpdateAITextModelParams) error {
+	_, err := q.db.ExecContext(ctx, updateAITextModel,
+		arg.AiTextName,
+		arg.AiTextBaseUrl,
+		arg.AiTextKey,
+		arg.AiTextModel,
+	)
 	return err
 }

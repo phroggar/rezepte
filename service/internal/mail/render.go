@@ -22,6 +22,7 @@ import (
 	texttemplate "text/template"
 	"time"
 
+	"github.com/s-frei/rezepte/service/internal/i18n"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -32,29 +33,9 @@ var messageFiles embed.FS
 var templateFiles embed.FS
 
 var (
-	catalogs                 = loadCatalogs()
+	catalogs                 = i18n.Catalogs(messageFiles)
 	htmlLetters, textLetters = loadTemplates()
 )
-
-func loadCatalogs() map[string]map[string]string {
-	out := map[string]map[string]string{}
-	entries, err := messageFiles.ReadDir("messages")
-	if err != nil {
-		panic(err)
-	}
-	for _, e := range entries {
-		raw, err := messageFiles.ReadFile("messages/" + e.Name())
-		if err != nil {
-			panic(err)
-		}
-		var m map[string]string
-		if err := json.Unmarshal(raw, &m); err != nil {
-			panic(fmt.Errorf("mail catalog %s: %w", e.Name(), err))
-		}
-		out[strings.TrimSuffix(e.Name(), ".json")] = m
-	}
-	return out
-}
 
 // loadTemplates parses every templates/<name>.html.tmpl and its .txt.tmpl
 // into a clone of the layouts, keyed by name. The funcs parsed in are stubs;

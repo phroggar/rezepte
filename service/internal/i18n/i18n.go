@@ -6,7 +6,7 @@
 // from it before Paraglide compiles the frontend. It lives in the Go module
 // because go:embed cannot leave it, and it holds nothing but the languages -
 // the rest of the inlang settings is frontend build configuration and stays
-// in vite.config.ts.
+// in vite.config.ts - and the reader for the catalogs the service embeds.
 //
 // Adding a language is therefore that file plus its catalog in
 // frontend/messages/; nothing in Go changes.
@@ -16,7 +16,9 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"slices"
+	"strings"
 )
 
 //go:embed locales.json
@@ -67,4 +69,26 @@ func parse(raw []byte) (settings, error) {
 		return settings{}, fmt.Errorf("locales.json: baseLocale %q is not in locales %v", s.BaseLocale, s.Locales)
 	}
 	return s, nil
+}
+
+// Catalogs reads every messages/<locale>.json in fsys, keyed by locale. A
+// catalog is embedded, so a broken one panics at start.
+func Catalogs(fsys fs.FS) map[string]map[string]string {
+	entries, err := fs.ReadDir(fsys, "messages")
+	if err != nil {
+		panic(err)
+	}
+	out := map[string]map[string]string{}
+	for _, e := range entries {
+		raw, err := fs.ReadFile(fsys, "messages/"+e.Name())
+		if err != nil {
+			panic(err)
+		}
+		var m map[string]string
+		if err := json.Unmarshal(raw, &m); err != nil {
+			panic(fmt.Errorf("catalog %s: %w", e.Name(), err))
+		}
+		out[strings.TrimSuffix(e.Name(), ".json")] = m
+	}
+	return out
 }

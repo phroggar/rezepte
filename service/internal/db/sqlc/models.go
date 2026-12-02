@@ -105,6 +105,14 @@ type InstanceSetting struct {
 	VapidKey               []byte
 	MailAlertLastAt        string
 	PublicShareSharer      bool
+	AiTextName             string
+	AiTextBaseUrl          string
+	AiTextKey              string
+	AiTextModel            string
+	AiImageName            string
+	AiImageBaseUrl         string
+	AiImageKey             string
+	AiImageModel           string
 }
 
 type MailLog struct {

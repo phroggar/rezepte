@@ -76,3 +76,29 @@ WHERE id = 1;
 UPDATE instance_settings
 SET oidc_issuer = '', oidc_client_id = '', oidc_client_secret = '', oidc_name = ''
 WHERE id = 1;
+
+-- The one query that reads the AI keys.
+-- name: GetAISettings :one
+SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model,
+       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model
+FROM instance_settings WHERE id = 1;
+
+-- name: UpdateAITextModel :exec
+UPDATE instance_settings
+SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?
+WHERE id = 1;
+
+-- name: UpdateAIImageModel :exec
+UPDATE instance_settings
+SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?
+WHERE id = 1;
+
+-- name: ClearAITextModel :exec
+UPDATE instance_settings
+SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = ''
+WHERE id = 1;
+
+-- name: ClearAIImageModel :exec
+UPDATE instance_settings
+SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = ''
+WHERE id = 1;
