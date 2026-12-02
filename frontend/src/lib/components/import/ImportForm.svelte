@@ -1,9 +1,11 @@
 <script lang="ts">
+	import Camera from '@lucide/svelte/icons/camera';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { fade, slide } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
@@ -16,18 +18,38 @@
 		type DraftFailure,
 		type RecipeDraft
 	} from '#lib/api/drafts.js';
+	import { getSettings, type Settings } from '#lib/api/settings.js';
 	import { TOGGLE } from '#lib/components/editor/link-list.js';
 	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
+	import PageTray from '#lib/components/import/PageTray.svelte';
 	import PasteForm from '#lib/components/import/PasteForm.svelte';
+	import PhotoPicker from '#lib/components/import/PhotoPicker.svelte';
+	import ScanRunScreen from '#lib/components/import/ScanRun.svelte';
+	import ScanModeChoice from '#lib/components/import/ScanModeChoice.svelte';
+	import ScanNoAi from '#lib/components/import/ScanNoAi.svelte';
+	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { putDraft } from '#lib/recipe/draft.js';
 	import { detectInput } from '#lib/recipe/import-input.js';
+	import { narrow } from '#lib/ui/narrow.js';
+	import {
+		defaultMode,
+		MAX_PAGES,
+		modelFor,
+		ScanPages,
+		type ScanMode,
+		type ScanPage
+	} from '#lib/scan/pages.svelte.js';
 	import { codePoints, sentLength } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
 	import { serverProblems } from '#lib/validation/server-errors.js';
+	import { ScanRun } from '#lib/scan/run.svelte.js';
+	import { scanPhotos, type ScanFailure, type ScanJob } from '#lib/api/scan.js';
+	import { scanJobs } from '#lib/scan/jobs.svelte.js';
 
 	let {
 		ondone,
@@ -36,6 +58,128 @@
 		ondone: () => void;
 		admin: boolean;
 	} = $props();
+
+	// The photo side: pages first, then what goes to the AI. The models are
+	// read once the side shows. Until they are known the scan cannot start,
+	// and a failed read offers a retry: either would otherwise pass for "no AI".
+	const scan = new ScanPages();
+	// With two pages the lead says how to sort them, the way a finger or a mouse does.
+	const coarse = new MediaQuery('pointer: coarse');
+	const scanLead = $derived(
+		scan.pages.length < 2
+			? m.scan_lead()
+			: coarse.current
+				? m.scan_lead_sort_touch()
+				: m.scan_lead_sort_mouse()
+	);
+	let models = $state<
+		{ state: 'idle' | 'loading' | 'failed' } | { state: 'ready'; ai: Settings['ai'] }
+	>({ state: 'idle' });
+	let mode = $state<ScanMode | null>(null);
+	let photoError = $state<string | null>(null);
+	const photo = $derived(importDialog.side === 'photo');
+	const collecting = $derived(photo && scan.pages.length + scan.pending > 0);
+	// The chosen mode's model, for the privacy line over the phone's Scan bar.
+	const served = $derived(models.state === 'ready' && mode ? modelFor(models.ai, mode) : null);
+	// The other way's model, whose line the privacy line keeps room for.
+	const other = $derived.by(() => {
+		if (models.state !== 'ready' || !mode) return undefined;
+		const next: ScanMode = mode === 'photo' ? 'text' : 'photo';
+		const model = modelFor(models.ai, next);
+		return model ? { mode: next, model } : undefined;
+	});
+	// The pages and the choice stand side by side in a wide dialog.
+	$effect(() => {
+		importDialog.collecting = collecting && !run;
+	});
+
+	function loadModels() {
+		models = { state: 'loading' };
+		getSettings().then(
+			(settings) => {
+				models = { state: 'ready', ai: settings.ai };
+				mode = defaultMode(settings.ai);
+			},
+			(error) => {
+				// 401 already redirects to the login page (see #lib/api/client).
+				if (!isSignedOut(error)) models = { state: 'failed' };
+			}
+		);
+	}
+	$effect(() => {
+		if (photo && models.state === 'idle') untrack(loadModels);
+	});
+	onDestroy(() => scan.clear());
+
+	// The picker, a removed tile or a full tray takes the focused control
+	// with it; focus goes on to the add tile, else back, else the picker.
+	// Lost focus lands on the body or on the dialog itself (its focus trap).
+	// On a phone focus goes to the back arrow first and the sheet keeps its
+	// scroll: a phone scrolls a focused file input into view whatever
+	// `preventScroll` says, and the add tile under the fold would carry the
+	// title away the moment the first photo is in.
+	async function keepFocus() {
+		await tick();
+		if (document.activeElement?.closest('#scan-side, #scan-back')) return;
+		const order = narrow.current ? ['#scan-back', '#scan-add'] : ['#scan-add', '#scan-back'];
+		// The picker's first buttons are the phone's, hidden on a computer.
+		for (const selector of [...order, '#scan-side button']) {
+			for (const target of document.querySelectorAll<HTMLElement>(selector)) {
+				target.focus({ preventScroll: narrow.current });
+				if (document.activeElement === target) return;
+			}
+		}
+	}
+
+	function removePage(id: string) {
+		scan.remove(id);
+		void keepFocus();
+	}
+
+	async function addFiles(files: File[]) {
+		photoError = null;
+		const room = MAX_PAGES - scan.pages.length - scan.pending;
+		const adding = scan.add(files);
+		void keepFocus();
+		const { refused } = await adding;
+		void keepFocus();
+		const messages = [
+			refused === 1 ? m.scan_refused_one() : refused ? m.scan_refused({ count: refused }) : '',
+			files.length > room ? m.scan_too_many({ count: MAX_PAGES }) : ''
+		].filter(Boolean);
+		photoError = messages.length ? messages.join(' ') : null;
+	}
+
+	function backToPicker() {
+		scan.clear();
+		photoError = null;
+	}
+
+	// An image pasted anywhere in the open dialog becomes a page.
+	function paste(event: ClipboardEvent) {
+		if (!importDialog.open || !photo || run) return;
+		const files = [...(event.clipboardData?.files ?? [])].filter((f) =>
+			f.type.startsWith('image/')
+		);
+		if (!files.length) return;
+		event.preventDefault();
+		void addFiles(files);
+	}
+
+	// A file dropped anywhere while the photo side shows becomes a page, so a
+	// stray drop never opens the photo in the tab instead.
+	function dragOver(event: DragEvent) {
+		if (!importDialog.open || !photo) return;
+		if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+	}
+
+	function drop(event: DragEvent) {
+		if (!importDialog.open || !photo || run) return;
+		const files = [...(event.dataTransfer?.files ?? [])];
+		if (!files.length) return;
+		event.preventDefault();
+		void addFiles(files);
+	}
 
 	let raw = $state('');
 	let reading = $state(false);
@@ -77,10 +221,20 @@
 		reads = new AbortController();
 		return reads.signal;
 	}
+	// Closing stops watching a scan; its job runs on.
 	$effect(() => {
-		if (!importDialog.open) reads.abort();
+		if (!importDialog.open) {
+			reads.abort();
+			importDialog.resume = null;
+			untrack(endScan);
+		}
 	});
-	onDestroy(() => reads.abort());
+	onDestroy(() => {
+		reads.abort();
+		run?.stop();
+		importDialog.scanning = false;
+		importDialog.collecting = false;
+	});
 
 	async function focusField() {
 		// Re-enabled only now: a disabled field drops its focus.
@@ -108,7 +262,149 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (photo) {
+			if (scan.pages.length && !scan.pending) startScan(scan.pages, mode);
+			return;
+		}
 		await read();
+	}
+
+	// The scan screen. Its photos ride along with the draft; in the fallback
+	// and the path without AI they stay attached while the field holds text.
+	let run = $state<ScanRun | null>(null);
+	/** A failed background scan's pages are on their way to the tray. */
+	let taking = $state(false);
+	let attached = $state<File[] | null>(null);
+	let scanBanner = $state<string | null>(null);
+	/** The duplicate panel came from a scan: back returns to its pages. */
+	let scanDuplicate = $state(false);
+
+	/** A new run on the scan screen, in place of any before it. */
+	function newRun(): ScanRun {
+		run?.stop();
+		run = new ScanRun({ ondraft: scanned, onfallback: fellBack });
+		importDialog.scanning = true;
+		return run;
+	}
+
+	function startScan(pages: ScanPage[], chosen: ScanMode | null) {
+		if (models.state !== 'ready') return;
+		newRun().start([...pages], chosen, models.ai);
+	}
+
+	// A background scan from the capsule or a push. A failed one gives its
+	// pages back as tiles, to try again or in the other mode; a running or
+	// done one opens on the scan screen once the models are known.
+	$effect(() => {
+		const job = importDialog.resume;
+		if (job?.state === 'failed') {
+			untrack(() => {
+				importDialog.resume = null;
+				void takeOver(job);
+			});
+			return;
+		}
+		if (!job || models.state !== 'ready') return;
+		const ai = models.ai;
+		untrack(() => {
+			importDialog.resume = null;
+			duplicate = null;
+			void newRun().resume(job, ai);
+		});
+	});
+
+	/** The failed job's pages become tiles; only then is the job discarded. */
+	async function takeOver(job: ScanJob) {
+		endScan();
+		duplicate = null;
+		photoError = null;
+		scan.clear();
+		taking = true;
+		let files: File[];
+		try {
+			files = await scanPhotos(job);
+		} catch (error) {
+			if (!isSignedOut(error)) photoError = m.scan_capsule_gone();
+			return;
+		} finally {
+			taking = false;
+		}
+		if (!importDialog.open) return;
+		await addFiles(files);
+		// Each page keeps its region, unless a page was refused and they shifted.
+		if (scan.pages.length === files.length)
+			scan.pages.forEach((page, n) => scan.frame(page.id, job.regions?.[n] ?? null));
+		scanJobs.discard(job.id);
+	}
+
+	function endScan() {
+		run?.stop();
+		run = null;
+		importDialog.scanning = false;
+	}
+
+	async function scanned(draft: RecipeDraft, photos: File[]) {
+		endScan();
+		// Closed while the recipe was on the screen: its job is gone, so the
+		// editor takes it rather than nothing, and a duplicate reopens the
+		// dialog on its question.
+		if (!importDialog.open) {
+			if (!draft.duplicate) {
+				putDraft({ draft, photos, photoFailed: false });
+				await goto(resolve('/recipes/new'));
+				return;
+			}
+			importDialog.open = true;
+		}
+		attached = photos;
+		if (draft.duplicate) {
+			importDialog.side = 'text';
+			scanDuplicate = true;
+			duplicate = draft;
+			return;
+		}
+		await open(draft, startRead());
+	}
+
+	const FALLBACK: Partial<Record<ScanFailure, () => string>> = {
+		refused: m.scan_fallback_refused,
+		'no-recipe-in-text': m.scan_fallback_no_recipe,
+		gone: m.scan_fallback_gone
+	};
+
+	function fellBack(text: string, reason: ScanFailure | null, photos: File[]) {
+		endScan();
+		raw = text;
+		attached = photos;
+		failure = null;
+		fallback = null;
+		scanBanner = reason ? (FALLBACK[reason] ?? m.scan_fallback_other)() : null;
+		importDialog.side = 'text';
+		void showFallback();
+	}
+
+	// The banner says why, so the field starts at its top and the sheet
+	// with the banner in view; the phone keeps its keyboard down.
+	async function showFallback() {
+		await tick();
+		const field = document.getElementById('import-field') as HTMLTextAreaElement | null;
+		if (!field) return;
+		if (!narrow.current) {
+			field.focus({ preventScroll: true });
+			field.setSelectionRange(0, 0);
+		}
+		field.scrollTop = 0;
+		field.closest('[data-sheet-body]')?.scrollTo(0, 0);
+	}
+
+	function cancelScan() {
+		run?.cancel();
+		endScan();
+	}
+
+	function newPhoto() {
+		cancelScan();
+		backToPicker();
 	}
 
 	async function read() {
@@ -116,8 +412,13 @@
 		if (input.kind === 'empty' || reading || overLimit) return;
 		reading = true;
 		failure = null;
-		// A new link is a new source; the old one stays only for text.
-		if (input.kind === 'link') fallback = null;
+		scanBanner = null;
+		// A new link is a new source; the old one stays only for text, and
+		// so do the scanned photos.
+		if (input.kind === 'link') {
+			fallback = null;
+			attached = null;
+		}
 		const signal = startRead();
 		try {
 			const draft = await createDraft(
@@ -176,9 +477,9 @@
 	}
 
 	async function open(draft: RecipeDraft, signal: AbortSignal) {
-		let photos: File[] = [];
+		let photos: File[] = attached ?? [];
 		let photoFailed = false;
-		if (draft.photo) {
+		if (!attached && draft.photo) {
 			try {
 				photos = [await fetchDraftPhoto(draft.photo.href, signal)];
 			} catch {
@@ -208,6 +509,12 @@
 
 	async function backToField() {
 		duplicate = null;
+		if (scanDuplicate) {
+			scanDuplicate = false;
+			attached = null;
+			importDialog.side = 'photo';
+			return;
+		}
 		await focusField();
 	}
 
@@ -230,153 +537,249 @@
 	{readingHost ? m.import_reading({ host: readingHost }) : m.import_reading_text()}
 {/snippet}
 
-<PasteForm
-	bind:value={raw}
-	onsubmit={submit}
-	title={m.import_title()}
-	lead={m.import_lead()}
-	error={failureText}
-	{rule}
-	problem={refused}
-	fieldId="import-field"
-	fieldLabel={m.import_field_label()}
-	{placeholder}
-	rows={fieldRows}
-	disabled={reading}
-	cancelLabel={m.import_cancel()}
-	oncancel={ondone}
-	submitLabel={m.import_submit()}
-	canSubmit={input.kind !== 'empty' && !reading}
-	actions={!duplicate?.duplicate}
->
-	{#snippet children(field, row)}
-		<!-- Each side of the swap fades in as a whole; the one it replaces goes
+{#snippet sheetNote()}
+	{#if served && mode}<PrivacyNote {mode} model={served} alternate={other} />{/if}
+{/snippet}
+
+{#snippet modelsFailed()}
+	<p
+		role="alert"
+		class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-muted"
+	>
+		{m.scan_models_failed()}
+		<Button variant="secondary" size="sm" onclick={loadModels}>
+			{m.common_retry()}
+		</Button>
+	</p>
+{/snippet}
+
+<svelte:window onpaste={paste} ondragover={dragOver} ondrop={drop} />
+
+{#if run && models.state === 'ready'}
+	<!-- A new run is a new screen: nothing of the last one's state carries over. -->
+	{#key run}
+		<ScanRunScreen {run} ai={models.ai} oncancel={cancelScan} onnewphoto={newPhoto} />
+	{/key}
+{:else}
+	<PasteForm
+		bind:value={raw}
+		onsubmit={submit}
+		title={collecting ? m.scan_title() : m.import_title()}
+		lead={collecting ? scanLead : m.import_lead()}
+		quietLead={collecting}
+		error={photo ? photoError : (scanBanner ?? failureText)}
+		{rule}
+		problem={photo ? null : refused}
+		back={collecting ? { label: m.scan_back(), onclick: backToPicker } : undefined}
+		fieldId="import-field"
+		fieldLabel={m.import_field_label()}
+		{placeholder}
+		rows={fieldRows}
+		disabled={reading}
+		cancelLabel={m.import_cancel()}
+		oncancel={ondone}
+		submitLabel={!photo
+			? m.import_submit()
+			: !collecting
+				? undefined
+				: models.state === 'ready' && !mode
+					? m.scan_submit_no_ai()
+					: m.scan_submit()}
+		canSubmit={photo
+			? scan.pages.length > 0 && !scan.pending && models.state === 'ready'
+			: input.kind !== 'empty' && !reading}
+		actions={photo || !duplicate?.duplicate}
+		note={collecting && served ? sheetNote : undefined}
+	>
+		{#snippet children(field, row)}
+			{#if !collecting && !duplicate?.duplicate}
+				<div class="mt-4">
+					<SegmentedControl
+						bind:value={importDialog.side}
+						label={m.import_side_label()}
+						track="surface"
+						disabled={reading}
+						options={[
+							{ value: 'text', label: m.import_side_text() },
+							{ value: 'photo', label: m.import_side_photo(), icon: Camera }
+						]}
+					/>
+				</div>
+			{/if}
+			<!-- Each side of the swap fades in as a whole; the one it replaces goes
 	     at once, so the two never stand in the sheet together. -->
-		{#if duplicate?.duplicate}
-			{@const found = duplicate.duplicate}
-			<div in:fade={{ duration: DURATION }}>
-				<div class="mt-4 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground">
-					<p>
-						{m.import_duplicate()}
-						<strong>{found.title}</strong> · {m.import_duplicate_by({
-							name: found.createdBy.displayName
-						})}
-					</p>
-				</div>
-				<p class="mt-2 flex min-h-6 items-center gap-1.5 text-caption text-text-muted">
-					{#if reading}
-						{@render readingLine()}
+			{#if photo}
+				<div id="scan-side">
+					{#if collecting}
+						<!-- The pages first, the choice under them; side by side in the
+						     wide dialog, where the choice's column ends in the buttons
+						     on the pages' bottom line. -->
+						<div class="md:grid md:grid-cols-[3fr_2fr] md:gap-6">
+							<PageTray
+								pages={scan.pages}
+								pending={scan.pending}
+								onremove={removePage}
+								onregion={(id, region) => scan.frame(id, region)}
+								onmove={(from, to) => scan.move(from, to)}
+								onfiles={addFiles}
+							/>
+							<div class="flex flex-col">
+								{#if models.state === 'ready' && mode}
+									<div class="mt-5 md:mt-4">
+										<ScanModeChoice
+											ai={models.ai}
+											cover={scan.pages[0]}
+											bind:mode={() => mode ?? 'photo', (next) => (mode = next)}
+										/>
+									</div>
+								{:else if models.state === 'ready'}
+									<!-- No AI: what the scan does instead, and what an AI adds;
+									     its cards end on the cover's bottom line. -->
+									<div class="mt-5 flex flex-1 flex-col md:mt-4">
+										<ScanNoAi cover={scan.pages[0]} />
+									</div>
+								{:else if models.state === 'failed'}
+									{@render modelsFailed()}
+								{/if}
+								<div class="mt-auto">{@render row()}</div>
+							</div>
+						</div>
+					{:else if importDialog.resume || taking}
+						<!-- A background scan waits for the models or its pages. -->
+						{#if models.state === 'failed'}
+							{@render modelsFailed()}
+						{/if}
+					{:else}
+						<PhotoPicker onfiles={addFiles} />
 					{/if}
-				</p>
-				<!-- On a phone the buttons stack full width, Import anyway on top. -->
-				<div class="mt-2 flex justify-end gap-2 max-md:flex-col-reverse">
-					<Button
-						variant="ghost"
-						onclick={backToField}
-						disabled={reading}
-						class="max-md:h-12 max-md:w-full md:mr-auto"
-					>
-						{m.import_duplicate_back()}
-					</Button>
-					<Button
-						variant="secondary"
-						href={resolve('/recipes/[slug]', { slug: found.slug })}
-						onclick={ondone}
-						class="max-md:h-12 max-md:w-full"
-					>
-						{m.import_duplicate_view()}
-					</Button>
-					<Button
-						variant="primary"
-						onclick={importAnyway}
-						disabled={reading}
-						class="max-md:h-12 max-md:w-full"
-					>
-						{m.import_duplicate_anyway()}
-					</Button>
 				</div>
-			</div>
-		{:else}
-			<div in:fade={{ duration: DURATION }}>
-				{@render field()}
-				<div class="mt-2 flex flex-wrap items-center gap-x-3">
-					<p class="flex min-h-6 flex-wrap items-center gap-1.5 text-caption text-text-muted">
+				{#if !collecting}{@render row()}{/if}
+			{:else if duplicate?.duplicate}
+				{@const found = duplicate.duplicate}
+				<div in:fade={{ duration: DURATION }}>
+					<div class="mt-4 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground">
+						<p>
+							{m.import_duplicate()}
+							<strong>{found.title}</strong> · {m.import_duplicate_by({
+								name: found.createdBy.displayName
+							})}
+						</p>
+					</div>
+					<p class="mt-2 flex min-h-6 items-center gap-1.5 text-caption text-text-muted">
 						{#if reading}
 							{@render readingLine()}
-						{:else}
-							{#if input.kind === 'link'}
-								<span class={chip}>{m.import_detected_link()}</span>
-								{m.import_detected_link_host({ host: input.host })}
-							{:else if input.kind === 'text'}
-								<span class={chip}>{m.import_detected_text()}</span>
-							{/if}
-							{#if fallback && input.kind !== 'link'}
-								<span class={input.kind === 'empty' ? '' : 'ml-2'}>{m.import_source()}</span>
-								<span class={chip}>{fallback.host}</span>
-							{/if}
 						{/if}
 					</p>
-					<!-- Opens like the editor's suggestion lines. -->
-					{#if isText}
-						<button
-							type="button"
-							aria-expanded={exampleOpen}
-							aria-controls="import-example"
-							onclick={() => (exampleOpen = !exampleOpen)}
-							class="ml-auto {TOGGLE}"
+					<!-- On a phone the buttons stack full width, Import anyway on top. -->
+					<div class="mt-2 flex justify-end gap-2 max-md:flex-col-reverse">
+						<Button
+							variant="ghost"
+							onclick={backToField}
+							disabled={reading}
+							class="max-md:h-12 max-md:w-full md:mr-auto"
 						>
-							{m.import_example_toggle()}
-							<ChevronDown
-								class="size-3.5 transition-transform motion-reduce:transition-none {exampleOpen
-									? 'rotate-180'
-									: ''}"
-								aria-hidden="true"
-							/>
-						</button>
-					{/if}
-				</div>
-				{#if exampleOpen}
-					<div
-						transition:slide={{ duration: DURATION, easing: cubicOut }}
-						id="import-example"
-						class="mt-1 border-t border-dashed border-border pt-2.5 text-caption text-text-muted"
-					>
-						<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
-						<p
-							class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
+							{m.import_duplicate_back()}
+						</Button>
+						<Button
+							variant="secondary"
+							href={resolve('/recipes/[slug]', { slug: found.slug })}
+							onclick={ondone}
+							class="max-md:h-12 max-md:w-full"
 						>
-							{m.import_example()}
-						</p>
-						<p class="mt-1.5">{m.import_example_note()}</p>
+							{m.import_duplicate_view()}
+						</Button>
+						<Button
+							variant="primary"
+							onclick={importAnyway}
+							disabled={reading}
+							class="max-md:h-12 max-md:w-full"
+						>
+							{m.import_duplicate_anyway()}
+						</Button>
 					</div>
-				{/if}
-				<div class="mt-2">
-					<AiInstruction kind="recipe" />
 				</div>
-				{@render row()}
-			</div>
-		{/if}
+			{:else}
+				<div in:fade={{ duration: DURATION }}>
+					{@render field()}
+					<div class="mt-2 flex flex-wrap items-center gap-x-3">
+						<p class="flex min-h-6 flex-wrap items-center gap-1.5 text-caption text-text-muted">
+							{#if reading}
+								{@render readingLine()}
+							{:else}
+								{#if input.kind === 'link'}
+									<span class={chip}>{m.import_detected_link()}</span>
+									{m.import_detected_link_host({ host: input.host })}
+								{:else if input.kind === 'text'}
+									<span class={chip}>{m.import_detected_text()}</span>
+								{/if}
+								{#if fallback && input.kind !== 'link'}
+									<span class={input.kind === 'empty' ? '' : 'ml-2'}>{m.import_source()}</span>
+									<span class={chip}>{fallback.host}</span>
+								{/if}
+							{/if}
+						</p>
+						<!-- Opens like the editor's suggestion lines. -->
+						{#if isText}
+							<button
+								type="button"
+								aria-expanded={exampleOpen}
+								aria-controls="import-example"
+								onclick={() => (exampleOpen = !exampleOpen)}
+								class="ml-auto {TOGGLE}"
+							>
+								{m.import_example_toggle()}
+								<ChevronDown
+									class="size-3.5 transition-transform motion-reduce:transition-none {exampleOpen
+										? 'rotate-180'
+										: ''}"
+									aria-hidden="true"
+								/>
+							</button>
+						{/if}
+					</div>
+					{#if exampleOpen}
+						<div
+							transition:slide={{ duration: DURATION, easing: cubicOut }}
+							id="import-example"
+							class="mt-1 border-t border-dashed border-border pt-2.5 text-caption text-text-muted"
+						>
+							<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
+							<p
+								class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
+							>
+								{m.import_example()}
+							</p>
+							<p class="mt-1.5">{m.import_example_note()}</p>
+						</div>
+					{/if}
+					<div class="mt-2">
+						<AiInstruction kind="recipe" />
+					</div>
+					{@render row()}
+				</div>
+			{/if}
 
-		{#if admin}
-			<div
-				class="mt-4 flex items-start justify-between gap-2 border-t border-border pt-3 text-caption text-text-muted"
-			>
-				<p>
-					{m.import_zip_hint()}
-					<!-- Resolved; the rule only loses track of it once `#import` follows. -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						href={`${resolve('/settings/transfer')}#import`}
-						onclick={ondone}
-						class="font-semibold whitespace-nowrap text-primary">{m.import_zip_link()}</a
-					>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</p>
-				<span
-					class="shrink-0 rounded-pill bg-accent px-2 text-label font-bold text-accent-foreground uppercase"
-					>{m.import_admin_tag()}</span
+			{#if admin && !collecting}
+				<div
+					class="mt-4 flex items-start justify-between gap-2 border-t border-border pt-3 text-caption text-text-muted"
 				>
-			</div>
-		{/if}
-	{/snippet}
-</PasteForm>
+					<p>
+						{m.import_zip_hint()}
+						<!-- Resolved; the rule only loses track of it once `#import` follows. -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a
+							href={`${resolve('/settings/transfer')}#import`}
+							onclick={ondone}
+							class="font-semibold whitespace-nowrap text-primary">{m.import_zip_link()}</a
+						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</p>
+					<span
+						class="shrink-0 rounded-pill bg-accent px-2 text-label font-bold text-accent-foreground uppercase"
+						>{m.import_admin_tag()}</span
+					>
+				</div>
+			{/if}
+		{/snippet}
+	</PasteForm>
+{/if}

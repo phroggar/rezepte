@@ -9,7 +9,10 @@ import (
 	"github.com/s-frei/rezepte/service/internal/notify"
 )
 
-var both = map[notify.Channel]bool{notify.ChannelMail: true, notify.ChannelPush: true}
+var (
+	both     = map[notify.Channel]bool{notify.ChannelMail: true, notify.ChannelPush: true}
+	pushOnly = map[notify.Channel]bool{notify.ChannelPush: true}
+)
 
 func off(ch notify.Channel) map[notify.Channel]bool { return map[notify.Channel]bool{ch: false} }
 
@@ -23,10 +26,10 @@ func TestPreferencesDefaultAllOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[notify.Kind]map[notify.Channel]bool{notify.KindComment: both, notify.KindRecipe: both, notify.KindTasty: both, notify.KindListInvite: both, notify.KindPlanInvite: both}; !equalPrefs(got.Kinds, want) {
+	if want := map[notify.Kind]map[notify.Channel]bool{notify.KindComment: both, notify.KindRecipe: both, notify.KindTasty: both, notify.KindListInvite: both, notify.KindPlanInvite: both, notify.KindScanDone: pushOnly}; !equalPrefs(got.Kinds, want) {
 		t.Errorf("kinds %v, want %v", got.Kinds, want)
 	}
-	if want := map[notify.Group]map[notify.Channel]bool{notify.GroupHousehold: both}; !equalPrefs(got.Groups, want) {
+	if want := map[notify.Group]map[notify.Channel]bool{notify.GroupHousehold: both, notify.GroupOwn: pushOnly}; !equalPrefs(got.Groups, want) {
 		t.Errorf("groups %v, want %v", got.Groups, want)
 	}
 }
@@ -124,6 +127,8 @@ func TestSetPreferencesAllOrNothing(t *testing.T) {
 		},
 		"unknown channel": {Kinds: map[notify.Kind]map[notify.Channel]bool{notify.KindComment: {notify.ChannelMail: false, "sms": false}}},
 		"unknown kind":    {Kinds: map[notify.Kind]map[notify.Channel]bool{notify.KindComment: off(notify.ChannelMail), "digest": off(notify.ChannelMail)}},
+		"scan by mail":    {Kinds: map[notify.Kind]map[notify.Channel]bool{notify.KindComment: off(notify.ChannelMail), notify.KindScanDone: off(notify.ChannelMail)}},
+		"own by mail":     {Groups: map[notify.Group]map[notify.Channel]bool{notify.GroupOwn: off(notify.ChannelMail)}},
 	} {
 		if _, err := f.svc.SetPreferences(ctx, mia, p); !errors.Is(err, notify.ErrUnknownKind) {
 			t.Errorf("%s: %v", name, err)
@@ -134,7 +139,11 @@ func TestSetPreferencesAllOrNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for k, chs := range got.Kinds {
-		if !maps.Equal(chs, both) {
+		want := both
+		if k == notify.KindScanDone {
+			want = pushOnly
+		}
+		if !maps.Equal(chs, want) {
 			t.Errorf("%s changed by a refused write: %v", k, chs)
 		}
 	}

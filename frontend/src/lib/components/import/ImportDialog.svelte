@@ -13,7 +13,10 @@
 <ResponsiveDialog
 	bind:open={importDialog.open}
 	closeLabel={m.import_cancel()}
-	onOpenAutoFocus={focusField('import-field')}
+	wide={importDialog.scanning ? 'stage' : importDialog.collecting}
+	fill={importDialog.scanning}
+	tall={importDialog.collecting}
+	onOpenAutoFocus={importDialog.side === 'text' ? focusField('import-field') : undefined}
 >
 	<ImportForm ondone={() => (importDialog.open = false)} {admin} />
 </ResponsiveDialog>

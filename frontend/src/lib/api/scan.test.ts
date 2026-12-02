@@ -33,20 +33,20 @@ it('parses events split across chunks, comments as alive', async () => {
 		new Response(
 			stream([
 				': ping\n\neve',
-				'nt: delta\ndata: {"te',
-				'xt":"hi"}\n\nevent: draft\ndata: {"truncated":false}\n\n'
+				'nt: preview\ndata: {"tr',
+				'uncated":true}\n\nevent: draft\ndata: {"truncated":false}\n\n'
 			])
 		)
 	);
 	expect(await watch()).toEqual([
 		{ kind: 'alive' },
-		{ kind: 'delta', text: 'hi' },
+		{ kind: 'preview', draft: { truncated: true } },
 		{ kind: 'draft', draft: { truncated: false } }
 	]);
 });
 
 it('reports a stream that ends early as connection-lost', async () => {
-	stub(new Response(stream(['event: delta\ndata: {"text":"a"}\n\n'])));
+	stub(new Response(stream(['event: preview\ndata: {}\n\n'])));
 	expect((await watch()).at(-1)).toEqual({ kind: 'error', reason: 'connection-lost' });
 });
 
@@ -74,17 +74,31 @@ it('stops silently on abort', async () => {
 
 it('maps 429 to busy and a 422 reason through', async () => {
 	stub(new Response('{}', { status: 429 }));
-	expect(await startScan({ mode: 'photo', text: '', photos: [] })).toEqual({ failure: 'busy' });
-	stub(new Response(JSON.stringify({ errors: [{ message: 'no-ai' }] }), { status: 422 }));
-	expect(await startScan({ mode: 'text', text: 't', photos: [] })).toEqual({ failure: 'no-ai' });
+	expect(await startScan({ mode: 'photo', text: '', photos: [], regions: [] })).toEqual({
+		failure: 'busy'
+	});
+	stub(new Response(JSON.stringify({ errors: [{ code: 'ai_off' }] }), { status: 422 }));
+	expect(await startScan({ mode: 'text', text: 't', photos: [], regions: [] })).toEqual({
+		failure: 'no-ai'
+	});
 });
 
-it('posts the photos as repeated parts and returns the id', async () => {
+it('posts the photos and their regions as repeated parts and returns the id', async () => {
 	const f = vi.fn().mockResolvedValue(new Response('{"id":"j1"}', { status: 202 }));
 	vi.stubGlobal('fetch', f);
 	const blob = new Blob(['x'], { type: 'image/jpeg' });
-	expect(await startScan({ mode: 'photo', text: '', photos: [blob, blob] })).toEqual({ id: 'j1' });
-	expect((f.mock.calls[0][1].body as FormData).getAll('photo')).toHaveLength(2);
+	expect(
+		await startScan({
+			mode: 'photo',
+			text: '',
+			photos: [blob, blob],
+			regions: [{ x: 0, y: 0.5, w: 1, h: 0.5 }, null]
+		})
+	).toEqual({ id: 'j1' });
+	const body = f.mock.calls[0][1].body as FormData;
+	expect(body.getAll('photo')).toHaveLength(2);
+	// One region per photo, the whole page spelled out: a form drops an empty first value.
+	expect(body.getAll('region')).toEqual(['0,0.5,1,0.5', '0,0,1,1']);
 });
 
 it('ends the watch on a lasting error status, retries a transient one', async () => {
@@ -109,12 +123,48 @@ it('redirects on a 401 photo', async () => {
 
 it('parses a CRLF event split between \\r and \\n', async () => {
 	stub(
-		new Response(
-			stream(['event: delta\r\ndata: {"text":"a"}\r', '\n\r\nevent: draft\r\ndata: {}\r\n\r\n'])
-		)
+		new Response(stream(['event: preview\r\ndata: {}\r', '\n\r\nevent: draft\r\ndata: {}\r\n\r\n']))
 	);
 	expect(await watch()).toEqual([
-		{ kind: 'delta', text: 'a' },
+		{ kind: 'preview', draft: {} },
 		{ kind: 'draft', draft: {} }
 	]);
+});
+
+it('maps an unknown reason to unknown and 413 to bad-input', async () => {
+	stub(new Response(stream(['event: error\ndata: {"reason":"melted"}\n\n'])));
+	expect(await watch()).toEqual([{ kind: 'error', reason: 'unknown' }]);
+	stub(new Response('{}', { status: 413 }));
+	expect(await startScan({ mode: 'photo', text: '', photos: [], regions: [] })).toEqual({
+		failure: 'bad-input'
+	});
+});
+
+it('drops a stream silent for 20 s as connection-lost', async () => {
+	vi.useFakeTimers();
+	try {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation((_u: string, init: RequestInit) => {
+				const body = new ReadableStream<Uint8Array>({
+					start(c) {
+						c.enqueue(new TextEncoder().encode(': ping\n\n'));
+						init.signal!.addEventListener('abort', () =>
+							c.error(new DOMException('x', 'AbortError'))
+						);
+					}
+				});
+				return Promise.resolve(new Response(body));
+			})
+		);
+		const pending = watch();
+		await vi.advanceTimersByTimeAsync(19_000);
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(await pending).toEqual([
+			{ kind: 'alive' },
+			{ kind: 'error', reason: 'connection-lost' }
+		]);
+	} finally {
+		vi.useRealTimers();
+	}
 });

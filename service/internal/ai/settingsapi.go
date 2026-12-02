@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
+	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -18,6 +19,7 @@ type AIModel struct { //nolint:revive // the prefix is the API schema name, apar
 	BaseURL string `json:"baseUrl"`
 	Model   string `json:"model"`
 	KeySet  bool   `json:"keySet"`
+	Local   bool   `json:"local" doc:"True when the base URL is on the owner's own network, as in get-settings"`
 }
 
 // AISettings is both models.
@@ -32,9 +34,9 @@ type aiPutInput struct {
 	Kind string `path:"kind" enum:"text,image"`
 	Body struct {
 		Name    string  `json:"name,omitempty" maxLength:"100"`
-		BaseURL string  `json:"baseUrl" minLength:"1" doc:"An OpenAI-compatible base URL such as http://box:11434/v1; a trailing slash or /chat/completions is dropped"`
-		Model   string  `json:"model" minLength:"1"`
-		Key     *string `json:"key,omitempty" doc:"Omitted keeps the stored key, empty removes it"`
+		BaseURL string  `json:"baseUrl" minLength:"1" maxLength:"2000" doc:"An OpenAI-compatible base URL such as http://box:11434/v1; a trailing slash or /chat/completions is dropped, a query kept"`
+		Model   string  `json:"model" minLength:"1" maxLength:"200"`
+		Key     *string `json:"key,omitempty" maxLength:"1000" doc:"Omitted keeps the stored key, empty removes it"`
 	}
 }
 
@@ -43,7 +45,7 @@ type aiKindInput struct {
 }
 
 func wire(m Model) AIModel {
-	return AIModel{Name: m.Name, BaseURL: m.BaseURL, Model: m.ModelID, KeySet: m.Key != ""}
+	return AIModel{Name: m.Name, BaseURL: m.BaseURL, Model: m.ModelID, KeySet: m.Key != "", Local: m.BaseURL != "" && isLocal(m.BaseURL)}
 }
 
 func body(ctx context.Context, svc *SettingsService) (*aiOutput, error) {
@@ -78,7 +80,10 @@ func RegisterSettings(api huma.API, svc *SettingsService) {
 		m := Model{Name: in.Body.Name, BaseURL: in.Body.BaseURL, ModelID: in.Body.Model}
 		if err := svc.Save(ctx, Kind(in.Kind), m, in.Body.Key); err != nil {
 			if errors.Is(err, ErrInvalidBaseURL) {
-				return nil, huma.Error422UnprocessableEntity("validation failed", &huma.ErrorDetail{Location: "body.baseUrl", Message: err.Error()})
+				return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.baseUrl", problem.NotURL, err.Error()))
+			}
+			if errors.Is(err, ErrKeyRequired) {
+				return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.key", problem.Required, ErrKeyRequired.Error()))
 			}
 			return nil, err
 		}

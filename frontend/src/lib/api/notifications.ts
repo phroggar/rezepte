@@ -8,8 +8,9 @@ export type Kind =
 	| 'list_invite'
 	| 'plan_invite'
 	| 'invite_accepted'
-	| 'mail_failing';
-export type Group = 'household' | 'admin';
+	| 'mail_failing'
+	| 'scan_done';
+export type Group = 'household' | 'own' | 'admin';
 /** A way a notification reaches the account. */
 export type Channel = 'mail' | 'push';
 
@@ -21,7 +22,8 @@ export const KIND_GROUP: Record<Kind, Group> = {
 	list_invite: 'household',
 	plan_invite: 'household',
 	invite_accepted: 'admin',
-	mail_failing: 'admin'
+	mail_failing: 'admin',
+	scan_done: 'own'
 };
 
 /**
@@ -38,8 +40,9 @@ export type Prefs = {
 export type Unsubscribe = {
 	username: string;
 	email: string;
-	kind: Exclude<Kind, 'mail_failing'>;
-	group: Group;
+	/** Push-only kinds and their group have no link. */
+	kind: Exclude<Kind, 'mail_failing' | 'scan_done'>;
+	group: Exclude<Group, 'own'>;
 	/** Whether the account gets the link's kind by mail. */
 	kindSubscribed: boolean;
 	/** Whether the group's mail switch is on. */

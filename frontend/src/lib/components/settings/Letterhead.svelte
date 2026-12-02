@@ -10,12 +10,19 @@
 
 	/**
 	 * A URL cut after every path slash, so a `<wbr>` between the pieces lets
-	 * it break there and nowhere else; the scheme stays with the host.
+	 * it break there and nowhere else; the scheme stays with the host. A last
+	 * piece of three letters or less takes its slash along, so a break leaves
+	 * "/v1" on the next line rather than an orphaned "v1".
 	 */
 	export function urlSegments(url: string): string[] {
 		const scheme = /^[a-z][a-z\d+.-]*:\/\//i.exec(url)?.[0] ?? '';
 		const segments = url.slice(scheme.length).split(/(?<=\/)/);
 		segments[0] = scheme + segments[0];
+		const last = segments.length - 1;
+		if (last > 0 && segments[last].length <= 3 && segments[last - 1].length > 1) {
+			segments[last - 1] = segments[last - 1].slice(0, -1);
+			segments[last] = '/' + segments[last];
+		}
 		return segments;
 	}
 
@@ -63,7 +70,7 @@
      is a main part and a smaller line under it. Stacked, the values sit
      left under their key; a value breaks inside a word only when nothing
      else lets it fit (an address on a 320px phone). -->
-<div class="relative mt-6 rounded-lg border border-border bg-surface-elevated px-5 py-4">
+<div class="relative mt-6 rounded-lg border border-border bg-surface-elevated px-5 pt-4 pb-3">
 	<span
 		class="absolute -top-2.5 right-4 inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface px-2.5 py-0.5 text-label font-bold text-text-muted uppercase"
 	>

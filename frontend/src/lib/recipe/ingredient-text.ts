@@ -15,6 +15,9 @@ function line(ingredient: Ingredient, from: number, to: number, withNote: boolea
 	return withNote && ingredient.note ? `${text} (${ingredient.note})` : text;
 }
 
+/** One ingredient as the page reads it, unscaled: amount, unit, name, (note). */
+export const ingredientText = (ingredient: Ingredient): string => line(ingredient, 1, 1, true);
+
 /** Every ingredient not checked off, one per line, without groups or notes. */
 export function shoppingList(
 	groups: IngredientGroup[],

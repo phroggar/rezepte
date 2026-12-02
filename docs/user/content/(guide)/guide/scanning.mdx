@@ -1,0 +1,71 @@
+---
+title: Scanning a recipe
+description: Photograph a recipe page from a book, a magazine or a handwritten card and get a draft to save
+---
+
+Photograph a printed recipe or a handwritten card, and Rezepte turns it into a draft you check and save. An AI model writes the recipe; the owner chooses which one in [Connect an AI](/operations/ai).
+
+## Scan a recipe
+
+1. Click **Import** in the top bar and choose **Photo**. On a phone, tap **+**, then **Scan recipe**.
+2. Take or pick the photo: **Camera** or **Choose** on a phone, **Upload photo** on a computer. You can also drop or paste it.
+3. Does the recipe run over several pages? Add them, up to four. Drag a page to change the order, or hold and drag on a phone. The order is the reading order, and the first page becomes the recipe's cover.
+4. Does a page hold more than this recipe? Tap it and frame the recipe (see [below](#only-part-of-a-page)).
+5. Under **What the AI gets**, choose what is sent (see [below](#photo-or-text)).
+6. Choose **Scan**. When the recipe is recognized, choose **Open recipe** to check it in the editor.
+7. Check the draft and choose **Save**, as after any [import](/guide/importing#check-the-draft-then-save).
+
+A good photo is taken in daylight, straight from above, with the whole page in the frame.
+
+## Only part of a page
+
+A page with several recipes, or a recipe that starts at the bottom of one photo and ends at the top of the next: frame the part you want on each page.
+
+1. Tap the page, or **Choose area** on the cover.
+2. Drag the frame's edges or corners. Pinch or scroll to zoom, drag to move the photo, double-tap to zoom in.
+3. Choose **Apply**. Outside the frame the page dims.
+
+Only the framed part is read and sent to the AI. The recipe keeps the whole photos. **Whole page** undoes the frame.
+
+## Photo or text
+
+The text on your photos is always recognized on your device. What goes to the AI is your choice:
+
+| Choice | What the AI gets | Use it for |
+| --- | --- | --- |
+| **The photo** | Your photos | Handwriting, faded or crowded pages; the best results |
+| **Only the text** | The recognized text, not the photos | Printed pages, and photos you would rather keep to yourself |
+
+You see only the choices your instance offers, each with the AI model it goes to. With one, it is stated instead of offered. Rezepte remembers your last choice on this device.
+
+Without any AI the button reads **Recognize text**. The text lands in the field under **Link or text**: check it, then choose **Import**.
+
+<Callout type="warn" title="Where your photos go">
+  With **The photo**, the photos go to the AI model named under your choice; with **Only the text**, the recognized text does. A model marked **cloud** is outside your network; one marked **local** is not. Either way, Rezepte keeps the photos to attach them to the recipe.
+</Callout>
+
+## While it reads
+
+The scan shows how many words, ingredients and steps it has found so far. **Run in the background** closes it, and so does leaving the page or locking the phone: the scan runs on in Rezepte. **Cancel scan** ends it. On a phone the two read **Continue in background** and **Cancel**. A small bar at the bottom shows it on every page and every device you are signed in on. Tap it to go back to the scan.
+
+When it is done, the recipe stays on the scan until you choose **Open recipe**. A push says it is done, unless you saw it end on the scan screen. You can switch it off as **Photo scan done** in [Notifications](/guide/notifications).
+
+A model on the owner's own server can take much longer than one in the cloud; that is normal ([how long](/operations/ai#a-model-on-your-own-network)).
+
+## When a scan does not work
+
+| You see | What to do |
+| --- | --- |
+| "We found no text on the photo" | Take a sharper photo in better light, or choose **Send the photos to the AI**. |
+| "Isn't answering right now" or "Took too long to answer" | Choose **Try again**. A local model loads first after a pause. |
+| "Is reading another recipe right now" | Wait a moment and choose **Try again**. If it is your own scan, **Go to the running scan**. |
+| The text in the field, with a note above it | The AI did not finish. Check the recognized text and choose **Import**. |
+| **Scan failed** in the bar at the bottom | Tap it to get the photos back, then scan again or choose the other way. |
+
+## Limits
+
+- Up to four pages, and one recipe per scan.
+- One scan at a time per person.
+- A finished scan waits up to a day to be taken. A restart of Rezepte loses it.
+- Text recognition reads German and English.
+- Safari needs version 16.4 or later.

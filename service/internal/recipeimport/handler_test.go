@@ -105,6 +105,7 @@ type draftBody struct {
 	Duplicate *struct {
 		Title string `json:"title"`
 	} `json:"duplicate"`
+	Cut bool `json:"cut"`
 }
 
 type problem struct {
@@ -276,6 +277,19 @@ func TestDraftFromText(t *testing.T) {
 	}
 }
 
+func TestDraftFromCutAnswerSaysCut(t *testing.T) {
+	h := newHandler(t, allowAll)
+	for file, want := range map[string]bool{"truncated.txt": true, "clean.txt": false, "chatter.txt": false} {
+		raw, err := os.ReadFile("testdata/ai-answers/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := decode[draftBody](t, h.post(t, map[string]string{"text": string(raw)})); d.Cut != want {
+			t.Errorf("%s: cut %v, want %v", file, d.Cut, want)
+		}
+	}
+}
+
 func TestDraftTextWithoutRecipe(t *testing.T) {
 	h := newHandler(t, allowAll)
 	wantProblem(t, h.post(t, map[string]string{"text": "hello"}), "body.text", "no_recipe_in_text")
@@ -392,9 +406,9 @@ func TestDraftSchemaSaysNullable(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	out, ok := doc.Components.Schemas["DraftOutputBody"]
+	out, ok := doc.Components.Schemas["DraftAnswer"]
 	if !ok {
-		t.Fatalf("no DraftOutputBody schema in %v", doc.Components.Schemas)
+		t.Fatalf("no DraftAnswer schema in %v", doc.Components.Schemas)
 	}
 	for _, name := range []string{"photo", "duplicate"} {
 		var obj, null bool

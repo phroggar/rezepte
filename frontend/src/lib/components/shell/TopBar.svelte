@@ -9,7 +9,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import BrandTab from '#lib/components/brand/BrandTab.svelte';
-	import { importDialog } from '#lib/import.svelte.js';
+	import { openImport } from '#lib/import.svelte.js';
 	import { listImport, startList } from '#lib/shopping/new-list.svelte.js';
 	import { invitations, invitationsLabel } from '#lib/shopping/invitations.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -174,7 +174,7 @@
 			{:else}
 				<ActionTicket
 					{importLabel}
-					onimport={() => (lists ? (listImport.open = true) : (importDialog.open = true))}
+					onimport={() => (lists ? (listImport.open = true) : openImport())}
 					{newLabel}
 					newIcon={lists ? ClipboardPenLine : NotebookPen}
 					newHref={lists ? undefined : resolve('/recipes/new')}

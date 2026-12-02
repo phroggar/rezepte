@@ -260,9 +260,9 @@
 								{#snippet children({ checked })}
 									<span
 										aria-hidden="true"
-										class="mt-0.5 size-4 shrink-0 rounded-full border {checked
+										class="mt-0.5 size-4 shrink-0 rounded-full {checked
 											? 'border-[5px] border-primary bg-surface'
-											: 'border-border bg-surface-elevated'}"
+											: 'border-[1.5px] border-text-muted/70 bg-surface-elevated'}"
 									></span>
 									<span class="flex flex-col">
 										<span class="text-body-sm font-semibold">{option.label}</span>
@@ -295,9 +295,9 @@
 								{#snippet children({ checked })}
 									<span
 										aria-hidden="true"
-										class="size-4 shrink-0 rounded-full border {checked
+										class="size-4 shrink-0 rounded-full {checked
 											? 'border-[5px] border-primary bg-surface'
-											: 'border-border bg-surface-elevated'}"
+											: 'border-[1.5px] border-text-muted/70 bg-surface-elevated'}"
 									></span>
 									{option.label}
 								{/snippet}

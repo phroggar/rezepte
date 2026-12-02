@@ -1,5 +1,7 @@
 import type { Snippet } from 'svelte';
 import { resolve } from '$app/paths';
+import { timers } from '#lib/recipe/timers.svelte.js';
+import { scanJobs } from '#lib/scan/jobs.svelte.js';
 import { load, save } from '#lib/storage.js';
 
 /**
@@ -58,6 +60,24 @@ export const shell = $state<{
  */
 export const bottomNav = $state({ docked: false, still: false, typing: false });
 
+/** How many players stand at the bottom: the timer player and the scan capsule. */
+export function playerCount(): number {
+	return (timers.list.length ? 1 : 0) + (scanJobs.shown ? 1 : 0);
+}
+
+/**
+ * Where a player at a phone's bottom sits (the cook-timer player, the scan
+ * capsule): as wide as the nav and just above it, floating or docked with
+ * it, or, without a nav, floating as the bar does at the top of a page.
+ */
+export function playerPlace(aboveNav: boolean): string {
+	return !aboveNav
+		? 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+env(safe-area-inset-bottom))]'
+		: bottomNav.docked
+			? 'inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+			: 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+0.95*(4rem+env(safe-area-inset-bottom))+env(safe-area-inset-bottom)+0.5rem)]';
+}
+
 /** The places the phone's bottom nav can mark as current. */
 export type NavPlace = 'recipes' | 'lists' | 'you';
 
@@ -83,6 +103,7 @@ export const NAV_PLACES: Record<string, NavPlace | null> = {
 	'/plans/new': 'lists',
 	'/plans/[id]': 'lists',
 	'/settings': 'you',
+	'/settings/ai': 'you',
 	'/settings/api': 'you',
 	'/settings/mail': 'you',
 	'/settings/notifications': 'you',

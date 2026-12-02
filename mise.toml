@@ -46,6 +46,12 @@ RZP_DOCS_USER_PORT   = "{{ 4001 + (vars.REZEPTE_PORT_OFFSET | default(value='0')
 RZP_DEX_PORT         = "{{ 5556 + (vars.REZEPTE_PORT_OFFSET | default(value='0') | int) * 100 }}"
 RZP_MAILPIT_SMTP_PORT = "{{ 1025 + (vars.REZEPTE_PORT_OFFSET | default(value='0') | int) * 100 }}"
 RZP_MAILPIT_UI_PORT   = "{{ 8025 + (vars.REZEPTE_PORT_OFFSET | default(value='0') | int) * 100 }}"
+# The model the photo scan talks to in `mise run demo` and `mise run ai:eval`:
+# Ollama as `mise run ai:up` starts it. A personal mise.local.toml may point
+# these at another machine.
+RZP_AI_URL   = "http://localhost:11434/v1"
+RZP_AI_MODEL = "gemma4:e4b"
+RZP_AI_NAME  = "Gemma"
 
 [tasks.setup]
 description = "Install all dependencies"
@@ -153,6 +159,10 @@ run = 'git lfs pull --include="assets/demo-photos/**" --exclude=""'
 description = "Rebuild the photos demo mode embeds from the originals in assets/demo-photos"
 depends = ["demo-photos:pull"]
 run = "cd service && go run ./cmd/demo-photos -src ../assets/demo-photos -dst internal/demo/photos"
+
+[tasks."ai:eval"]
+description = "Measure an AI model on the recipe pages in service/internal/ai/testdata/eval: mise run ai:eval -- --base-url URL --model ID [--key K] [--mode photo|text] [--all]; --base-url, --model and --key default to RZP_AI_URL, RZP_AI_MODEL and RZP_AI_KEY"
+run = "cd service && go run ./cmd/aieval"
 
 [tasks."demo-avatars"]
 description = "Rebuild the avatars demo mode embeds from the originals in assets/demo-avatars/seed"

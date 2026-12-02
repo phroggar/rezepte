@@ -894,6 +894,7 @@ test('a phone reaches the settings pages and sign-out through the contents sheet
 		'People',
 		'Email',
 		'Sign-in',
+		'AI',
 		'Import & export'
 	]);
 	await expect(sheet.getByRole('link', { name: 'Profile' })).toHaveAttribute(

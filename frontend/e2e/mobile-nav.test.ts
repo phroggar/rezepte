@@ -155,6 +155,7 @@ test('You shows who is signed in and reaches the settings pages', async ({ page 
 		'People',
 		'Email',
 		'Sign-in',
+		'AI',
 		'Import & export'
 	]);
 	// The pages for everyone stand apart from the account's own.
@@ -162,6 +163,7 @@ test('You shows who is signed in and reaches the settings pages', async ({ page 
 		'People',
 		'Email',
 		'Sign-in',
+		'AI',
 		'Import & export'
 	]);
 

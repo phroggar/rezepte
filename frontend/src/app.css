@@ -113,6 +113,13 @@
 	   the wordmark's own ink. */
 	--color-scene-ink: #7c3d0a;
 	--color-scene-muted: #756554;
+	/* The AI palette: the conic glow around whatever an AI is working on,
+	   in this order. Only for "an AI is working", never a state or a kind. */
+	--color-ai-1: #f59e3b;
+	--color-ai-2: #e8a5a0;
+	--color-ai-3: #b8a9e0;
+	--color-ai-4: #8fc1b5;
+	--color-ai-5: #f2c66d;
 
 	--radius-sm: 10px;
 	--radius-md: 12px;
@@ -339,6 +346,17 @@
 			box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-success-foreground) 0%, transparent);
 		}
 	}
+	/* A label making room for the icon that joins it (the check of a
+	   finished scan's "Open recipe"): it starts where it stood alone, centered
+	   in the button whose room for the icon was always there, and steps
+	   aside by half that room (`--room`). Only a transform, so nothing moves. */
+	--animate-make-room: make-room 320ms var(--ease-glide) both;
+
+	@keyframes make-room {
+		from {
+			translate: calc(var(--room, 0px) / -2) 0;
+		}
+	}
 
 	--text-label: 11px;
 	--text-label--line-height: 1.2;
@@ -456,6 +474,11 @@
 	--color-user-teal-foreground: #9fd0cd;
 	--color-user-slate: #2b2f36;
 	--color-user-slate-foreground: #bfc6d4;
+	--color-ai-1: #d98a3a;
+	--color-ai-2: #c98d89;
+	--color-ai-3: #9d8fc6;
+	--color-ai-4: #79a89c;
+	--color-ai-5: #d4ab5a;
 	--shadow-card: none;
 	--shadow-cover: none;
 	--shadow-cta: none;
@@ -519,6 +542,11 @@
 		--color-user-teal-foreground: #9fd0cd;
 		--color-user-slate: #2b2f36;
 		--color-user-slate-foreground: #bfc6d4;
+		--color-ai-1: #d98a3a;
+		--color-ai-2: #c98d89;
+		--color-ai-3: #9d8fc6;
+		--color-ai-4: #79a89c;
+		--color-ai-5: #d4ab5a;
 		--shadow-card: none;
 		--shadow-cover: none;
 		--shadow-cta: none;
@@ -753,7 +781,8 @@
  * by the box, and only where more is out of sight (`scrollFades` in
  * `#lib/ui/scroll-fades.ts` sets `data-above` / `data-below`). On the box
  * around the scroller; `--fade-top`, `--fade-bottom` and `--fade-right` place
- * the fades on the scroll area (right stops short of the scrollbar), and
+ * the fades on the scroll area (right stops short of the scrollbar),
+ * `--fade-size` is the top fade's run past the padding (16px), and
  * `--fade-ground` is the box's background. The top fade is solid over the
  * scroller's top padding (`--fade-solid`, set by `scrollFades`) and 4px
  * past it, square-cornered, so no sliver of a line scrolled off (or of its
@@ -774,7 +803,7 @@
 
 	&::before {
 		top: var(--fade-top, 0px);
-		height: calc(var(--fade-solid, 0px) + 16px);
+		height: calc(var(--fade-solid, 0px) + var(--fade-size, 16px));
 		background: linear-gradient(
 			var(--fade-ground, var(--color-surface-elevated)) calc(var(--fade-solid, 0px) + 4px),
 			transparent
@@ -920,13 +949,14 @@
 	animation: none;
 }
 
-/* The phone's bar and the timer player stay above the gliding cards too:
-   their own names give them pictures of their own, but in Safari those
-   lay under the cards' and the cards slid across the bar. The desktop top
-   bar has its name for a page change (below). */
+/* The phone's bar, the timer player and the scan capsule stay above the
+   gliding cards too: their own names give them pictures of their own, but
+   in Safari those lay under the cards' and the cards slid across the bar.
+   The desktop top bar has its name for a page change (below). */
 ::view-transition-group(top-bar),
 ::view-transition-group(bottom-nav),
 ::view-transition-group(timers),
+::view-transition-group(scan-capsule),
 ::view-transition-group(recipe-bar) {
 	z-index: 2;
 }
@@ -1477,4 +1507,153 @@ body {
 @utility clamp-descenders {
 	padding-bottom: 0.08em;
 	margin-bottom: -0.08em;
+}
+
+/*
+ * The AI glow: the AI palette turning around a box while an AI works on
+ * what it shows (the scan's card, the photo on a phone). The box's padding
+ * is the visible rim; a blurred copy behind it is the halo, quieter in dark,
+ * where the light stops glared. Reduced motion never starts the turn.
+ */
+@property --ai-angle {
+	syntax: '<angle>';
+	initial-value: 0deg;
+	inherits: false;
+}
+
+@keyframes ai-turn {
+	to {
+		--ai-angle: 360deg;
+	}
+}
+
+@utility ai-glow {
+	position: relative;
+	isolation: isolate;
+
+	&::before,
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: conic-gradient(
+			from var(--ai-angle),
+			var(--color-ai-1),
+			var(--color-ai-2),
+			var(--color-ai-3),
+			var(--color-ai-4),
+			var(--color-ai-5),
+			var(--color-ai-1)
+		);
+		animation: ai-turn 3s linear infinite;
+	}
+	&::after {
+		inset: -4px;
+		filter: blur(18px);
+		opacity: 0.75;
+	}
+	@variant dark {
+		&::after {
+			opacity: 0.5;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		&::before,
+		&::after {
+			animation: none;
+		}
+	}
+}
+
+/*
+ * The AI glow as a hollow ring, for a glow that leaves its box: the scan's
+ * glow travels from the recipe to "Open recipe" when the scan is done. The
+ * rim is the conic palette masked to the padding; a blurred copy of the
+ * ring in a parent (`blur-*`) makes the halo, since a mask on the blurred
+ * element itself would cut the blur off at the rim.
+ */
+@utility ai-ring {
+	padding: 3px;
+	border-radius: inherit;
+	background: conic-gradient(
+		from var(--ai-angle),
+		var(--color-ai-1),
+		var(--color-ai-2),
+		var(--color-ai-3),
+		var(--color-ai-4),
+		var(--color-ai-5),
+		var(--color-ai-1)
+	);
+	/* Alpha only: the content box cut out of the whole. */
+	mask:
+		linear-gradient(black 0 0) content-box exclude,
+		linear-gradient(black 0 0);
+	animation: ai-turn 3s linear infinite;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+/*
+ * A done action arriving ("Open recipe" once a scan is done): it keeps the
+ * primary fill until the AI's glow has landed on it (`--arrive`, set on the
+ * button), then turns success at once, as the save button does, while one
+ * success ring spreads out of it. No tween: amber into green passes through
+ * olive. A utility, not a theme token: a token's `var(--arrive)` would
+ * resolve on the root, where it is unset. Reduced motion shows the green.
+ */
+@keyframes hold-primary {
+	from,
+	to {
+		background-color: var(--color-primary);
+	}
+}
+
+@utility done-arrive {
+	animation:
+		hold-primary var(--arrive) step-end,
+		saved-ring 420ms var(--ease-glide) var(--arrive) both;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+/*
+ * The flowing line: a step at work, in the stepper and on the tally's lit
+ * cell. Warm for text recognition; `flow-line-ai` turns it to the AI
+ * palette for the AI's own work. Reduced motion holds it still.
+ */
+@keyframes flow-line {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: 0 0;
+	}
+}
+
+@utility flow-line {
+	background: linear-gradient(
+		90deg,
+		var(
+			--flow-colors,
+			var(--color-primary),
+			var(--color-accent),
+			var(--color-primary),
+			var(--color-accent)
+		)
+	);
+	background-size: 200% 100%;
+	animation: flow-line 1.6s linear infinite;
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+@utility flow-line-ai {
+	--flow-colors:
+		var(--color-ai-1), var(--color-ai-2), var(--color-ai-3), var(--color-ai-4), var(--color-ai-5),
+		var(--color-ai-1);
 }

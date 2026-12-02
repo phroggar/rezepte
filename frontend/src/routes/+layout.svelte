@@ -19,7 +19,7 @@
 	import '#lib/push.svelte.js';
 	import { palette } from '#lib/palette.svelte.js';
 	import { loadUpdateStatus } from '#lib/update.svelte.js';
-	import { navPlace } from '#lib/shell.svelte.js';
+	import { navPlace, playerCount } from '#lib/shell.svelte.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import { pageTransition } from '#lib/page-transition.js';
 	import { arrive } from '#lib/arrival.js';
@@ -57,6 +57,10 @@
 	const dock = $derived(!bare && narrow.current && navPlace(page.route.id, page.error !== null));
 	/** Clear of the nav, in its own units: its height (4rem and the safe area), its lift and a gap. */
 	const dockClear = 'calc(5.25rem + env(safe-area-inset-bottom))';
+	// The timer player and the scan capsule above it: the toasts clear both,
+	// one player's height and gap (52px) for the second.
+	const players = $derived(bare ? 0 : playerCount());
+	const stacked = $derived(players > 1 ? 52 : 0);
 
 	// app.html ships a static lang attribute; the real locale is only known
 	// once Paraglide has resolved it. Screen readers and spell checking read
@@ -178,8 +182,8 @@
 	action button. Only the properties sonner sets carry it.
 -->
 <!-- A running timer's player sits at the bottom of a phone, above the nav
-     where there is one, and from `md` at the bottom right; the toasts stack
-     above it instead of on it, and above the phone's nav without one: an
+     where there is one, and from `md` at the bottom right, with the scan
+     capsule above it; the toasts stack above both instead of on them, and above the phone's nav without one: an
      undo toast lay over the nav for its whole life. The action's hit area
      grows into the toast's padding to a finger's 44px. While a dialog or
      sheet is open on a phone they show at the top, below the notch: at the
@@ -187,15 +191,15 @@
      "Fertig" would land on one. -->
 <Toaster
 	position={sheetUp ? 'top-center' : undefined}
-	offset={timers.list.length && !bare
-		? { bottom: dock ? '140px' : '84px', right: '24px' }
+	offset={players
+		? { bottom: `${(dock ? 140 : 84) + stacked}px`, right: '24px' }
 		: dock
 			? { bottom: dockClear }
 			: undefined}
 	mobileOffset={sheetUp
 		? { top: 'calc(16px + env(safe-area-inset-top))' }
-		: timers.list.length && !bare
-			? { bottom: dock ? '140px' : '68px' }
+		: players
+			? { bottom: `${(dock ? 140 : 68) + stacked}px` }
 			: dock
 				? { bottom: dockClear }
 				: undefined}

@@ -35,7 +35,7 @@ export default defineConfig({
 			name: 'mobile',
 			use: { ...devices['Pixel 7'] },
 			testIgnore:
-				/(cook-timers|notifications|tokens|source|locale|required-fields|transfer|sign-in-settings|smoke|titles|icons|lightbox-window|top-bar|public-shares|link-preview)\.test\.ts/
+				/(cook-timers|notifications|tokens|source|locale|required-fields|transfer|sign-in-settings|smoke|titles|icons|lightbox-window|top-bar|public-shares|link-preview|ai-settings)\.test\.ts/
 		},
 		// Safari draws the recipe card differently enough (fonts, pictures,
 		// canvas size) to deserve its own run, and focuses no button on click,
@@ -44,7 +44,7 @@ export default defineConfig({
 		{
 			name: 'webkit',
 			use: iPhone,
-			testMatch: /(share-image|share-pdf|step-times)\.test\.ts/
+			testMatch: /(share-image|share-pdf|step-times|scan|scan-capsule)\.test\.ts/
 		},
 		// Safari 26.4 lays the overview out with native `grid-lanes`, the path
 		// the Chromium projects (the JS fallback) never exercise, and scrolls

@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import { Dialog } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -38,6 +39,7 @@
 		onsubmit,
 		title,
 		lead,
+		quietLead = false,
 		error,
 		rule,
 		problem,
@@ -53,12 +55,19 @@
 		canSubmit,
 		busy = false,
 		actions = true,
+		back,
+		note,
 		children
 	}: {
 		value?: string;
 		onsubmit: (event: SubmitEvent) => void;
 		title: string;
 		lead: string;
+		/**
+		 * On a phone the lead is for screen readers only: the scan's pages,
+		 * where the add tile says the same and the choice needs the room.
+		 */
+		quietLead?: boolean;
 		/** Shown in place of the lead. */
 		error: string | null;
 		/** The field's schema rule: a `maxLength` draws its line and count. */
@@ -74,11 +83,16 @@
 		disabled: boolean;
 		cancelLabel: string;
 		oncancel: () => void;
-		submitLabel: string;
+		/** Without one the row holds only Cancel (the scan's photo picker). */
+		submitLabel?: string;
 		canSubmit: boolean;
 		busy?: boolean;
 		/** False hides the submit row (the recipe import's duplicate notice has its own). */
 		actions?: boolean;
+		/** A back arrow before the title (the scan's pages, back to the picker). */
+		back?: { label: string; onclick: () => void };
+		/** A line above the phone sheet's submit (where a scan's data goes). */
+		note?: Snippet;
 		/** Everything below the lead, given the field and the dialog's submit row. */
 		children: Snippet<[field: Snippet, row: Snippet]>;
 	} = $props();
@@ -151,9 +165,11 @@
 {#snippet buttons()}
 	<div class="flex justify-end gap-2 {sheet ? '' : 'mt-4'}">
 		<Button variant="ghost" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
-		<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
-			{submitLabel}
-		</Button>
+		{#if submitLabel}
+			<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
+				{submitLabel}
+			</Button>
+		{/if}
 	</div>
 {/snippet}
 
@@ -166,7 +182,20 @@
 		data-sheet-body={sheet || undefined}
 		class={sheet ? 'min-h-0 flex-1 overflow-y-auto px-5 pb-4' : ''}
 	>
-		<Dialog.Title class="font-display text-heading font-medium">{title}</Dialog.Title>
+		<div class="flex items-center gap-1">
+			{#if back}
+				<button
+					id="scan-back"
+					type="button"
+					aria-label={back.label}
+					onclick={back.onclick}
+					class="relative -ml-2 grid size-9 shrink-0 place-items-center rounded-full text-text before:absolute before:-inset-1 hover:bg-background focus-visible:outline-2 focus-visible:outline-primary"
+				>
+					<ChevronLeft class="size-5" aria-hidden="true" />
+				</button>
+			{/if}
+			<Dialog.Title class="font-display text-heading font-medium">{title}</Dialog.Title>
+		</div>
 		{#if error}
 			<p
 				in:slide={{ duration: DURATION, easing: cubicOut }}
@@ -176,11 +205,17 @@
 				{error}
 			</p>
 		{:else}
-			<Dialog.Description class="mt-1 text-body-sm text-text-muted">{lead}</Dialog.Description>
+			<Dialog.Description
+				class="mt-1 text-body-sm text-text-muted {quietLead ? 'max-md:sr-only' : ''}"
+				>{lead}</Dialog.Description
+			>
 		{/if}
 		{@render children(field, row)}
 	</div>
-	{#if sheet && actions}
-		<div class="shrink-0 border-t border-border px-5 pt-3 pb-5">{@render buttons()}</div>
+	{#if sheet && actions && submitLabel}
+		<div class="shrink-0 border-t border-border px-5 pt-3 pb-5">
+			{#if note}<div class="mb-2.5">{@render note()}</div>{/if}
+			{@render buttons()}
+		</div>
 	{/if}
 </form>

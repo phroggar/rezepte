@@ -4,9 +4,10 @@
 	import { page } from '$app/state';
 	import { session } from '#lib/auth.svelte.js';
 	import { invitations } from '#lib/shopping/invitations.svelte.js';
-	import { bottomNav, navPlace } from '#lib/shell.svelte.js';
+	import { bottomNav, navPlace, playerCount } from '#lib/shell.svelte.js';
 	import TimerIndicator from '#lib/components/timer/TimerIndicator.svelte';
-	import { timers } from '#lib/recipe/timers.svelte.js';
+	import ScanCapsule from '#lib/components/scan/ScanCapsule.svelte';
+	import { scanJobs } from '#lib/scan/jobs.svelte.js';
 	import BottomNav from './BottomNav.svelte';
 	import TopBar from './TopBar.svelte';
 	import { isField } from './typing';
@@ -19,10 +20,14 @@
 	const withNav = $derived(place !== null);
 	// A running timer's player sits above the phone's nav (or the bottom
 	// edge), and from `md` in the bottom right corner: the page ends above it.
+	// The scan capsule stacks above it, one player's height and gap more.
+	const players = $derived(playerCount());
 	const bottom = $derived(
-		timers.list.length > 0
-			? `md:pb-24 ${withNav ? 'pb-36' : 'pb-24'}`
-			: `md:pb-8 ${withNav ? 'pb-20' : 'pb-10'}`
+		players === 2
+			? `md:pb-[9.25rem] ${withNav ? 'pb-[12.25rem]' : 'pb-[9.25rem]'}`
+			: players === 1
+				? `md:pb-24 ${withNav ? 'pb-36' : 'pb-24'}`
+				: `md:pb-8 ${withNav ? 'pb-20' : 'pb-10'}`
 	);
 
 	// The nav dot: on mount, on sign-in and whenever the tab comes back.
@@ -37,14 +42,22 @@
 	});
 </script>
 
+<!-- A window that never hid (a laptop beside the phone) learns of a scan
+     started elsewhere when it gets the focus back. -->
 <svelte:window
+	onfocus={() => {
+		if (session.user) void scanJobs.refresh();
+	}}
 	onfocusin={(event) => (bottomNav.typing = isField(event.target))}
 	onfocusout={() => (bottomNav.typing = false)}
 />
 
 <svelte:document
 	onvisibilitychange={() => {
-		if (!document.hidden && session.user) void invitations.refresh();
+		if (!document.hidden && session.user) {
+			void invitations.refresh();
+			void scanJobs.refresh();
+		}
 	}}
 />
 
@@ -53,6 +66,7 @@
 	{@render children()}
 </main>
 <TimerIndicator aboveNav={withNav} />
+<ScanCapsule aboveNav={withNav} />
 {#if place}
 	<BottomNav {place} />
 {/if}

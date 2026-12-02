@@ -9,7 +9,7 @@
 	import TimerBanner from './TimerBanner.svelte';
 	import TimerRow from './TimerRow.svelte';
 	import TimerSummary from './TimerSummary.svelte';
-	import { bottomNav } from '#lib/shell.svelte.js';
+	import { bottomNav, playerPlace } from '#lib/shell.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { byEnding } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
@@ -32,13 +32,7 @@
 	// just above it, floating (the bar at 95%, lifted) or docked, and moving
 	// with its morph. Without a nav it floats as the bar does at the top of a
 	// page, and never docks: on the edge it read as a bar docked there.
-	const place = $derived(
-		!aboveNav
-			? 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+env(safe-area-inset-bottom))]'
-			: bottomNav.docked
-				? 'inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
-				: 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+0.95*(4rem+env(safe-area-inset-bottom))+env(safe-area-inset-bottom)+0.5rem)]'
-	);
+	const place = $derived(playerPlace(aboveNav));
 	// The player rises in when the first timer starts and fades when the last
 	// one ends; a page that loads with timers running shows it at once, since
 	// the block is there from the first render.

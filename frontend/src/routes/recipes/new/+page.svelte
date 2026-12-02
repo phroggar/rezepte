@@ -43,6 +43,7 @@
 	function announce(draft: ImportedDraft | null) {
 		if (draft?.photoFailed) toast.error(m.import_photo_failed());
 		if (draft?.draft.truncated) toast(m.import_truncated());
+		if (draft?.draft.cut) toast(m.import_cut());
 	}
 
 	const first = takeDraft();

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"strings"
@@ -29,20 +30,31 @@ var (
 
 // ProviderError is a 4xx or 5xx answer, wrapped in ErrRefused.
 type ProviderError struct {
+	// Status is 0 for an error sent inside a stream that began with 200.
 	Status  int
 	Message string
 }
 
 func (e *ProviderError) Error() string {
+	if e.Status == 0 {
+		return "provider answered: " + e.Message
+	}
 	return fmt.Sprintf("provider answered %d: %s", e.Status, e.Message)
 }
 
 // firstByteTimeout applies until the first byte of the response body: a
 // local model reads photos silently for minutes. idleTimeout applies after.
+// streamTimeout caps the whole stream: a provider that only sends
+// keep-alives would otherwise hold a scan slot forever.
 var (
 	firstByteTimeout = 30 * time.Minute
 	idleTimeout      = 10 * time.Minute
+	streamTimeout    = 2 * time.Hour
 )
+
+// awsMetadataV6 is the EC2 metadata service's IPv6 address: not link-local,
+// but as much a cloud metadata endpoint as 169.254.169.254.
+var awsMetadataV6 = net.ParseIP("fd00:ec2::254")
 
 const (
 	maxAnswer  = 64 << 10
@@ -67,10 +79,14 @@ type Request struct {
 
 // Client talks to OpenAI-compatible chat completion endpoints.
 type Client struct {
-	http     *http.Client
-	mu       sync.Mutex
-	noEffort map[string]bool // base URL + model id that reject reasoning_effort
+	http    *http.Client
+	mu      sync.Mutex
+	refused map[string]map[string]bool // base URL + model id → optional fields the provider refused
 }
+
+// optional are request fields a provider may refuse: a 400 that names one
+// drops it for that base URL and model until a restart.
+var optional = []string{"reasoning_effort", "temperature"}
 
 // NewClient returns a client that uses no proxy, follows no redirect and
 // refuses link-local addresses (cloud metadata). Loopback and private
@@ -82,7 +98,7 @@ func NewClient() *Client {
 			Transport:     &http.Transport{DialContext: dialer.DialContext, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 30 * time.Second},
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		noEffort: map[string]bool{},
+		refused: map[string]map[string]bool{},
 	}
 }
 
@@ -91,7 +107,7 @@ func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return fmt.Errorf("split %q: %w", address, err)
 	}
-	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.Equal(awsMetadataV6) {
 		return fmt.Errorf("refusing link-local address %s", host)
 	}
 	return nil
@@ -116,7 +132,7 @@ type chatRequest struct {
 	Model           string        `json:"model"`
 	Messages        []chatMessage `json:"messages"`
 	Stream          bool          `json:"stream"`
-	Temperature     float64       `json:"temperature"`
+	Temperature     *float64      `json:"temperature,omitempty"`
 	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
 }
 
@@ -132,26 +148,44 @@ type chatChunk struct {
 }
 
 // Stream sends req to m and reads the streamed answer. It returns the whole
-// content with a leading <think> block stripped, calls onDelta per content
-// chunk after stripping, and onAlive for every line that carries no content.
-func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(string), onAlive func()) (string, error) {
+// content with a leading <think> block stripped and calls onDelta per content
+// chunk after stripping. Reasoning deltas are dropped.
+func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(string)) (string, error) {
 	key := m.BaseURL + "\x00" + m.ModelID
-	c.mu.Lock()
-	effort := !c.noEffort[key]
-	c.mu.Unlock()
-	out, err := c.stream(ctx, m, req, effort, onDelta, onAlive)
-	var pe *ProviderError
-	if effort && errors.As(err, &pe) && pe.Status == http.StatusBadRequest && strings.Contains(pe.Message, "reasoning_effort") {
+	for {
 		c.mu.Lock()
-		c.noEffort[key] = true
+		skip := maps.Clone(c.refused[key])
 		c.mu.Unlock()
-		return c.stream(ctx, m, req, false, onDelta, onAlive)
+		out, err := c.stream(ctx, m, req, skip, onDelta)
+		name := refusedField(err, skip)
+		if name == "" {
+			return out, err
+		}
+		c.mu.Lock()
+		if c.refused[key] == nil {
+			c.refused[key] = map[string]bool{}
+		}
+		c.refused[key][name] = true
+		c.mu.Unlock()
 	}
-	return out, err
 }
 
-func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, onDelta func(string), onAlive func()) (string, error) {
-	body, err := json.Marshal(chatBody(m, req, effort))
+// refusedField names the optional field a 400 complains about, if it was sent.
+func refusedField(err error, skip map[string]bool) string {
+	var pe *ProviderError
+	if !errors.As(err, &pe) || pe.Status != http.StatusBadRequest {
+		return ""
+	}
+	for _, f := range optional {
+		if !skip[f] && strings.Contains(pe.Message, f) {
+			return f
+		}
+	}
+	return ""
+}
+
+func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[string]bool, onDelta func(string)) (string, error) {
+	body, err := json.Marshal(chatBody(m, req, skip))
 	if err != nil {
 		return "", fmt.Errorf("encode chat request: %w", err)
 	}
@@ -160,8 +194,11 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, 
 	rctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(firstByteTimeout, func() { timedOut.Store(true); cancel() })
+	timeout := func() { timedOut.Store(true); cancel() }
+	timer := time.AfterFunc(firstByteTimeout, timeout)
 	defer timer.Stop()
+	total := time.AfterFunc(streamTimeout, timeout)
+	defer total.Stop()
 	fail := func(err error, otherwise error) error {
 		if ctx.Err() != nil {
 			return fmt.Errorf("ai stream: %w", ctx.Err())
@@ -173,7 +210,7 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, 
 		return fmt.Errorf("%w: %w", otherwise, err)
 	}
 
-	hreq, err := http.NewRequestWithContext(rctx, http.MethodPost, m.BaseURL+"/chat/completions", bytes.NewReader(body))
+	hreq, err := http.NewRequestWithContext(rctx, http.MethodPost, endpoint(m.BaseURL, "/chat/completions"), bytes.NewReader(body))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
@@ -207,11 +244,10 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, 
 		}
 		var chunk chatChunk
 		if !ok || json.Unmarshal([]byte(data), &chunk) != nil {
-			onAlive() // blank lines, comments, event names
-			continue
+			continue // blank lines, comments, event names
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
-			return "", fmt.Errorf("%w: %w", ErrRefused, providerError(resp.StatusCode, []byte(data)))
+			return "", fmt.Errorf("%w: %w", ErrRefused, providerError(0, []byte(data)))
 		}
 		var text string
 		for _, ch := range chunk.Choices {
@@ -223,8 +259,6 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, 
 		}
 		if d != "" {
 			onDelta(d)
-		} else {
-			onAlive()
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -242,7 +276,7 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, effort bool, 
 	return t.text(), nil
 }
 
-func chatBody(m Model, req Request, effort bool) chatRequest {
+func chatBody(m Model, req Request, skip map[string]bool) chatRequest {
 	parts := make([]contentPart, 0, len(req.User))
 	for _, p := range req.User {
 		if p.Image != nil {
@@ -257,8 +291,12 @@ func chatBody(m Model, req Request, effort bool) chatRequest {
 	if req.System != "" {
 		msgs = append(msgs, chatMessage{Role: "system", Content: req.System})
 	}
-	cr := chatRequest{Model: m.ModelID, Messages: append(msgs, chatMessage{Role: "user", Content: parts}), Stream: true, Temperature: 0.2}
-	if effort {
+	cr := chatRequest{Model: m.ModelID, Messages: append(msgs, chatMessage{Role: "user", Content: parts}), Stream: true}
+	if !skip["temperature"] {
+		t := 0.2 // reading a page wants no invention
+		cr.Temperature = &t
+	}
+	if !skip["reasoning_effort"] {
 		cr.ReasoningEffort = "none"
 	}
 	return cr
@@ -359,19 +397,4 @@ func (f *thinkFilter) text() string {
 		return ""
 	}
 	return f.raw.String()[f.start:]
-}
-
-// StripThink removes a leading <think>…</think> block and the whitespace
-// after it. An unclosed leading block leaves nothing. Stream applies it
-// already.
-func StripThink(s string) string {
-	t := strings.TrimLeft(s, " \t\r\n")
-	if !strings.HasPrefix(t, openThink) {
-		return s
-	}
-	_, after, ok := strings.Cut(t[len(openThink):], closeThink)
-	if !ok {
-		return ""
-	}
-	return strings.TrimLeft(after, " \t\r\n")
 }

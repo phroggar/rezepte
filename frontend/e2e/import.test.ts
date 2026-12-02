@@ -57,7 +57,8 @@ const linkedSoup: RecipeDraft = {
 		title: 'Linked soup',
 		createdBy: { id: 'u', username: 'mila', displayName: 'Mila', color: 'sage', avatarId: null }
 	},
-	truncated: false
+	truncated: false,
+	cut: false
 };
 
 test('pasted text becomes a recipe with a checked ingredient', async ({ page }) => {

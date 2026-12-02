@@ -28,6 +28,10 @@
           "keySet": {
             "type": "boolean"
           },
+          "local": {
+            "description": "True when the base URL is on the owner's own network, as in get-settings",
+            "type": "boolean"
+          },
           "model": {
             "type": "string"
           },
@@ -39,7 +43,8 @@
           "name",
           "baseUrl",
           "model",
-          "keySet"
+          "keySet",
+          "local"
         ],
         "type": "object"
       },
@@ -1453,43 +1458,21 @@
         ],
         "type": "object"
       },
-      "DraftInputBody": {
+      "DraftAnswer": {
         "additionalProperties": false,
         "properties": {
           "$schema": {
             "description": "A URL to the JSON Schema for this object.",
             "examples": [
-              "https://example.com/api/v1/schemas/DraftInputBody.json"
+              "https://example.com/api/v1/schemas/DraftAnswer.json"
             ],
             "format": "uri",
             "readOnly": true,
             "type": "string"
           },
-          "text": {
-            "description": "A recipe copied as plain text; give this or url",
-            "maxLength": 65536,
-            "type": "string"
-          },
-          "url": {
-            "description": "Address of a recipe page; give this or text",
-            "maxLength": 2000,
-            "pattern": "^https?://",
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "DraftOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/v1/schemas/DraftOutputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
+          "cut": {
+            "description": "The text broke off before its end, as an AI answer that stopped early does: check the last lines",
+            "type": "boolean"
           },
           "duplicate": {
             "description": "A recipe already imported from this page; null when there is none",
@@ -1542,8 +1525,35 @@
           "suggestedTags",
           "photo",
           "duplicate",
-          "truncated"
+          "truncated",
+          "cut"
         ],
+        "type": "object"
+      },
+      "DraftInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DraftInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "text": {
+            "description": "A recipe copied as plain text; give this or url",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "url": {
+            "description": "Address of a recipe page; give this or text",
+            "maxLength": 2000,
+            "pattern": "^https?://",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "DraftReview": {
@@ -1797,6 +1807,7 @@
               "own_address",
               "no_pending_address",
               "mail_off",
+              "ai_off",
               "needs_password",
               "env_locked",
               "public_url_missing",
@@ -5302,6 +5313,42 @@
         ],
         "type": "object"
       },
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "h": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "w": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "type": "object"
+      },
       "RetimeShareInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5331,6 +5378,113 @@
         },
         "required": [
           "days"
+        ],
+        "type": "object"
+      },
+      "ScanJob": {
+        "additionalProperties": false,
+        "properties": {
+          "finishedAt": {
+            "description": "Null while running",
+            "oneOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "description": "What went to the model: the photos or the recognized text",
+            "enum": [
+              "photo",
+              "text"
+            ],
+            "type": "string"
+          },
+          "photos": {
+            "description": "How many pages it holds, served under photos/{n}",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why it failed: unreachable, refused, timeout or no-recipe-in-text; null otherwise",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regions": {
+            "description": "Each page's framed region, null for the whole page",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Region"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The title the answer reads as so far while running, the draft's title once done",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "title",
+          "startedAt",
+          "finishedAt",
+          "reason",
+          "photos",
+          "mode",
+          "regions"
+        ],
+        "type": "object"
+      },
+      "ScanStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ScanStarted.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -6484,6 +6638,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "local": {
+            "description": "True when the tested address is on the owner's own network",
+            "type": "boolean"
+          },
           "message": {
             "description": "The provider's message, for refused",
             "type": "string"
@@ -6512,7 +6670,8 @@
           }
         },
         "required": [
-          "ok"
+          "ok",
+          "local"
         ],
         "type": "object"
       },
@@ -12074,7 +12233,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DraftOutputBody"
+                  "$ref": "#/components/schemas/DraftAnswer"
                 }
               }
             },
@@ -12249,6 +12408,485 @@
           }
         ],
         "summary": "The photo a draft found, while its token lasts",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipe-drafts/scans": {
+      "get": {
+        "operationId": "list-recipe-scans",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScanJob"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Your scans that run or wait to be taken",
+        "tags": [
+          "recipes"
+        ]
+      },
+      "post": {
+        "description": "Starts a job that asks the owner's AI model to read the pages and answers its id at once. 422 says `ai_off` without an AI model, else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
+        "operationId": "start-recipe-scan",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "mode": {
+                  "contentType": "text/plain"
+                },
+                "photo": {
+                  "contentType": "application/octet-stream"
+                },
+                "region": {
+                  "contentType": "text/plain"
+                },
+                "text": {
+                  "contentType": "text/plain"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "mode": {
+                    "description": "photo sends the photos to the image model, text sends only text",
+                    "type": "string"
+                  },
+                  "photo": {
+                    "items": {
+                      "contentEncoding": "binary",
+                      "contentMediaType": "application/octet-stream",
+                      "description": "1 to 4 pages in order, JPEG, PNG or WebP, each at most 4 MiB; text mode only keeps them",
+                      "format": "binary",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "region": {
+                    "description": "Per photo, in order: the framed part as x,y,w,h fractions of the upright page (w and h at least 0.1), 0,0,1,1 for the whole page. Photo mode sends the model only that part; the job keeps the whole photo. Give one per photo or none.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "text": {
+                    "description": "The recognized text of every page, at most 65,536 characters; required in text mode",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Read photographed recipe pages in the background",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipe-drafts/scans/{id}": {
+      "delete": {
+        "operationId": "delete-recipe-scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Cancel or discard a scan",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipe-drafts/scans/{id}/events": {
+      "get": {
+        "description": "A Server-Sent Events stream: while the scan runs, first one `event: preview` with the draft the model's answer reads as so far (if any), then a new `event: preview` whenever a line of the answer completes and changes it; its JSON data is the draft as `create-recipe-draft` answers it, read by the same parser from the complete lines so far, without a photo or duplicate, plus `servingsRead`, false while `recipe.servings` is the default because no line named them yet. Then a `: ping` comment every 5 seconds, and exactly one final `event: draft` (the JSON of `create-recipe-draft`) or `event: error` whose JSON data carries `reason`: `unreachable`, `refused`, `timeout` or `no-recipe-in-text`. A finished scan answers its final event at once. Closing the stream does not stop the scan; the stream ends without a final event when the scan is deleted or the server shuts down.",
+        "operationId": "watch-recipe-scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The event stream"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Follow a scan",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/v1/recipe-drafts/scans/{id}/photos/{n}": {
+      "get": {
+        "operationId": "get-recipe-scan-photo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The page, from 0",
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "description": "The page, from 0",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The page as it was uploaded"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A page of a scan",
         "tags": [
           "recipes"
         ]

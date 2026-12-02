@@ -168,6 +168,7 @@ func TestMemberHasNoAdminKinds(t *testing.T) {
 		`{"kinds":{"nonsense":{"mail":false}}}`,
 		`{"kinds":{"comment":{"sms":false}}}`,
 		`{"groups":{"admin":{"push":false}}}`,
+		`{"kinds":{"scan_done":{"mail":false}}}`,
 	} {
 		if rec := f.do(http.MethodPut, prefsPath, "application/json", body, mia); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("put %s: %d %s", body, rec.Code, rec.Body.String())
@@ -211,7 +212,8 @@ func TestPreferencesHandlerShape(t *testing.T) {
 			t.Errorf("get %s: %v", k, got.Kinds[k])
 		}
 	}
-	if !maps.Equal(got.Kinds["mail_failing"], map[string]bool{"push": true}) || !maps.Equal(got.Groups["household"], on) || !maps.Equal(got.Groups["admin"], on) {
+	pushOnly := map[string]bool{"push": true}
+	if !maps.Equal(got.Kinds["mail_failing"], pushOnly) || !maps.Equal(got.Kinds["scan_done"], pushOnly) || !maps.Equal(got.Groups["own"], pushOnly) || !maps.Equal(got.Groups["household"], on) || !maps.Equal(got.Groups["admin"], on) {
 		t.Errorf("get: %+v", got)
 	}
 	got = decodePrefs(t, f.do(http.MethodPut, prefsPath, "application/json", `{"groups":{"household":{"push":false}}}`, olga))

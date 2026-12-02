@@ -176,12 +176,14 @@ func TestPutRefusesBadBaseURL(t *testing.T) {
 func TestDeleteResetsKind(t *testing.T) {
 	e := newAPI(t)
 	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+	e.do("PUT", aiPath+"/image", textBody, e.owner, "")
 	if rec := e.do("DELETE", aiPath+"/text", "", e.owner, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("%d", rec.Code)
 	}
-	text := decode(t, e.do("GET", aiPath, "", e.owner, ""))["text"].(map[string]any)
-	if text["baseUrl"] != "" || text["keySet"] != false || text["name"] != "" {
-		t.Fatalf("%v", text)
+	got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
+	text, image := got["text"].(map[string]any), got["image"].(map[string]any)
+	if text["baseUrl"] != "" || text["keySet"] != false || text["name"] != "" || image["name"] != "Qwen lokal" {
+		t.Fatalf("%v", got)
 	}
 }
 
@@ -195,5 +197,50 @@ func TestGetSettingsShowsAvailability(t *testing.T) {
 	got := decode(t, rec)["ai"].(map[string]any)
 	if got["text"].(map[string]any)["name"] != "Qwen lokal" || got["image"] != nil {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestPutKeepsKeyOnlyForItsAddress(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/text", `{"name":"C","baseUrl":"https://cloud.example/v1","model":"m","key":"k1"}`, e.owner, "")
+
+	// Another address without a key: refused, nothing saved.
+	rec := e.do("PUT", aiPath+"/text", `{"name":"X","baseUrl":"https://evil.example/v1","model":"m"}`, e.owner, "")
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "body.key") {
+		t.Fatalf("other address: %d %s", rec.Code, rec.Body.String())
+	}
+	text := decode(t, e.do("GET", aiPath, "", e.owner, ""))["text"].(map[string]any)
+	if text["baseUrl"] != "https://cloud.example/v1" || text["name"] != "C" || text["keySet"] != true {
+		t.Fatalf("saved anyway: %v", text)
+	}
+
+	// The same address, written differently: the key stays.
+	rec = e.do("PUT", aiPath+"/text", `{"name":"C2","baseUrl":"https://cloud.example/v1/","model":"m"}`, e.owner, "")
+	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["keySet"] != true || text["name"] != "C2" {
+		t.Fatalf("same address: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Another address with a new key, or with the key removed: saved.
+	rec = e.do("PUT", aiPath+"/text", `{"baseUrl":"https://other.example/v1","model":"m","key":"k2"}`, e.owner, "")
+	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["baseUrl"] != "https://other.example/v1" || text["keySet"] != true {
+		t.Fatalf("new key: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = e.do("PUT", aiPath+"/text", `{"baseUrl":"http://box:11434/v1","model":"m","key":""}`, e.owner, "")
+	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["baseUrl"] != "http://box:11434/v1" || text["keySet"] != false {
+		t.Fatalf("key removed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestOwnerSeesWhetherLocal(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+	e.do("PUT", aiPath+"/image", `{"baseUrl":"https://api.openai.com/v1","model":"m","key":"k"}`, e.owner, "")
+	got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
+	if got["text"].(map[string]any)["local"] != true || got["image"].(map[string]any)["local"] != false {
+		t.Fatalf("%v", got)
+	}
+	e.do("DELETE", aiPath+"/text", "", e.owner, "")
+	if got := decode(t, e.do("GET", aiPath, "", e.owner, "")); got["text"].(map[string]any)["local"] != false {
+		t.Fatalf("unset model reads as local: %v", got)
 	}
 }

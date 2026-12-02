@@ -1,0 +1,56 @@
+: ping
+
+event: preview
+data: {"recipe":{"title":"","description":"","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null},{"quantity":null,"unit":null,"name":"Salz","note":"nach Geschmack"}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null},{"quantity":null,"unit":null,"name":"Salz","note":"nach Geschmack"}]}],"steps":[{"text":"Ofen auf 200 Grad vorheizen.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null},{"quantity":null,"unit":null,"name":"Salz","note":"nach Geschmack"}]}],"steps":[{"text":"Ofen auf 200 Grad vorheizen.","references":[],"times":[],"photos":[]},{"text":"Kürbis würfeln, mit Öl und Anis mischen.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null},{"quantity":null,"unit":null,"name":"Salz","note":"nach Geschmack"}]}],"steps":[{"text":"Ofen auf 200 Grad vorheizen.","references":[],"times":[],"photos":[]},{"text":"Kürbis würfeln, mit Öl und Anis mischen.","references":[],"times":[],"photos":[]},{"text":"25 Minuten backen und mit der Soße servieren.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: draft
+data: {"recipe":{"title":"Ofenkürbis mit Anis","description":"Kürbis aus dem Ofen mit Joghurtsoße.","servings":2,"prepMinutes":null,"cookMinutes":25,"sourceUrl":null,"sourceName":null,"tags":["vegetarisch","Herbst"],"ingredientGroups":[{"name":"Für den Kürbis","ingredients":[{"quantity":1,"unit":"Stück","name":"Hokkaido","note":null},{"quantity":0.5,"unit":null,"name":"Beutel Anis","note":null},{"quantity":2,"unit":"EL","name":"Olivenöl","note":null}]},{"name":"Für die Soße","ingredients":[{"quantity":200,"unit":"g","name":"Joghurt","note":null},{"quantity":1,"unit":"Zehe","name":"Knoblauch","note":null},{"quantity":null,"unit":null,"name":"Salz","note":"nach Geschmack"}]}],"steps":[{"text":"Ofen auf 200 Grad vorheizen.","references":[],"times":[],"photos":[]},{"text":"Kürbis würfeln, mit Öl und Anis mischen.","references":[],"times":[],"photos":[]},{"text":"25 Minuten backen und mit der Soße servieren.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false}
+

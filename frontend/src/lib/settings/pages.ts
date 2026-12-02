@@ -4,6 +4,7 @@ import Code from '@lucide/svelte/icons/code';
 import Globe from '@lucide/svelte/icons/globe';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Mail from '@lucide/svelte/icons/mail';
+import Sparkles from '@lucide/svelte/icons/sparkles';
 import UserRound from '@lucide/svelte/icons/user-round';
 import UsersRound from '@lucide/svelte/icons/users-round';
 import { redirect } from '@sveltejs/kit';
@@ -15,7 +16,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { isAdminRole } from '#lib/roles.js';
 
 export type SettingsPageId =
-	'profile' | 'notifications' | 'shares' | 'api' | 'users' | 'mail' | 'sign-in' | 'transfer';
+	'profile' | 'notifications' | 'shares' | 'api' | 'users' | 'mail' | 'sign-in' | 'ai' | 'transfer';
 
 export type SettingsPage = {
 	id: SettingsPageId;
@@ -32,7 +33,7 @@ export type SettingsPage = {
  * that holds their address, with API last as the page a kitchen needs
  * least; "For everyone" is what concerns everyone on the instance: the people
  * list, a list to read for everyone and where admins manage accounts, then
- * email and sign-in (the owner's alone) and import and export (admins).
+ * email, sign-in and AI (the owner's alone) and import and export (admins).
  */
 export function settingsPages(role: UserRole | undefined): SettingsPage[] {
 	const personal = m.settings_group_personal();
@@ -88,6 +89,13 @@ export function settingsPages(role: UserRole | undefined): SettingsPage[] {
 			group: everyone
 		},
 		{
+			id: 'ai',
+			href: resolve('/settings/ai'),
+			label: m.settings_nav_ai(),
+			icon: Sparkles,
+			group: everyone
+		},
+		{
 			id: 'transfer',
 			href: resolve('/settings/transfer'),
 			label: m.settings_nav_transfer(),
@@ -97,7 +105,7 @@ export function settingsPages(role: UserRole | undefined): SettingsPage[] {
 	];
 	return pages.filter(
 		(page) =>
-			((page.id !== 'mail' && page.id !== 'sign-in') || role === 'superadmin') &&
+			(!['mail', 'sign-in', 'ai'].includes(page.id) || role === 'superadmin') &&
 			(page.id !== 'transfer' || isAdminRole(role))
 	);
 }

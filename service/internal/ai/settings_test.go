@@ -42,41 +42,6 @@ func TestSaveRefusesBadBaseURL(t *testing.T) {
 	}
 }
 
-func TestSaveKey(t *testing.T) {
-	ctx := context.Background()
-	s := newService(t)
-	m := ai.Model{BaseURL: "https://api.example/v1", ModelID: "m"}
-	empty := ""
-	k1 := "k1"
-	for _, c := range []struct {
-		key  *string
-		want string
-	}{{&k1, "k1"}, {nil, "k1"}, {&empty, ""}} {
-		if err := s.Save(ctx, ai.KindImage, m, c.key); err != nil {
-			t.Fatal(err)
-		}
-		got, _ := s.Get(ctx)
-		if got.Image.Key != c.want {
-			t.Errorf("key = %q, want %q", got.Image.Key, c.want)
-		}
-	}
-}
-
-func TestClear(t *testing.T) {
-	ctx := context.Background()
-	s := newService(t)
-	k := "k"
-	_ = s.Save(ctx, ai.KindText, ai.Model{Name: "a", BaseURL: "http://a/v1", ModelID: "m"}, &k)
-	_ = s.Save(ctx, ai.KindImage, ai.Model{Name: "b", BaseURL: "http://b/v1", ModelID: "m"}, &k)
-	if err := s.Clear(ctx, ai.KindText); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := s.Get(ctx)
-	if got.Text != (ai.Model{}) || got.Image.Name != "b" {
-		t.Fatalf("got %+v", got)
-	}
-}
-
 func TestForRules(t *testing.T) {
 	text := ai.Model{Name: "t", BaseURL: "http://t/v1", ModelID: "tm"}
 	image := ai.Model{Name: "i", BaseURL: "http://i/v1", ModelID: "im"}

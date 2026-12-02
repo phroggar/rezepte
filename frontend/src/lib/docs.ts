@@ -21,3 +21,6 @@ export const MCP_GUIDE_URL = 'https://getrezepte.app/api/mcp/';
 
 /** The user-docs page on updating an instance; same site as USER_GUIDE_URL. */
 export const UPDATES_GUIDE_URL = 'https://getrezepte.app/operations/updates/';
+
+/** The user-docs page on connecting an AI model; same site as USER_GUIDE_URL. */
+export const AI_GUIDE_URL = 'https://getrezepte.app/operations/ai/';

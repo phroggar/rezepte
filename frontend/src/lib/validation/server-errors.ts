@@ -176,6 +176,8 @@ export const readings: Record<ErrorCode, Reading> = {
 	own_address: generic,
 	no_pending_address: generic,
 	mail_off: generic,
+	// The scan's own failure screen words it.
+	ai_off: generic,
 	needs_password: generic,
 	env_locked: generic,
 	// A setting of the server, shown where it matters instead of offered.

@@ -1,0 +1,37 @@
+<script lang="ts">
+	import Cloud from '@lucide/svelte/icons/cloud';
+	import Lock from '@lucide/svelte/icons/lock';
+	import { m } from '#lib/paraglide/messages.js';
+
+	type Served = { mode: 'photo' | 'text'; model: { name: string; local: boolean } };
+
+	// Whether what a scan sends leaves the owner's network, in one quiet line
+	// under the choice that decides it. It never names the model: its chip or
+	// its card is always in view. `alternate` is the other way on offer: its line is laid out unseen in the
+	// same cell, so switching ways never changes the line's height.
+	// The lock only stands before a line that keeps everything at home; a
+	// cloud line gets the cloud, since a lock would promise safety it lacks.
+	let { mode, model, alternate }: Served & { alternate?: Served } = $props();
+
+	const Icon = $derived(model.local ? Lock : Cloud);
+
+	function line({ mode, model }: Served) {
+		return model.local
+			? mode === 'text'
+				? m.scan_privacy_text_local()
+				: m.scan_privacy_photo_local()
+			: mode === 'text'
+				? m.scan_privacy_text_cloud()
+				: m.scan_privacy_photo_cloud();
+	}
+</script>
+
+<p class="flex items-start gap-2 px-0.5 text-caption text-pretty text-text-muted">
+	<Icon class="mt-px size-[15px] shrink-0" aria-hidden="true" />
+	<span class="grid">
+		<span class="[grid-area:1/1]">{line({ mode, model })}</span>
+		{#if alternate}
+			<span class="invisible [grid-area:1/1]" aria-hidden="true">{line(alternate)}</span>
+		{/if}
+	</span>
+</p>

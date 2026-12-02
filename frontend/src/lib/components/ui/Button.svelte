@@ -5,7 +5,14 @@
 	import { Button as BitsButton } from 'bits-ui';
 
 	type Variant =
-		'primary' | 'secondary' | 'accent' | 'ghost' | 'quiet' | 'destructive' | 'destructive-quiet';
+		| 'primary'
+		| 'secondary'
+		| 'accent'
+		| 'ghost'
+		| 'quiet'
+		| 'destructive'
+		| 'destructive-quiet'
+		| 'success';
 	type Size = 'sm' | 'md' | 'lg';
 
 	let {
@@ -60,7 +67,12 @@
 		quiet: 'bg-background text-text',
 		destructive: 'bg-destructive text-destructive-foreground',
 		// The quiet pill of a destructive settings row: delete, disconnect.
-		'destructive-quiet': 'bg-destructive-soft text-destructive'
+		'destructive-quiet': 'bg-destructive-soft text-destructive',
+		// The one clickable success: a done action ("Open recipe" once a scan
+		// is done), green and checked like a saved recipe. Its focus ring is
+		// green too, so it reads as the same button.
+		success:
+			'bg-success-foreground text-primary-foreground focus-visible:outline-success-foreground'
 	};
 
 	// `sm` is 36px, for a button inside a field's box.
@@ -78,7 +90,7 @@
 		'relative overflow-hidden motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:bg-linear-[105deg] motion-safe:after:from-transparent motion-safe:after:from-30% motion-safe:after:via-current/40 motion-safe:after:to-transparent motion-safe:after:to-70% motion-safe:after:bg-size-[220%_100%] motion-safe:after:animate-sheen motion-safe:before:absolute motion-safe:before:inset-x-0 motion-safe:before:bottom-0 motion-safe:before:h-0.75 motion-safe:before:origin-left motion-safe:before:bg-current/50 motion-safe:before:animate-progress';
 
 	const classes = $derived(
-		`${busy ? busyClasses : ''} inline-flex items-center justify-center gap-2 rounded-pill font-semibold transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] ${variantClasses[variant]} ${sizeClasses[size]} ${className}`
+		`${busy ? busyClasses : ''} inline-flex items-center justify-center gap-2 rounded-pill font-semibold transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 ${variant === 'success' ? '' : 'focus-visible:outline-primary'} active:scale-[.98] ${variantClasses[variant]} ${sizeClasses[size]} ${className}`
 	);
 </script>
 

@@ -18,21 +18,74 @@ export class PhotoError extends Error {
 	}
 }
 
-export async function prepare(
-	file: File
-): Promise<{ upload: Blob; width: number; height: number }> {
+/** iOS's canvas limit; a photo past it (48 MP) is big, not broken. */
+const BIG_PIXELS = 16 * 1024 * 1024;
+
+/** Why a photo could not be decoded: a big one is too large, anything else unreadable. */
+export function decodeFailure(
+	size: { width: number; height: number } | null,
+	bytes: number
+): PhotoError['reason'] {
+	const big = size ? size.width * size.height > BIG_PIXELS : bytes > GALLERY_MAX_BYTES;
+	return big ? 'too-large' : 'unreadable';
+}
+
+/** The photo's upright size, read from its header without decoding all of it. */
+async function probe(file: File): Promise<{ width: number; height: number } | null> {
+	const url = URL.createObjectURL(file);
+	try {
+		const img = new Image();
+		img.src = url;
+		await new Promise((resolve, reject) => {
+			img.onload = resolve;
+			img.onerror = reject;
+		});
+		return img.naturalWidth ? { width: img.naturalWidth, height: img.naturalHeight } : null;
+	} catch {
+		return null;
+	} finally {
+		URL.revokeObjectURL(url);
+	}
+}
+
+/** A prepared photo's width over its height, for one read back from a job; 3/4 if unreadable. */
+export async function shape(photo: Blob): Promise<number> {
+	try {
+		const bitmap = await createImageBitmap(photo);
+		const ratio = bitmap.width / bitmap.height;
+		bitmap.close();
+		return ratio || 3 / 4;
+	} catch {
+		return 3 / 4;
+	}
+}
+
+export async function prepare(file: File): Promise<{ upload: Blob; ratio: number }> {
+	// Decoding a 48 MP photo at full size fails on iOS: decode it straight
+	// at the size the upload keeps.
+	const size = await probe(file);
+	const options: ImageBitmapOptions = { imageOrientation: 'from-image' };
+	if (size) {
+		const scale = Math.min(1, LONG_EDGE / Math.max(size.width, size.height));
+		if (scale < 1) {
+			options.resizeWidth = Math.max(1, Math.round(size.width * scale));
+			options.resizeHeight = Math.max(1, Math.round(size.height * scale));
+			options.resizeQuality = 'high';
+		}
+	}
 	let bitmap: ImageBitmap;
 	try {
-		bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+		bitmap = await createImageBitmap(file, options);
 	} catch {
-		throw new PhotoError('unreadable');
+		throw new PhotoError(decodeFailure(size, file.size));
 	}
 	try {
+		// The probe may have failed (a format only createImageBitmap reads): scale here then.
 		const scale = Math.min(1, LONG_EDGE / Math.max(bitmap.width, bitmap.height));
 		const width = Math.max(1, Math.round(bitmap.width * scale));
 		const height = Math.max(1, Math.round(bitmap.height * scale));
 		const upload = await encode(bitmap, width, height);
-		return { upload, width, height };
+		return { upload, ratio: width / height };
 	} catch {
 		// A canvas over the device's limits (a 48 MP photo on iOS) fails here.
 		throw new PhotoError('too-large');

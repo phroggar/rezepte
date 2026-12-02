@@ -1,5 +1,6 @@
 import { api, ApiError, BASE, redirectSignedOut } from './client';
 import type { RecipeDraft } from './drafts';
+import { regionParam, type Region } from '#lib/scan/region.js';
 
 const FAILURES = [
 	'no-ai',
@@ -10,15 +11,21 @@ const FAILURES = [
 	'timeout',
 	'no-recipe-in-text',
 	'connection-lost',
-	'gone'
+	'gone',
+	/** A reason this client does not know yet: the generic fallback. */
+	'unknown'
 ] as const;
 export type ScanFailure = (typeof FAILURES)[number];
 
 export type ScanEvent =
-	| { kind: 'delta'; text: string }
+	/** The draft the answer reads as so far, as the service parses it. */
+	| { kind: 'preview'; draft: ScanPreview }
 	| { kind: 'alive' }
 	| { kind: 'draft'; draft: RecipeDraft }
 	| { kind: 'error'; reason: ScanFailure };
+
+/** A draft still being written, and whether it names its servings yet (else they are the default). */
+export type ScanPreview = RecipeDraft & { servingsRead: boolean };
 
 export type ScanJob = {
 	id: string;
@@ -28,7 +35,13 @@ export type ScanJob = {
 	finishedAt: string | null;
 	reason: ScanFailure | null;
 	photos: number;
+	mode: 'photo' | 'text';
+	/** Each page's framed region, null for the whole page. */
+	regions: (Region | null)[];
 };
+
+/** No byte for this long, pings included, means the stream is dead. */
+const STALL_MS = 20_000;
 
 const asFailure = (v: unknown): ScanFailure | undefined => FAILURES.find((f) => f === v);
 
@@ -37,18 +50,23 @@ export async function startScan(input: {
 	mode: 'photo' | 'text';
 	text: string;
 	photos: Blob[];
+	/** One per photo: the part the AI reads in photo mode, kept for a resume in both. */
+	regions: (Region | null)[];
 }): Promise<{ id: string } | { failure: ScanFailure }> {
 	const body = new FormData();
 	body.set('mode', input.mode);
 	body.set('text', input.text);
 	for (const photo of input.photos) body.append('photo', photo);
+	for (const region of input.regions) body.append('region', regionParam(region));
 	try {
 		return await api<{ id: string }>('/recipe-drafts/scans', { method: 'POST', body });
 	} catch (error) {
 		if (error instanceof ApiError) {
 			if (error.status === 429) return { failure: 'busy' };
+			// Too large: sending the same pages again cannot help.
+			if (error.status === 413) return { failure: 'bad-input' };
 			if (error.status === 422)
-				return { failure: asFailure(error.errors[0]?.message) ?? 'bad-input' };
+				return { failure: error.errors[0]?.code === 'ai_off' ? 'no-ai' : 'bad-input' };
 		}
 		throw error;
 	}
@@ -69,11 +87,21 @@ export async function watchScan(
 		if (e.kind === 'draft' || e.kind === 'error') ended = true;
 		onEvent(e);
 	};
+	// The service pings every 5 s: a stream silent for STALL_MS is dead even
+	// when the connection has not noticed, so it is dropped and watched again.
+	const stall = new AbortController();
+	signal.addEventListener('abort', () => stall.abort(), { once: true });
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const alive = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => stall.abort(), STALL_MS);
+	};
 	try {
+		alive();
 		const res = await fetch(`${BASE}/recipe-drafts/scans/${encodeURIComponent(id)}/events`, {
 			credentials: 'same-origin',
 			headers: { Accept: 'text/event-stream' },
-			signal
+			signal: stall.signal
 		});
 		if (res.status === 401) {
 			// Retrying into the 401 would loop: end the watch.
@@ -92,6 +120,7 @@ export async function watchScan(
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) break;
+			alive();
 			buffer += value;
 			let end: number;
 			while ((end = buffer.search(/\r?\n\r?\n/)) >= 0) {
@@ -103,6 +132,8 @@ export async function watchScan(
 		}
 	} catch {
 		if (signal.aborted) return;
+	} finally {
+		clearTimeout(timer);
 	}
 	if (!ended && !signal.aborted) onEvent({ kind: 'error', reason: 'connection-lost' });
 }
@@ -123,10 +154,10 @@ function parseBlock(block: string, emit: (e: ScanEvent) => void) {
 	} catch {
 		return;
 	}
-	if (event === 'delta') emit({ kind: 'delta', text: (payload as { text: string }).text });
+	if (event === 'preview') emit({ kind: 'preview', draft: payload as ScanPreview });
 	else if (event === 'draft') emit({ kind: 'draft', draft: payload as RecipeDraft });
 	else if (event === 'error') {
-		emit({ kind: 'error', reason: asFailure((payload as { reason: string }).reason) ?? 'refused' });
+		emit({ kind: 'error', reason: asFailure((payload as { reason: string }).reason) ?? 'unknown' });
 	}
 }
 

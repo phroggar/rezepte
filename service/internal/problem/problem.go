@@ -185,6 +185,8 @@ var (
 	NoPendingAddress = code("no_pending_address")
 	// MailOff is a mail asked for on an instance that sends none.
 	MailOff = code("mail_off")
+	// AIOff is a scan asked for on an instance without an AI model.
+	AIOff = code("ai_off")
 	// NeedsPassword is a sign-in method removed from an account that has
 	// no password to fall back on.
 	NeedsPassword = code("needs_password")

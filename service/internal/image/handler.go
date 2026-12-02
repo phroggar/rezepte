@@ -3,6 +3,7 @@ package image
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -265,14 +266,20 @@ func UploadRefusal(err error) error {
 // (-1 when the length is unknown, e.g. chunked), and httptest.NewRequest
 // populates it without writing the header at all.
 func LimitUpload(api huma.API) func(ctx huma.Context, next func(huma.Context)) {
+	return LimitBody(api, "body.file", MaxUploadBytes)
+}
+
+// LimitBody is LimitUpload with a cap of maxBytes, refused at location.
+func LimitBody(api huma.API, location string, maxBytes int64) func(ctx huma.Context, next func(huma.Context)) {
+	msg := fmt.Sprintf("upload larger than %d MiB", maxBytes>>20)
 	return func(ctx huma.Context, next func(huma.Context)) {
 		r, w := humago.Unwrap(ctx)
-		if r.ContentLength > MaxUploadBytes {
-			_ = huma.WriteErr(api, ctx, http.StatusRequestEntityTooLarge, "upload larger than 10 MiB",
-				problem.Limited("body.file", problem.FileTooLarge, MaxUploadBytes, "upload larger than 10 MiB"))
+		if r.ContentLength > maxBytes {
+			_ = huma.WriteErr(api, ctx, http.StatusRequestEntityTooLarge, msg,
+				problem.Limited(location, problem.FileTooLarge, float64(maxBytes), msg))
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxUploadBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 		next(ctx)
 	}
 }

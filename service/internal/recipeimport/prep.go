@@ -60,6 +60,14 @@ func PrepLines(text string) []PrepLine {
 	return out
 }
 
+// openFence reports a fenced block that opens and never closes.
+// openFence("```\nCake\n1. Bake the") = true.
+func openFence(text string) bool {
+	lines := strings.Split(text, "\n")
+	open := fenceAt(lines)
+	return open >= 0 && fenceAt(lines[open+1:]) < 0
+}
+
 // fenceAt returns the index of the first line that opens or closes a
 // fenced block, -1 when there is none.
 func fenceAt(lines []string) int {

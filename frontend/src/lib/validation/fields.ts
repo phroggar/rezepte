@@ -66,6 +66,11 @@ export const rules = {
 		host: limits['update-mail-settings'].host,
 		port: limits['update-mail-settings'].port
 	},
+	ai: {
+		baseUrl: limits['update-ai-settings'].baseUrl,
+		model: limits['update-ai-settings'].model,
+		name: limits['update-ai-settings'].name
+	},
 	oidc: {
 		issuer: limits['update-sign-in-settings'].issuer,
 		clientId: limits['update-sign-in-settings'].clientId

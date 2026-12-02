@@ -1,10 +1,38 @@
+import type { ScanJob } from '#lib/api/scan.js';
+
 /** Whether the import dialog (desktop) or sheet (phone) is open; set from
  * the top bar, the empty overview, the phone's New sheet and the palette.
- * A `prefill` is put into the field, ready to read (see `openImport`). */
-export const importDialog = $state({ open: false, prefill: '' });
+ * A `prefill` is put into the field, ready to read (see `openImport`);
+ * `side` is the switch at its top, kept while the dialog stays open;
+ * `scanning` is set while the scan screen shows, and `collecting` while the
+ * scan's pages are set up; both want a wide dialog;
+ * `resume` is a background scan to show on it (see `openScan`). */
+export const importDialog = $state<{
+	open: boolean;
+	prefill: string;
+	side: 'text' | 'photo';
+	scanning: boolean;
+	collecting: boolean;
+	resume: ScanJob | null;
+}>({
+	open: false,
+	prefill: '',
+	side: 'text',
+	scanning: false,
+	collecting: false,
+	resume: null
+});
 
-/** Opens the dialog; a `prefill` waits in the field for the read button. */
-export function openImport(prefill = ''): void {
+/** Opens the scan screen on a background scan: the capsule's tap and the push's link. */
+export function openScan(job: ScanJob): void {
+	importDialog.resume = job;
+	importDialog.side = 'photo';
+	importDialog.open = true;
+}
+
+/** Opens the dialog on `side`; a `prefill` waits in the field for the read button. */
+export function openImport(prefill = '', side: 'text' | 'photo' = 'text'): void {
 	importDialog.prefill = prefill;
+	importDialog.side = side;
 	importDialog.open = true;
 }

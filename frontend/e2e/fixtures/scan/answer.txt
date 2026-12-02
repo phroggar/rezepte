@@ -1,0 +1,21 @@
+```
+Omas Apfelkuchen
+Ein saftiger Rührkuchen mit Äpfeln.
+
+Portionen: 12
+Kochzeit: 45 Min.
+Tags: Kuchen, Backen
+
+Zutaten
+200 g Butter
+150 g Zucker
+3 Stück Eier
+300 g Mehl
+4 Stück Äpfel
+
+Zubereitung
+1. Butter und Zucker schaumig rühren.
+2. Eier und Mehl unterrühren.
+3. Äpfel auf den Teig legen.
+4. Bei 180 Grad 45 Minuten backen.
+```

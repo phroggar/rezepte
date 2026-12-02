@@ -23,6 +23,7 @@ type Draft struct {
 	SuggestedTags []string
 	PhotoURL      string
 	Truncated     bool
+	Cut           bool // the text broke off: a fence opens and never closes
 }
 
 // Build turns what a reader found into a Draft, reading the ingredient lines

@@ -12,6 +12,8 @@ export type RecipeDraft = {
 	photo: { href: string } | null;
 	duplicate: DraftDuplicate | null;
 	truncated: boolean;
+	/** The text broke off before its end, as an AI answer that stopped early does. */
+	cut: boolean;
 };
 const FAILURES = ['no_recipe', 'unreachable', 'no_recipe_in_text'] as const satisfies ErrorCode[];
 export type DraftFailure = (typeof FAILURES)[number];

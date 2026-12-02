@@ -67,7 +67,7 @@
 		type Sort
 	} from '#lib/recipe/query.js';
 	import { applyRememberedSort, readSort, writeSort } from '#lib/recipe/sort-preference.js';
-	import { importDialog } from '#lib/import.svelte.js';
+	import { openImport } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/auth.svelte.js';
 	import type { PageProps, Snapshot } from './$types';
@@ -1572,7 +1572,7 @@
 				<Button
 					variant="secondary"
 					size="lg"
-					onclick={() => (importDialog.open = true)}
+					onclick={() => openImport()}
 					class="h-12! whitespace-nowrap max-md:px-3"
 				>
 					{m.overview_import()}

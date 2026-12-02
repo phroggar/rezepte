@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/s-frei/rezepte/service/internal/db"
@@ -42,11 +43,15 @@ func (s *Service) CommentAdded(ctx context.Context, recipeID string, commentID i
 	})
 }
 
+// detached counts the sends detach runs, so a test can wait for them before
+// its database closes.
+var detached sync.WaitGroup
+
 // detach runs fn in its own goroutine on ctx without its cancellation,
 // bounded by detachedTimeout. No request is left to fail: a panic is logged, since
 // it would end the process.
 func detach(ctx context.Context, what string, fn func(context.Context)) {
-	go func() {
+	detached.Go(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), detachedTimeout)
 		defer cancel()
 		defer func() {
@@ -55,7 +60,7 @@ func detach(ctx context.Context, what string, fn func(context.Context)) {
 			}
 		}()
 		fn(ctx)
-	}()
+	})
 }
 
 // commentFacts reads the comment, its author and its recipe; ok is false

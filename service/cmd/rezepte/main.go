@@ -265,8 +265,19 @@ func run() error {
 	pushDone := pushes.Start(ctx)
 	notifications := notify.NewService(conn, signingKey, users, avatars, images, mailer, pushes, cfg.PublicURL)
 	sessions.SetNotifier(notifications)
-	// One tick sweeps expired shares and unclaimed comment photos; the
-	// photos also at start. A failure is logged, never the end of the loop.
+	recipes := recipe.NewService(conn, imageDir)
+	recipes.SetCommentNotifier(notifications)
+	recipes.SetTastyNotifier(notifications)
+	imports := recipeimport.NewService(recipes, version, recipeimport.PublicOnly)
+	aiClient := ai.NewClient()
+	aiSettings := ai.NewSettings(sqlc.New(conn))
+	// Scans run on ctx, never on a request's: a member may leave the page.
+	scans := ai.NewJobs(ctx, ai.NewRun(aiClient, imports))
+	// A scan its member has not taken 10 s after it ended pushes them.
+	scans.OnDone(notifications.ScanFinished)
+	// One tick sweeps expired shares, finished scans and unclaimed comment
+	// photos; the photos also at start. A failure is logged, never the end
+	// of the loop.
 	go func() {
 		ticker := time.NewTicker(shareSweepInterval)
 		defer ticker.Stop()
@@ -282,6 +293,7 @@ func run() error {
 			if err := shares.Sweep(ctx, time.Now()); err != nil {
 				logger.Warn("share: sweep expired shares failed", "err", err)
 			}
+			scans.Sweep(time.Now())
 		}
 	}()
 	mailer.SetReporter(notifications)
@@ -304,20 +316,18 @@ func run() error {
 	auth.Register(srv.API(), sessions, device, cfg.SecureCookies)
 	auth.RegisterDevice(srv.API(), sessions, device, cfg.SecureCookies)
 	oidc.Register(srv.API(), oidc.New(oidcSettings, sessions, users, device, cfg.SecureCookies))
-	recipes := recipe.NewService(conn, imageDir)
-	recipes.SetCommentNotifier(notifications)
-	recipes.SetTastyNotifier(notifications)
 	recipe.Register(srv.API(), recipes)
 	shoppingSvc := shopping.NewService(conn)
 	shoppingSvc.SetInviteNotifier(notifications)
 	srv.OnShutdown(shoppingSvc.Hub().Close)
+	srv.OnShutdown(scans.Close)
 	shopping.Register(srv.API(), shoppingSvc)
 	planSvc := mealplan.NewService(conn, shoppingSvc)
 	planSvc.SetInviteNotifier(notifications)
 	srv.OnShutdown(planSvc.Hub().Close)
 	mealplan.Register(srv.API(), planSvc)
 	mealplan.RegisterFeed(srv.API(), mealplan.NewFeeds(conn, cfg.PublicURL))
-	recipeimport.Register(srv.API(), recipeimport.NewService(recipes, version, recipeimport.PublicOnly))
+	recipeimport.Register(srv.API(), imports)
 	uploadLinks := image.NewUploadLinks(cfg.PublicURL, users)
 	photos := mcpserver.Photos{Images: images, Links: uploadLinks, Fetch: recipeimport.NewFetcher(version, recipeimport.PublicOnly)}
 	if err := mcpserver.Register(srv.API(), recipes, shoppingSvc, planSvc, version, photos); err != nil {
@@ -350,7 +360,6 @@ func run() error {
 	runnable := pdf.LoadTemplates(ctx, renderer, templateDir, logger)
 	pdfs := pdf.NewService(renderer, recipes, images, instance, cfg.PublicURL, version, pdfAvailable && runnable, logger)
 	pdf.Register(srv.API(), pdfs)
-	aiSettings := ai.NewSettings(sqlc.New(conn))
 	settings.Register(srv.API(), instance, mailer.Enabled, pdfs.Info, func(ctx context.Context) ai.AIAvailability {
 		s, err := aiSettings.Get(ctx)
 		if err != nil {
@@ -362,7 +371,8 @@ func run() error {
 	mailapi.Register(srv.API(), mailer, users)
 	oidc.RegisterSettings(srv.API(), oidcSettings)
 	ai.RegisterSettings(srv.API(), aiSettings)
-	ai.RegisterTest(srv.API(), aiSettings, ai.NewClient())
+	ai.RegisterTest(srv.API(), aiSettings, aiClient)
+	ai.RegisterScans(srv.API(), scans, aiSettings, images)
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)
 	share.RegisterPublic(srv.API(), shares, recipes, images, avatars)

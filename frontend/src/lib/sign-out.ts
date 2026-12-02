@@ -7,6 +7,7 @@ import { signedOutTarget } from '#lib/device-accounts.js';
 import { disablePush } from '#lib/push.svelte.js';
 import { announceSession } from '#lib/session-broadcast.js';
 import { timers } from '#lib/recipe/timers.svelte.js';
+import { scanJobs } from '#lib/scan/jobs.svelte.js';
 
 /**
  * The one sign-out action (user menu and settings nav). The server call is
@@ -27,6 +28,8 @@ export async function signOut(): Promise<void> {
 	}
 	const who = session.user;
 	session.user = null;
+	// After the session is gone, so an answer still on its way cannot refill it.
+	scanJobs.clear();
 	announceSession(null);
 	// Someone else still known on this device is asked who cooks next; the
 	// login page says once who left (a shared kitchen tablet), from

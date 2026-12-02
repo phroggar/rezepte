@@ -1,0 +1,207 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { Settings } from '../src/lib/api/settings';
+import { createUser, login, openImport, tinyPng, uniqueToken } from './helpers';
+
+// The photo side of the import dialog: pages as tiles, and what goes to the
+// AI. The models come from a stubbed `get-settings`; the scan itself is not
+// started here.
+
+// WebKit's service worker answers past `page.route`, so the stub would miss.
+test.use({ serviceWorkers: 'block' });
+
+const page1 = { name: 'page-1.png', mimeType: 'image/png', buffer: tinyPng([240, 230, 210]) };
+const page2 = { name: 'page-2.png', mimeType: 'image/png', buffer: tinyPng([200, 190, 170]) };
+const broken = { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') };
+
+async function stubAi(page: Page, ai: Settings['ai']) {
+	await page.route('**/api/v1/settings', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), ai } });
+	});
+}
+
+function dialog(page: Page) {
+	return page.getByRole('dialog', { name: /Import recipe|Scan recipe/ });
+}
+
+async function openPhotoSide(page: Page) {
+	await openImport(page);
+	await dialog(page).getByRole('radio', { name: 'Photo' }).click();
+	await expect(dialog(page).getByText('Photograph the recipe page')).toBeVisible();
+}
+
+async function pick(page: Page, files: (typeof page1)[]) {
+	const chooser = page.waitForEvent('filechooser');
+	await dialog(page)
+		.getByRole('button', { name: /^(Upload photo|Choose)$/ })
+		.click();
+	await (await chooser).setFiles(files);
+}
+
+test.beforeEach(async ({ page }) => {
+	await login(page);
+});
+
+test('pages become numbered tiles, an unreadable one is refused', async ({ page, isMobile }) => {
+	await stubAi(page, {
+		text: { name: 'Qwen', local: true },
+		image: { name: 'GPT-4.1 mini', local: false }
+	});
+	await openPhotoSide(page);
+	await pick(page, [page1, broken, page2]);
+
+	const d = dialog(page);
+	await expect(d.getByRole('heading', { name: 'Scan recipe' })).toBeVisible();
+	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(2);
+	await expect(d.getByRole('alert')).toHaveText("We couldn't read one photo. Try another one.");
+	await expect(d.getByText('Cover')).toBeVisible();
+
+	// Photo mode is the default, naming its model and where the photos go.
+	await expect(d.getByRole('radio', { name: /The photo/ })).toBeChecked();
+	// One line, under the cards or over the phone's Scan bar: "the cloud",
+	// with the model on its card.
+	await expect(d.getByText('Your photos go to the cloud.').filter({ visible: true })).toBeVisible();
+	// A cloud line carries the cloud, never a lock: it promises no safety.
+	const privacy = (text: RegExp) =>
+		d.locator('p', { hasText: text }).filter({ visible: true }).locator('svg');
+	await expect(privacy(/^\s*Your photos go to/)).toHaveClass(/lucide-cloud/);
+	// Beside the choice the pages share its top and bottom edges: the cover
+	// with the first card, the tray's last row with the Scan button.
+	if (!isMobile) {
+		const edges = async () => {
+			const [tray, card, scan] = await Promise.all([
+				d.locator('#scan-side ol').boundingBox(),
+				d.getByRole('radio', { name: /The photo/ }).boundingBox(),
+				d.getByRole('button', { name: 'Scan', exact: true }).boundingBox()
+			]);
+			return [
+				Math.round(tray!.y - card!.y),
+				Math.round(tray!.y + tray!.height - (scan!.y + scan!.height))
+			];
+		};
+		await expect.poll(edges).toEqual([0, 0]);
+	}
+	// Switching ways changes no height: not the dialog, not the rows, and on a
+	// phone not the sheet's scroll area over the Scan bar.
+	const heights = () =>
+		page.evaluate(() => {
+			const box = (el: Element | null | undefined) => el?.getBoundingClientRect().height;
+			const dialog = document.querySelector('[role=dialog]');
+			const rows = dialog?.querySelectorAll('[role=radiogroup] [role=radio]');
+			const scroller = [...(dialog?.querySelectorAll('*') ?? [])].find((el) =>
+				/auto|scroll/.test(getComputedStyle(el).overflowY)
+			);
+			return [
+				box(dialog),
+				...[...(rows ?? [])].map((row) => box(row.parentElement)),
+				scroller?.clientHeight
+			];
+		});
+	// The refusal slides in first: measure once two reads 250 ms apart agree.
+	let before: Awaited<ReturnType<typeof heights>> = [];
+	await expect
+		.poll(
+			async () => {
+				const now = await heights();
+				const settled = JSON.stringify(now) === JSON.stringify(before);
+				before = now;
+				return settled;
+			},
+			{ intervals: [250] }
+		)
+		.toBe(true);
+	expect(before).toHaveLength(4);
+	await d.getByRole('radio', { name: /Only the text/ }).click();
+	await expect(d.getByRole('radio', { name: /Only the text/ })).toBeChecked();
+	await expect.poll(heights).toEqual(before);
+	await expect(
+		d.getByText('Text and photos stay in your network.').filter({ visible: true })
+	).toBeVisible();
+	await expect(privacy(/^\s*Text and photos stay/)).toHaveClass(/lucide-lock/);
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeEnabled();
+
+	// The choice is remembered on the device.
+	await page.reload();
+	await openPhotoSide(page);
+	await pick(page, [page1]);
+	await expect(d.getByRole('radio', { name: /Only the text/ })).toBeChecked();
+
+	// The last page removed, the picker is back and has the focus.
+	await d.getByRole('button', { name: 'Remove page 1' }).click();
+	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(0);
+	await expect(d.getByRole('button', { name: /^(Upload photo|Camera)$/ })).toBeFocused();
+});
+
+test('back returns to the picker and clears the pages', async ({ page }) => {
+	await stubAi(page, { text: null, image: null });
+	await openPhotoSide(page);
+	await pick(page, [page1, page2]);
+	const d = dialog(page);
+	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(2);
+	// Without AI there is no choice, and the button says what happens.
+	await expect(d.getByText('What the AI gets')).toHaveCount(0);
+	await expect(d.getByRole('button', { name: 'Recognize text' })).toBeVisible();
+	// The column says what the scan does instead, and the owner where to fix it.
+	await expect(d.getByText('Without an AI')).toBeVisible();
+	await expect(d.getByRole('link', { name: 'Set up an AI in Settings' })).toBeVisible();
+	await d.getByRole('button', { name: 'Back to the photo choice' }).click();
+	await expect(d.getByText('Photograph the recipe page')).toBeVisible();
+	await expect(d.getByRole('radio', { name: 'Photo' })).toBeChecked();
+});
+
+test('a member is pointed to the owner, never to Settings', async ({ page }) => {
+	// Settings → AI is the owner's alone: a member who followed the link would get a 403.
+	const username = `scanmember${uniqueToken()}`;
+	await createUser(page, { username, role: 'user' });
+	await login(page, username);
+	const d = dialog(page);
+	for (const ai of [
+		{ text: null, image: null },
+		{ text: { name: 'Qwen', local: true }, image: null }
+	] satisfies Settings['ai'][]) {
+		await page.unroute('**/api/v1/settings');
+		await stubAi(page, ai);
+		await openPhotoSide(page);
+		await pick(page, [page1]);
+		await expect(d.getByText('Whoever runs Rezepte sets that up.')).toBeVisible();
+		await expect(d.getByRole('link', { name: 'Set up an AI in Settings' })).toHaveCount(0);
+		await expect(d.locator('a[href$="/settings/ai"]')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(d).toBeHidden();
+	}
+});
+
+test('a single model is stated, not offered', async ({ page }) => {
+	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
+	await openPhotoSide(page);
+	await pick(page, [page1]);
+	const d = dialog(page);
+	await expect(d.getByText('Only the text', { exact: true })).toBeVisible();
+	await expect(d.getByRole('radio', { name: /Only the text/ })).toHaveCount(0);
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeVisible();
+});
+
+test('models that fail to load offer a retry, not the no-AI path', async ({ page }) => {
+	await page.route('**/api/v1/settings', (route) => route.abort());
+	await openPhotoSide(page);
+	await pick(page, [page1]);
+	const d = dialog(page);
+	await expect(d.getByText("We couldn't load the AI models.")).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
+	await page.unroute('**/api/v1/settings');
+	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
+	await d.getByRole('button', { name: 'Try again' }).click();
+	await expect(d.getByText('Only the text', { exact: true })).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeEnabled();
+});
+
+test("the phone's New sheet opens the dialog on the photo side", async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'The New sheet is the phone’s.');
+	await page.getByRole('button', { name: 'New', exact: true }).click();
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: /^Scan recipe/ })
+		.click();
+	await expect(dialog(page).getByRole('radio', { name: 'Photo' })).toBeChecked();
+	await expect(dialog(page).getByText('Photograph the recipe page')).toBeVisible();
+});

@@ -102,7 +102,18 @@ rzp_wait_healthz demo "$PORT" "$PID" 30
 
 # Best-effort: a failed step leaves a demo without mail or sign-in through a
 # provider, never no demo. The cookie jar goes with the EXIT trap.
-if [ "${DEMO_MAIL:-}" = 1 ] || [ -n "$OIDC_ISSUER" ]; then
+# A demo for clicking through gets the model RZP_AI_URL names (Ollama from
+# `mise run ai:up`) as both models when it answers. The screenshot and OpenAPI
+# tasks pass a command and stay without one.
+DEMO_AI=0
+if [ "$#" -eq 0 ]; then
+	if rzp_ai_up; then
+		DEMO_AI=1
+	else
+		echo "demo: no AI - mise run ai:up starts one"
+	fi
+fi
+if [ "${DEMO_MAIL:-}" = 1 ] || [ -n "$OIDC_ISSUER" ] || [ "$DEMO_AI" = 1 ]; then
 	jar="$(mktemp)"
 	rzp_login "$PORT" "$jar" demo demo1234 || echo "demo: could not sign in to configure mail and sign-in" >&2
 fi
@@ -131,6 +142,24 @@ elif [ -n "$OIDC_ISSUER" ]; then
 		echo "demo: signing in through Dex is on - sign in as demo@, mila@ or jonas@example.com, password <name>1234"
 	else
 		echo "demo: sign-in provider not configured" >&2
+	fi
+fi
+
+demo_ai() {
+	local base="http://localhost:$PORT" kind
+	# Already set up (a kept data dir): leave it as it is.
+	case "$(curl -fsS -b "$jar" "$base/api/v1/settings/ai")" in *'"text":{"name":"","baseUrl":""'*) ;; *) return 0 ;; esac
+	for kind in text image; do
+		curl -fsS -b "$jar" -X PUT -H "Origin: $base" -H 'Content-Type: application/json' \
+			-d "{\"name\":\"${RZP_AI_NAME:-}\",\"baseUrl\":\"$RZP_AI_URL\",\"model\":\"$RZP_AI_MODEL\"}" \
+			"$base/api/v1/settings/ai/$kind" >/dev/null || return 1
+	done
+}
+if [ "$DEMO_AI" = 1 ]; then
+	if demo_ai; then
+		echo "demo: AI is $RZP_AI_MODEL on $RZP_AI_URL, for text and images"
+	else
+		echo "demo: AI not configured" >&2
 	fi
 fi
 

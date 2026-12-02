@@ -82,13 +82,15 @@ func (s *Service) FromURL(ctx context.Context, raw string) (Result, error) {
 }
 
 // FromText reads pasted text; a "Source:" link finds a duplicate as a
-// page's link does.
+// page's link does. A fenced block that never closes marks the draft Cut:
+// an AI answer that stopped early leaves a fragment as its last line.
 func (s *Service) FromText(ctx context.Context, text string) (Result, error) {
 	page, ok := ReadText(text)
 	if !ok {
 		return Result{}, ErrNoRecipeInText
 	}
 	r, err := s.build(ctx, page)
+	r.Draft.Cut = openFence(text)
 	if err != nil || page.SourceURL == "" {
 		return r, err
 	}
@@ -97,15 +99,44 @@ func (s *Service) FromText(ctx context.Context, text string) (Result, error) {
 }
 
 func (s *Service) build(ctx context.Context, page Page) (Result, error) {
+	known, err := s.Tags(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Draft: Build(page, known)}, nil
+}
+
+// Tags names the collection's tags, which Build and Preview spell keywords by.
+func (s *Service) Tags(ctx context.Context) ([]string, error) {
 	counts, err := s.recipes.TagsFor(ctx, recipe.ListParams{})
 	if err != nil {
-		return Result{}, fmt.Errorf("load tags: %w", err)
+		return nil, fmt.Errorf("load tags: %w", err)
 	}
 	known := make([]string, len(counts))
 	for i, c := range counts {
 		known[i] = c.Name
 	}
-	return Result{Draft: Build(page, known)}, nil
+	return known, nil
+}
+
+// PreviewAnswer is the draft an answer still being written reads as so
+// far, plus what the draft cannot say: whether its servings were read or
+// are Build's default.
+type PreviewAnswer struct {
+	DraftAnswer
+	ServingsRead bool `json:"servingsRead" doc:"The text names the servings; false while recipe.servings is the default"`
+}
+
+// Preview is the draft an answer still being written reads as so far, as
+// DraftBody answers it: the same reading and Build as FromText, without the
+// verdict, the database or a photo, so it runs after every line. known are
+// the collection's tags (Tags), read once per answer.
+func Preview(text string, known []string) PreviewAnswer {
+	page := ReadPartial(text)
+	return PreviewAnswer{
+		DraftAnswer:  DraftBody(Result{Draft: Build(page, known)}, nil),
+		ServingsRead: page.Servings > 0,
+	}
 }
 
 // PhotoHref is the address the browser redeems for the draft's photo.

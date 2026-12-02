@@ -16,6 +16,10 @@ import (
 // ErrInvalidBaseURL means a base URL is not an http or https address.
 var ErrInvalidBaseURL = errors.New("the base URL must start with http:// or https://")
 
+// ErrKeyRequired means a kept key was asked for while the base URL changed:
+// the stored key never goes to another address.
+var ErrKeyRequired = errors.New("enter the key for a different address, or remove it")
+
 // Kind names one of the two configured models.
 type Kind string
 
@@ -44,6 +48,14 @@ func (m Model) Set() bool { return m.BaseURL != "" && m.ModelID != "" }
 
 // Settings is both models.
 type Settings struct{ Text, Image Model }
+
+// Of is the model stored for kind.
+func (s Settings) Of(kind Kind) Model {
+	if kind == KindText {
+		return s.Text
+	}
+	return s.Image
+}
 
 // AIModelName is a model as members see it: its name only.
 type AIModelName struct { //nolint:revive // the prefix is the API schema name, apart from Model
@@ -131,22 +143,34 @@ func (s *SettingsService) Get(ctx context.Context) (Settings, error) {
 	}, nil
 }
 
-// normalizeBaseURL checks the address and drops a trailing slash and a
-// pasted /chat/completions, so the client appends its own path.
-func normalizeBaseURL(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	u, err := url.Parse(raw)
+// NormalizeBaseURL checks the address and drops a trailing slash and a
+// pasted /chat/completions from its path, so the client appends its own
+// path (endpoint). A query, such as Azure's api-version, stays; a fragment
+// never reaches a server and goes.
+func NormalizeBaseURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", ErrInvalidBaseURL
 	}
-	raw = strings.TrimRight(raw, "/")
-	raw = strings.TrimSuffix(raw, "/chat/completions")
-	return strings.TrimRight(raw, "/"), nil
+	u.Fragment, u.RawFragment = "", ""
+	path := strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/chat/completions")
+	u.Path, u.RawPath = strings.TrimRight(path, "/"), ""
+	return u.String(), nil
+}
+
+// endpoint is base with path appended to its path, its query kept.
+func endpoint(base, path string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base + path // a stored base was normalized; the request reports it
+	}
+	u.Path, u.RawPath = strings.TrimRight(u.Path, "/")+path, ""
+	return u.String()
 }
 
 // Save stores m as kind. A nil key keeps the stored one, "" clears it.
 func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *string) error {
-	base, err := normalizeBaseURL(m.BaseURL)
+	base, err := NormalizeBaseURL(m.BaseURL)
 	if err != nil {
 		return err
 	}
@@ -158,10 +182,11 @@ func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *str
 		if err != nil {
 			return err
 		}
-		m.Key = cur.Image.Key
-		if kind == KindText {
-			m.Key = cur.Text.Key
+		stored := cur.Of(kind)
+		if stored.Key != "" && stored.BaseURL != m.BaseURL {
+			return fmt.Errorf("save %s model: %w", kind, ErrKeyRequired)
 		}
+		m.Key = stored.Key
 	}
 	if kind == KindText {
 		err = s.q.UpdateAITextModel(ctx, sqlc.UpdateAITextModelParams{AiTextName: m.Name, AiTextBaseUrl: m.BaseURL, AiTextKey: m.Key, AiTextModel: m.ModelID})

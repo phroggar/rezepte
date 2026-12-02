@@ -184,6 +184,15 @@ async function germanMember(page: Page, push: NotificationPermission | 'unsuppor
 	};
 }
 
+test('a finished scan is told by push alone, in a group of its own', async ({ page }) => {
+	const { mail, push } = await germanMember(page);
+	await expect(push.getByText('Für dich', { exact: true })).toBeVisible();
+	await expect(push.getByText('Wenn etwas fertig ist, das du gestartet hast')).toBeVisible();
+	await expect(push.getByRole('radiogroup', { name: 'Foto-Scan fertig' })).toBeVisible();
+	await expect(mail.getByText('Für dich', { exact: true })).toHaveCount(0);
+	await expect(mail.getByRole('radiogroup', { name: 'Foto-Scan fertig' })).toHaveCount(0);
+});
+
 test('a kind is switched per channel', async ({ page }) => {
 	const { mail, push } = await germanMember(page);
 	const saved = page.waitForRequest(

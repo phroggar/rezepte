@@ -143,3 +143,17 @@ rzp_mailpit_up() {
 	[ -n "${RZP_MAILPIT_UI_PORT:-}" ] &&
 		curl -fsS "http://localhost:$RZP_MAILPIT_UI_PORT/api/v1/info" >/dev/null 2>&1
 }
+
+# rzp_ai_up: succeeds when the model server named by RZP_AI_URL answers.
+rzp_ai_up() {
+	[ -n "${RZP_AI_URL:-}" ] && curl -fsS -m 2 "${RZP_AI_URL%/}/models" >/dev/null 2>&1
+}
+
+# The one Ollama per machine that ai:up starts: pinned, never in [tools], so
+# no `mise install` or CI downloads it. State sits in the system temp dir.
+RZP_OLLAMA_VERSION=0.40.19
+RZP_OLLAMA_URL=http://localhost:11434
+RZP_OLLAMA_PID="${TMPDIR:-/tmp}/rezepte-ollama.pid"
+RZP_OLLAMA_LOG="${TMPDIR:-/tmp}/rezepte-ollama.log"
+rzp_ollama() { mise exec "ollama@$RZP_OLLAMA_VERSION" -- ollama "$@"; }
+rzp_ollama_answers() { curl -fsS -m 2 "$RZP_OLLAMA_URL/api/version" >/dev/null 2>&1; }

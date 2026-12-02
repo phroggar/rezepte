@@ -380,12 +380,12 @@ func TestEveryAppLanguageExampleImportsCleanly(t *testing.T) {
 			t.Errorf("%s: import_example is missing, or the language has no import table; %s", l, howto)
 			continue
 		}
-		p, ok := recipeimport.ReadTextWith(example, lang)
+		p := recipeimport.ReadTextWith(example, lang)
 		var ingredients []string
 		for _, g := range p.Groups {
 			ingredients = append(ingredients, g.Lines...)
 		}
-		if !ok || p.Title == "" || len(ingredients) < 2 || len(p.Steps) < 1 {
+		if p.Title == "" || len(ingredients) < 2 || len(p.Steps) < 1 {
 			t.Errorf("%s: import_example reads as title %q, %d ingredients, %d steps; it needs a title, two ingredients and a step under the table's headings; %s", l, p.Title, len(ingredients), len(p.Steps), howto)
 			continue
 		}
@@ -402,7 +402,7 @@ func TestEveryAppLanguageExampleImportsCleanly(t *testing.T) {
 			t.Errorf("%s: ai_instruction_recipe is missing or has no fenced example; %s", l, howto)
 			continue
 		}
-		p, ok = recipeimport.ReadText(instruction)
+		p, ok := recipeimport.ReadText(instruction)
 		d := recipeimport.Build(p, nil)
 		in := d.Recipe
 		named := 0

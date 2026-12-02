@@ -14,6 +14,18 @@ import (
 // text declares no language, so the table that recognizes most of its
 // ingredient lines reads them (detectLanguage); Page.Language names it.
 func ReadText(text string) (Page, bool) {
+	p := ReadPartial(text)
+	if !p.isRecipe() {
+		return Page{}, false
+	}
+	return p, true
+}
+
+// ReadPartial is ReadText's reading without its verdict: what text reads
+// as so far, even before its first ingredient or step, for an answer still
+// being written. ReadText is this reading plus the verdict, so the two
+// never read a text differently.
+func ReadPartial(text string) Page {
 	var lines []string
 	for _, l := range PrepLines(text) {
 		lines = append(lines, l.Text)
@@ -21,12 +33,18 @@ func ReadText(text string) (Page, bool) {
 	return readText(text, detectLanguage("", lines))
 }
 
-// readText is ReadText with lang for the amounts and promo. Headings, step
+// isRecipe is ReadText's verdict: a recipe has at least one ingredient line
+// or one step.
+func (p Page) isRecipe() bool {
+	return len(p.Steps) > 0 || slices.ContainsFunc(p.Groups, func(g PageGroup) bool { return len(g.Lines) > 0 })
+}
+
+// readText reads text with lang for the amounts and promo. Headings, step
 // words and detail keys are structure and come from every table at once
 // (anyLanguage), so German keys above English ingredients read too.
 // readText("Suppe\nZutaten\n1 l Wasser\nZubereitung\nKochen.", german) has
 // the ingredient "1 l Wasser" and the step "Kochen.".
-func readText(text string, lang *language) (Page, bool) {
+func readText(text string, lang *language) Page {
 	re, structure := lang.patterns(), anyLanguage.patterns()
 	ingredientHeading, stepHeading, numbered := structure.ingredientHeading, structure.stepHeading, structure.numbered
 	lines := PrepLines(text)
@@ -35,7 +53,7 @@ func readText(text string, lang *language) (Page, bool) {
 		start++
 	}
 	if start == len(lines) {
-		return Page{}, false
+		return Page{}
 	}
 	var p Page
 	body := lines[start:]
@@ -61,7 +79,7 @@ func readText(text string, lang *language) (Page, bool) {
 			step = nil
 		}
 	}
-	found := 0 // ingredient lines read
+	found := 0 // ingredient lines read, for the unheaded block's end
 	for _, pl := range body {
 		l := pl.Text
 		switch {
@@ -123,10 +141,7 @@ func readText(text string, lang *language) (Page, bool) {
 	flush()
 	p.Description = removePromo(strings.Join(desc, " "), lang)
 	p.Language = lang.tag
-	if found == 0 && len(p.Steps) == 0 {
-		return Page{}, false
-	}
-	return p, true
+	return p
 }
 
 // isGroupLine says whether l names an ingredient group: it ends in ":" and

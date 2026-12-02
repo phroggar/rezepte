@@ -1,0 +1,50 @@
+: ping
+
+event: preview
+data: {"recipe":{"title":"","description":"","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":4,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":false}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":[],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[{"text":"Butter und Zucker schaumig rühren.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[{"text":"Butter und Zucker schaumig rühren.","references":[],"times":[],"photos":[]},{"text":"Eier und Mehl unterrühren.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[{"text":"Butter und Zucker schaumig rühren.","references":[],"times":[],"photos":[]},{"text":"Eier und Mehl unterrühren.","references":[],"times":[],"photos":[]},{"text":"Äpfel auf den Teig legen.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: preview
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[{"text":"Butter und Zucker schaumig rühren.","references":[],"times":[],"photos":[]},{"text":"Eier und Mehl unterrühren.","references":[],"times":[],"photos":[]},{"text":"Äpfel auf den Teig legen.","references":[],"times":[],"photos":[]},{"text":"Bei 180 Grad 45 Minuten backen.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false,"servingsRead":true}
+
+event: draft
+data: {"recipe":{"title":"Omas Apfelkuchen","description":"Ein saftiger Rührkuchen mit Äpfeln.","servings":12,"prepMinutes":null,"cookMinutes":45,"sourceUrl":null,"sourceName":null,"tags":["Kuchen","Backen"],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":200,"unit":"g","name":"Butter","note":null},{"quantity":150,"unit":"g","name":"Zucker","note":null},{"quantity":3,"unit":"Stück","name":"Eier","note":null},{"quantity":300,"unit":"g","name":"Mehl","note":null},{"quantity":4,"unit":"Stück","name":"Äpfel","note":null}]}],"steps":[{"text":"Butter und Zucker schaumig rühren.","references":[],"times":[],"photos":[]},{"text":"Eier und Mehl unterrühren.","references":[],"times":[],"photos":[]},{"text":"Äpfel auf den Teig legen.","references":[],"times":[],"photos":[]},{"text":"Bei 180 Grad 45 Minuten backen.","references":[],"times":[],"photos":[]}]},"review":[],"suggestedTags":[],"photo":null,"duplicate":null,"truncated":false,"cut":false}
+

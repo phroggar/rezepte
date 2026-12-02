@@ -65,9 +65,12 @@ export function followVisibleArea(
 			)
 		);
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	// The viewport settles after the keyboard closes, not at the blur.
+	// The viewport settles after the keyboard closes, not at the blur. A
+	// focused element that leaves the page sends its focusout while Svelte
+	// is still taking the DOM down, where a state write throws
+	// (`state_unsafe_mutation`), so even the first measure waits a microtask.
 	const afterFocusOut = () => {
-		measure();
+		queueMicrotask(measure);
 		clearTimeout(timer);
 		timer = setTimeout(measure, 150);
 	};

@@ -91,7 +91,7 @@ Two exported types with the same name in different feature packages (two called 
 
 <Callout type="warn" title="Multipart uploads">
 
-  For a file upload use `RawBody huma.MultipartFormFiles[T]` with a `huma.FormFile` field tagged `form:"file" contentType:"..." required:"true"`. huma validates the part's declared type (`422`). Set `Operation.MaxBodyBytes` (huma has no default for multipart, so without it the body is unlimited) and put `image.LimitUpload` (`internal/image/handler.go`) into the operation's `Middlewares`, which refuses an oversized declared length before anything is read. Serve a binary response from the operation too, as a `*huma.StreamResponse` - see below.
+  For a file upload use `RawBody huma.MultipartFormFiles[T]` with a `huma.FormFile` field tagged `form:"file" contentType:"..." required:"true"`. huma validates the part's declared type (`422`). Set `Operation.MaxBodyBytes` (huma has no default for multipart, so without it the body is unlimited) and put `image.LimitUpload` (`internal/image/handler.go`), or `image.LimitBody(api, max)` for another cap, into the operation's `Middlewares`, which refuses an oversized declared length before anything is read. Every field of the form struct, a plain `string` as much as a file, is required unless tagged `required:"false"`; a missing one is a huma `422` with its own message, before the handler can answer its own reason. Serve a binary response from the operation too, as a `*huma.StreamResponse` - see below.
 
 </Callout>
 

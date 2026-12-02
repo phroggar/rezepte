@@ -899,9 +899,32 @@ export const limits = {
 			maxLength: 64
 		}
 	},
+	'test-ai-model': {
+		baseUrl: {
+			required: true,
+			minLength: 1
+		},
+		model: {
+			required: true,
+			minLength: 1
+		}
+	},
 	unsubscribe: {
 		scope: {
 			enum: ['kind', 'group']
+		}
+	},
+	'update-ai-settings': {
+		baseUrl: {
+			required: true,
+			minLength: 1
+		},
+		model: {
+			required: true,
+			minLength: 1
+		},
+		name: {
+			maxLength: 100
 		}
 	},
 	'update-mail-settings': {
@@ -1205,6 +1228,7 @@ export const errorCodes = [
 	'own_address',
 	'no_pending_address',
 	'mail_off',
+	'ai_off',
 	'needs_password',
 	'env_locked',
 	'public_url_missing',

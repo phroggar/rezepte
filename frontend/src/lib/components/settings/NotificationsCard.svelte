@@ -78,6 +78,10 @@
 			name: m.settings_notifications_group_household,
 			hint: m.settings_notifications_group_household_hint
 		},
+		own: {
+			name: m.settings_notifications_group_own,
+			hint: m.settings_notifications_group_own_hint
+		},
 		admin: {
 			name: m.settings_notifications_group_admin,
 			hint: m.settings_notifications_group_admin_hint
@@ -111,6 +115,10 @@
 		mail_failing: {
 			name: m.settings_notifications_kind_mail_failing,
 			hint: m.settings_notifications_kind_mail_failing_hint
+		},
+		scan_done: {
+			name: m.settings_notifications_kind_scan_done,
+			hint: m.settings_notifications_kind_scan_done_hint
 		}
 	};
 
@@ -139,7 +147,7 @@
 
 	// Per channel, one block per group the account has a kind of there, in the server's order.
 	function groupsOf(channel: Channel) {
-		return (['household', 'admin'] as Group[])
+		return (['household', 'own', 'admin'] as Group[])
 			.map((group) => ({
 				group,
 				kinds: (Object.keys(KIND_GROUP) as Kind[]).filter(

@@ -31,8 +31,8 @@ type Kind string
 
 // The kinds: a comment on a recipe the account follows, the daily digest
 // of recipes others added, a tasty mark on the account's recipe, an invitation to a shopping list, an invitation to a meal plan, a person
-// setting up an account the admin invited, and the owner's warning that
-// mail is not getting out.
+// setting up an account the admin invited, the owner's warning that
+// mail is not getting out, and a photo scan of the account's that ended.
 const (
 	KindComment        Kind = "comment"
 	KindRecipe         Kind = "recipe"
@@ -41,6 +41,7 @@ const (
 	KindPlanInvite     Kind = "plan_invite"
 	KindInviteAccepted Kind = "invite_accepted"
 	KindMailFailing    Kind = "mail_failing"
+	KindScanDone       Kind = "scan_done"
 )
 
 // Channel is a way a notification reaches the account. Its value is
@@ -60,9 +61,11 @@ var channels = []Channel{ChannelMail, ChannelPush}
 // unsubscribe link can switch off for mail.
 type Group string
 
-// The groups: what everyone on the instance does, and what only admins get.
+// The groups: what everyone on the instance does, what the account
+// started itself, and what only admins get.
 const (
 	GroupHousehold Group = "household"
+	GroupOwn       Group = "own"
 	GroupAdmin     Group = "admin"
 )
 
@@ -76,6 +79,7 @@ var groups = []struct {
 	kinds []Kind
 }{
 	{GroupHousehold, []Kind{KindComment, KindRecipe, KindTasty, KindListInvite, KindPlanInvite}},
+	{GroupOwn, []Kind{KindScanDone}},
 	{GroupAdmin, []Kind{KindInviteAccepted, KindMailFailing}},
 }
 
@@ -99,15 +103,19 @@ func (g Group) Kinds() []Kind {
 	return nil
 }
 
-// KindsFor returns the kinds an account of role may have on ch: the admin
-// group only for admins and the owner, mail_failing only for the owner and
-// only by push (a mail cannot warn that mail fails). None for an unknown
+// KindsFor returns the kinds an account of role may have on ch: the own
+// group only by push (a finished scan is news only while it is fresh), the
+// admin group only for admins and the owner, mail_failing only for the owner
+// and only by push (a mail cannot warn that mail fails). None for an unknown
 // channel.
 func KindsFor(role user.Role, ch Channel) []Kind {
 	if !slices.Contains(channels, ch) {
 		return nil
 	}
 	kinds := slices.Clone(GroupHousehold.Kinds())
+	if ch == ChannelPush {
+		kinds = append(kinds, GroupOwn.Kinds()...)
+	}
 	if role.IsAdmin() {
 		for _, k := range GroupAdmin.Kinds() {
 			if k != KindMailFailing || role.IsSuperadmin() && ch == ChannelPush {

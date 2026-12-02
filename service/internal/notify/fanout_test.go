@@ -129,6 +129,9 @@ func newFanout(t *testing.T) fanout {
 	avatars := avatar.NewService(conn, f.avatarDir, nil)
 	f.images = image.NewService(conn, f.imageDir)
 	f.svc = NewService(conn, bytes.Repeat([]byte{7}, 32), f.users, avatars, f.images, f.mailer, &fakePusher{}, "https://r.example.org")
+	// Registered after the database's cleanup, so it runs before it: a
+	// detached send still reading would find the database closed.
+	t.Cleanup(detached.Wait)
 	return f
 }
 

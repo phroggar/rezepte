@@ -25,15 +25,36 @@ type photoRef struct {
 	Href string `json:"href" doc:"Fetch within two minutes; answers the photo or 404"`
 }
 
+// DraftAnswer is a draft as the API answers it, from the text import and
+// from a scan alike.
+type DraftAnswer struct {
+	Recipe        recipe.Input                      `json:"recipe" doc:"Valid for POST /api/v1/recipes once a title is set"`
+	Review        []DraftReview                     `json:"review" nullable:"false" doc:"Ingredients the parser was unsure about, by index into recipe.ingredientGroups"`
+	SuggestedTags []string                          `json:"suggestedTags" nullable:"false" doc:"Keywords that are not tags in this collection yet"`
+	Photo         recipe.OrNull[photoRef]           `json:"photo" doc:"Null when the page has no photo"`
+	Duplicate     recipe.OrNull[recipe.SourceMatch] `json:"duplicate" doc:"A recipe already imported from this page; null when there is none"`
+	Truncated     bool                              `json:"truncated" doc:"Something was cut to the recipe limits"`
+	Cut           bool                              `json:"cut" doc:"The text broke off before its end, as an AI answer that stopped early does: check the last lines"`
+}
+
 type draftOutput struct {
-	Body struct {
-		Recipe        recipe.Input                      `json:"recipe" doc:"Valid for POST /api/v1/recipes once a title is set"`
-		Review        []DraftReview                     `json:"review" nullable:"false" doc:"Ingredients the parser was unsure about, by index into recipe.ingredientGroups"`
-		SuggestedTags []string                          `json:"suggestedTags" nullable:"false" doc:"Keywords that are not tags in this collection yet"`
-		Photo         recipe.OrNull[photoRef]           `json:"photo" doc:"Null when the page has no photo"`
-		Duplicate     recipe.OrNull[recipe.SourceMatch] `json:"duplicate" doc:"A recipe already imported from this page; null when there is none"`
-		Truncated     bool                              `json:"truncated" doc:"Something was cut to the recipe limits"`
+	Body DraftAnswer
+}
+
+// DraftBody is res as the API answers it.
+func DraftBody(res Result, svc *Service) DraftAnswer {
+	out := DraftAnswer{
+		Recipe:        res.Draft.Recipe,
+		Review:        append([]DraftReview{}, res.Draft.Review...),
+		SuggestedTags: append([]string{}, res.Draft.SuggestedTags...),
+		Duplicate:     recipe.OrNull[recipe.SourceMatch]{V: res.Duplicate},
+		Truncated:     res.Draft.Truncated,
+		Cut:           res.Draft.Cut,
 	}
+	if res.Draft.PhotoURL != "" {
+		out.Photo = recipe.OrNull[photoRef]{V: &photoRef{Href: svc.PhotoHref(res.Draft.PhotoURL)}}
+	}
+	return out
 }
 
 type photoInput struct {
@@ -77,15 +98,7 @@ func Register(api huma.API, svc *Service) {
 		case err != nil:
 			return nil, err
 		}
-		out := &draftOutput{}
-		out.Body.Recipe = res.Draft.Recipe
-		out.Body.Review = append([]DraftReview{}, res.Draft.Review...)
-		out.Body.SuggestedTags = append([]string{}, res.Draft.SuggestedTags...)
-		out.Body.Duplicate = recipe.OrNull[recipe.SourceMatch]{V: res.Duplicate}
-		out.Body.Truncated = res.Draft.Truncated
-		if res.Draft.PhotoURL != "" {
-			out.Body.Photo = recipe.OrNull[photoRef]{V: &photoRef{Href: svc.PhotoHref(res.Draft.PhotoURL)}}
-		}
+		out := &draftOutput{Body: DraftBody(res, svc)}
 		return out, nil
 	})
 

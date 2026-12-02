@@ -80,7 +80,7 @@
 	{#if result}
 		<p
 			role={result.ok ? 'status' : 'alert'}
-			class="mt-3 flex items-start gap-2 rounded-md px-3.5 py-2.5 text-body-sm font-semibold break-words {result.ok
+			class="mt-3 flex items-start gap-2 rounded-lg px-3.5 py-2.5 text-body-sm font-semibold break-words {result.ok
 				? 'bg-success-soft text-success-foreground'
 				: 'bg-destructive-soft text-destructive'}"
 		>
