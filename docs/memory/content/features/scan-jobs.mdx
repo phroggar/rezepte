@@ -1,0 +1,78 @@
+---
+title: Scan jobs
+description: The background job a photo scan or a member's own text runs as on the owner's AI model, its limits, its event stream and how finished jobs survive a restart
+---
+
+A [photo scan](/features/photo-scan), and a member's own text written up by the AI, runs on the service as a job of the member who started it: it survives a closed dialog, a locked phone and a restart once finished, and its member watches it as an event stream. `Jobs` in `service/internal/ai/jobs.go` holds the jobs, `scan.go` their endpoints; the browser's side (the scan screen, the capsule) is on [Photo scan](/features/photo-scan). The models a job runs on are [AI models](/features/ai-models).
+
+<Callout type="warn" title="Traps">
+
+- A scan job runs on `main`'s signal context, never the request's ([Jobs](#jobs)).
+- huma's multipart temporary files are gone once the start request ends ([Starting a job](#starting-a-job)).
+- A run that ends because its context ended (`DELETE`, shutdown) is no failure ([Ending a job](#ending-a-job)).
+- `humatest`'s recorder never cancels a request, so a stream test runs over `httptest.NewServer` ([The event stream](#the-event-stream)).
+- The e2e scan streams are generated, never edited by hand ([The event stream](#the-event-stream)).
+
+</Callout>
+
+## How it works
+
+### Starting a job
+
+**A scan is a job of the person who started it; any other id answers `404`.** `start-recipe-scan` (`POST /api/v1/recipe-drafts/scans`, multipart `mode`, `text`, `photo` pages, session only) answers `202 {id}`; `list-recipe-scans`, `get-recipe-scan-room` (`…/scans/room`), `watch-recipe-scan` (`…/{id}/events`), `see-recipe-scan`, `get-recipe-scan-photo` (`…/{id}/photos/{n}`) and `delete-recipe-scan` follow. How many pages a scan takes is `photo`'s `maxItems`, set from `maxPages` in `RegisterScans` because huma reads no constraint tag on a file field; the browser reads it as `rules.scan.maxPages`.
+
+**Refusals before a job exists are coded ([HTTP API](/architecture/api)).** `422` `ai_off` without a model, else the refused field with its code; `413` `file_too_large` at `body.photo` for a body over `maxScanBody` (`image.LimitBody`) or a page over `maxScanPhoto`; `429` `rate_limited` without room. Pages are sniffed (JPEG, PNG, WebP); text mode keeps them for the gallery and sends only the text. A bad `region` is `422 invalid body.region`, a framed page that cannot be decoded `422 unreadable_file body.photo`. The handler asks `Room` before it copies, decodes or crops a page, so a refused retry costs no decode.
+
+**The start handler copies every page into memory before it answers `202`.** huma's multipart temporary files are gone once the request ends, and the job outlives it. Photo mode's copies are cropped to their regions ([Regions](/features/photo-scan#regions)); the whole photos stay for `photos/{n}` and the gallery.
+
+**A job carries its model, settled at its start: `ScanJob.model` (`Model.Named`, the name or else the model ID, and `local`).** A resumed scan shows the model it really runs on, even after the owner changed the settings meanwhile; the browser never guesses it from today's settings.
+
+### Jobs
+
+**`Jobs` is one mutex over one map, and every limit is a count over it.** `NewJobs` takes `main`'s signal context and every run derives from it, never from the request's, which would end every scan when the member leaves the page. A finished job drops its crops and its model's key. A person keeps `maxFinishedPerUser` finished jobs: one more finish drops their oldest, failed ones first, never the one just finished (`dropOverflow`). `Sweep` drops jobs finished more than `jobLifetime` ago, from the hourly sweep in `main.go`.
+
+**A finished job is also kept in the database, so a restart loses only running scans.** `Jobs.Persist`, called once in `main.go`, loads the finished jobs within `jobLifetime` into the map (pages, regions, draft, model, seen) and from then on writes each job as it finishes (`ai_scans`, `ai_scan_photos`, migration `0037`, [Data model](/architecture/data-model)); `DELETE`, which is also how the browser takes a draft, the overflow drop and `Sweep` delete its row, and `Seen` marks it. Every write runs under the jobs' lock, so the table follows the map's order of events, and a failed write is logged and leaves the job in memory. A running job has no row: after a restart it is gone, and no push follows a job finished before the restart (`TestJobsPersistFinishedAcrossARestart`).
+
+### Ending a job
+
+**`DELETE` cancels a running job's model request and frees the slot at once; `DELETE` and shutdown (`Jobs.Close`) end a run without a final event.** Such an end is no failure: `OnDone` does not fire and nothing is logged as `failed`. `Jobs.finish` tells it apart by the job no longer being in the map, or the parent context having ended.
+
+**`OnDone` fires `pushGrace` after a run ended by itself, and only if the job is still there and unseen.** Never after `see-recipe-scan` (`Jobs.Seen`), its `DELETE`, `Close` or the parent context's end. The client marks a job seen the moment it shows the draft, and deletes it once the failure shows, so a job still unseen was not; an open watch stream proves nothing, since a locked phone holds a half-open one for minutes and takes the final event into its socket without running a line of script. `main.go` sets `OnDone` to the `scan_done` push ([Notifications](/features/notifications#a-photo-scan-ended)). Tests replace the timer with `SetPushAfter`.
+
+### Running limits
+
+**How many scans may run comes from one function, `Limits(mode) (model, perUser, total)`; `DefaultLimits` holds until the settings plug in, each mode on its own model.** It names the model the new scan goes to, and each job keeps that model from its start: `perUser` counts the member's running scans on it, `total` the instance's, so a busy text model never blocks the image model, and a model that serves both modes counts both. `Jobs.Room(user, mode)` answers `free`, `own` or `full` from those counts, `Start` asks the same `room` under its lock, and `get-recipe-scan-room` serves it for both modes. The limits are read before the lock is taken, since they come from the database, and only the count runs under it.
+
+**`Jobs.SetLimits` is the one place a limit plugs in, before the first start; nothing else counts what runs on a model.** A request that asks the model without a job, a [shopping list's AI write](/features/shopping-lists), takes a slot with `Jobs.Hold(user, mode)` and gives it back when it ends; `room` counts holds as running scans, so on a model that runs one at a time a list write and a scan block each other, both answered `429` by `errBusy` (`TestJobsHoldCountsAsARunningScan`, `TestWriteListSharesTheScanLimit`).
+
+**`main.go` sets `SettingsService.Limits`, which reads the settings on each call, so a saved change counts from the next start.** The mode's model (`Settings.kindFor`, a text scan without a text model on the image model) allows its [AI tasks at once](/features/ai-models#ai-tasks-at-once) both in total and per member, since a cloud model may run several of one member's scans. Without a model, or when the settings cannot be read, `DefaultLimits` holds. `get-recipe-scan-room` asks the same function, so its `full` follows the setting. `TestJobsTakeEachModelsScansAtOnceFromTheSettings` holds it.
+
+### The event stream
+
+**While the job runs the stream sends the latest `preview`, then each new one, `: ping` every `pingEvery`, and one final `draft` or `error`.** `TestScanPingsWithinTheBrowsersStall` holds `pingEvery` well under `STALL_MS` in `frontend/src/lib/api/scan.ts`. The `draft` is the `create-recipe-draft` JSON (`recipeimport.DraftBody`); the `error` carries `unreachable`, `refused`, `timeout` or `no-recipe-in-text`. A watcher waits on a channel the job closes and replaces on every change; a finished job sends its `draft` alone. Closing the stream never stops the job.
+
+**A `preview` is the draft the answer reads as so far: the same JSON plus `servingsRead` (`recipeimport.PreviewAnswer`).** `NewRun` reads the answer up to its last complete line again whenever a piece completes a line (`recipeimport.Preview`), and the job keeps only a preview that differs from the last. The job's title in the list is the preview's. `Preview` is `ReadPartial` and `Build` with the collection's tags, read once per scan, so the live card and the draft read every line alike ([Architecture overview](/architecture/overview)).
+
+**Every way a run ends has one reason.** A panicking run, or a database error while building the draft, is caught, logged and `failed` with `unreachable`: the fault is Rezepte's, so the member gets a retry. An answer whose fence opens and never closes, or that the client returns with `ErrCut`, stopped early and becomes a draft with `cut: true`, and the editor raises a toast to check the last step; a missing `[DONE]` is no cut. An answer over `maxAnswer` or an empty one is `no-recipe-in-text`. A provider status the client calls `retryable` is `unreachable`; any other `4xx` is `refused` ([The AI client](/features/ai-models#the-ai-client)). The log carries mode, provider status and reason only.
+
+**Stream tests run over `httptest.NewServer` (`scan_test.go`).** `humatest`'s recorder never cancels a request, so a dropped watcher or a `DELETE` mid-run cannot be tested through it.
+
+**The e2e scan streams (`frontend/e2e/fixtures/scan/*.sse`) are the service's own output for the answers beside them (`*.txt`).** Edit the answer and run `mise exec -- go test ./internal/ai -run TestScanStreamFixtures -update` from `service/`, never the stream by hand, or the stubs drift from the parser.
+
+## Why it is this way
+
+**Slow local models are a first-class case.** The point of self-hosting is that data need not leave the house, and a CPU-only model takes minutes per page with nothing streamed while it reads. Hence the background job, the capsule, the push and the client's long first-byte deadline.
+
+**The room is asked before the upload, and the limit counts per model.** A member with a running scan, or on a model that is busy, learns it before taking photos rather than after an upload of up to `maxScanBody`; the text and the image model are often different machines, so one's queue says nothing about the other's.
+
+**Finished jobs live in the database because a backup already covers it.** A restart, an update included, would otherwise lose a draft the member has not opened yet.
+
+## Rejected
+
+- **Problem codes as a job's `reason`:** `reason` is the failed job's state word, kebab-case like `share.RefusedError.reason`, not a code of `errors[].code` ([HTTP API](/architecture/api)); the browser's failure words hold client-only states besides, so aligning the four would remove no table.
+
+## Limits
+
+- Finished scans are kept for `jobLifetime` in memory and in the database: at worst `maxFinishedPerUser` finished jobs plus the running ones, each with its pages, per person (marked `ponytail:` on `Jobs`); a restart forgets only running ones. A draft state on recipes would replace this store and also cover half-typed recipes.
+- The busy card does not show how long another member's scan has run: the service does not say.
+- A canceled job stops counting at once while its model request may take a moment to end, so a cancel and a new start can briefly run one more than the limit.

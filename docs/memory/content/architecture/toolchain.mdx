@@ -20,7 +20,7 @@ The root `mise.toml` is the monorepo root (`monorepo_root = true`) and names its
 | `mise run demo` | builds, starts `rezepte --demo` on the demo port and keeps it up; with `-- <cmd>` it runs that command against it instead |
 | `mise run oidc:up` / `oidc:down` | starts or stops only Dex, the test identity provider `mise run e2e` and `mise run demo` sign in against when it is running ([Test OIDC sign-in](/howtos/test-oidc)) |
 | `mise run mail:up` / `mail:down` | starts or stops only Mailpit, the test mail server `mise run e2e` and `mise run demo` send into when it is running; its SMTP and inbox ports come from the worktree's offset and `mise run ports` lists them ([Email](/features/email)) |
-| `mise run ai:up` / `ai:down` | `ai:up` starts a native Ollama on `localhost:11434`, shared by every worktree, and pulls `gemma4:e4b`; `ai:down` stops only that one ([Photo scan](/features/photo-scan#try-a-model-locally)) |
+| `mise run ai:up` / `ai:down` | `ai:up` starts a native Ollama on `localhost:11434`, shared by every worktree, and pulls `gemma4:e4b`; `ai:down` stops only that one ([AI models](/features/ai-models#try-a-model-locally)) |
 
 **`mise run check` must pass before every commit**, on every commit of a branch before it lands ([Commits](/conventions/commits#tidy-the-branch-before-it-lands)). CI runs more besides (see below).
 
