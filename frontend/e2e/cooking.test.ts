@@ -136,6 +136,33 @@ test('copies the open ingredients as a shopping list and the whole list', async 
 	await expect(page.getByRole('button', { name: 'Add to shopping list' })).toBeVisible();
 });
 
+test('an ingredient tick takes a 44px tap on a phone', async ({ page }) => {
+	// From md the rows are denser than 44px, as every dense row there is.
+	await page.setViewportSize({ width: 390, height: 844 });
+	const recipe = await createRecipe(page, scalingRecipe(`Tap ${uniqueToken()}`));
+	await page.goto(`/recipes/${recipe.slug}`);
+	const tick = page.getByRole('checkbox', { name: 'Flour' });
+	await expect(tick).toBeVisible();
+	// Hits, not classes: how far from the circle's center a tap still lands on it.
+	const reach = await tick.evaluate((b) => {
+		const q = b.getBoundingClientRect();
+		const [cx, cy] = [q.left + q.width / 2, q.top + q.height / 2];
+		const at = (dx: number, dy: number) => document.elementFromPoint(cx + dx, cy + dy) === b;
+		const walk = (dx: number, dy: number) => {
+			let n = 0;
+			while (at(dx * (n + 1), dy * (n + 1))) n++;
+			return n;
+		};
+		return { width: walk(-1, 0) + walk(1, 0) + 1, height: walk(0, -1) + walk(0, 1) + 1 };
+	});
+	expect(reach.width).toBeGreaterThanOrEqual(44);
+	expect(reach.height).toBeGreaterThanOrEqual(44);
+	// A tap beside the circle ticks it.
+	const box = (await tick.boundingBox())!;
+	await page.mouse.click(box.x - 8, box.y + box.height / 2);
+	await expect(tick).toBeChecked();
+});
+
 test('rounds scaled quantities to kitchen fractions', async ({ page }) => {
 	const recipe = await createRecipe(page, {
 		...scalingRecipe(`Fractions ${uniqueToken()}`),

@@ -138,12 +138,13 @@
 							ingredientIndex
 						)}"
 					>
-						<!-- On the first line, beside the amount, however far the name wraps. -->
+						<!-- On the first line, beside the amount, however far the name wraps.
+						     The `::after` takes the tap to 44px; the border is outside it. -->
 						<Checkbox.Root
 							checked={rowChecked}
 							onCheckedChange={() => toggle(key)}
 							aria-label={ingredient.name}
-							class="mt-[calc((1lh_-_20px)/2)] flex size-5 items-center justify-center self-start rounded-full border-[1.5px] border-handle text-body transition data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+							class="relative mt-[calc((1lh_-_20px)/2)] flex size-5 items-center justify-center self-start rounded-full border-[1.5px] border-handle text-body transition after:absolute after:-inset-3.5 after:content-[''] data-[state=checked]:border-primary data-[state=checked]:bg-primary"
 						>
 							{#snippet children({ checked: isRowChecked })}
 								{#if isRowChecked}
