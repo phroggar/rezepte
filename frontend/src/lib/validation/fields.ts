@@ -69,6 +69,7 @@ export const rules = {
 	ai: {
 		baseUrl: limits['update-ai-settings'].baseUrl,
 		model: limits['update-ai-settings'].model,
+		key: limits['update-ai-settings'].key,
 		name: limits['update-ai-settings'].name
 	},
 	oidc: {

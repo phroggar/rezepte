@@ -18,15 +18,30 @@ import (
 )
 
 // ErrBusy means a scan of this person runs, or the instance runs as many
-// as it allows.
+// in the mode as it allows.
 var ErrBusy = errors.New("busy")
 
-// The limits are counts over the one map.
 const (
-	maxRunningPerUser  = 1
-	maxRunning         = 2
 	maxFinishedPerUser = 4
 	jobLifetime        = 24 * time.Hour
+)
+
+// Limits says how many scans may run at once when a new one goes to mode:
+// perUser counts one member's running scans in any mode, total counts
+// the instance's running scans in that mode (that is, on its model).
+type Limits func(mode Mode) (perUser, total int)
+
+// DefaultLimits is one scan per member and two per model.
+func DefaultLimits(Mode) (perUser, total int) { return 1, 2 }
+
+// Room is whether a scan in a mode could start now, as the member sees it.
+type Room string
+
+// The answers of Jobs.Room.
+const (
+	RoomFree Room = "free" // it would start
+	RoomOwn  Room = "own"  // the member's own scans fill their limit
+	RoomFull Room = "full" // the instance runs as many in the mode as it allows
 )
 
 // pushGrace is how long a scan that ended waits before it pushes its
@@ -87,6 +102,7 @@ type ScanJob struct {
 	Photos     int                           `json:"photos" doc:"How many pages it holds, served under photos/{n}"`
 	Mode       Mode                          `json:"mode" enum:"photo,text" doc:"What went to the model: the photos or the recognized text"`
 	Regions    []recipe.OrNull[image.Region] `json:"regions" nullable:"false" doc:"Each page's framed region, null for the whole page"`
+	Text       string                        `json:"text,omitempty" doc:"The member's own text, for a scan of text alone (no photos)"`
 }
 
 type job struct {
@@ -106,6 +122,7 @@ type job struct {
 type Jobs struct {
 	ctx    context.Context
 	run    RunFunc
+	limits Limits
 	mu     sync.Mutex
 	jobs   map[string]*job
 	onDone func(userID string, j ScanJob)
@@ -118,7 +135,7 @@ type Jobs struct {
 // NewJobs runs every job on its own child of ctx, never on a request's.
 func NewJobs(ctx context.Context, run RunFunc) *Jobs {
 	return &Jobs{
-		ctx: ctx, run: run, jobs: map[string]*job{}, closed: make(chan struct{}),
+		ctx: ctx, run: run, limits: DefaultLimits, jobs: map[string]*job{}, closed: make(chan struct{}),
 		after: func(f func()) { time.AfterFunc(pushGrace, f) },
 	}
 }
@@ -128,25 +145,52 @@ func NewJobs(ctx context.Context, run RunFunc) *Jobs {
 // parent context's end. Set it before the first Start.
 func (js *Jobs) OnDone(fn func(userID string, j ScanJob)) { js.onDone = fn }
 
+// SetLimits replaces DefaultLimits; the settings plug in here. Set it
+// before the first Start.
+func (js *Jobs) SetLimits(fn Limits) { js.limits = fn }
+
+// Room says whether userID could start a scan in mode now. Start decides
+// again under its lock: this is the answer before any upload.
+func (js *Jobs) Room(userID string, mode Mode) Room {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	return js.room(userID, mode)
+}
+
+// room is Room; the caller holds the lock.
+func (js *Jobs) room(userID string, mode Mode) Room {
+	perUser, total := js.limits(mode)
+	mine, all := 0, 0
+	for _, j := range js.jobs {
+		if j.State != StateRunning {
+			continue
+		}
+		if j.user == userID {
+			mine++
+		}
+		if j.in.Mode == mode {
+			all++
+		}
+	}
+	switch {
+	case mine >= perUser:
+		return RoomOwn
+	case all >= total:
+		return RoomFull
+	}
+	return RoomFree
+}
+
 // Start runs in as userID's job and returns its id, or ErrBusy.
 func (js *Jobs) Start(userID string, in Input) (string, error) {
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	mine, all := 0, 0
-	for _, j := range js.jobs {
-		if j.State == StateRunning {
-			all++
-			if j.user == userID {
-				mine++
-			}
-		}
-	}
-	if mine >= maxRunningPerUser || all >= maxRunning {
+	if js.room(userID, in.Mode) != RoomFree {
 		return "", ErrBusy
 	}
 	ctx, cancel := context.WithCancel(js.ctx)
 	j := &job{
-		ScanJob: ScanJob{ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos)},
+		ScanJob: ScanJob{ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in)},
 		user:    userID, in: in, cancel: cancel, changed: make(chan struct{}),
 	}
 	js.jobs[j.ID] = j
@@ -406,4 +450,13 @@ func regions(photos []Photo) []recipe.OrNull[image.Region] {
 		out[i] = recipe.OrNull[image.Region]{V: p.Region}
 	}
 	return out
+}
+
+// ownText is a text-alone scan's text: without its pages to fetch again, a
+// watcher elsewhere shows it, and a failed one gives it back.
+func ownText(in Input) string {
+	if len(in.Photos) > 0 {
+		return ""
+	}
+	return in.Text
 }

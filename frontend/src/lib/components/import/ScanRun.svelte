@@ -63,6 +63,14 @@
 	const done = $derived(run.phase === 'done');
 	const photoMode = $derived(run.mode === 'photo');
 	const count = $derived(run.previews.length);
+	/** The member's own text, set as a sheet where a photo would be. */
+	const typed = $derived(run.typed !== null);
+	// A run of the member's own text keeps the action's name and is never
+	// called a scan, nor promises photos that are not there.
+	const title = $derived(typed ? m.import_ai() : m.scan_title());
+	const doneLabel = $derived(typed ? m.import_ai_done() : m.scan_recognized());
+	const failedLabel = $derived(typed ? m.import_ai_failed() : m.scan_capsule_failed());
+	const cancelLabel = $derived(typed ? m.import_cancel() : m.scan_cancel());
 	/** The recipe as the service reads the answer so far: the card renders it, never parses. */
 	const recipe = $derived(run.written?.recipe);
 	const part = $derived(writingPart(recipe));
@@ -126,23 +134,25 @@
 				end
 			];
 		}
-		const read: Step = {
-			label: m.scan_step_read(),
-			state: run.outcome === 'no-text' ? 'stuck' : run.read ? 'done' : 'now',
-			ai: false
-		};
-		if (!run.mode) return [read, end];
 		const write: Step = {
 			label: m.scan_step_write(),
 			state: done
 				? 'done'
 				: failed && run.outcome === 'retry'
 					? 'stuck'
-					: run.phase === 'writing'
+					: run.phase === 'writing' || (typed && !failed)
 						? 'now'
 						: '',
 			ai: true
 		};
+		// The member's own text needs no reading: the AI writes from the start.
+		if (typed) return [write, end];
+		const read: Step = {
+			label: m.scan_step_read(),
+			state: run.outcome === 'no-text' ? 'stuck' : run.read ? 'done' : 'now',
+			ai: false
+		};
+		if (!run.mode) return [read, end];
 		return [read, write, end];
 	});
 
@@ -185,20 +195,29 @@
 		if (run.phase === 'writing' && run.elapsed >= 30) confirming = true;
 		else oncancel();
 	}
-	// A swap of the buttons under the focus (the question before a cancel, a
-	// new phase) hands the focus to the first new one, so a keyboard keeps
-	// its place rather than landing on the sheet's handle. Done, "Open
-	// recipe" takes it wherever it was: the result waits for it.
-	let refocus = false;
+	// A swap of the controls under the focus (the question before a cancel,
+	// a new phase: reading to writing, a failure) hands the focus to the
+	// first button of the new row, so a keyboard keeps its place rather than
+	// landing on the sheet's handle. Only a focused control that went counts:
+	// one that stays keeps the focus. Done, "Open recipe" takes it wherever
+	// it was: the result waits for it. `document.activeElement` is not
+	// reactive, so the phase is what wakes both effects.
+	let focused: Element | null = null;
+	let toOpen = false;
 	$effect.pre(() => {
 		void asking;
-		refocus = done || !!document.activeElement?.closest('[data-scan-actions]');
+		void run.phase;
+		const active = document.activeElement;
+		focused = active?.closest('[data-scan-actions], [data-scan-switch]') ? active : null;
+		toOpen = done;
 	});
 	$effect(() => {
 		void asking;
 		void run.phase;
-		if (!refocus) return;
-		refocus = false;
+		const gone = !!focused && !focused.isConnected;
+		focused = null;
+		if (!toOpen && !gone) return;
+		toOpen = false;
 		document.querySelector<HTMLElement>('[data-scan-actions] button')?.focus();
 	});
 	// A run that tries again starts over: no question left open, no choice
@@ -224,7 +243,9 @@
 	// waiting until the text is read, its line saying so if none was found.
 	const textSlot = $derived(run.outcome === 'retry' && photoMode && !run.resumed ? ai.text : null);
 	const textState = $derived(!run.read ? 'reading' : run.recognized.trim() ? 'ready' : 'none');
-	const photoOffer = $derived(run.outcome === 'retry' && run.mode === 'text' ? ai.image : null);
+	const photoOffer = $derived(
+		run.outcome === 'retry' && run.mode === 'text' && count ? ai.image : null
+	);
 	// Text without a recipe stays so on a second try: the photos lead then.
 	const photoFirst = $derived(!!photoOffer && run.failure === 'no-recipe-in-text');
 	const own = $derived(run.busy?.own ?? null);
@@ -249,7 +270,7 @@
 			case 'gone':
 				return m.scan_failed_gone();
 			default:
-				return m.scan_failed_start();
+				return typed ? m.import_ai_failed_start() : m.scan_failed_start();
 		}
 	});
 	// A local model is slow, or still loading after a pause: worth saying.
@@ -266,7 +287,11 @@
 
 	// The words text recognition finds, counted up with the sweep that boxes
 	// them; photo mode counts none: none go to the AI.
-	const wordsTotal = $derived(run.words.reduce((sum, page) => sum + (page?.length ?? 0), 0));
+	const wordsTotal = $derived(
+		run.typed !== null
+			? run.typed.split(/\s+/).filter(Boolean).length
+			: run.words.reduce((sum, page) => sum + (page?.length ?? 0), 0)
+	);
 	const wordsTween = Tween.of(() => wordsTotal, { duration: SWEEP_MS });
 	const words = $derived(
 		prefersReducedMotion.current ? wordsTotal : Math.round(wordsTween.current)
@@ -557,7 +582,7 @@
 <!-- Never the model's name: the card's or the photo's chip is in view. -->
 {#snippet privacy()}
 	{#if run.mode && run.model && run.outcome !== 'no-text'}
-		<PrivacyNote mode={run.mode} model={run.model} />
+		<PrivacyNote mode={run.mode} model={run.model} alone={typed} />
 	{:else if offer}
 		<PrivacyNote mode="photo" model={offer} />
 	{/if}
@@ -657,7 +682,7 @@
 				<Camera class="size-4" aria-hidden="true" />{m.scan_send_photo()}
 			</Button>
 		{/if}
-		{#if run.previews.length}
+		{#if count || typed}
 			<Button variant={photoFirst ? 'secondary' : 'primary'} onclick={() => run.retry()}>
 				<RotateCcw class="size-4" aria-hidden="true" />{m.scan_retry()}
 			</Button>
@@ -745,11 +770,11 @@
 			>{m.scan_keep_running()}</Button
 		>
 		<Button variant="destructive" onclick={oncancel} class={size}
-			>{compact ? m.import_cancel() : m.scan_cancel()}</Button
+			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 	{:else if run.phase === 'writing'}
 		<Button variant="ghost" onclick={cancel} class={compact ? 'h-12 shrink-0 px-3' : 'shrink-0'}
-			>{compact ? m.import_cancel() : m.scan_cancel()}</Button
+			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 		<Button variant="secondary" onclick={leave} class={size}
 			>{compact ? m.scan_leave_short() : m.scan_leave_button()}</Button
@@ -757,7 +782,7 @@
 	{:else}
 		<!-- Text recognition runs in this browser: it cannot go on in the background. -->
 		<Button variant="secondary" onclick={oncancel} class={size}
-			>{compact || failed ? m.import_cancel() : m.scan_cancel()}</Button
+			>{compact || failed ? m.import_cancel() : cancelLabel}</Button
 		>
 	{/if}
 {/snippet}
@@ -777,6 +802,7 @@
 		{wait}
 		{clock}
 		{lines}
+		{doneLabel}
 	/>
 {/snippet}
 
@@ -810,9 +836,11 @@
 {/snippet}
 
 {#snippet stage(className: string, corner?: Snippet, top = false)}
-	{#if run.previews.length}
+	{#if count || typed}
 		<ScanStage
 			src={run.previews[run.page] ?? run.previews[0]}
+			text={run.typed ?? undefined}
+			reading={typed && (run.phase === 'reading' || run.phase === 'writing')}
 			number={run.page + 1}
 			words={photoMode ? undefined : run.words[run.page]}
 			region={run.regions[run.page]}
@@ -872,6 +900,7 @@
 		<button
 			type="button"
 			onclick={toggle}
+			data-scan-switch
 			aria-label={focus === 'photo' ? m.scan_show_recipe() : m.scan_show_photo()}
 			class="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-pill bg-surface/90 text-text shadow-lift backdrop-blur-sm before:absolute before:-inset-1 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
@@ -920,7 +949,7 @@
 			<Popover.Trigger
 				class="absolute top-2.5 left-2.5 z-10 flex max-w-[calc(100%-1.25rem)] min-w-0 rounded-pill shadow-lift before:absolute before:-inset-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			>
-				<span class="sr-only">{m.scan_where_it_goes()}:</span>
+				<span class="sr-only">{typed ? m.import_ai_where_it_goes() : m.scan_where_it_goes()}:</span>
 				<AiModelChip name={run.model.name} local={run.model.local} icon={chipIcon} />
 			</Popover.Trigger>
 			<!-- The chip with its word, unseen: whether the name would be cut. -->
@@ -1015,7 +1044,7 @@
 
 {#if phone}
 	<div class="flex min-h-0 flex-1 flex-col">
-		<Dialog.Title tabindex={-1} data-scan-title class="sr-only">{m.scan_title()}</Dialog.Title>
+		<Dialog.Title tabindex={-1} data-scan-title class="sr-only">{title}</Dialog.Title>
 		<div class="px-5" data-row="steps">{@render segments()}</div>
 		<!-- The step at work, once, with the page it reads or the clock; the
 		     question before a cancel takes its place, in the same height. -->
@@ -1030,7 +1059,11 @@
 			>
 				{#if asking}
 					<span class="line-clamp-2 text-pretty"
-						>{writes ? m.scan_cancel_ask_short_written() : m.scan_cancel_ask_short()}</span
+						>{writes
+							? m.scan_cancel_ask_short_written()
+							: typed
+								? m.import_ai_cancel_ask_short()
+								: m.scan_cancel_ask_short()}</span
 					>
 				{:else}
 					{#if done}<Check
@@ -1038,9 +1071,7 @@
 							strokeWidth={2.6}
 							aria-hidden="true"
 						/>{/if}
-					<span class="truncate"
-						>{done ? m.scan_recognized() : failed ? m.scan_capsule_failed() : current.label}</span
-					>
+					<span class="truncate">{done ? doneLabel : failed ? failedLabel : current.label}</span>
 				{/if}
 			</p>
 			{#if !asking}
@@ -1127,7 +1158,7 @@
 	<Dialog.Title
 		tabindex={-1}
 		data-scan-title
-		class="font-display text-heading font-medium outline-none">{m.scan_title()}</Dialog.Title
+		class="font-display text-heading font-medium outline-none">{title}</Dialog.Title
 	>
 	<!-- Room for the glow's halo on both sides: the dialog clips it. -->
 	<div class="mt-5 grid grid-cols-1 gap-y-4 px-3" bind:clientWidth={room}>
@@ -1175,7 +1206,13 @@
 				<div class="grid content-center gap-2 [grid-area:1/1]">
 					<!-- Always there, so the question is announced; out of the flow while empty. -->
 					<p class="text-body-sm font-semibold text-pretty {asking ? '' : 'sr-only'}" role="status">
-						{#if asking}{writes ? m.scan_cancel_ask() : m.scan_cancel_ask_fresh()}{/if}
+						{#if asking}{typed
+								? writes
+									? m.import_ai_cancel_ask()
+									: m.import_ai_cancel_ask_fresh()
+								: writes
+									? m.scan_cancel_ask()
+									: m.scan_cancel_ask_fresh()}{/if}
 					</p>
 					{#if !asking}
 						{@render privacy()}

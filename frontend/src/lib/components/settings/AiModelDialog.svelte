@@ -201,6 +201,7 @@
 			autocomplete="new-password"
 			aside={current.keySet ? keyState : undefined}
 			hint={current.keySet ? m.settings_ai_field_key_hint() : m.settings_ai_field_key_hint_none()}
+			rule={rules.ai.key}
 			problem={v.problem('key')}
 			oninput={() => (v.input('key'), (removeKey = false))}
 			bind:value={key}

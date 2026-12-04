@@ -80,6 +80,8 @@
 			ready = false;
 			active = null;
 		});
+		// Closed, no glide, line or settle left to land on the next opening.
+		return () => [glideTimer, sayTimer, settleTimer].forEach((t) => clearTimeout(t));
 	});
 	// Laid out once the stage is measured, and again when it changes size,
 	// keeping the region it frames.

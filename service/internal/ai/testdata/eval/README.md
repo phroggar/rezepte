@@ -13,3 +13,5 @@ Source: both are AI-generated test images made for this project with a Gemini im
 A two-column page is not available yet. Real photos by the owner may join later.
 
 `--mode text` reads `<image>.txt` next to each image (the text tesseract recognizes). An image without one is skipped.
+
+`--source own` sends each case in `own.json` as a member's own text instead of the pages and checks the recipe: only the ingredients the text names, none estimated, no servings, time or tags it does not state, the title as meant, and steps. The cases are written for this project.

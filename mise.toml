@@ -161,7 +161,7 @@ depends = ["demo-photos:pull"]
 run = "cd service && go run ./cmd/demo-photos -src ../assets/demo-photos -dst internal/demo/photos"
 
 [tasks."ai:eval"]
-description = "Measure an AI model on the recipe pages in service/internal/ai/testdata/eval: mise run ai:eval -- --base-url URL --model ID [--key K] [--mode photo|text] [--all]; --base-url, --model and --key default to RZP_AI_URL, RZP_AI_MODEL and RZP_AI_KEY"
+description = "Measure an AI model on the recipe pages in service/internal/ai/testdata/eval: mise run ai:eval -- --base-url URL --model ID [--key K] [--mode photo|text] [--all] [--source own]; --source own sends the own-text cases in own.json instead; --base-url, --model and --key default to RZP_AI_URL, RZP_AI_MODEL and RZP_AI_KEY"
 run = "cd service && go run ./cmd/aieval"
 
 [tasks."demo-avatars"]

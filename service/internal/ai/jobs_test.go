@@ -127,16 +127,51 @@ func ended(t *testing.T, frames <-chan string) {
 	}
 }
 
-func TestJobsLimitRunningScans(t *testing.T) {
+func (e *jobsEnv) startIn(t *testing.T, user string, mode ai.Mode) {
+	t.Helper()
+	if _, err := e.Start(user, ai.Input{Mode: mode}); err != nil {
+		t.Fatalf("start for %s in %s: %v", user, mode, err)
+	}
+	<-e.f.started
+}
+
+func TestJobsLimitRunningScansPerMemberAndPerMode(t *testing.T) {
 	e := newJobs(t)
-	e.start(t, "ann")
-	if _, err := e.Start("ann", ai.Input{}); !errors.Is(err, ai.ErrBusy) {
-		t.Fatalf("second start of ann: %v, want ErrBusy", err)
+	e.startIn(t, "ann", ai.ModeText)
+	if _, err := e.Start("ann", ai.Input{Mode: ai.ModePhoto}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("second start of ann, other mode: %v, want ErrBusy", err)
 	}
-	e.start(t, "bob")
-	if _, err := e.Start("cid", ai.Input{}); !errors.Is(err, ai.ErrBusy) {
-		t.Fatalf("third person at two running: %v, want ErrBusy", err)
+	if r := e.Room("ann", ai.ModePhoto); r != ai.RoomOwn {
+		t.Fatalf("ann's room %q, want own", r)
 	}
+	e.startIn(t, "bob", ai.ModeText)
+	if _, err := e.Start("cid", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("third text scan: %v, want ErrBusy", err)
+	}
+	if r := e.Room("cid", ai.ModeText); r != ai.RoomFull {
+		t.Fatalf("cid's text room %q, want full", r)
+	}
+	// The image model runs none yet: the text model's two do not count.
+	if r := e.Room("cid", ai.ModePhoto); r != ai.RoomFree {
+		t.Fatalf("cid's photo room %q, want free", r)
+	}
+	e.startIn(t, "cid", ai.ModePhoto)
+}
+
+func TestJobsTakeTheirLimitsFromTheSeam(t *testing.T) {
+	e := newJobs(t)
+	e.SetLimits(func(m ai.Mode) (int, int) {
+		if m == ai.ModePhoto {
+			return 2, 1
+		}
+		return 2, 3
+	})
+	e.startIn(t, "ann", ai.ModeText)
+	e.startIn(t, "ann", ai.ModePhoto)
+	if r := e.Room("bob", ai.ModePhoto); r != ai.RoomFull {
+		t.Fatalf("bob's photo room %q, want full at one", r)
+	}
+	e.startIn(t, "bob", ai.ModeText)
 }
 
 // previewFrame is the event that sends the preview of text.

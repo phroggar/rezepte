@@ -29,6 +29,16 @@ export function createDraft(
 	});
 }
 
+/** Whether text is laid out as a recipe already (headings, steps), as the import reads it. */
+export async function checkRecipeText(text: string, signal?: AbortSignal): Promise<boolean> {
+	const { structured } = await api<{ structured: boolean }>('/recipe-drafts/check', {
+		method: 'POST',
+		body: JSON.stringify({ text }),
+		signal
+	});
+	return structured;
+}
+
 /** The import's own reason for a 422 by its code, or null for any other error. */
 export function draftFailure(error: unknown): DraftFailure | null {
 	if (!(error instanceof ApiError) || error.status !== 422) return null;

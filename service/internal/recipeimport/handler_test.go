@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"log/slog"
@@ -180,6 +181,28 @@ func site(t *testing.T) (*httptest.Server, []byte) {
 	}))
 	t.Cleanup(srv.Close)
 	return srv, img
+}
+
+func TestCheckRecipeText(t *testing.T) {
+	h := newHandler(t, nil)
+	for text, want := range map[string]bool{
+		"Pancakes\nIngredients\n200 g flour\n2 eggs\nMethod\n1. Mix and fry.": true,
+		// Read as a recipe by the import, but not laid out as one.
+		"Pancakes\n200 g flour\n2 eggs\nMix and fry.": false,
+		"pancakes, flour eggs, fry them golden":       false,
+		"":                                            false,
+	} {
+		rec := h.do(http.MethodPost, "/api/v1/recipe-drafts/check", fmt.Sprintf(`{"text":%q}`, text), h.cookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%q: status %d: %s", text, rec.Code, rec.Body.String())
+		}
+		if got := decode[struct{ Structured bool }](t, rec).Structured; got != want {
+			t.Errorf("%q structured: %v, want %v", text, got, want)
+		}
+	}
+	if rec := h.do(http.MethodPost, "/api/v1/recipe-drafts/check", `{"text":"x"}`, nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous: status %d", rec.Code)
+	}
 }
 
 func TestDraftFromURL(t *testing.T) {

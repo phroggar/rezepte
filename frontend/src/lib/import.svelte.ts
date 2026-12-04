@@ -26,7 +26,8 @@ export const importDialog = $state<{
 /** Opens the scan screen on a background scan: the capsule's tap and the push's link. */
 export function openScan(job: ScanJob): void {
 	importDialog.resume = job;
-	importDialog.side = 'photo';
+	// A scan of the member's own text belongs to the text side.
+	importDialog.side = job.text ? 'text' : 'photo';
 	importDialog.open = true;
 }
 

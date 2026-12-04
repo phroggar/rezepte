@@ -23,7 +23,7 @@ export function afterFailure(
 }
 
 /** A word as text recognition reads it: its confidence and its left and right edge. */
-export type ReadWord = { text: string; confidence: number; x0: number; x1: number };
+type ReadWord = { text: string; confidence: number; x0: number; x1: number };
 
 /**
  * The words of a recognized line worth showing while the page is read, or

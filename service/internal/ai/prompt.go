@@ -15,7 +15,11 @@ const baseLocale = "en"
 
 // promptKeys are the catalog keys the service reads. The prefix
 // ai_instruction_ also matches UI copy, so the keys are listed.
-var promptKeys = []string{"ai_instruction_recipe", "ai_instruction_scan", "ai_test_joke_prompt", "ai_test_image_prompt"}
+var promptKeys = []string{
+	"ai_instruction_recipe", "ai_instruction_list", "ai_instruction_app",
+	"ai_instruction_source_pages", "ai_instruction_source_own",
+	"ai_test_joke_prompt", "ai_test_image_prompt",
+}
 
 var catalogs = i18n.Catalogs(messageFiles)
 
@@ -43,8 +47,32 @@ func text(locale, key string) string {
 	return catalogs[baseLocale][key]
 }
 
-// ScanPrompt is the recipe format followed by the scan addendum, in the
+// Format is the shape the model answers in: the same text a member copies
+// into an AI chat.
+type Format int
+
+// The formats: a recipe, or a shopping list.
+const (
+	FormatRecipe Format = iota
+	FormatList
+)
+
+// Source is what the model reads below the prompt.
+type Source int
+
+// The sources.
+const (
+	SourcePages   Source = iota // photographed pages or their recognized text
+	SourceOwnText               // the member's own text, typed or dictated
+)
+
+var formatKeys = map[Format]string{FormatRecipe: "ai_instruction_recipe", FormatList: "ai_instruction_list"}
+
+var sourceKeys = map[Source]string{SourcePages: "ai_instruction_source_pages", SourceOwnText: "ai_instruction_source_own"}
+
+// Prompt is the system prompt when Rezepte itself asks the model: the
+// format, the rules for the app asking, and how to read the source, in the
 // member's language.
-func ScanPrompt(locale string) string {
-	return text(locale, "ai_instruction_recipe") + "\n\n" + text(locale, "ai_instruction_scan")
+func Prompt(locale string, f Format, s Source) string {
+	return text(locale, formatKeys[f]) + "\n\n" + text(locale, "ai_instruction_app") + "\n\n" + text(locale, sourceKeys[s])
 }

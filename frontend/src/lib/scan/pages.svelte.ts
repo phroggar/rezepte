@@ -92,7 +92,6 @@ export class ScanPages {
 	}
 }
 
-/** What goes to the AI: the photos, or only the text recognized on the device. */
 /** A file input's change handler: hands its files on and empties it, so the same photo can be picked again after a remove. */
 export function takeFiles(onfiles: (files: File[]) => void) {
 	return (event: Event & { currentTarget: HTMLInputElement }) => {
@@ -103,6 +102,7 @@ export function takeFiles(onfiles: (files: File[]) => void) {
 	};
 }
 
+/** What goes to the AI: the photos, or only the text recognized on the device. */
 export type ScanMode = 'photo' | 'text';
 export type AiModel = { name: string; local: boolean };
 

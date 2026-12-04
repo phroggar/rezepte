@@ -1,9 +1,9 @@
-import { discardScan, listScans, type ScanJob } from '#lib/api/scan.js';
+import { discardScan, listScans, scanRoom, type ScanJob, type ScanRoom } from '#lib/api/scan.js';
 import { onSignIn, session } from '#lib/auth.svelte.js';
 import { importDialog } from '#lib/import.svelte.js';
 
 /** How often the list is read again while a scan runs. */
-export const POLL_MS = 15_000;
+const POLL_MS = 15_000;
 
 /**
  * The signed-in member's scans, for the capsule on every page: read on app
@@ -11,11 +11,18 @@ export const POLL_MS = 15_000;
  * POLL_MS while one runs. Never without a session or on a public share
  * (`api()` sends a 401 to the login page, the cook-timer trap).
  */
-export class ScanJobs {
+class ScanJobs {
 	jobs = $state<ScanJob[]>([]);
+	/**
+	 * Whether a scan would start, read with the list while the import
+	 * dialog is open (it opens with a read), null otherwise or until known.
+	 */
+	room = $state<ScanRoom | null>(null);
 	#poll: ReturnType<typeof setInterval> | undefined;
 	/** Taken or discarded here: a list read before its DELETE landed must not bring it back. */
 	#gone: string[] = [];
+	/** The latest read: an older answer arriving after it is not the truth. */
+	#asked = 0;
 
 	/**
 	 * The one the capsule shows: the running scan, else the latest to end.
@@ -32,15 +39,20 @@ export class ScanJobs {
 	async refresh(): Promise<void> {
 		const who = session.user?.id;
 		if (!who || location.pathname.startsWith('/s/')) return this.#stop();
+		const asked = ++this.#asked;
+		const open = importDialog.open;
+		if (!open) this.room = null;
 		let jobs: ScanJob[];
+		let room: ScanRoom | null;
 		try {
-			jobs = await listScans();
+			[jobs, room] = await Promise.all([listScans(), open ? scanRoom() : null]);
 		} catch {
 			return;
 		}
-		// Another account signed in meanwhile: this answer is not theirs.
-		if (session.user?.id !== who) return;
+		// A newer read is on its way, or another account signed in meanwhile.
+		if (asked !== this.#asked || session.user?.id !== who) return;
 		this.jobs = jobs.filter((j) => !this.#gone.includes(j.id));
+		this.room = room;
 		const running = this.jobs.some((j) => j.state === 'running');
 		if (running && !this.#poll) this.#poll = setInterval(() => void this.refresh(), POLL_MS);
 		if (!running) this.#stop();
@@ -50,12 +62,17 @@ export class ScanJobs {
 	discard(id: string): void {
 		this.#gone.push(id);
 		this.jobs = this.jobs.filter((j) => j.id !== id);
-		void discardScan(id).catch(() => {});
+		// Room follows once the DELETE landed: a canceled scan frees it.
+		void discardScan(id)
+			.catch(() => {})
+			.then(() => this.refresh());
 	}
 
 	clear(): void {
 		this.#stop();
+		this.#asked++;
 		this.jobs = [];
+		this.room = null;
 	}
 
 	#stop() {

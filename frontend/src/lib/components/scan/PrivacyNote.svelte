@@ -11,11 +11,18 @@
 	// same cell, so switching ways never changes the line's height.
 	// The lock only stands before a line that keeps everything at home; a
 	// cloud line gets the cloud, since a lock would promise safety it lacks.
-	let { mode, model, alternate }: Served & { alternate?: Served } = $props();
+	// `alone` is a text of the member's own, with no photos to speak of.
+	let {
+		mode,
+		model,
+		alternate,
+		alone = false
+	}: Served & { alternate?: Served; alone?: boolean } = $props();
 
 	const Icon = $derived(model.local ? Lock : Cloud);
 
 	function line({ mode, model }: Served) {
+		if (alone) return model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud();
 		return model.local
 			? mode === 'text'
 				? m.scan_privacy_text_local()

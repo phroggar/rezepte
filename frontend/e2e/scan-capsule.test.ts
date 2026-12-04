@@ -63,6 +63,10 @@ async function stubJobs(
 			);
 			return route.fulfill({ status: 204 });
 		}
+		if (path.endsWith('/room')) {
+			const own = jobs.some((j) => j.state === 'running') ? 'own' : 'free';
+			return route.fulfill({ json: { photo: own, text: own } });
+		}
 		if (path.endsWith('/events')) {
 			const answer = typeof events === 'function' ? events(id) : events;
 			if (answer === 'hold') return void seen.held.push(route);
@@ -288,6 +292,25 @@ test("a resumed scan and a failed one keep their pages' regions", async ({ page 
 		'name="region"\r\n\r\n0,0.5,1,0.5',
 		'name="region"\r\n\r\n0,0,1,1'
 	]);
+});
+
+test('a failed run of own text is never called a scan and gives the text back', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await phone(page);
+	await stubAi(page);
+	const text = 'Omas Apfelkuchen\n200 g Butter';
+	const seen = await stubJobs(page, [job('failed', { photos: 0, mode: 'text', text })], FAILED);
+	await page.goto('/');
+	const c = capsule(page);
+	await expect(c.getByRole('button')).toContainText('Recipe not written');
+	await expect(c.getByRole('button')).toContainText('Your text');
+	await expect(c.getByRole('button')).not.toContainText(/scan|photo/i);
+	await c.getByRole('button').click();
+	await expect(page.getByLabel('Link or recipe text')).toHaveValue(text);
+	await expect(dialog(page).getByRole('alert')).toContainText('Your text is back in the field');
+	expect(seen.deletes).toEqual(['job-failed']);
 });
 
 test("the push's link opens the scan as the capsule does", async ({ page }) => {

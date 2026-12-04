@@ -380,7 +380,7 @@ func TestEveryAppLanguageExampleImportsCleanly(t *testing.T) {
 			t.Errorf("%s: import_example is missing, or the language has no import table; %s", l, howto)
 			continue
 		}
-		p := recipeimport.ReadTextWith(example, lang)
+		p, _ := recipeimport.ReadTextWith(example, lang)
 		var ingredients []string
 		for _, g := range p.Groups {
 			ingredients = append(ingredients, g.Lines...)

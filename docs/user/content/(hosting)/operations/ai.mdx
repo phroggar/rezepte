@@ -72,7 +72,7 @@ As of December 2026, measured with Ollama on an Intel N150 with 16 GB of memory 
 | --- | --- | --- |
 | `gemma4:e4b` | Image model, also serves text | About 5 minutes, the first 3½ without visible text |
 
-Slow is normal on small hardware. Members can leave the page while a scan runs, and get a push when it is done. Only two scans run at once on the whole instance.
+Slow is normal on small hardware. Members can leave the page while a scan runs, and get a push when it is done. Each model reads at most two scans at once.
 
 - **The first scan after a pause takes longer.** Ollama unloads an idle model after a few minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
 - **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and the OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192`, more for scans of several pages; otherwise Ollama cuts the prompt and the model reads only part of it.

@@ -88,3 +88,19 @@ func TestScanDoneIsPushOnly(t *testing.T) {
 		}
 	}
 }
+
+// A job of the member's own text is never called a scan.
+func TestScanOfOwnTextSpeaksOfWriting(t *testing.T) {
+	f := newFanout(t)
+	p := f.pusher()
+	mia := f.person(t, "mia", user.RoleUser, true)
+	done := scanJob(ai.StateDone, "Omas Apfelkuchen")
+	done.Text = "Omas Apfelkuchen, 200 g Butter"
+	failed := scanJob(ai.StateFailed, "")
+	failed.Text = done.Text
+	f.svc.pushScan(context.Background(), mia.ID, done)
+	f.svc.pushScan(context.Background(), mia.ID, failed)
+	if len(p.sent) != 2 || p.sent[0].m.Body != "„Omas Apfelkuchen“ ist fertig geschrieben" || p.sent[1].m.Title != "Rezept nicht geschrieben" || p.sent[1].m.Body != "Dein Text ist noch da, versuch es nochmal" {
+		t.Errorf("pushed %+v", p.sent)
+	}
+}

@@ -57,6 +57,18 @@ func DraftBody(res Result, svc *Service) DraftAnswer {
 	return out
 }
 
+type checkInput struct {
+	Body struct {
+		Text string `json:"text" maxLength:"65536" doc:"Pasted text, as create-recipe-draft takes it"`
+	}
+}
+
+type checkOutput struct {
+	Body struct {
+		Structured bool `json:"structured" doc:"The text is laid out as a recipe already: an ingredients heading, and a method heading or numbered steps. False for free text, which an AI can turn into a recipe; create-recipe-draft may still take it"`
+	}
+}
+
 type photoInput struct {
 	Src   string `query:"src" required:"true"`
 	Token string `query:"token" required:"true"`
@@ -102,6 +114,22 @@ func Register(api huma.API, svc *Service) {
 		return out, nil
 	})
 
+	// The text's shape from the import's own reading, without building a
+	// draft or touching the database, so the import dialog can ask while
+	// the member types and offer the AI for text not laid out as a recipe.
+	huma.Register(api, huma.Operation{
+		OperationID: "check-recipe-text",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/recipe-drafts/check",
+		Summary:     "Tell whether pasted text is laid out as a recipe",
+		Tags:        []string{"recipes"},
+		Security:    auth.Protected(auth.ScopeRecipesWrite),
+		Errors:      []int{401, 403, 422},
+	}, func(_ context.Context, in *checkInput) (*checkOutput, error) {
+		out := &checkOutput{}
+		_, out.Body.Structured = ReadShape(in.Body.Text)
+		return out, nil
+	})
 	huma.Register(api, huma.Operation{
 		OperationID: "get-recipe-draft-photo",
 		Method:      http.MethodGet,

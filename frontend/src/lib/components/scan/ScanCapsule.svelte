@@ -17,11 +17,14 @@
 	let { aboveNav }: { aboveNav: boolean } = $props();
 
 	const job = $derived(scanJobs.shown);
+	// A job of the member's own text (`text`) is never called a scan.
+	const doneLabel = $derived(job?.text ? m.import_ai_done() : m.scan_capsule_done());
+	const failedLabel = $derived(job?.text ? m.import_ai_failed() : m.scan_capsule_failed());
 	const said = $derived(
 		job?.state === 'done'
-			? `${m.scan_capsule_done()} · ${job.title || m.scan_capsule_recipe()}`
+			? `${doneLabel} · ${job.title || m.scan_capsule_recipe()}`
 			: job?.state === 'failed'
-				? m.scan_capsule_failed()
+				? failedLabel
 				: ''
 	);
 
@@ -118,14 +121,16 @@
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col leading-tight md:flex-none">
 						<span class="truncate text-caption font-semibold"
-							>{job.state === 'done' ? m.scan_capsule_done() : m.scan_capsule_failed()}</span
+							>{job.state === 'done' ? doneLabel : failedLabel}</span
 						>
 						<span class="truncate text-micro font-semibold text-text-muted"
 							>{job.state === 'done'
 								? job.title || m.scan_capsule_recipe()
-								: job.photos === 1
-									? m.scan_capsule_photos_one()
-									: m.scan_capsule_photos({ count: job.photos })}</span
+								: job.text
+									? m.import_ai_your_text()
+									: job.photos === 1
+										? m.scan_capsule_photos_one()
+										: m.scan_capsule_photos({ count: job.photos })}</span
 						>
 					</span>
 					<span class="ml-1 shrink-0 text-body-sm font-bold text-primary"

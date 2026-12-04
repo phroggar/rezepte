@@ -333,9 +333,40 @@ func TestScanTextMode(t *testing.T) {
 	var list []map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&list)
 	if len(list) != 1 || list[0]["state"] != "done" || list[0]["title"] != "Lemon drizzle cake" || list[0]["photos"] != 1.0 ||
-		list[0]["reason"] != nil || list[0]["finishedAt"] == nil {
+		list[0]["reason"] != nil || list[0]["finishedAt"] == nil || list[0]["text"] != nil {
 		t.Errorf("list %v", list)
 	}
+}
+
+func TestScanTextAlone(t *testing.T) {
+	e := newScanEnv(t)
+	e.useModels(t, ai.KindText)
+	e.answer = streamAnswer(fixture(t, "chatter.txt"))
+	id := e.started(t, e.ann, "text", "Lemon drizzle cake\n200 g butter")
+	seen := <-e.seen
+	if len(seen.user) != 1 || seen.user[0].Type != "text" || seen.user[0].Text != "Lemon drizzle cake\n200 g butter" {
+		t.Errorf("user parts %+v", seen.user)
+	}
+	if f := final(t, e.watch(t, id)); f.event != "draft" {
+		t.Fatalf("final %+v", f)
+	}
+	<-e.dones
+	resp := e.do(t, http.MethodGet, scansPath, nil, "", e.ann, "")
+	var list []map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&list)
+	if len(list) != 1 || list[0]["photos"] != 0.0 || list[0]["text"] != "Lemon drizzle cake\n200 g butter" {
+		t.Errorf("list %v", list)
+	}
+	resp = e.do(t, http.MethodGet, scansPath+"/"+id+"/photos/0", nil, "", e.ann, "")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("photo of a text alone: %d", resp.StatusCode)
+	}
+}
+
+func TestScanPhotoModeNeedsPhotos(t *testing.T) {
+	e := newScanEnv(t)
+	e.useModels(t, ai.KindImage)
+	wantReason(t, e.start(t, e.ann, "photo", ""), 422, "required body.photo")
 }
 
 func TestScanCutAnswerSaysCut(t *testing.T) {
@@ -382,7 +413,6 @@ func TestScanRefusals(t *testing.T) {
 		reason     string
 	}{
 		"photo mode with only a text model": {"photo", "", [][]byte{pngPage}, 422, "not_one_of body.mode"},
-		"no photos":                         {"text", "x", nil, 422, "required body.photo"},
 		"five photos":                       {"text", "x", [][]byte{pngPage, pngPage, pngPage, pngPage, pngPage}, 422, "too_many body.photo"},
 		"empty text in text mode":           {"text", "", [][]byte{pngPage}, 422, "required body.text"},
 		"blank text in text mode":           {"text", " \n\t ", [][]byte{pngPage}, 422, "required body.text"},
@@ -505,6 +535,37 @@ func TestScanDeleteCancelsAndFrees(t *testing.T) {
 	}
 	e.started(t, e.ann, "text", "x", pngPage)
 	wantReason(t, e.do(t, http.MethodGet, scansPath+"/"+id+"/events", nil, "", e.ann, ""), 404, "")
+}
+
+func TestScanRoomAndBusyBeforeAnyPage(t *testing.T) {
+	e := newScanEnv(t)
+	e.useModels(t, ai.KindText)
+	room := func(c *http.Cookie) string {
+		t.Helper()
+		resp := e.do(t, http.MethodGet, scansPath+"/room", nil, "", c, "")
+		defer func() { _ = resp.Body.Close() }()
+		var r ai.ScanRoom
+		if err := json.NewDecoder(resp.Body).Decode(&r); err != nil || resp.StatusCode != 200 {
+			t.Fatalf("room %d %v", resp.StatusCode, err)
+		}
+		return fmt.Sprintf(`{"photo":%q,"text":%q}`, r.Photo, r.Text)
+	}
+	if r := room(e.ann); r != `{"photo":"free","text":"free"}` {
+		t.Fatalf("idle room %s", r)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	e.answer = blockingAnswer(release, "")
+	e.started(t, e.ann, "text", "x", pngPage)
+	<-e.seen
+	if r := room(e.ann); r != `{"photo":"own","text":"own"}` {
+		t.Fatalf("ann's room while hers runs %s", r)
+	}
+	if r := room(e.bob); r != `{"photo":"free","text":"free"}` {
+		t.Fatalf("bob's room %s", r)
+	}
+	// Busy answers before a page is read: this one is no photo at all.
+	wantReason(t, e.start(t, e.ann, "text", "x", []byte("not a photo")), 429, "rate_limited ")
 }
 
 func TestScanPhoto(t *testing.T) {

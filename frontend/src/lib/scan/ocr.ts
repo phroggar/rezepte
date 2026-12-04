@@ -18,7 +18,7 @@ import { lineText, plausibleWords } from './run.js';
 export type Word = { text: string; x: number; y: number; w: number; h: number; shown: boolean };
 
 /** The page's text, its word boxes and the lines plausible enough to show. */
-export type PageText = { text: string; words: Word[]; lines: string[] };
+type PageText = { text: string; words: Word[]; lines: string[] };
 
 async function lang(code: string, path: string, signal: AbortSignal) {
 	const res = await fetch(path, { signal });

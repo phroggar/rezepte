@@ -67,7 +67,6 @@ test('pasted text becomes a recipe with a checked ingredient', async ({ page }) 
 	await field(page).fill(
 		`${title}\nIngredients\n400 g flour\nsalt to taste\nMethod\nMix everything.`
 	);
-	await expect(dialog(page).getByText('Text', { exact: true })).toBeVisible();
 	await submit(page);
 
 	await expect(page).toHaveURL('/recipes/new');
@@ -340,13 +339,12 @@ test('a length refusal from the service lands on the field', async ({ page }) =>
 	await expect(bubble).toHaveCount(0);
 });
 
-test('the example shows in the empty field, and behind a toggle once text is in', async ({
-	page
-}) => {
+test('the example shows in the empty field, and behind the one help line', async ({ page }) => {
 	await openImport(page);
 	await expect(field(page)).toHaveAttribute('placeholder', /Pancakes\nIngredients/);
+	// Always there, so typing moves nothing; closed until asked.
 	const toggle = dialog(page).getByRole('button', { name: 'What should the text look like?' });
-	await expect(toggle).toHaveCount(0);
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
 	await field(page).fill('Soup\nIngredients\n1 l water');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -358,9 +356,6 @@ test('the example shows in the empty field, and behind a toggle once text is in'
 	await field(page).fill('https://example.com/soup');
 	await expect(toggle).toHaveCount(0);
 	await expect(dialog(page).locator('#import-example')).toHaveCount(0);
-	// Back to text, it starts closed.
-	await field(page).fill('Soup\nIngredients\n1 l water');
-	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
 // The member half - no zip row - is in transfer.test.ts, beside the page it guards.

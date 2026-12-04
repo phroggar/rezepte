@@ -103,6 +103,11 @@ export const limits = {
 			maxLength: 128
 		}
 	},
+	'check-recipe-text': {
+		text: {
+			maxLength: 65536
+		}
+	},
 	'check-shopping-items': {
 		itemIds: {
 			maxItems: 500
@@ -902,11 +907,16 @@ export const limits = {
 	'test-ai-model': {
 		baseUrl: {
 			required: true,
-			minLength: 1
+			minLength: 1,
+			maxLength: 2000
+		},
+		key: {
+			maxLength: 1000
 		},
 		model: {
 			required: true,
-			minLength: 1
+			minLength: 1,
+			maxLength: 200
 		}
 	},
 	unsubscribe: {
@@ -917,11 +927,16 @@ export const limits = {
 	'update-ai-settings': {
 		baseUrl: {
 			required: true,
-			minLength: 1
+			minLength: 1,
+			maxLength: 2000
+		},
+		key: {
+			maxLength: 1000
 		},
 		model: {
 			required: true,
-			minLength: 1
+			minLength: 1,
+			maxLength: 200
 		},
 		name: {
 			maxLength: 100

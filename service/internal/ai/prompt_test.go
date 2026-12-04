@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,7 +46,7 @@ func TestMessagesHoldOnlyPromptKeys(t *testing.T) {
 	}
 }
 
-func TestScanPromptEveryLanguage(t *testing.T) {
+func TestPromptEveryLanguage(t *testing.T) {
 	raw, err := os.ReadFile("../i18n/locales.json")
 	if err != nil {
 		t.Fatal(err)
@@ -55,15 +56,27 @@ func TestScanPromptEveryLanguage(t *testing.T) {
 		t.Fatalf("locales: %v", err)
 	}
 	for _, loc := range l.Locales {
-		p := ScanPrompt(loc)
-		if !strings.Contains(p, catalogs[loc]["ai_instruction_recipe"]) || !strings.Contains(p, catalogs[loc]["ai_instruction_scan"]) || catalogs[loc]["ai_instruction_scan"] == "" {
-			t.Errorf("%s: prompt lacks a part", loc)
+		for f, fk := range formatKeys {
+			for s, sk := range sourceKeys {
+				want := []string{catalogs[loc][fk], catalogs[loc]["ai_instruction_app"], catalogs[loc][sk]}
+				if got := Prompt(loc, f, s); got != strings.Join(want, "\n\n") || slices.Contains(want, "") {
+					t.Errorf("%s, %s + %s: a piece is missing or empty", loc, fk, sk)
+				}
+			}
 		}
 	}
 }
 
-func TestScanPromptFallsBackToEnglish(t *testing.T) {
-	if ScanPrompt("xx") != ScanPrompt("en") || ScanPrompt("en") == "" {
+func TestScanPromptBySource(t *testing.T) {
+	own := ScanRequest(Input{Mode: ModeText, Locale: "de", Text: "4 Eier"})
+	pages := ScanRequest(Input{Mode: ModeText, Locale: "de", Text: "4 Eier", Photos: []Photo{{}}})
+	if own.System != Prompt("de", FormatRecipe, SourceOwnText) || pages.System != Prompt("de", FormatRecipe, SourcePages) {
+		t.Error("a text without pages is not read as own text, or one with pages not as pages")
+	}
+}
+
+func TestPromptFallsBackToEnglish(t *testing.T) {
+	if Prompt("xx", FormatList, SourcePages) != Prompt("en", FormatList, SourcePages) || Prompt("en", FormatList, SourcePages) == "" {
 		t.Error("unknown locale does not fall back to en")
 	}
 }

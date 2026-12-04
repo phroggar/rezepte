@@ -10,6 +10,7 @@
 		label,
 		disabled = false,
 		describedby,
+		ai = false,
 		onchange
 	}: {
 		checked: boolean;
@@ -18,6 +19,8 @@
 		disabled?: boolean;
 		/** Id of the row's hint, read after the name. */
 		describedby?: string;
+		/** Turns the AI on: the track takes the AI's palette when on. */
+		ai?: boolean;
 		onchange: (checked: boolean) => void;
 	} = $props();
 </script>
@@ -46,7 +49,9 @@
 	class="group -mx-2 -my-[11px] inline-flex h-11 shrink-0 items-center px-2 outline-none disabled:opacity-50 md:-my-[7px] md:h-9"
 >
 	<span
-		class="inline-flex h-4 w-7 items-center rounded-pill bg-border px-0.5 transition group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary group-data-[state=checked]:bg-primary"
+		class="inline-flex h-4 w-7 items-center rounded-pill bg-border px-0.5 transition group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary {ai
+			? 'group-data-[state=checked]:bg-linear-to-r group-data-[state=checked]:from-ai-1 group-data-[state=checked]:via-ai-2 group-data-[state=checked]:to-ai-3'
+			: 'group-data-[state=checked]:bg-primary'}"
 	>
 		<BitsSwitch.Thumb
 			class="block size-3 rounded-full bg-surface-elevated shadow-card transition-transform duration-200 ease-spring data-[state=checked]:translate-x-3 motion-reduce:transition-none"

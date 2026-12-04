@@ -28,10 +28,14 @@ const (
 	maxScanText  = 65536
 )
 
-// ScanRequest is the chat turn a scan sends: the scan prompt, the recognized
-// text and, in photo mode, every photo. The scan and cmd/aieval both use it.
+// ScanRequest is the chat turn a scan sends: the prompt, the recognized or
+// own text and, in photo mode, every photo. The scan and cmd/aieval both use it.
 func ScanRequest(in Input) Request {
-	req := Request{System: ScanPrompt(in.Locale)}
+	src := SourcePages
+	if ownText(in) != "" {
+		src = SourceOwnText
+	}
+	req := Request{System: Prompt(in.Locale, FormatRecipe, src)}
 	if in.Text != "" {
 		req.User = append(req.User, Part{Text: in.Text})
 	}
@@ -112,8 +116,8 @@ func scanReason(err error) string {
 
 type scanForm struct {
 	Mode  string          `form:"mode" required:"false" doc:"photo sends the photos to the image model, text sends only text"`
-	Text  string          `form:"text" required:"false" doc:"The recognized text of every page, at most 65,536 characters; required in text mode"`
-	Photo []huma.FormFile `form:"photo" required:"false" doc:"1 to 4 pages in order, JPEG, PNG or WebP, each at most 4 MiB; text mode only keeps them"`
+	Text  string          `form:"text" required:"false" doc:"The recognized text of every page, or the member's own text, at most 65,536 characters; required in text mode"`
+	Photo []huma.FormFile `form:"photo" required:"false" doc:"1 to 4 pages in order, JPEG, PNG or WebP, each at most 4 MiB; text mode only keeps them and takes none for text alone"`
 	// One per photo, in order, or none at all. Never empty: huma reads a
 	// form field whose first value is empty as absent.
 	Region []string `form:"region" required:"false" doc:"Per photo, in order: the framed part as x,y,w,h fractions of the upright page (w and h at least 0.1), 0,0,1,1 for the whole page. Photo mode sends the model only that part; the job keeps the whole photo. Give one per photo or none."`
@@ -131,6 +135,18 @@ type ScanStarted struct {
 type startScanOutput struct{ Body ScanStarted }
 
 type listScansOutput struct{ Body []ScanJob }
+
+// ScanRoom says per mode whether a scan could start now.
+type ScanRoom struct {
+	Photo Room `json:"photo" enum:"free,own,full"`
+	Text  Room `json:"text" enum:"free,own,full"`
+}
+
+type scanRoomOutput struct{ Body ScanRoom }
+
+func errBusy() error {
+	return huma.Error429TooManyRequests("a scan of yours runs, or as many as the instance allows in this mode")
+}
 
 type scanID struct {
 	ID string `path:"id"`
@@ -156,7 +172,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 	huma.Register(api, huma.Operation{
 		OperationID: "start-recipe-scan", Method: http.MethodPost, Path: "/api/v1/recipe-drafts/scans",
 		Summary: "Read photographed recipe pages in the background", Tags: []string{"recipes"},
-		Description: "Starts a job that asks the owner's AI model to read the pages and answers its id at once. " +
+		Description: "Starts a job that asks the owner's AI model to read the pages, or in text mode a text alone without pages, and answers its id at once. " +
 			"422 says `ai_off` without an AI model, else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
 		Security: auth.SessionSecurity, DefaultStatus: http.StatusAccepted,
 		MaxBodyBytes: maxScanBody, BodyReadTimeout: 60 * time.Second,
@@ -189,12 +205,17 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 			return nil, refused("body.text", problem.Required, 0)
 		case n > maxScanText:
 			return nil, refused("body.text", problem.TooLong, maxScanText)
-		case len(f.Photo) == 0:
+		case len(f.Photo) == 0 && mode == ModePhoto:
 			return nil, refused("body.photo", problem.Required, 0)
 		case len(f.Photo) > maxPages:
 			return nil, refused("body.photo", problem.TooMany, maxPages)
 		case len(f.Region) > 0 && len(f.Region) != len(f.Photo):
 			return nil, refused("body.region", problem.Invalid, 0)
+		}
+		// No page is copied, decoded or cropped for a scan that cannot run;
+		// Start decides again under its lock.
+		if jobs.Room(u.ID, mode) != RoomFree {
+			return nil, errBusy()
 		}
 		// huma's temporary files go with the request: copy every page.
 		photos := make([]Photo, len(f.Photo))
@@ -233,7 +254,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		}
 		id, err := jobs.Start(u.ID, Input{Mode: mode, Model: m, Locale: string(u.Locale), Text: f.Text, Photos: photos})
 		if errors.Is(err, ErrBusy) {
-			return nil, huma.Error429TooManyRequests("a scan of yours runs, or as many as the instance allows")
+			return nil, errBusy()
 		}
 		if err != nil {
 			return nil, err
@@ -251,6 +272,20 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 			return nil, err
 		}
 		return &listScansOutput{Body: jobs.List(uid)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-recipe-scan-room", Method: http.MethodGet, Path: "/api/v1/recipe-drafts/scans/room",
+		Summary: "Whether a scan could start now", Tags: []string{"recipes"},
+		Description: "Per mode: `free` when a scan would start, `own` when a scan of yours runs, `full` when the instance runs as many in that mode as it allows. " +
+			"Read it before uploading; `start-recipe-scan` still answers 429 when another scan started meanwhile.",
+		Security: auth.SessionSecurity, Errors: []int{401, 403},
+	}, func(ctx context.Context, _ *struct{}) (*scanRoomOutput, error) {
+		uid, err := auth.CurrentUserID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &scanRoomOutput{Body: ScanRoom{Photo: jobs.Room(uid, ModePhoto), Text: jobs.Room(uid, ModeText)}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

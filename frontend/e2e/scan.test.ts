@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import type { Settings } from '../src/lib/api/settings';
+import type { ScanRoom } from '../src/lib/api/scan';
 import { login, openImport, tinyPng } from './helpers';
 
 // The scan screen: tesseract reads the fixture page for real (it is served
@@ -57,11 +58,13 @@ async function stubScan(
 	{
 		starts = [{ status: 202 }],
 		watches = [{ status: 200, body: ANSWER }],
-		jobs = []
+		jobs = [],
+		room = { photo: 'free', text: 'free' }
 	}: {
 		starts?: { status: number; reason?: string }[];
 		watches?: Answer[];
 		jobs?: unknown[];
+		room?: ScanRoom;
 	} = {}
 ) {
 	const seen = { starts: [] as Request[], watches: 0, deletes: 0, held: [] as Route[] };
@@ -72,6 +75,7 @@ async function stubScan(
 			seen.deletes++;
 			return route.fulfill({ status: 204 });
 		}
+		if (path.endsWith('/room')) return route.fulfill({ json: room });
 		if (path.endsWith('/events')) {
 			const answer = watches[Math.min(seen.watches++, watches.length - 1)];
 			if (answer === 'hold') return void seen.held.push(route);
@@ -109,7 +113,8 @@ function foreignRequests(page: Page): string[] {
 	return foreign;
 }
 
-const dialog = (page: Page) => page.getByRole('dialog', { name: /Import recipe|Scan recipe/ });
+const dialog = (page: Page) =>
+	page.getByRole('dialog', { name: /Import recipe|Scan recipe|Recipe with AI/ });
 
 async function scanPages(
 	page: Page,
@@ -193,6 +198,87 @@ test('text mode reads the page, writes the recipe live and opens the editor', as
 	expect(foreign).toEqual([]);
 });
 
+test('the service tells a laid-out recipe from free text, and a flip by hand holds', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: gemma });
+	await openImport(page);
+	const d = dialog(page);
+	const ai = d.getByRole('switch', { name: 'AI writes the recipe' });
+	// Free text needs the AI: on, with a tip for writing to it; amounts in
+	// it do not make it a laid-out recipe.
+	await field(page).fill('apple cake like grandma made it, butter, sugar and eggs');
+	await expect(ai).toBeChecked();
+	await field(page).fill(
+		"Grandma's apple cake\n200 g butter and 3 eggs, beaten\n180 degrees for an hour"
+	);
+	await expect(ai).toBeChecked();
+	await expect(d.getByRole('button', { name: 'Recipe with AI' })).toBeEnabled();
+	await expect(d.getByText('Just start writing')).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Copy AI instruction' })).toBeHidden();
+	// A recipe already imports: off, with the instruction for another AI in
+	// the tip's place.
+	await field(page).fill('Pancakes\nIngredients\n200 g flour\n2 eggs\nMethod\n1. Mix and fry.');
+	await expect(ai).not.toBeChecked();
+	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+	await expect(d.getByRole('button', { name: 'Copy AI instruction' })).toBeVisible();
+	await expect(d.getByText('Just start writing')).toBeHidden();
+	// The member's flip outlasts the verdict while they type.
+	await ai.click();
+	await expect(ai).toBeChecked();
+	await field(page).pressSequentially('\n2. Serve warm.');
+	await page.waitForTimeout(1500);
+	await expect(ai).toBeChecked();
+	// An emptied field forgets it; a link always imports.
+	await field(page).fill('');
+	await field(page).fill('Pancakes\nIngredients\n200 g flour\n2 eggs\nMethod\nMix and fry.');
+	await expect(ai).not.toBeChecked();
+	await field(page).fill('https://example.com/soup');
+	await expect(ai).toBeDisabled();
+	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+});
+
+test('own text goes to the AI alone, is set as the page and opens as a recipe', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: gemma });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	await openImport(page);
+	const d = dialog(page);
+	const ai = d.getByRole('button', { name: 'Recipe with AI' });
+	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
+	// An empty field imports, as its example shows; where the text would go
+	// stands beside the switch.
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).not.toBeChecked();
+	await expect(d.getByTitle('Your text stays in your network.')).toBeVisible();
+	const text = 'Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.';
+	await field(page).fill(text);
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	await ai.click();
+
+	// The action keeps its name through the run: never a scan.
+	await expect(page.getByRole('dialog', { name: 'Recipe with AI' })).toBeVisible();
+	await expect(d.getByText(/scan|photo/i)).toHaveCount(0);
+	// The text is the page: set as a sheet while the AI writes, counted in words.
+	await expect(d.locator('[data-sheet]')).toHaveText(text);
+	await expect(d.locator('[data-gaze]')).toBeVisible();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	const body = seen.starts[0].postDataBuffer()?.toString('utf8') ?? '';
+	expect(body).toMatch(/name="mode"\s+text/);
+	expect(body).toContain('Zucker und Eiern');
+	expect(body).not.toContain('name="photo"');
+
+	await seen.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
+	await expect(d.locator('[data-gaze]')).toHaveCount(0);
+	await expect(d.getByText(/scan|photo/i)).toHaveCount(0);
+	await openRecipe(page);
+	await expectEditor(page, 'Omas Apfelkuchen', 0);
+	expect(seen.deletes).toBe(1);
+});
+
 test('without AI the recognized text goes to the text side with the photo', async ({ page }) => {
 	only('desktop', 'webkit');
 	await stubAi(page, { text: null, image: null });
@@ -243,22 +329,8 @@ test('busy offers a retry that goes through', async ({ page }) => {
 test("busy with the member's own scan leads to it", async ({ page }) => {
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
-	const started = new Date(Date.now() - 4 * 60_000).toISOString();
-	await stubScan(page, {
-		starts: [{ status: 429 }],
-		jobs: [
-			{
-				id: 'job-own',
-				state: 'running',
-				title: 'Zwetschgendatschi',
-				startedAt: started,
-				finishedAt: null,
-				reason: null,
-				photos: 1,
-				mode: 'photo'
-			}
-		]
-	});
+	// The room said free; another tab started one meanwhile.
+	await stubScan(page, { starts: [{ status: 429 }], jobs: [ownJob] });
 	await page.route('**/scans/job-own/photos/0', (route) =>
 		route.fulfill({ contentType: 'image/jpeg', body: pageJpg.buffer })
 	);
@@ -272,6 +344,117 @@ test("busy with the member's own scan leads to it", async ({ page }) => {
 	await d.getByRole('button', { name: 'Go to the running scan' }).click();
 	await openRecipe(page);
 	await expectEditor(page, 'Omas Apfelkuchen', 1);
+});
+
+const ownJob = {
+	id: 'job-own',
+	state: 'running',
+	title: 'Zwetschgendatschi',
+	startedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+	finishedAt: null,
+	reason: null,
+	photos: 1,
+	mode: 'photo'
+};
+
+test("the member's own running scan shows before any upload and leads to it", async ({ page }) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: null });
+	const seen = await stubScan(page, { jobs: [ownJob], room: { photo: 'own', text: 'own' } });
+	await page.route('**/scans/job-own/photos/0', (route) =>
+		route.fulfill({ contentType: 'image/jpeg', body: pageJpg.buffer })
+	);
+	await openImport(page);
+	const d = dialog(page);
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	const room = d.locator('[data-scan-room]');
+	await expect(room).toHaveText(/Your last scan is still running/);
+	const chooser = page.waitForEvent('filechooser');
+	await d.getByRole('button', { name: /^(Upload photo|Choose)$/ }).click();
+	await (await chooser).setFiles([pageJpg]);
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
+	await room.getByRole('button', { name: 'Show scan' }).click();
+	await openRecipe(page);
+	await expectEditor(page, 'Omas Apfelkuchen', 1);
+	expect(seen.starts).toHaveLength(0);
+});
+
+test('a model reading as many as it can disables Scan with the reason', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: qwen, image: gemma });
+	await stubScan(page, { room: { photo: 'free', text: 'full' } });
+	await scanPages(page, [pageJpg], /Only the text/);
+	const d = dialog(page);
+	const room = d.locator('[data-scan-room]');
+	await expect(room).toHaveText(/reading as many recipes as it can/);
+	await expect(room.getByRole('button')).toHaveCount(0);
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
+	// The image model has room: the photos may go.
+	await d.getByRole('radio', { name: /The photo/ }).click();
+	await expect(room).toBeHidden();
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeEnabled();
+});
+
+test('a file dropped while a scan runs never opens in the tab', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: qwen, image: null });
+	await stubScan(page, { watches: ['hold'] });
+	await scanPages(page, [pageJpg]);
+	await dialog(page).getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect(cancelRun(page)).toBeVisible();
+	const prevented = await page.evaluate(() => {
+		const data = new DataTransfer();
+		data.items.add(new File(['x'], 'page.jpg', { type: 'image/jpeg' }));
+		const over = new DragEvent('dragover', { dataTransfer: data, cancelable: true });
+		const drop = new DragEvent('drop', { dataTransfer: data, cancelable: true });
+		window.dispatchEvent(over);
+		window.dispatchEvent(drop);
+		return [over.defaultPrevented, drop.defaultPrevented];
+	});
+	expect(prevented).toEqual([true, true]);
+	await expect(cancelRun(page)).toBeVisible();
+});
+
+test('a photo scan that is done stops reading the pages', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: qwen, image: gemma });
+	await stubScan(page);
+	await scanPages(page, [pageJpg, pageJpg, pageJpg], /The photo/);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect(d.getByRole('button', { name: 'Open recipe' })).toBeVisible({ timeout: 30_000 });
+	// Recognition of three pages takes far longer: it stopped with done, and
+	// the pages are free to browse at once, the shown one staying put.
+	const strip = d.getByRole('list', { name: 'Pages' }).getByRole('button');
+	await expect(strip.nth(2)).toBeEnabled({ timeout: 1000 });
+	const shown = await strip.evaluateAll((all) =>
+		all.findIndex((b) => b.getAttribute('aria-current'))
+	);
+	await page.waitForTimeout(3000);
+	await expect(strip.nth(shown)).toHaveAttribute('aria-current', 'true');
+});
+
+test('the focus stays in the buttons as the scan writes and fails', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: qwen, image: null });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	await scanPages(page, [pageJpg]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	const first = d.locator('[data-scan-actions] button').first();
+	// Reading: Cancel alone, focused by keyboard.
+	await cancelRun(page).focus();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	// Writing: a new row, its first button takes the focus.
+	await expect(d.getByRole('button', { name: /background/ })).toBeVisible();
+	await expect(first).toBeFocused();
+	await seen.held[0].fulfill({
+		status: 200,
+		contentType: 'text/event-stream',
+		body: 'event: error\ndata: {"reason":"unreachable"}\n\n'
+	});
+	await expect(d.getByRole('alert')).toBeVisible();
+	await expect(first).toBeFocused();
 });
 
 test('photo mode without recognized text stays on the scan screen to retry', async ({ page }) => {

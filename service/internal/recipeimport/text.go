@@ -26,6 +26,21 @@ func ReadText(text string) (Page, bool) {
 // being written. ReadText is this reading plus the verdict, so the two
 // never read a text differently.
 func ReadPartial(text string) Page {
+	p, _ := readShaped(text)
+	return p
+}
+
+// ReadShape is ReadText's verdict beside the text's own shape, from the
+// same reading. recipe is the import's acceptance, generous on purpose:
+// any line opening with an amount is an ingredient, so "180 Grad, eine
+// Stunde" passes. structured says the text is laid out as a recipe
+// already: an ingredients heading, and a method heading or numbered steps.
+func ReadShape(text string) (recipe, structured bool) {
+	p, structured := readShaped(text)
+	return p.isRecipe(), structured
+}
+
+func readShaped(text string) (Page, bool) {
 	var lines []string
 	for _, l := range PrepLines(text) {
 		lines = append(lines, l.Text)
@@ -39,12 +54,13 @@ func (p Page) isRecipe() bool {
 	return len(p.Steps) > 0 || slices.ContainsFunc(p.Groups, func(g PageGroup) bool { return len(g.Lines) > 0 })
 }
 
-// readText reads text with lang for the amounts and promo. Headings, step
+// readText reads text with lang for the amounts and promo, and says
+// whether it is structured (ReadShape). Headings, step
 // words and detail keys are structure and come from every table at once
 // (anyLanguage), so German keys above English ingredients read too.
 // readText("Suppe\nZutaten\n1 l Wasser\nZubereitung\nKochen.", german) has
 // the ingredient "1 l Wasser" and the step "Kochen.".
-func readText(text string, lang *language) Page {
+func readText(text string, lang *language) (p Page, structured bool) {
 	re, structure := lang.patterns(), anyLanguage.patterns()
 	ingredientHeading, stepHeading, numbered := structure.ingredientHeading, structure.stepHeading, structure.numbered
 	lines := PrepLines(text)
@@ -53,9 +69,8 @@ func readText(text string, lang *language) Page {
 		start++
 	}
 	if start == len(lines) {
-		return Page{}
+		return Page{}, false
 	}
-	var p Page
 	body := lines[start:]
 	if !ingredientHeading.MatchString(body[0].Text) && !stepHeading.MatchString(body[0].Text) {
 		p.Title, body = body[0].Text, body[1:] // a text opening with a heading has no title; the editor asks
@@ -68,6 +83,7 @@ func readText(text string, lang *language) Page {
 	)
 	section := description
 	headed := false
+	ingredientsHeaded, stepsMarked := false, false
 	// Only a text without an ingredient heading has its block guessed, so a
 	// "4 Portionen" line above "Zutaten" stays in the description.
 	guess := !slices.ContainsFunc(body, func(l PrepLine) bool { return ingredientHeading.MatchString(l.Text) })
@@ -86,10 +102,12 @@ func readText(text string, lang *language) Page {
 		case ingredientHeading.MatchString(l):
 			flush()
 			section, headed = ingredients, true
+			ingredientsHeaded = true
 			continue
 		case stepHeading.MatchString(l):
 			flush()
 			section, headed = steps, true
+			stepsMarked = true
 			continue
 		case section == description && p.readDetail(l):
 			continue
@@ -133,6 +151,7 @@ func readText(text string, lang *language) Page {
 			}
 			if loc := numbered.FindStringIndex(l); loc != nil {
 				flush()
+				stepsMarked = true
 				l = l[loc[1]:]
 			}
 			step = append(step, l)
@@ -141,7 +160,7 @@ func readText(text string, lang *language) Page {
 	flush()
 	p.Description = removePromo(strings.Join(desc, " "), lang)
 	p.Language = lang.tag
-	return p
+	return p, ingredientsHeaded && stepsMarked
 }
 
 // isGroupLine says whether l names an ingredient group: it ends in ":" and

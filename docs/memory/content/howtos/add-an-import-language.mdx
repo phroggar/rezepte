@@ -72,6 +72,8 @@ What every language shares stays in the parser: numbers and fractions, dashes in
     ### Translate the dialog's example and the AI instructions
     The import dialog shows `import_example` from `frontend/messages/<tag>.json`, in the empty field and under "What should the text look like?", as how a pasted recipe should look. Write it in the language with the new table's headings: a title line, an ingredient heading, two or three lines with the amount first, a step heading and one or two numbered steps. `TestEveryAppLanguageExampleImportsCleanly` in `lang_test.go` reads it with your table and fails unless it gives a title, two ingredients that need no check and a step.
 
+    Translate the pieces the service adds when it asks the AI itself, `ai_instruction_app`, `ai_instruction_source_pages` and `ai_instruction_source_own`, the same way ([Photo scan](/features/photo-scan#the-ai-client)); `TestPromptEveryLanguage` fails while one is missing.
+
     The import dialogs also copy an instruction for an AI chat, `ai_instruction_recipe` and `ai_instruction_list`, which tells the AI to answer in exactly the shape the readers read. Translate both from `de.json` line by line, keeping their structure: the keywords are the new table's headings and detail keys, the units only words the table knows (the list's only units one buys, no spoons), the name line the list's word, and the fenced example the same recipe and list. Three tests hold them to the code:
 
     - `TestEveryAppLanguageExampleImportsCleanly` also pastes the whole recipe instruction back through `ReadText` and `Build` and fails unless its fenced example gives a title, a description, 4 servings, prep and cook time, tags, a source, two named groups, three steps and no line to check.
@@ -103,7 +105,7 @@ What every language shares stays in the parser: numbers and fractions, dashes in
 - [ ] Registered in `languages` in `lang.go`
 - [ ] `ParseLineWith` rows for real lines, with exact results, none of them a name starting with punctuation
 - [ ] `DetectLanguage` and `RemovePromo` rows
-- [ ] `import_example`, `ai_instruction_recipe` and `ai_instruction_list` in the language's catalog, with the table's words, the list word in `listNameWords` and a row in `TestEveryAppLanguageListInstructionImports`
+- [ ] `import_example`, `ai_instruction_recipe`, `ai_instruction_list` and the three prompt pieces in the language's catalog, with the table's words, the list word in `listNameWords` and a row in `TestEveryAppLanguageListInstructionImports`
 - [ ] One trimmed, scrubbed fixture page and its regenerated golden `.json`, read and confirmed
 - [ ] [Recipe import](/features/recipe-import)'s limits and the user docs' `guide/importing.mdx` name the new language
 - [ ] `mise run check` green

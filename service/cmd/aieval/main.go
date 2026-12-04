@@ -1,12 +1,15 @@
 // Command aieval measures an OpenAI-compatible model on the recipe pages in
 // internal/ai/testdata/eval: seconds to the first content byte, seconds in
-// total, the answer and what the import makes of it. It is a manual tool:
+// total, the answer and what the import makes of it. With --source own it
+// sends the cases in own.json there as a member's own text instead and
+// checks the recipe against what each text says. It is a manual tool:
 //
 //	mise run ai:eval -- --base-url http://box:11434/v1 --model gemma4:e4b
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
@@ -34,10 +38,20 @@ func run() error {
 	locale := flag.String("locale", "en", "language of the prompt")
 	dir := flag.String("dir", "internal/ai/testdata/eval", "folder with the page images")
 	all := flag.Bool("all", false, "send all images as one scan, as the app does, instead of one request per image")
+	source := flag.String("source", "pages", "pages sends the page images, own sends the cases in <dir>/own.json as a member's own text")
 	flag.Parse()
-	if *baseURL == "" || *model == "" || (*mode != "photo" && *mode != "text") {
+	if *baseURL == "" || *model == "" || (*mode != "photo" && *mode != "text") || (*source != "pages" && *source != "own") {
 		flag.Usage()
-		return errors.New("--base-url and --model are required, --mode is photo or text")
+		return errors.New("--base-url and --model are required, --mode is photo or text, --source pages or own")
+	}
+	base, err := ai.NormalizeBaseURL(*baseURL)
+	if err != nil {
+		return fmt.Errorf("--base-url %q: %w", *baseURL, err)
+	}
+	m := ai.Model{Name: "eval", BaseURL: base, Key: *key, ModelID: *model}
+	c := ai.NewClient()
+	if *source == "own" {
+		return runOwn(c, m, filepath.Join(*dir, "own.json"))
 	}
 	images, err := filepath.Glob(filepath.Join(*dir, "*.jpg"))
 	if err != nil {
@@ -46,12 +60,6 @@ func run() error {
 	if len(images) == 0 {
 		return fmt.Errorf("no images in %s", *dir)
 	}
-	base, err := ai.NormalizeBaseURL(*baseURL)
-	if err != nil {
-		return fmt.Errorf("--base-url %q: %w", *baseURL, err)
-	}
-	m := ai.Model{Name: "eval", BaseURL: base, Key: *key, ModelID: *model}
-	c := ai.NewClient()
 	md := ai.ModePhoto
 	if *mode == "text" {
 		md = ai.ModeText
@@ -74,16 +82,18 @@ func run() error {
 		in := ai.Input{Mode: md, Model: m, Locale: *locale}
 		var texts []string
 		for _, img := range g {
+			// Text mode sends the photos too, as the app does: they are
+			// kept, not sent, and make the text read as pages.
+			b, err := os.ReadFile(img)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", img, err)
+			}
+			in.Photos = append(in.Photos, ai.Photo{Data: b, MIME: "image/jpeg"})
 			if md == ai.ModePhoto {
-				b, err := os.ReadFile(img)
-				if err != nil {
-					return fmt.Errorf("read %s: %w", img, err)
-				}
-				in.Photos = append(in.Photos, ai.Photo{Data: b, MIME: "image/jpeg"})
 				continue
 			}
 			txt := strings.TrimSuffix(img, filepath.Ext(img)) + ".txt"
-			b, err := os.ReadFile(txt)
+			b, err = os.ReadFile(txt)
 			if err != nil {
 				what := "skipped"
 				if len(g) > 1 {
@@ -101,7 +111,7 @@ func run() error {
 			}
 			in.Text = strings.Join(texts, "\n\n")
 		}
-		if !evaluate(c, m, ai.ScanRequest(in)) {
+		if _, ok := evaluate(c, m, ai.ScanRequest(in)); !ok {
 			failed++
 		}
 	}
@@ -111,8 +121,9 @@ func run() error {
 	return nil
 }
 
-// evaluate reports whether the model answered.
-func evaluate(c *ai.Client, m ai.Model, req ai.Request) bool {
+// evaluate prints the model's answer to req and what the import makes of
+// it, and reports whether the model answered.
+func evaluate(c *ai.Client, m ai.Model, req ai.Request) (recipeimport.Page, bool) {
 	start := time.Now()
 	var first time.Duration
 	answer, err := c.Stream(context.Background(), m, req, func(string) {
@@ -123,13 +134,13 @@ func evaluate(c *ai.Client, m ai.Model, req ai.Request) bool {
 	total := time.Since(start)
 	if err != nil {
 		fmt.Printf("failed after %.1f s: %v\n", total.Seconds(), err)
-		return false
+		return recipeimport.Page{}, false
 	}
 	fmt.Printf("first byte: %.1f s, total: %.1f s\n--- answer\n%s\n--- import\n", first.Seconds(), total.Seconds(), answer)
 	p, ok := recipeimport.ReadText(answer)
 	if !ok {
 		fmt.Println("no recipe found")
-		return true
+		return recipeimport.Page{}, true
 	}
 	d := recipeimport.Build(p, nil)
 	n := 0
@@ -137,5 +148,93 @@ func evaluate(c *ai.Client, m ai.Model, req ai.Request) bool {
 		n += len(g.Ingredients)
 	}
 	fmt.Printf("title %q, %d ingredients, %d to review, %d steps\n", d.Recipe.Title, n, len(d.Review), len(d.Recipe.Steps))
-	return true
+	return p, true
+}
+
+// ownCase is a member's own text and what the recipe may say about it.
+type ownCase struct {
+	Name        string
+	Locale      string
+	Text        string
+	Title       string   // the title as the member meant it, case aside
+	Ingredients []string // stems; every ingredient must start or end with one
+	Servings    int      // as the text states them, 0 = not stated
+	Time        bool     // the text states a time
+}
+
+// runOwn sends each case in file as a member's own text and checks the
+// recipe the model writes against it.
+func runOwn(c *ai.Client, m ai.Model, file string) error {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("read cases: %w", err)
+	}
+	var cases []ownCase
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		return fmt.Errorf("parse %s: %w", file, err)
+	}
+	failed := 0
+	for _, oc := range cases {
+		fmt.Printf("== own text: %s (%s, %s)\n", oc.Name, oc.Locale, m.ModelID)
+		p, ok := evaluate(c, m, ai.ScanRequest(ai.Input{Mode: ai.ModeText, Model: m, Locale: oc.Locale, Text: oc.Text}))
+		if !ok || !checkOwn(oc, p) {
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d cases failed", failed, len(cases))
+	}
+	return nil
+}
+
+// checkOwn prints each check of p against oc and reports whether all pass.
+func checkOwn(oc ownCase, p recipeimport.Page) bool {
+	var extra []string
+	for _, g := range recipeimport.Build(p, nil).Recipe.IngredientGroups {
+		for _, i := range g.Ingredients {
+			if !named(i.Name, oc.Ingredients) {
+				extra = append(extra, i.Name)
+			}
+			if i.Note != nil && (strings.Contains(strings.ToLower(*i.Note), "estimated") || strings.Contains(strings.ToLower(*i.Note), "geschätzt")) {
+				extra = append(extra, i.Name+" (estimated)")
+			}
+		}
+	}
+	var unstated []string
+	if p.Servings != oc.Servings {
+		unstated = append(unstated, fmt.Sprintf("servings %d", p.Servings))
+	}
+	if !oc.Time && (p.PrepMinutes != nil || p.CookMinutes != nil) {
+		unstated = append(unstated, "a time")
+	}
+	if len(p.Tags) > 0 {
+		unstated = append(unstated, "tags "+strings.Join(p.Tags, ", "))
+	}
+	ok := true
+	check := func(name string, pass bool, why string) {
+		mark := "ok"
+		if !pass {
+			mark, ok = "FAIL "+why, false
+		}
+		fmt.Printf("check %s: %s\n", name, mark)
+	}
+	check("only its ingredients, none estimated", len(extra) == 0, strings.Join(extra, "; "))
+	check("nothing unstated", len(unstated) == 0, strings.Join(unstated, "; "))
+	check("title", strings.EqualFold(p.Title, oc.Title), fmt.Sprintf("%q, want %q", p.Title, oc.Title))
+	check("steps", len(p.Steps) > 0, "none")
+	return ok
+}
+
+// named reports whether a word of name starts or ends with one of stems.
+// ponytail: stems, not a dictionary; a compound such as "Weißbrot" never
+// matches "ei", but a synonym the text did not use fails too.
+func named(name string, stems []string) bool {
+	for _, w := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		for _, s := range stems {
+			if strings.HasPrefix(w, s) || strings.HasSuffix(w, s) {
+				return true
+			}
+		}
+	}
+	return false
 }

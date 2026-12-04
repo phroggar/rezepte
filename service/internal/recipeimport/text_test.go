@@ -451,3 +451,22 @@ func TestReadTextAIAnswers(t *testing.T) {
 		}
 	}
 }
+
+// The switch in the import dialog asks whether text is laid out as a recipe
+// already; the verdict alone lets any amount line pass.
+func TestReadShape(t *testing.T) {
+	for text, want := range map[string][2]bool{
+		"Omas Apfelkuchen, so wie sie ihn immer gemacht hat:\n200 g Butter, 150 g Zucker, ein Päckchen Vanillezucker und 3 Eier schaumig rühren.\nBei 180 Grad etwa 50 Minuten backen.": {true, false},
+		"Apfelkuchen wie bei Oma\nButter Zucker Eier schaumig, Mehl\n180 Grad knapp ne Stunde, Puderzucker":                                                                             {true, false},
+		"Käsespätzle\nZutaten\n400 g Mehl\n4 Eier\nZubereitung\n1. Mehl und Eier verrühren.":                                                                                            {true, true},
+		"Pancakes\nIngredients\n200 g flour\n2 eggs\n\nMix and fry.":                                                                                                                    {true, false},
+		"Pancakes\nIngredients\n200 g flour\nMethod\nMix and fry.":                                                                                                                      {true, true},
+		"Zutaten\n400 g Mehl\n4 Eier":  {true, false},
+		"Kuchen backen mit Oma morgen": {false, false},
+		"":                             {false, false},
+	} {
+		if recipe, structured := recipeimport.ReadShape(text); recipe != want[0] || structured != want[1] {
+			t.Errorf("ReadShape(%.40q) = %v, %v, want %v, %v", text, recipe, structured, want[0], want[1])
+		}
+	}
+}

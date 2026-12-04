@@ -1,6 +1,9 @@
 <script lang="ts">
 	import Camera from '@lucide/svelte/icons/camera';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Cloud from '@lucide/svelte/icons/cloud';
+	import Clock from '@lucide/svelte/icons/clock';
+	import Lock from '@lucide/svelte/icons/lock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -12,6 +15,7 @@
 	import { resolve } from '$app/paths';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import {
+		checkRecipeText,
 		createDraft,
 		draftFailure,
 		fetchDraftPhoto,
@@ -19,7 +23,6 @@
 		type RecipeDraft
 	} from '#lib/api/drafts.js';
 	import { getSettings, type Settings } from '#lib/api/settings.js';
-	import { TOGGLE } from '#lib/components/editor/link-list.js';
 	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
 	import PageTray from '#lib/components/import/PageTray.svelte';
 	import PasteForm from '#lib/components/import/PasteForm.svelte';
@@ -28,7 +31,9 @@
 	import ScanModeChoice from '#lib/components/import/ScanModeChoice.svelte';
 	import ScanNoAi from '#lib/components/import/ScanNoAi.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
+	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Switch from '#lib/components/ui/Switch.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -60,8 +65,9 @@
 	} = $props();
 
 	// The photo side: pages first, then what goes to the AI. The models are
-	// read once the side shows. Until they are known the scan cannot start,
-	// and a failed read offers a retry: either would otherwise pass for "no AI".
+	// read once the dialog opens: the text side offers its AI action by them.
+	// Until they are known the scan cannot start, and a failed read offers a
+	// retry on the photo side: either would otherwise pass for "no AI".
 	const scan = new ScanPages();
 	// With two pages the lead says how to sort them, the way a finger or a mouse does.
 	const coarse = new MediaQuery('pointer: coarse');
@@ -107,8 +113,21 @@
 		);
 	}
 	$effect(() => {
-		if (photo && models.state === 'idle') untrack(loadModels);
+		if (importDialog.open && models.state === 'idle') untrack(loadModels);
 	});
+	// Whether a scan would start is known before any page goes up: read on
+	// opening, and again whenever the list is (a scan of the member's that
+	// ends, the poll while one runs). The service's 429 stays for a race.
+	$effect(() => {
+		if (importDialog.open) untrack(() => void scanJobs.refresh());
+	});
+	const room = $derived(
+		models.state === 'ready' && mode ? (scanJobs.room?.[mode] ?? 'free') : 'free'
+	);
+	const blocked = $derived(room === 'own' || room === 'full');
+	const ownScan = $derived(
+		room === 'own' ? (scanJobs.jobs.find((j) => j.state === 'running') ?? null) : null
+	);
 	onDestroy(() => scan.clear());
 
 	// The picker, a removed tile or a full tray takes the focused control
@@ -174,11 +193,13 @@
 	}
 
 	function drop(event: DragEvent) {
-		if (!importDialog.open || !photo || run) return;
-		const files = [...(event.dataTransfer?.files ?? [])];
-		if (!files.length) return;
+		if (!importDialog.open || !photo || !event.dataTransfer?.types.includes('Files')) return;
+		// `dragOver` accepted the drop, so the browser would open the file in
+		// the tab: never, also not while a scan runs, which takes no page.
 		event.preventDefault();
-		void addFiles(files);
+		if (run) return;
+		const files = [...event.dataTransfer.files];
+		if (files.length) void addFiles(files);
 	}
 
 	let raw = $state('');
@@ -193,6 +214,45 @@
 	const refused = $derived(refusal?.raw === raw ? refusal.problem : null);
 
 	const input = $derived(detectInput(raw));
+	// The model the member's own text goes to: the text model, else the image
+	// model, as in a scan's text mode. Without one the text side is as before.
+	const writer = $derived(models.state === 'ready' ? modelFor(models.ai, 'text') : null);
+	// One submit, two ways: the switch in the field's foot sends the text to
+	// the AI instead of the instant parse. The service reads the text's
+	// shape as the import does (check-recipe-text): text laid out as a recipe
+	// imports, any other goes to the AI. An empty field imports, as its
+	// example shows. A paste is judged at once, typing after a pause, and a
+	// flip by hand holds until the field is emptied. A link always imports.
+	let structured = $state<boolean | null>(null);
+	let aiHand = $state<boolean | null>(null);
+	const aiChoice = $derived(aiHand ?? structured === false);
+	const aiOn = $derived(!!writer && aiChoice && input.kind !== 'link');
+	let judgedLength = 0;
+	$effect(() => {
+		if (!writer || input.kind !== 'text' || overLimit) {
+			if (input.kind === 'empty') structured = aiHand = null;
+			judgedLength = 0;
+			return;
+		}
+		const text = input.text;
+		// More than a keystroke at once is a paste or dictation.
+		const pasted = Math.abs(text.length - judgedLength) > 1;
+		judgedLength = text.length;
+		const abort = new AbortController();
+		const wait = setTimeout(
+			() => {
+				checkRecipeText(text, abort.signal).then(
+					(r) => (structured = r),
+					() => {}
+				);
+			},
+			pasted ? 0 : 1000
+		);
+		return () => {
+			clearTimeout(wait);
+			abort.abort();
+		};
+	});
 	const rule = $derived(input.kind === 'link' ? rules.recipeImport.url : rules.recipeImport.text);
 	const overLimit = $derived(sentLength(raw) > (rule.maxLength ?? Infinity));
 	// The example shows whole in the empty field, as the list import's does,
@@ -200,15 +260,9 @@
 	const placeholder = $derived(`${m.import_field_placeholder()}\n\n${m.import_example()}`);
 	const fieldRows = $derived(input.kind === 'link' ? 3 : placeholder.split('\n').length);
 	const readingHost = $derived(input.kind === 'link' ? input.host : null);
-	// The example sits behind its toggle only while text is in: the empty
-	// field shows it as placeholder, and a link needs none. Writable, and
-	// closed again whenever the field starts or stops holding text: an
-	// assignment holds until isText changes, which re-runs the derivation.
-	const isText = $derived(input.kind === 'text');
-	let exampleOpen = $derived.by(() => {
-		void isText;
-		return false;
-	});
+	// How the text should look, and the instruction for another AI, behind
+	// one toggle under the field; a link needs neither.
+	let exampleOpen = $state(false);
 
 	// Closing the dialog while it reads cancels the reading: no draft, no
 	// navigation, no error toast. At once, not when the form unmounts after
@@ -266,7 +320,8 @@
 			if (scan.pages.length && !scan.pending) startScan(scan.pages, mode);
 			return;
 		}
-		await read();
+		if (aiOn) writeWithAi();
+		else await read();
 	}
 
 	// The scan screen. Its photos ride along with the draft; in the fallback
@@ -308,13 +363,25 @@
 		const ai = models.ai;
 		untrack(() => {
 			importDialog.resume = null;
+			// A finished recipe on the screen is not replaced: its job is gone,
+			// so it would only open in the editor unasked. The other job stays
+			// in the capsule.
+			if (run?.phase === 'done') return;
 			duplicate = null;
 			void newRun().resume(job, ai);
 		});
 	});
 
-	/** The failed job's pages become tiles; only then is the job discarded. */
+	/**
+	 * The failed job's pages become tiles; only then is the job discarded.
+	 * A text of the member's own goes back into the field instead.
+	 */
 	async function takeOver(job: ScanJob) {
+		if (job.text) {
+			fellBack(job.text, job.reason, []);
+			scanJobs.discard(job.id);
+			return;
+		}
 		endScan();
 		duplicate = null;
 		photoError = null;
@@ -373,12 +440,21 @@
 	};
 
 	function fellBack(text: string, reason: ScanFailure | null, photos: File[]) {
+		// A scan always hands its photos back: none means the member's own text.
+		const typed = !photos.length;
 		endScan();
 		raw = text;
-		attached = photos;
+		attached = typed ? null : photos;
+		// Recognized text the AI just failed on imports as it is.
+		if (!typed) aiHand = false;
 		failure = null;
 		fallback = null;
-		scanBanner = reason ? (FALLBACK[reason] ?? m.scan_fallback_other)() : null;
+		// The member's own text comes back as it was: no recognized text to check.
+		scanBanner = !reason
+			? null
+			: typed
+				? m.import_ai_fallback()
+				: (FALLBACK[reason] ?? m.scan_fallback_other)();
 		importDialog.side = 'text';
 		void showFallback();
 	}
@@ -395,6 +471,15 @@
 		}
 		field.scrollTop = 0;
 		field.closest('[data-sheet-body]')?.scrollTo(0, 0);
+	}
+
+	/** "Recipe with AI": the field's text runs as a scan of text alone. */
+	function writeWithAi() {
+		if (models.state !== 'ready' || input.kind !== 'text' || overLimit || reading) return;
+		failure = null;
+		scanBanner = null;
+		attached = null;
+		newRun().write(input.text, models.ai);
 	}
 
 	function cancelScan() {
@@ -537,6 +622,40 @@
 	{readingHost ? m.import_reading({ host: readingHost }) : m.import_reading_text()}
 {/snippet}
 
+<!-- The AI's switch in the field's foot, where the text goes beside it. -->
+{#snippet aiSwitch()}
+	{#if writer}
+		{@const Where = writer.local ? Lock : Cloud}
+		<div class="flex min-h-9 items-center gap-2 text-caption">
+			<Switch
+				ai
+				checked={aiOn}
+				label={m.import_ai_switch()}
+				disabled={input.kind === 'link' || reading}
+				onchange={(on) => (aiHand = on)}
+			/>
+			<span
+				aria-hidden="true"
+				class="flex items-center gap-1.5 font-semibold transition-colors {aiOn
+					? 'text-text'
+					: 'text-text-muted'}"
+			>
+				<AiSparkle class="size-3.5 {aiOn ? '' : 'opacity-50 grayscale'}" />{m.import_ai_switch()}
+			</span>
+			<span
+				class="ms-auto flex items-center gap-1 text-text-muted"
+				title={writer.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}
+			>
+				<Where class="size-3.5" aria-hidden="true" />
+				<span aria-hidden="true">{writer.local ? m.scan_model_local() : m.scan_model_cloud()}</span>
+				<span class="sr-only"
+					>{writer.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}</span
+				>
+			</span>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet sheetNote()}
 	{#if served && mode}<PrivacyNote {mode} model={served} alternate={other} />{/if}
 {/snippet}
@@ -586,8 +705,12 @@
 					? m.scan_submit_no_ai()
 					: m.scan_submit()}
 		canSubmit={photo
-			? scan.pages.length > 0 && !scan.pending && models.state === 'ready'
-			: input.kind !== 'empty' && !reading}
+			? scan.pages.length > 0 && !scan.pending && models.state === 'ready' && !blocked
+			: aiOn
+				? input.kind === 'text' && !overLimit && !reading
+				: input.kind !== 'empty' && !reading}
+		fieldFooter={writer && !photo ? aiSwitch : undefined}
+		aiSubmit={writer && !photo ? { on: aiOn, label: m.import_ai() } : undefined}
 		actions={photo || !duplicate?.duplicate}
 		note={collecting && served ? sheetNote : undefined}
 	>
@@ -609,6 +732,24 @@
 			<!-- Each side of the swap fades in as a whole; the one it replaces goes
 	     at once, so the two never stand in the sheet together. -->
 			{#if photo}
+				{#if blocked}
+					<!-- Calm, not an error: nothing failed, the scan waits its turn. -->
+					<div
+						role="status"
+						data-scan-room
+						class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground"
+					>
+						<Clock class="size-4 shrink-0" aria-hidden="true" />
+						<p class="min-w-0 flex-1">
+							{room === 'own' ? m.scan_room_own() : m.scan_room_full()}
+						</p>
+						{#if ownScan}
+							<Button variant="secondary" size="sm" onclick={() => (importDialog.resume = ownScan)}>
+								{m.scan_room_show()}
+							</Button>
+						{/if}
+					</div>
+				{/if}
 				<div id="scan-side">
 					{#if collecting}
 						<!-- The pages first, the choice under them; side by side in the
@@ -701,31 +842,25 @@
 			{:else}
 				<div in:fade={{ duration: DURATION }}>
 					{@render field()}
-					<div class="mt-2 flex flex-wrap items-center gap-x-3">
-						<p class="flex min-h-6 flex-wrap items-center gap-1.5 text-caption text-text-muted">
-							{#if reading}
-								{@render readingLine()}
-							{:else}
-								{#if input.kind === 'link'}
-									<span class={chip}>{m.import_detected_link()}</span>
-									{m.import_detected_link_host({ host: input.host })}
-								{:else if input.kind === 'text'}
-									<span class={chip}>{m.import_detected_text()}</span>
-								{/if}
-								{#if fallback && input.kind !== 'link'}
-									<span class={input.kind === 'empty' ? '' : 'ml-2'}>{m.import_source()}</span>
-									<span class={chip}>{fallback.host}</span>
-								{/if}
-							{/if}
-						</p>
-						<!-- Opens like the editor's suggestion lines. -->
-						{#if isText}
+					<!-- One quiet line under the field, always there so typing moves
+					     nothing: what the field holds when that says something (a
+					     link, the read under way), else how the text should look,
+					     with the instruction for another AI behind it. -->
+					<div class="mt-2 flex min-h-6 items-center gap-x-3 text-caption text-text-muted">
+						{#if reading}
+							<p class="flex items-center gap-1.5">{@render readingLine()}</p>
+						{:else if input.kind === 'link'}
+							<p class="flex items-center gap-1.5">
+								<span class={chip}>{m.import_detected_link()}</span>
+								{m.import_detected_link_host({ host: input.host })}
+							</p>
+						{:else}
 							<button
 								type="button"
 								aria-expanded={exampleOpen}
 								aria-controls="import-example"
 								onclick={() => (exampleOpen = !exampleOpen)}
-								class="ml-auto {TOGGLE}"
+								class="-mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
 							>
 								{m.import_example_toggle()}
 								<ChevronDown
@@ -735,25 +870,54 @@
 									aria-hidden="true"
 								/>
 							</button>
+							{#if fallback}
+								<p class="ms-auto flex items-center gap-1.5">
+									{m.import_source()}<span class={chip}>{fallback.host}</span>
+								</p>
+							{/if}
 						{/if}
 					</div>
-					{#if exampleOpen}
+					{#if exampleOpen && input.kind !== 'link'}
 						<div
 							transition:slide={{ duration: DURATION, easing: cubicOut }}
 							id="import-example"
 							class="mt-1 border-t border-dashed border-border pt-2.5 text-caption text-text-muted"
 						>
-							<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
-							<p
-								class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
-							>
-								{m.import_example()}
-							</p>
-							<p class="mt-1.5">{m.import_example_note()}</p>
+							<div>
+								<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
+								<p
+									class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
+								>
+									{m.import_example()}
+								</p>
+								<p class="mt-1.5">{m.import_example_note()}</p>
+							</div>
 						</div>
 					{/if}
-					<div class="mt-2">
-						<AiInstruction kind="recipe" />
+					<!-- Another AI's instruction, or with the switch on a tip for
+					     writing to this one: both in one cell, the taller one's
+					     height, so the switch swaps them in place. -->
+					<div class="mt-2 grid">
+						<div
+							class="transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none {aiOn
+								? 'invisible opacity-0'
+								: ''}"
+						>
+							<AiInstruction kind="recipe" />
+						</div>
+						{#if writer}
+							<div
+								data-ai-tip
+								class="flex flex-col justify-center rounded-md bg-surface px-3.5 py-3 transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none md:bg-background {aiOn
+									? ''
+									: 'invisible opacity-0'}"
+							>
+								<p class="flex items-center gap-1.5 text-body-sm font-semibold text-text">
+									<AiSparkle class="size-4" />{m.import_ai_tip_title()}
+								</p>
+								<p class="mt-1 text-caption text-text-muted">{m.import_ai_tip()}</p>
+							</div>
+						{/if}
 					</div>
 					{@render row()}
 				</div>

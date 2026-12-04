@@ -38,6 +38,8 @@ export type ScanJob = {
 	mode: 'photo' | 'text';
 	/** Each page's framed region, null for the whole page. */
 	regions: (Region | null)[];
+	/** The member's own text, for a scan of text alone. */
+	text?: string;
 };
 
 /** No byte for this long, pings included, means the stream is dead. */
@@ -90,7 +92,8 @@ export async function watchScan(
 	// The service pings every 5 s: a stream silent for STALL_MS is dead even
 	// when the connection has not noticed, so it is dropped and watched again.
 	const stall = new AbortController();
-	signal.addEventListener('abort', () => stall.abort(), { once: true });
+	const forward = () => stall.abort();
+	signal.addEventListener('abort', forward, { once: true });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const alive = () => {
 		clearTimeout(timer);
@@ -134,6 +137,8 @@ export async function watchScan(
 		if (signal.aborted) return;
 	} finally {
 		clearTimeout(timer);
+		// Each watch again would leave one more on the run's long-lived signal.
+		signal.removeEventListener('abort', forward);
 	}
 	if (!ended && !signal.aborted) onEvent({ kind: 'error', reason: 'connection-lost' });
 }
@@ -163,6 +168,13 @@ function parseBlock(block: string, emit: (e: ScanEvent) => void) {
 
 export function listScans(): Promise<ScanJob[]> {
 	return api<ScanJob[]>('/recipe-drafts/scans');
+}
+
+/** Per mode whether a scan would start now: `own` while one of the member's runs. */
+export type ScanRoom = Record<'photo' | 'text', 'free' | 'own' | 'full'>;
+
+export function scanRoom(): Promise<ScanRoom> {
+	return api<ScanRoom>('/recipe-drafts/scans/room');
 }
 
 /** The job's photos in order, ready for the editor's queue. */

@@ -53,7 +53,7 @@ export class ScanRun {
 	ratios = $state<number[]>([]);
 	/** Each page's region; null for the whole page. */
 	regions = $state<(Region | null)[]>([]);
-	/** Whether recognition has finished (it runs on beside the AI in photo mode). */
+	/** Whether recognition has finished (it runs on beside the AI in photo mode, until done). */
 	read = $state(false);
 	/** Each page's lines plausible enough to show, once that page is read. */
 	texts = $state<string[][]>([]);
@@ -75,6 +75,8 @@ export class ScanRun {
 	model = $state<AiModel | null>(null);
 	/** Watching a job started elsewhere: no text was recognized here. */
 	resumed = $state(false);
+	/** A scan of the member's own text: no pages, the text is the page. */
+	typed = $state<string | null>(null);
 	/** No screen wake lock here: the copy asks to keep the screen on. */
 	readonly lockMissing = typeof navigator !== 'undefined' && !('wakeLock' in navigator);
 
@@ -108,6 +110,15 @@ export class ScanRun {
 		void this.#begin();
 	}
 
+	/** The member's own text to the text model: no pages, nothing to recognize. */
+	write(text: string, ai: Settings['ai']): void {
+		this.#ai = ai;
+		this.typed = this.recognized = text;
+		this.read = true;
+		this.#setMode('text');
+		void this.#begin();
+	}
+
 	/**
 	 * Watches a job started elsewhere or earlier: its photos, no word boxes,
 	 * and the model its mode went to. A run made only for it (the capsule,
@@ -121,7 +132,8 @@ export class ScanRun {
 		this.resumed = true;
 		this.#setMode(job.mode);
 		this.read = true;
-		this.recognized = '';
+		this.typed = job.text ?? null;
+		this.recognized = job.text ?? '';
 		this.words = [];
 		this.texts = [];
 		this.page = 0;
@@ -213,9 +225,10 @@ export class ScanRun {
 		const signal = this.#run.signal;
 		this.#reset();
 		if (this.resumed) {
-			// The job's photos are read here first, in the job's mode.
+			// The job's photos are read here first, in the job's mode; its
+			// own text is there already.
 			this.resumed = false;
-			this.read = false;
+			this.read = this.typed !== null;
 		}
 		this.phase = 'reading';
 		void this.#lock.acquire();
@@ -334,12 +347,18 @@ export class ScanRun {
 		if (this.#again !== undefined) this.#follow();
 	};
 
-	/** Done is the end: the result stays on the screen until the member opens it. */
+	/**
+	 * Done is the end: the result stays on the screen until the member opens
+	 * it. Text recognition still reading beside a photo scan stops too
+	 * (`#end`), since nothing needs its text now, and the pages are free to
+	 * browse. A failure keeps it reading: the text model's offer waits for it.
+	 */
 	#done(draft: RecipeDraft) {
 		this.#draft = draft;
 		this.written = { recipe: draft.recipe, servingsRead: true };
 		this.phase = 'done';
-		this.#quiet();
+		this.read = true;
+		this.#end();
 		this.#seen();
 	}
 

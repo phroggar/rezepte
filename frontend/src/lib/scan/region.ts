@@ -41,7 +41,7 @@ function inner(stage: Stage) {
 }
 
 /** The photo's height when the whole page fits the stage. */
-export function fitScale(ratio: number, stage: Stage): number {
+function fitScale(ratio: number, stage: Stage): number {
 	const room = inner(stage);
 	return Math.min(room.w / ratio, room.h);
 }

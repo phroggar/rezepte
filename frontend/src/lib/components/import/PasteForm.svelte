@@ -19,6 +19,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ExcessTwin from '#lib/components/ui/ExcessTwin.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
@@ -57,6 +58,8 @@
 		actions = true,
 		back,
 		note,
+		fieldFooter,
+		aiSubmit,
 		children
 	}: {
 		value?: string;
@@ -93,6 +96,13 @@
 		back?: { label: string; onclick: () => void };
 		/** A line above the phone sheet's submit (where a scan's data goes). */
 		note?: Snippet;
+		/** A row at the foot of the field's box, inside it. */
+		fieldFooter?: Snippet;
+		/**
+		 * The submit sends the text to the AI: `label` with the AI's ring
+		 * while `on`. Both labels always hold the button's width.
+		 */
+		aiSubmit?: { on: boolean; label: string };
 		/** Everything below the lead, given the field and the dialog's submit row. */
 		children: Snippet<[field: Snippet, row: Snippet]>;
 	} = $props();
@@ -149,6 +159,9 @@
 					: 'resize-y'} relative block w-full [scrollbar-gutter:stable] bg-transparent pt-2 pr-2.5 pb-1.5 pl-3.5 text-body-sm outline-none disabled:opacity-60"
 			></textarea>
 		</div>
+		{#if fieldFooter}
+			<div class="pr-2 pl-3.5">{@render fieldFooter()}</div>
+		{/if}
 		{#if rule}
 			<LimitEdge {value} {rule} id={fieldId} />
 		{/if}
@@ -165,7 +178,25 @@
 {#snippet buttons()}
 	<div class="flex justify-end gap-2 {sheet ? '' : 'mt-4'}">
 		<Button variant="ghost" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
-		{#if submitLabel}
+		{#if submitLabel && aiSubmit}
+			<!-- The AI's rainbow glow around the one submit, as on the capsule and
+			     the other AI actions; its 2px rim lies outside the button, so on or
+			     off the button keeps its place. -->
+			<span
+				class="-m-0.5 flex rounded-pill p-0.5 max-md:w-[calc(100%+4px)] {aiSubmit.on && canSubmit
+					? 'ai-glow after:inset-0! after:blur-[10px]!'
+					: ''}"
+			>
+				<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
+					<span class="grid justify-items-center">
+						<span class="flex items-center gap-2 [grid-area:1/1] {aiSubmit.on ? '' : 'invisible'}">
+							<Sparkles class="size-4" aria-hidden="true" />{aiSubmit.label}
+						</span>
+						<span class="[grid-area:1/1] {aiSubmit.on ? 'invisible' : ''}">{submitLabel}</span>
+					</span>
+				</Button>
+			</span>
+		{:else if submitLabel}
 			<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
 				{submitLabel}
 			</Button>

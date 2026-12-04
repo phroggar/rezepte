@@ -17,8 +17,13 @@
 	// reads the page line by line instead: no boxes, since none go to the AI.
 	// A page with a region shows whole, the rest dimmed, and the sheen and
 	// the light keep to the region: only it is read.
+	// The member's own text takes the photo's place as a sheet of paper that
+	// fills the frame, top-aligned and fading out where it runs on; while the
+	// AI works, the same reading light passes over its lines.
 	let {
 		src,
+		text,
+		reading = false,
 		number,
 		words,
 		region = null,
@@ -29,7 +34,11 @@
 		class: className = '',
 		corner
 	}: {
-		src: string;
+		src?: string;
+		/** The member's own text, set as the page in the photo's place. */
+		text?: string;
+		/** The AI works on the text: the reading light passes over the sheet. */
+		reading?: boolean;
 		/** The page's number, for its name. */
 		number: number;
 		/** The page's words once read; none in photo mode. Only shown ones get a box. */
@@ -89,72 +98,95 @@
 	bind:clientHeight={height}
 	class="relative flex min-h-0 min-w-0 {className}"
 >
-	<div
-		data-frame
-		class="relative flex flex-1 rounded-xl p-[3px] {looking ? 'ai-glow' : 'bg-lightbox'}"
-	>
-		<div
-			class="relative isolate flex flex-1 {top
-				? 'items-start'
-				: 'items-center'} justify-center overflow-hidden rounded-[calc(var(--radius-xl)-3px)] bg-lightbox p-2"
-		>
-			<PageMat {src} />
+	{#if text !== undefined}
+		<div data-frame class="relative flex flex-1 rounded-xl bg-border p-[3px]">
 			<div
-				class="relative shrink-0 rounded-sm"
-				style:aspect-ratio={ratio}
-				style:width="{photoWidth}px"
+				class="relative isolate flex flex-1 overflow-hidden rounded-[calc(var(--radius-xl)-3px)] bg-surface"
 			>
-				<img
-					{src}
-					alt={m.scan_page({ number })}
-					class="block size-full rounded-sm object-cover"
-					onload={(e) => {
-						const img = e.currentTarget as HTMLImageElement;
-						ratio = img.naturalWidth / img.naturalHeight || 3 / 4;
-					}}
-				/>
-				{#if region}
-					<RegionVeil {region} {ratio} />
-				{/if}
-				{#each boxes as { word, delay }, n (n)}
-					<span
-						data-word
-						class="word absolute rounded-word border border-primary/90 bg-primary/18"
-						class:appear={moving}
-						style:left="{word.x * 100}%"
-						style:top="{word.y * 100}%"
-						style:width="{word.w * 100}%"
-						style:height="{word.h * 100}%"
-						style:animation-delay="{delay}ms"
-					></span>
-				{/each}
-				<div
-					class="pointer-events-none absolute"
-					style:left="{area.x * 100}%"
-					style:top="{area.y * 100}%"
-					style:width="{area.w * 100}%"
-					style:height="{area.h * 100}%"
+				<p
+					data-sheet
+					class="min-h-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)] px-4 {top
+						? 'pt-12'
+						: 'pt-3.5'} font-display text-body-sm wrap-break-word whitespace-pre-wrap text-text"
 				>
-					{#if moving}
-						<div
-							data-sheen
-							class="sheen pointer-events-none absolute inset-0"
-							style:animation-duration="{SWEEP_MS}ms"
-						></div>
+					{text}
+				</p>
+				{#if reading}
+					<div data-gaze class="pointer-events-none absolute inset-0 overflow-hidden">
+						<div class="gaze-light absolute inset-x-0"></div>
+					</div>
+				{/if}
+			</div>
+			{@render corner?.()}
+		</div>
+	{:else}
+		<div
+			data-frame
+			class="relative flex flex-1 rounded-xl p-[3px] {looking ? 'ai-glow' : 'bg-lightbox'}"
+		>
+			<div
+				class="relative isolate flex flex-1 {top
+					? 'items-start'
+					: 'items-center'} justify-center overflow-hidden rounded-[calc(var(--radius-xl)-3px)] bg-lightbox p-2"
+			>
+				<PageMat src={src ?? ''} />
+				<div
+					class="relative shrink-0 rounded-sm"
+					style:aspect-ratio={ratio}
+					style:width="{photoWidth}px"
+				>
+					<img
+						{src}
+						alt={m.scan_page({ number })}
+						class="block size-full rounded-sm object-cover"
+						onload={(e) => {
+							const img = e.currentTarget as HTMLImageElement;
+							ratio = img.naturalWidth / img.naturalHeight || 3 / 4;
+						}}
+					/>
+					{#if region}
+						<RegionVeil {region} {ratio} />
 					{/if}
-					{#if looking}
-						<div
-							data-gaze
-							class="gaze pointer-events-none absolute inset-0 overflow-hidden rounded-sm"
-						>
-							<div class="gaze-light absolute inset-x-0"></div>
-						</div>
-					{/if}
+					{#each boxes as { word, delay }, n (n)}
+						<span
+							data-word
+							class="word absolute rounded-word border border-primary/90 bg-primary/18"
+							class:appear={moving}
+							style:left="{word.x * 100}%"
+							style:top="{word.y * 100}%"
+							style:width="{word.w * 100}%"
+							style:height="{word.h * 100}%"
+							style:animation-delay="{delay}ms"
+						></span>
+					{/each}
+					<div
+						class="pointer-events-none absolute"
+						style:left="{area.x * 100}%"
+						style:top="{area.y * 100}%"
+						style:width="{area.w * 100}%"
+						style:height="{area.h * 100}%"
+					>
+						{#if moving}
+							<div
+								data-sheen
+								class="sheen pointer-events-none absolute inset-0"
+								style:animation-duration="{SWEEP_MS}ms"
+							></div>
+						{/if}
+						{#if looking}
+							<div
+								data-gaze
+								class="gaze pointer-events-none absolute inset-0 overflow-hidden rounded-sm"
+							>
+								<div class="gaze-light absolute inset-x-0"></div>
+							</div>
+						{/if}
+					</div>
 				</div>
 			</div>
+			{@render corner?.()}
 		</div>
-		{@render corner?.()}
-	</div>
+	{/if}
 </div>
 
 <style>

@@ -33,7 +33,8 @@
 		compact = false,
 		wait = '',
 		clock = '',
-		lines = []
+		lines = [],
+		doneLabel
 	}: {
 		mode: ScanMode | null;
 		model: AiModel | null;
@@ -57,13 +58,15 @@
 		clock?: string;
 		/** The text read from the pages so far, shown until the AI writes. */
 		lines?: string[];
+		/** What a finished card says. */
+		doneLabel?: string;
 	} = $props();
 
 	const waiting = $derived(mode === 'text' && !read);
 	const silent = $derived(!waiting && part === 'none');
 	const status = $derived(
 		done
-			? m.scan_recognized()
+			? (doneLabel ?? m.scan_recognized())
 			: waiting
 				? m.scan_waiting_text()
 				: silent
