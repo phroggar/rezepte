@@ -15,6 +15,10 @@ test('leaves American spellings and other words alone', () => {
 	expect(hits('greyhound, decolourize, analyses, centered')).toEqual([]);
 });
 
+test('skips a line that carries the allow marker', () => {
+	expect(hits('"litre", "litres", // spelling:allow: British cooks write it\nlitre')).toEqual([{ line: 2, word: 'litre' }]);
+});
+
 test('excludes German data, the language page, lockfiles and patches', () => {
 	expect(excluded('frontend/messages/de.json')).toBe(true);
 	expect(excluded('service/internal/recipe/testdata/recipes.de.json')).toBe(true);

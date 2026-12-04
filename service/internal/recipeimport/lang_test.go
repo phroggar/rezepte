@@ -167,6 +167,7 @@ func TestParseLineEnglish(t *testing.T) {
 		{"8 ounces cream cheese", recipe.Ingredient{Quantity: ptr(8.0), Unit: ptr("ounces"), Name: "cream cheese"}, true},
 		{"500 grams flour", recipe.Ingredient{Quantity: ptr(500.0), Unit: ptr("grams"), Name: "flour"}, true},
 		{"1 liter milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("liter"), Name: "milk"}, true},
+		{"1 litre milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("litre"), Name: "milk"}, true}, // spelling:allow: a British recipe
 		{"1 lb. butter", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("lb."), Name: "butter"}, true},
 		{"6 oz. spinach", recipe.Ingredient{Quantity: ptr(6.0), Unit: ptr("oz."), Name: "spinach"}, true},
 		{"1 quart stock", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("quart"), Name: "stock"}, true},

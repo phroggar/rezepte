@@ -8,6 +8,7 @@ var english = &language{
 	units: []string{
 		"g", "gram", "grams", "kg", "kilogram", "kilograms", "mg", "ml", "milliliter", "milliliters",
 		"l", "liter", "liters",
+		"millilitre", "millilitres", "litre", "litres", // spelling:allow: what British cooks write
 		"tsp", "tsp.", "tbsp", "tbsp.", "teaspoon", "teaspoons", "tablespoon", "tablespoons",
 		"cup", "cups", "pint", "pints", "quart", "quarts",
 		"oz", "oz.", "ounce", "ounces", "lb", "lb.", "lbs", "lbs.", "pound", "pounds",

@@ -33,6 +33,14 @@ const EXCLUDED: [RegExp, string][] = [
 
 export const excluded = (path: string) => EXCLUDED.some(([re]) => re.test(path));
 
+// ALLOW on a line lets it keep its British words: code that must read what
+// British cooks write, such as the English import's unit list. The marker
+// sits in that line's comment and says why, so each exception stays narrow
+// and visible where it is made.
+const ALLOW = 'spelling:allow';
+
 export function hits(text: string): { line: number; word: string }[] {
-	return text.split('\n').flatMap((l, i) => [...l.matchAll(PATTERN)].map((m) => ({ line: i + 1, word: m[0] })));
+	return text
+		.split('\n')
+		.flatMap((l, i) => (l.includes(ALLOW) ? [] : [...l.matchAll(PATTERN)].map((m) => ({ line: i + 1, word: m[0] }))));
 }
