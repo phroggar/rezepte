@@ -679,6 +679,7 @@ test('shows upload progress and retries a failed upload by tapping it', async ({
 });
 
 test('undoes a removal', async ({ page }) => {
+	await page.clock.install();
 	const { ids } = await editorWithPhotos(page, 3);
 	let deletes = 0;
 	page.on('request', (request) => {
@@ -693,7 +694,9 @@ test('undoes a removal', async ({ page }) => {
 
 	await expect(tiles(page)).toHaveCount(3);
 	expect(await order(page)).toEqual(ids);
-	await page.waitForTimeout(5000); // past the toast's own lifetime
+	// Past the toast's own lifetime, when a removal would go through.
+	await page.clock.runFor(10_000);
+	await expect(page.getByText('Photo removed')).toBeHidden();
 	expect(deletes).toBe(0);
 });
 

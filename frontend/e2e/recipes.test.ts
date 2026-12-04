@@ -4379,9 +4379,14 @@ test.describe('ingredient search', () => {
 			(await general(page).getByRole('button').first().boundingBox())!.y
 		];
 		const before = await place();
-		// Nothing is fetched for a tick within 0.9 s, so this is the cards' own.
+		// A tick re-sorts through the list after 0.9 s; the cards change before.
+		let listed = false;
+		page.on('request', (r) => {
+			if (new URL(r.url()).pathname === '/api/v1/recipes') listed = true;
+		});
 		await general(page).getByRole('button', { name: 'Salz', exact: true }).click();
-		await expect(missing.filter({ hasText: /\bSalz\b/ })).toHaveCount(0, { timeout: 100 });
+		await expect(missing.filter({ hasText: /\bSalz\b/ })).toHaveCount(0);
+		expect(listed, 'the cards waited for the list').toBe(false);
 		await expect(hint(page)).toHaveCount(0);
 		// The count takes the hint's place, so nothing in the row or under
 		// it moves.
@@ -4935,7 +4940,7 @@ test.describe('ingredient search', () => {
 		await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 		const pills = general(page).locator('button[aria-pressed]');
 		await expect(pills.first()).toBeVisible();
-		expect(await pills.count()).toBeGreaterThan(11);
+		await expect.poll(() => pills.count()).toBeGreaterThan(11);
 		await expect(general(page).getByRole('button', { name: /^\+\d+ weitere$/ })).toBeHidden();
 	});
 
