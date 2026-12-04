@@ -6,7 +6,7 @@
 	import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
 	import Check from '@lucide/svelte/icons/check';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
-	import type { IngredientGroup } from '#lib/api/recipes.js';
+	import type { GalleryImage, IngredientGroup } from '#lib/api/recipes.js';
 	import { tickKey } from '#lib/recipe/checked.js';
 	import { isChecked, toggle } from '#lib/recipe/checked.svelte.js';
 	import { formatFactor, formatServings } from '#lib/recipe/format.js';
@@ -45,8 +45,8 @@
 		columns?: boolean;
 		/** The recipe's title, for the add-to-list dialog; the plan button needs it. */
 		title?: string;
-		/** The recipe's cover image id, for the plan dialog's picture. */
-		cover?: string | null;
+		/** The recipe's cover, for the plan dialog's picture. */
+		cover?: GalleryImage | null;
 		/** Called once the plan dialog has put the recipe on a plan. */
 		onplanned?: () => void;
 	} = $props();

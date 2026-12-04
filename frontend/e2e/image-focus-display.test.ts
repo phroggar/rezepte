@@ -66,6 +66,21 @@ test('every place keeps the focus in view', async ({ page }, testInfo) => {
 	await page.goto(`/plans/${planId}`);
 	await expectBottomCrop(page, image.id);
 
+	// The "Add to plan" dialog's picture of the recipe.
+	await page.goto(`/recipes/${recipe.slug}`);
+	await page.getByRole('button', { name: 'Add to plan' }).first().click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toBeVisible();
+	await expect
+		.poll(() =>
+			dialog
+				.locator(`img[src*="/${image.id}/detail"]`)
+				.first()
+				.evaluate((el) => getComputedStyle(el).objectPosition)
+		)
+		.toMatch(/^50% 100%$/);
+	await page.keyboard.press('Escape');
+
 	// The recipe on a shopping list.
 	const list = await page.request.post('/api/v1/shopping-lists', { data: { name: title } });
 	expect(list.ok(), await list.text()).toBe(true);

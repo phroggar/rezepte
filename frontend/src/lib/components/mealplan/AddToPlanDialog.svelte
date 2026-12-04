@@ -13,7 +13,8 @@
 		type PlanEntry,
 		type PlanSummary
 	} from '#lib/api/mealplan.js';
-	import { imageUrl } from '#lib/api/recipes.js';
+	import { imageUrl, type GalleryImage } from '#lib/api/recipes.js';
+	import { objectFocus } from '#lib/images/focus.js';
 	import { initialFor, tintFor } from '#lib/recipe/placeholder.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
@@ -51,8 +52,8 @@
 		title: string;
 		/** The servings the page shows; the dialog starts there. */
 		servings: number;
-		/** The recipe's cover image id. */
-		cover?: string | null;
+		/** The recipe's cover, cropped around its focus point like every recipe photo. */
+		cover?: GalleryImage | null;
 		/** Called after the recipe is on the plan: the recipe page rereads its plan dates. */
 		onplanned?: () => void;
 	} = $props();
@@ -212,6 +213,11 @@
 		<img
 			src={imageUrl(entry.recipeId, entry.photo, 'thumb')}
 			alt=""
+			{@attach objectFocus(() => ({
+				focus: entry.photoFocus,
+				width: entry.photoWidth,
+				height: entry.photoHeight
+			}))}
 			class="{size} shrink-0 rounded-md object-cover ring-2 {ring}"
 		/>
 	{:else if entry.recipeId === null && entry.servings === null}
@@ -316,8 +322,9 @@
 	>
 		{#if cover}
 			<img
-				src={imageUrl(recipeId, cover, 'thumb')}
+				src={imageUrl(recipeId, cover.id, 'thumb')}
 				alt=""
+				{@attach objectFocus(() => cover)}
 				class="{size} shrink-0 rounded-md object-cover shadow-card ring-2 ring-surface-elevated"
 			/>
 		{:else}
@@ -541,8 +548,9 @@
 {#snippet picture()}
 	{#if cover}
 		<img
-			src={imageUrl(recipeId, cover, 'detail')}
+			src={imageUrl(recipeId, cover.id, 'detail')}
 			alt=""
+			{@attach objectFocus(() => cover)}
 			class="size-16 shrink-0 rounded-xl object-cover shadow-card"
 		/>
 	{:else}
@@ -576,7 +584,12 @@
 		<!-- The recipe's photo as the sheet's banner, the title on it. -->
 		<div class="relative -mx-1 overflow-hidden rounded-2xl shadow-cover">
 			{#if cover}
-				<img src={imageUrl(recipeId, cover, 'detail')} alt="" class="h-20 w-full object-cover" />
+				<img
+					src={imageUrl(recipeId, cover.id, 'detail')}
+					alt=""
+					{@attach objectFocus(() => cover)}
+					class="h-20 w-full object-cover"
+				/>
 			{:else}
 				<span class="block h-20 w-full {tintFor(recipeId)}"></span>
 			{/if}

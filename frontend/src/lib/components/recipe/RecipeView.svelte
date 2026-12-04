@@ -295,7 +295,7 @@
 			{addable}
 			columns
 			title={recipe.title}
-			cover={recipe.coverImageId}
+			cover={recipe.images.find((i) => i.id === recipe.coverImageId) ?? null}
 			{onplanned}
 		/>
 	</section>
