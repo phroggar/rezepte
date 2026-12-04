@@ -152,6 +152,9 @@ func run() error {
 	}
 	logger := newLogger(cfg)
 	slog.SetDefault(logger)
+	if cfg.CookiesWithoutSecure() {
+		logger.Warn("config: REZEPTE_PUBLIC_URL is https but REZEPTE_SECURE_COOKIES is off, so sign-in cookies also travel over plain http; set REZEPTE_SECURE_COOKIES=true unless the instance is also opened over plain http")
+	}
 	if !*resetOwner && !migrateDown {
 		logger.Info("rezepte: starting", "version", version, "dataDir", cfg.DataDir)
 	}

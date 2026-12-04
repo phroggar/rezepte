@@ -152,6 +152,16 @@ func parsePublicURL(raw string) (string, error) {
 	return strings.TrimSuffix(raw, "/"), nil
 }
 
+// CookiesWithoutSecure reports an https REZEPTE_PUBLIC_URL with
+// REZEPTE_SECURE_COOKIES off: the session cookie then also travels over
+// plain http, such as the redirect hop to https. It is worth a warning at
+// start, not a Secure flag derived from the URL: an instance reached over
+// https from outside may also be opened over plain http on the LAN, where a
+// Secure cookie would be dropped and sign-in would fail without a word.
+func (c Config) CookiesWithoutSecure() bool {
+	return !c.SecureCookies && strings.HasPrefix(strings.ToLower(c.PublicURL), "https://")
+}
+
 // OpenURL is the address to open the instance at: REZEPTE_PUBLIC_URL when
 // set, else REZEPTE_ADDR on this machine, an address naming every interface
 // (":8060", "0.0.0.0:8060") shown as localhost.

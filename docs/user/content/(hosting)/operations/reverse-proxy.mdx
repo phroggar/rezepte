@@ -68,6 +68,8 @@ Over plain HTTP, except on `localhost`, browsers withhold these features:
 
 Once Rezepte is reachable over HTTPS, set `REZEPTE_SECURE_COOKIES=true`. The session cookie then gets the `Secure` attribute, and link previews in chat apps load their image over `https` ([Configuration](/getting-started/configuration#server)). Set `REZEPTE_PUBLIC_URL` to the HTTPS address too; mail, single sign-on and the recipe links in the calendar feed need it ([Public address](/getting-started/configuration#public-address)).
 
+With an HTTPS public address and the flag off, Rezepte warns in its log at start. Leave it off only if people also open Rezepte over plain HTTP, such as on the home network: the browser drops a `Secure` cookie there, and sign-in fails.
+
 ## Live lists<NewIn release="v1.4.0" />
 
 An open [shopping list](/guide/shopping-lists#live) keeps one long-lived response at `/api/v1/shopping-lists/<id>/events` open, an open [meal plan](/guide/meal-plan) one at `/api/v1/meal-plans/<id>/events`. The proxy must pass it on as it arrives instead of buffering it.

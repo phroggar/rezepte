@@ -14,7 +14,7 @@ Rezepte reads its settings from environment variables, set under `environment:` 
 | `REZEPTE_ADDR` | `:8060` | The address and port Rezepte listens on |
 | `REZEPTE_DATA_DIR` | `./data`, `/data` in the Docker image | The directory holding `rezepte.db`, `images/` and `avatars/` ([Data and backup](/operations/data-and-backup)) |
 | `REZEPTE_LOCALE` | `en` | The language, such as `en` or `de`, of the owner account, of accounts created through the API without one, and of the demo recipes. Each member picks their own in Settings |
-| `REZEPTE_SECURE_COOKIES` | `false` | `true` marks the session cookie `Secure`; set it once Rezepte is served over HTTPS ([Reverse proxy](/operations/reverse-proxy)) |
+| `REZEPTE_SECURE_COOKIES` | `false` | `true` marks the session cookie `Secure`; set it once Rezepte is served over HTTPS ([Reverse proxy](/operations/reverse-proxy)). The log warns at start when `REZEPTE_PUBLIC_URL` is `https` and this is off |
 | `REZEPTE_UPDATE_CHECK` | `true` | `false` stops the daily question to GitHub for a new version ([Updates](/operations/updates#how-you-learn-about-a-new-version)) |
 
 ### Public address

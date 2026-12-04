@@ -302,3 +302,25 @@ func TestPDFTemplateDir(t *testing.T) {
 		}
 	}
 }
+
+func TestCookiesWithoutSecure(t *testing.T) {
+	cases := []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{"REZEPTE_PUBLIC_URL": "https://rezepte.example.org"}, true},
+		{map[string]string{"REZEPTE_PUBLIC_URL": "HTTPS://rezepte.example.org"}, true},
+		{map[string]string{"REZEPTE_PUBLIC_URL": "https://rezepte.example.org", "REZEPTE_SECURE_COOKIES": "true"}, false},
+		{map[string]string{"REZEPTE_PUBLIC_URL": "http://rezepte.lan"}, false},
+		{map[string]string{}, false},
+	}
+	for _, c := range cases {
+		cfg, err := LoadFrom(c.env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.CookiesWithoutSecure(); got != c.want {
+			t.Errorf("%v: CookiesWithoutSecure = %v, want %v", c.env, got, c.want)
+		}
+	}
+}
