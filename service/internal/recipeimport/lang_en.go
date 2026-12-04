@@ -19,8 +19,11 @@ var english = &language{
 	ingredientHeadings: []string{"Ingredients", "You'll need", "Youll need"},
 	stepHeadings:       []string{"Method", "Instructions", "Directions", "Preparation"},
 	stepWords:          []string{"Step"},
-	detailKeys: map[string]string{
-		"Servings": "servings", "Prep time": "prep", "Cook time": "cook", "Tags": "tags", "Source": "source",
+	recipeUnits:        []string{"g", "kg", "ml", "l", "tbsp", "tsp", "pinch", "piece", "bunch", "clove", "can", "pack"},
+	listUnits:          []string{"g", "kg", "ml", "l", "piece", "bunch", "can", "jar", "cup", "bottle", "pack"},
+	listWord:           "List",
+	detailKeys: map[string][]string{
+		"servings": {"Servings"}, "prep": {"Prep time"}, "cook": {"Cook time"}, "tags": {"Tags"}, "source": {"Source"},
 	},
 	minuteWords: []string{"min", "mins", "minute", "minutes"},
 	hourWords:   []string{"h", "hr", "hrs", "hour", "hours"},

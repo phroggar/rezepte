@@ -25,8 +25,8 @@ func (e *LineError) Error() string { return fmt.Sprintf("line %d is too long", e
 
 const maxImportItems = 200
 
-// listNameWords open the line that names a list, one per app language.
-var listNameWords = []string{"Liste", "List"}
+// listNameWords open the line that names a list, one per import language.
+var listNameWords = recipeimport.ListWords()
 
 var listNameRe = regexp.MustCompile(`(?i)^(` + strings.Join(listNameWords, "|") + `)\s*:\s*(.+)$`)
 

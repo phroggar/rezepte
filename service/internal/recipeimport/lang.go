@@ -68,23 +68,27 @@ type language struct {
 	// pasted text, matched as the whole line with or without a trailing
 	// colon; e.g. "Zutaten". An entry ending in " …" also matches any words
 	// after it: "Zutaten für …" matches "Zutaten für 4 Personen".
+	// The first entry is the app's own heading, the one the AI prompt asks
+	// for (see PromptWordsFor); so is the first of every list it reads.
 	ingredientHeadings []string
 
 	// stepHeadings are the lines that open the steps in pasted text, matched
-	// like ingredientHeadings; e.g. "Zubereitung", "Anleitung".
+	// like ingredientHeadings, the app's own first; e.g. "Zubereitung",
+	// "Anleitung".
 	stepHeadings []string
 
-	// detailKeys maps the keys of the detail lines ("Portionen: 4") above
-	// the ingredients in pasted text, the app's own labels for the fields,
-	// to the field: "servings", "prep", "cook", "tags" or "source"; e.g.
-	// "Portionen": "servings". Matched as the whole key before the colon,
+	// detailKeys maps each field of the detail lines ("Portionen: 4") above
+	// the ingredients in pasted text - "servings", "prep", "cook", "tags"
+	// and "source" - to its keys, the app's own label first; e.g.
+	// "servings": {"Portionen"}. Matched as the whole key before the colon,
 	// ignoring case. Every table's keys are read in every text, so a word
 	// must not be one table's key and another's heading.
-	detailKeys map[string]string
+	detailKeys map[string][]string
 
 	// minuteWords and hourWords are the units of a time detail
 	// ("Kochzeit: 1 Std. 30 Min."), abbreviations with their dot as a
-	// separate entry; e.g. "Min.", "Min", "Minuten", "Std.", "h".
+	// separate entry, the app's own first; e.g. "Min.", "Min", "Minuten",
+	// "Std.", "h".
 	minuteWords []string
 	hourWords   []string
 
@@ -92,6 +96,17 @@ type language struct {
 	// pasted text and are dropped with it; e.g. "Schritt" ("Schritt 2: …").
 	// A bare "2." or "2)" is a step number in every language.
 	stepWords []string
+
+	// recipeUnits and listUnits are the units the AI prompt allows, in a
+	// recipe and on a shopping list (only what one buys, no spoons), each
+	// written as the table's units list writes it; e.g. "EL", "Bund". Keep
+	// them short: the prompt names every one.
+	recipeUnits []string
+	listUnits   []string
+
+	// listWord opens the line that names a shopping list ("Liste:
+	// Wocheneinkauf"); the list reader takes every table's.
+	listWord string
 
 	// promo are patterns for the advertising sentences sites append to a
 	// description; a sentence of the description that any of them matches
@@ -128,10 +143,10 @@ var anyLanguage = combine(languages...)
 // combine returns one table holding the words of all of ls, with tag "".
 // combine(german, english) reads "1 EL Salz" and "1 tbsp salt" alike.
 func combine(ls ...*language) *language {
-	u := &language{detailKeys: map[string]string{}}
+	u := &language{detailKeys: map[string][]string{}}
 	for _, l := range ls {
-		for k, f := range l.detailKeys { // lowercase, for readDetail's lookup
-			u.detailKeys[strings.ToLower(k)] = f
+		for f, keys := range l.detailKeys {
+			u.detailKeys[f] = append(u.detailKeys[f], keys...)
 		}
 		u.units = append(u.units, l.units...)
 		u.thousandsSeparators = append(u.thousandsSeparators, l.thousandsSeparators...)
@@ -216,6 +231,60 @@ func score(lang *language, lines []string) int {
 		}
 	}
 	return n
+}
+
+// detailField returns the field whose key is key, ignoring case; "" for none.
+func (l *language) detailField(key string) string {
+	for f, keys := range l.detailKeys {
+		if slices.ContainsFunc(keys, func(k string) bool { return strings.EqualFold(k, key) }) {
+			return f
+		}
+	}
+	return ""
+}
+
+// PromptWords are one language's words the AI prompt asks the model to
+// write, so the parser reads its answer: the first entry of each of the
+// table's lists, which is the app's own word, and the prompt's units.
+type PromptWords struct {
+	Servings, Prep, Cook, Tags, Source string // detail keys
+	Ingredients, Steps                 string // headings
+	Minutes                            string // the minute word of a time
+	RecipeUnits, ListUnits             []string
+	List                               string // a shopping list's name word
+}
+
+// PromptWordsFor returns the prompt's words for the table with tag, and
+// false when there is none.
+func PromptWordsFor(tag string) (PromptWords, bool) {
+	l := byTag(tag)
+	if l == nil {
+		return PromptWords{}, false
+	}
+	first := func(ws []string) string {
+		if len(ws) == 0 {
+			return ""
+		}
+		return ws[0]
+	}
+	return PromptWords{
+		Servings: first(l.detailKeys["servings"]), Prep: first(l.detailKeys["prep"]), Cook: first(l.detailKeys["cook"]),
+		Tags: first(l.detailKeys["tags"]), Source: first(l.detailKeys["source"]),
+		Ingredients: first(l.ingredientHeadings), Steps: first(l.stepHeadings), Minutes: first(l.minuteWords),
+		RecipeUnits: l.recipeUnits, ListUnits: l.listUnits, List: l.listWord,
+	}, true
+}
+
+// ListWords are the words that open a shopping list's name line, one per
+// table.
+func ListWords() []string {
+	var ws []string
+	for _, l := range languages {
+		if l.listWord != "" {
+			ws = append(ws, l.listWord)
+		}
+	}
+	return ws
 }
 
 // patterns compiles the table's words on first use.

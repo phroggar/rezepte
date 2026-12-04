@@ -29,8 +29,11 @@ var german = &language{
 	ingredientHeadings: []string{"Zutaten", "Zutaten für …"},
 	stepHeadings:       []string{"Zubereitung", "Anleitung", "Schritte"},
 	stepWords:          []string{"Schritt"},
-	detailKeys: map[string]string{
-		"Portionen": "servings", "Vorbereitung": "prep", "Kochzeit": "cook", "Tags": "tags", "Quelle": "source",
+	recipeUnits:        []string{"g", "kg", "ml", "l", "EL", "TL", "Prise", "Stück", "Bund", "Zehe", "Dose", "Packung"},
+	listUnits:          []string{"g", "kg", "ml", "l", "Stück", "Bund", "Dose", "Glas", "Becher", "Flasche", "Packung"},
+	listWord:           "Liste",
+	detailKeys: map[string][]string{
+		"servings": {"Portionen"}, "prep": {"Vorbereitung"}, "cook": {"Kochzeit"}, "tags": {"Tags"}, "source": {"Quelle"},
 	},
 	minuteWords: []string{"Min.", "Min", "Minuten", "Minute"},
 	hourWords:   []string{"Std.", "Std", "Stunden", "Stunde", "h"},

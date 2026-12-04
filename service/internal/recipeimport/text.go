@@ -178,7 +178,7 @@ func (p *Page) readDetail(l string) bool {
 		return false
 	}
 	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-	switch l := anyLanguage; l.detailKeys[strings.ToLower(key)] {
+	switch l := anyLanguage; l.detailField(key) {
 	case "servings":
 		if m := firstInt.FindString(value); m != "" {
 			n, _ := strconv.Atoi(m)

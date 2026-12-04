@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -357,16 +356,6 @@ func catalog(t *testing.T, l string) map[string]any {
 	return c
 }
 
-// fenced splits an AI instruction into the prose around its first fenced
-// block and that block's content.
-func fenced(text string) (prose, example string) {
-	parts := strings.SplitN(text, "```", 3)
-	if len(parts) < 3 {
-		return text, ""
-	}
-	return parts[0] + parts[2], strings.TrimSpace(strings.TrimPrefix(parts[1], "\n"))
-}
-
 // The import dialog shows import_example as how a pasted recipe should look,
 // so in every interface language it must read as a clean recipe with that
 // language's table.
@@ -395,71 +384,6 @@ func TestEveryAppLanguageExampleImportsCleanly(t *testing.T) {
 			}
 		}
 
-		// The AI instruction's example is what an AI copies: the whole
-		// instruction pasted back must give a complete, clean draft.
-		instruction, _ := c["ai_instruction_recipe"].(string)
-		if _, ex := fenced(instruction); ex == "" {
-			t.Errorf("%s: ai_instruction_recipe is missing or has no fenced example; %s", l, howto)
-			continue
-		}
-		p, ok := recipeimport.ReadText(instruction)
-		d := recipeimport.Build(p, nil)
-		in := d.Recipe
-		named := 0
-		for _, g := range in.IngredientGroups {
-			if g.Name != nil && *g.Name != "" {
-				named++
-			}
-		}
-		if !ok || in.Title == "" || in.Description == "" || in.Servings != 4 || in.PrepMinutes == nil || in.CookMinutes == nil ||
-			len(in.Tags) == 0 || in.SourceName == nil || named < 2 || len(in.Steps) < 3 || len(d.Review) != 0 {
-			t.Errorf("%s: ai_instruction_recipe's example reads as %+v, reviews %+v; it needs a title, a description, servings 4, prep and cook time, tags, a source, two named groups, three steps and no line to check; %s", l, in, d.Review, howto)
-		}
-	}
-}
-
-// The recipe instruction names the detail keys and units the reader knows:
-// a key it names is a key of the language's table, the example uses all
-// five, and every unit it allows reads as a unit.
-func TestEveryAppLanguageInstructionMatchesTables(t *testing.T) {
-	const howto = "see docs/memory/content/howtos/add-an-import-language.mdx"
-	keyLine := regexp.MustCompile(`^\s*(\pL[\pL ]*):\s+\S`)
-	for _, l := range i18n.Locales() {
-		lang := recipeimport.LanguageByTag(l)
-		instruction, _ := catalog(t, l)["ai_instruction_recipe"].(string)
-		prose, example := fenced(instruction)
-		if lang == nil || example == "" {
-			t.Errorf("%s: no import table or no ai_instruction_recipe with a fenced example; %s", l, howto)
-			continue
-		}
-		words := lang.StructureWords()
-		keys := map[string]bool{}
-		for _, f := range []string{"servingsKeys", "prepKeys", "cookKeys", "tagsKeys", "sourceKeys"} {
-			for _, k := range words[f] {
-				keys[k] = true
-			}
-			if !slices.ContainsFunc(strings.Split(example, "\n"), func(line string) bool {
-				return slices.ContainsFunc(words[f], func(k string) bool { return strings.HasPrefix(line, k+":") })
-			}) {
-				t.Errorf("%s: ai_instruction_recipe's example has no %s line; %s", l, f, howto)
-			}
-		}
-		for _, line := range strings.Split(prose, "\n") {
-			if m := keyLine.FindStringSubmatch(line); m != nil && !keys[m[1]] {
-				t.Errorf("%s: ai_instruction_recipe names the key %q, which is no detail key of the table; %s", l, m[1], howto)
-			}
-		}
-		i := strings.Index(prose, "g, kg")
-		if i < 0 {
-			t.Errorf("%s: ai_instruction_recipe lists no units (\"g, kg, …\"); %s", l, howto)
-			continue
-		}
-		list, _, _ := strings.Cut(prose[i:], ".")
-		for _, unit := range strings.Split(list, ", ") {
-			if ing, _ := recipeimport.ParseLineWith("1 "+unit+" Test", lang); ing.Unit == nil || *ing.Unit != unit {
-				t.Errorf("%s: ai_instruction_recipe allows the unit %q, which the table does not read as a unit; %s", l, unit, howto)
-			}
-		}
 	}
 }
 

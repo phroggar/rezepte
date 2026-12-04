@@ -14,4 +14,6 @@ A two-column page is not available yet. Real photos by the owner may join later.
 
 `--mode text` reads `<image>.txt` next to each image (the text tesseract recognizes). An image without one is skipped.
 
-`--source own` sends each case in `own.json` as a member's own text instead of the pages and checks the recipe: only the ingredients the text names, none estimated, no servings, time or tags it does not state, the title as meant, and steps. The cases are written for this project.
+`pages.json` says what each image shows: its `title` and, with `noDescription`, that it has no description. Each image sent alone (without `--all`) that has a case is checked: the title as printed, no description the page lacks, nothing marked estimated. Neither page has a description.
+
+`--source own` sends each case in `own.json` as a member's own text instead of the pages and checks the recipe: only the ingredients the text names, no amount it does not state (`noAmount`), no servings, time or tags it does not state, the title as meant, and one step per instruction the text gives (`steps`; none for a text without instructions). The cases are in the member’s language or, under “another language”, in the other one, so the title and stems check the answer’s language. The cases are written for this project.

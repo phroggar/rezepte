@@ -63,6 +63,7 @@ func newAPI(t *testing.T) *apiEnv {
 	svc := ai.NewSettings(sqlc.New(conn))
 	ai.RegisterSettings(srv.API(), svc)
 	ai.RegisterTest(srv.API(), svc, ai.NewClient())
+	ai.RegisterInstructions(srv.API())
 	settings.Register(srv.API(), settings.NewService(conn), func(context.Context) bool { return false },
 		func() settings.PDFInfo { return settings.PDFInfo{} },
 		func(ctx context.Context) ai.AIAvailability {
@@ -242,5 +243,20 @@ func TestOwnerSeesWhetherLocal(t *testing.T) {
 	e.do("DELETE", aiPath+"/text", "", e.owner, "")
 	if got := decode(t, e.do("GET", aiPath, "", e.owner, "")); got["text"].(map[string]any)["local"] != false {
 		t.Fatalf("unset model reads as local: %v", got)
+	}
+}
+
+// The chat instruction needs no model, only a member.
+func TestMemberReadsTheChatInstruction(t *testing.T) {
+	e := newAPI(t)
+	rec := e.do("GET", "/api/v1/ai/instructions/list", "", e.mem, "")
+	if got, _ := decode(t, rec)["text"].(string); rec.Code != 200 || !strings.HasPrefix(got, "You write shopping lists") {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.do("GET", "/api/v1/ai/instructions/list", "", nil, ""); rec.Code != 401 {
+		t.Errorf("without a session: %d", rec.Code)
+	}
+	if rec := e.do("GET", "/api/v1/ai/instructions/menu", "", e.mem, ""); rec.Code != 422 {
+		t.Errorf("unknown format: %d", rec.Code)
 	}
 }

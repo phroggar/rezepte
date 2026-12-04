@@ -72,6 +72,10 @@ func run() error {
 			groups = append(groups, []string{img})
 		}
 	}
+	cases, err := readPageCases(filepath.Join(*dir, "pages.json"))
+	if err != nil {
+		return err
+	}
 	failed := 0
 	for _, g := range groups {
 		names := make([]string, len(g))
@@ -111,7 +115,9 @@ func run() error {
 			}
 			in.Text = strings.Join(texts, "\n\n")
 		}
-		if _, ok := evaluate(c, m, ai.ScanRequest(in)); !ok {
+		p, ok := evaluate(c, m, ai.ScanRequest(in))
+		pc, checked := cases[names[0]]
+		if !ok || len(g) == 1 && checked && !checkPage(pc, p) {
 			failed++
 		}
 	}
@@ -151,6 +157,63 @@ func evaluate(c *ai.Client, m ai.Model, req ai.Request) (recipeimport.Page, bool
 	return p, true
 }
 
+// pageCase is what a page image says, for the checks of its answer.
+type pageCase struct {
+	Image         string
+	Title         string // as printed, case aside; "" is not checked
+	NoDescription bool   // the page has no description, so the recipe has none
+}
+
+// readPageCases reads file, keyed by image name; none without the file.
+func readPageCases(file string) (map[string]pageCase, error) {
+	raw, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read page cases: %w", err)
+	}
+	var cases []pageCase
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", file, err)
+	}
+	out := map[string]pageCase{}
+	for _, c := range cases {
+		out[c.Image] = c
+	}
+	return out, nil
+}
+
+// checkPage prints each check of p against pc and reports whether all
+// pass: the title as printed, no description the page lacks, nothing
+// estimated.
+func checkPage(pc pageCase, p recipeimport.Page) bool {
+	ok := true
+	check := func(name string, pass bool, why string) {
+		mark := "ok"
+		if !pass {
+			mark, ok = "FAIL "+why, false
+		}
+		fmt.Printf("check %s: %s\n", name, mark)
+	}
+	if pc.Title != "" {
+		check("title", strings.EqualFold(p.Title, pc.Title), fmt.Sprintf("%q, want %q", p.Title, pc.Title))
+	}
+	if pc.NoDescription {
+		check("no description", p.Description == "", fmt.Sprintf("%q", p.Description))
+	}
+	var estimated []string
+	for _, g := range recipeimport.Build(p, nil).Recipe.IngredientGroups {
+		for _, i := range g.Ingredients {
+			if i.Note != nil && (strings.Contains(strings.ToLower(*i.Note), "estimated") || strings.Contains(strings.ToLower(*i.Note), "geschätzt")) {
+				estimated = append(estimated, i.Name)
+			}
+		}
+	}
+	check("nothing estimated", len(estimated) == 0, strings.Join(estimated, "; "))
+	return ok
+}
+
 // ownCase is a member's own text and what the recipe may say about it.
 type ownCase struct {
 	Name        string
@@ -160,6 +223,8 @@ type ownCase struct {
 	Ingredients []string // stems; every ingredient must start or end with one
 	Servings    int      // as the text states them, 0 = not stated
 	Time        bool     // the text states a time
+	Steps       *int     // the instructions the text gives, one step each; omitted: at least one
+	NoAmount    []string // stems the text gives no number for, which must stay without one
 }
 
 // runOwn sends each case in file as a member's own text and checks the
@@ -195,6 +260,9 @@ func checkOwn(oc ownCase, p recipeimport.Page) bool {
 			if !named(i.Name, oc.Ingredients) {
 				extra = append(extra, i.Name)
 			}
+			if i.Quantity != nil && named(i.Name, oc.NoAmount) {
+				extra = append(extra, i.Name+" (an amount)")
+			}
 			if i.Note != nil && (strings.Contains(strings.ToLower(*i.Note), "estimated") || strings.Contains(strings.ToLower(*i.Note), "geschätzt")) {
 				extra = append(extra, i.Name+" (estimated)")
 			}
@@ -218,10 +286,14 @@ func checkOwn(oc ownCase, p recipeimport.Page) bool {
 		}
 		fmt.Printf("check %s: %s\n", name, mark)
 	}
-	check("only its ingredients, none estimated", len(extra) == 0, strings.Join(extra, "; "))
+	check("only its ingredients, no amount invented", len(extra) == 0, strings.Join(extra, "; "))
 	check("nothing unstated", len(unstated) == 0, strings.Join(unstated, "; "))
 	check("title", strings.EqualFold(p.Title, oc.Title), fmt.Sprintf("%q, want %q", p.Title, oc.Title))
-	check("steps", len(p.Steps) > 0, "none")
+	if oc.Steps == nil {
+		check("steps", len(p.Steps) > 0, "none")
+	} else {
+		check("steps", len(p.Steps) == *oc.Steps, fmt.Sprintf("%d, want %d", len(p.Steps), *oc.Steps))
+	}
 	return ok
 }
 

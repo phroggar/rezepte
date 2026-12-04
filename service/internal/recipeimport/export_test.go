@@ -24,8 +24,8 @@ var ReadDuration = readDuration
 // StructureWords returns the table's headings and detail keys by field.
 func (l *language) StructureWords() map[string][]string {
 	words := map[string][]string{"ingredientHeadings": l.ingredientHeadings, "stepHeadings": l.stepHeadings}
-	for k, f := range l.detailKeys {
-		words[f+"Keys"] = append(words[f+"Keys"], k)
+	for f, keys := range l.detailKeys {
+		words[f+"Keys"] = keys
 	}
 	return words
 }

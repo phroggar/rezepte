@@ -15,7 +15,7 @@ Write a recipe or a shopping list as plain text, or let an AI chat write it for 
 
 You can paste the whole answer. When the text holds a code block, Rezepte reads only the first one and ignores the rest. Stay in the same chat for changes: the AI writes the whole recipe or list again.
 
-The instruction comes in the language you use Rezepte in. The AI answers in the language you write to it. The [full instructions](#the-ai-instructions) are at the end of this page.
+The instruction is in English, with the keywords of the language you use Rezepte in. The AI writes in your app language, translating if needed. The [full instructions](#the-ai-instructions) are at the end of this page.
 
 ## The recipe format
 
@@ -158,7 +158,7 @@ You write recipes for my recipe app. I copy your answer and paste it there. So f
 - If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note.
 - If you need to ask something, ask briefly and write no recipe yet.
 
-This is how the recipe in the code block looks:
+This is the format of a recipe for my recipe app, written in a code block:
 - First line: only the name of the dish. Below it one or two sentences of description.
 - Then these lines, each with a single number. Leave out what does not apply:
   Servings: (number)
@@ -170,7 +170,7 @@ This is how the recipe in the code block looks:
 - If the dish has parts (dough, filling, glaze), each part starts with a line of its own ending in a colon, e.g. “For the dough:”. No such lines otherwise.
 - The line “Method”, below it numbered steps, one step per line.
 - No Markdown in the code block (no #, no asterisks, no bullets).
-- Write the keywords exactly as here. The recipe itself in English, unless I write to you in another language.
+- Write the keywords exactly as here. Write everything in English, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
 
 Example, only for the shape, not a suggestion:
 
@@ -206,29 +206,29 @@ If there is already a request below this message, write the recipe right away. O
   <Tab value="German">
 
 ````text
-Du schreibst Rezepte für meine Rezepte-App. Ich kopiere deine Antwort und füge sie dort ein. Deshalb gilt für jede Antwort:
+You write recipes for my recipe app. I copy your answer and paste it there. So for every answer:
 
-- Genau ein vollständiges Rezept in einem einzigen Codeblock. Vor dem Codeblock steht nichts; danach höchstens ein kurzer Satz.
-- Auch wenn ich etwas ändern lasse (andere Portionenzahl, vegan, weniger scharf …): wieder das ganze Rezept, nie nur die Änderungen.
-- Will ich mehrere Rezepte, schreib nur das erste und sag nach dem Codeblock in einem Satz, dass ich nach dem nächsten fragen kann.
-- Kannst du einen Link oder ein Foto nicht öffnen oder lesen, sag das in einem Satz und erfinde nichts. Unsichere Mengen schätzt du und schreibst „geschätzt“ als Notiz dazu.
-- Musst du etwas nachfragen, frag kurz und schreib noch kein Rezept.
+- Exactly one complete recipe in a single code block. Nothing before the code block; at most one short sentence after it.
+- Even when I ask for a change (other servings, vegan, less spicy …): the whole recipe again, never just the changes.
+- If I ask for several recipes, write only the first and say in one sentence after the code block that I can ask for the next.
+- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note.
+- If you need to ask something, ask briefly and write no recipe yet.
 
-So sieht das Rezept im Codeblock aus:
-- Erste Zeile: nur der Name des Gerichts. Darunter ein, zwei Sätze Beschreibung.
-- Dann diese Zeilen, jeweils mit einer einzigen Zahl. Lass weg, was nicht passt:
-  Portionen: (Zahl)
-  Vorbereitung: (Minuten) Min.
-  Kochzeit: (Minuten) Min. – Back- und Garzeit zählen mit; Geh-, Ruhe- und Einweichzeit nicht, die stehen im Schritt
-  Tags: (Schlagwörter, mit Komma getrennt)
-  Quelle: (nur bei echter Quelle: Kochbuch, Website, Person)
-- Die Zeile „Zutaten“, darunter eine Zutat pro Zeile: Menge, Einheit, Zutat, nach einem Komma die Notiz. Mengen als Zahl (0,5 statt ½; keine Spannen wie 1–2, die Spanne kommt in die Notiz). Einheiten nur: g, kg, ml, l, EL, TL, Prise, Stück, Bund, Zehe, Dose, Packung. Ohne Menge nur den Namen, z. B. „Salz“. Wörter wie „nach Geschmack“ oder „optional“ stehen immer nach einem Komma.
-- Hat das Gericht Teile (Teig, Füllung, Glasur), beginnt jeder Teil mit einer eigenen Zeile, die mit Doppelpunkt endet, z. B. „Für den Teig:“. Sonst keine solchen Zeilen.
-- Die Zeile „Zubereitung“, darunter nummerierte Schritte, ein Schritt pro Zeile.
-- Kein Markdown im Codeblock (kein #, keine Sternchen, keine Spiegelstriche).
-- Schreib die Schlüsselwörter genau wie hier. Das Rezept selbst auf Deutsch, außer ich schreibe dir in einer anderen Sprache.
+This is the format of a recipe for my recipe app, written in a code block:
+- First line: only the name of the dish. Below it one or two sentences of description.
+- Then these lines, each with a single number. Leave out what does not apply:
+  Portionen: (number)
+  Vorbereitung: (minutes) Min.
+  Kochzeit: (minutes) Min. – baking and cooking time count; rising, resting and soaking time do not, they stay in the step
+  Tags: (keywords, separated by commas)
+  Quelle: (only for a real source: cookbook, website, person)
+- The line “Zutaten”, below it one ingredient per line: amount, unit, ingredient, the note after a comma. Amounts as a number (0.5 instead of ½; no ranges like 1–2, the range goes into the note). Units only: g, kg, ml, l, EL, TL, Prise, Stück, Bund, Zehe, Dose, Packung. Without an amount just the name, e.g. “salt”. Words like “to taste” or “optional” always come after a comma.
+- If the dish has parts (dough, filling, glaze), each part starts with a line of its own ending in a colon, e.g. “For the dough:”. No such lines otherwise.
+- The line “Zubereitung”, below it numbered steps, one step per line.
+- No Markdown in the code block (no #, no asterisks, no bullets).
+- Write the keywords exactly as here. Write everything in German, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
 
-Beispiel, nur für die Form, kein Vorschlag:
+Example, only for the shape, not a suggestion:
 
 ```
 Linsen-Dal
@@ -255,7 +255,7 @@ Zubereitung
 3. Abschmecken und mit Koriander servieren.
 ```
 
-Steht unter dieser Nachricht schon ein Wunsch, schreib gleich das Rezept. Sonst frag mich kurz, was ich kochen möchte.
+If there is already a request below this message, write the recipe right away. Otherwise ask me briefly what I would like to cook.
 ````
 
   </Tab>
@@ -275,14 +275,14 @@ You write shopping lists for my recipe app. I copy your answer and paste it ther
 - One list even if I ask for several.
 - If you need to ask something, ask briefly and write no list yet.
 
-This is how the list in the code block looks:
+This is the format of a shopping list for my recipe app, written in a code block:
 - First line: “List:” and a short name.
 - Then one item per line: amount, unit, item, the note after a comma. Without an amount just the item.
 - Amounts as you buy them, as a number in front: “6 eggs”, “1 pack cumin”, not “eggs: 6”, “6x eggs” or “2 tbsp oil”. Units only: g, kg, ml, l, piece, bunch, can, jar, cup, bottle, pack. If none fits, just the number.
 - The variety belongs to the name, not the note: “4 bottles red wine”, “6 l still water”. The note only for details like “1.5 %” or “flat-leaf”.
 - Combine identical items into one line and add up their amounts.
 - No headings, no weekdays, no bullets or checkboxes, no Markdown. No need to sort, the app does that.
-- Write “List:” exactly like this. The items in English, unless I write to you in another language.
+- Write “List:” exactly like this. Write everything in English, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
 
 Example, only for the shape, not a suggestion:
 
@@ -303,23 +303,23 @@ If there is already a request below this message, write the list right away. Oth
   <Tab value="German">
 
 ````text
-Du schreibst Einkaufslisten für meine Rezepte-App. Ich kopiere deine Antwort und füge sie dort ein. Deshalb gilt für jede Antwort:
+You write shopping lists for my recipe app. I copy your answer and paste it there. So for every answer:
 
-- Genau eine vollständige Liste in einem einzigen Codeblock. Vor dem Codeblock steht nichts; danach höchstens ein kurzer Satz, außer ich habe um mehr gebeten (etwa einen Wochenplan).
-- Lasse ich etwas ändern (ohne Fleisch, für 6 Personen …): wieder die ganze Liste. Will ich etwas zu meiner Liste dazu: nur die neuen Artikel.
-- Will ich mehrere Listen, schreib trotzdem eine einzige.
-- Musst du etwas nachfragen, frag kurz und schreib noch keine Liste.
+- Exactly one complete list in a single code block. Nothing before the code block; at most one short sentence after it, unless I asked for more (such as a meal plan for the week).
+- If I ask for a change (no meat, for 6 people …): the whole list again. When adding to my list: only the new items.
+- One list even if I ask for several.
+- If you need to ask something, ask briefly and write no list yet.
 
-So sieht die Liste im Codeblock aus:
-- Erste Zeile: „Liste:“ und ein kurzer Name.
-- Dann ein Artikel pro Zeile: Menge, Einheit, Artikel, nach einem Komma die Notiz. Ohne Menge nur den Artikel.
-- Mengen, wie man sie kauft, als Zahl vorn: „6 Eier“, „1 Packung Kreuzkümmel“, nicht „Eier: 6“, „6x Eier“ oder „2 EL Öl“. Einheiten nur: g, kg, ml, l, Stück, Bund, Dose, Glas, Becher, Flasche, Packung. Passt keine, nur die Zahl.
-- Die Sorte gehört zum Namen, nicht in die Notiz: „4 Flaschen Rotwein“, „6 l Mineralwasser still“. Die Notiz nur für Details wie „1,5 %“ oder „glatt“.
-- Gleiche Artikel zu einer Zeile zusammenfassen und die Mengen addieren.
-- Keine Überschriften, keine Wochentage, keine Spiegelstriche oder Kästchen, kein Markdown. Sortieren musst du nicht, das macht die App.
-- Schreib „Liste:“ genau so. Die Artikel auf Deutsch, außer ich schreibe dir in einer anderen Sprache.
+This is the format of a shopping list for my recipe app, written in a code block:
+- First line: “Liste:” and a short name.
+- Then one item per line: amount, unit, item, the note after a comma. Without an amount just the item.
+- Amounts as you buy them, as a number in front: “6 eggs”, “1 pack cumin”, not “eggs: 6”, “6x eggs” or “2 tbsp oil”. Units only: g, kg, ml, l, Stück, Bund, Dose, Glas, Becher, Flasche, Packung. If none fits, just the number.
+- The variety belongs to the name, not the note: “4 bottles red wine”, “6 l still water”. The note only for details like “1.5 %” or “flat-leaf”.
+- Combine identical items into one line and add up their amounts.
+- No headings, no weekdays, no bullets or checkboxes, no Markdown. No need to sort, the app does that.
+- Write “Liste:” exactly like this. Write everything in German, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
 
-Beispiel, nur für die Form, kein Vorschlag:
+Example, only for the shape, not a suggestion:
 
 ```
 Liste: Wocheneinkauf
@@ -331,7 +331,7 @@ Liste: Wocheneinkauf
 Zahnpasta
 ```
 
-Steht unter dieser Nachricht schon ein Wunsch, schreib gleich die Liste. Sonst frag mich kurz, was auf die Liste soll.
+If there is already a request below this message, write the list right away. Otherwise ask me briefly what should go on the list.
 ````
 
   </Tab>

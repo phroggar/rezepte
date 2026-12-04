@@ -1,13 +1,15 @@
 package ai
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/s-frei/rezepte/service/internal/i18n"
+	"github.com/s-frei/rezepte/service/internal/recipeimport"
+	"github.com/s-frei/rezepte/service/internal/shopping"
 )
 
 // The embedded copy is generated from frontend/messages; a key added there
@@ -46,22 +48,99 @@ func TestMessagesHoldOnlyPromptKeys(t *testing.T) {
 	}
 }
 
+// The language guard: every format, source and app language composes, every
+// slot is filled, every keyword and unit the prompt names is one the
+// parsers read in that language, and the example, pasted back, imports.
 func TestPromptEveryLanguage(t *testing.T) {
-	raw, err := os.ReadFile("../i18n/locales.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var l struct{ Locales []string }
-	if err := json.Unmarshal(raw, &l); err != nil || len(l.Locales) == 0 {
-		t.Fatalf("locales: %v", err)
-	}
-	for _, loc := range l.Locales {
-		for f, fk := range formatKeys {
-			for s, sk := range sourceKeys {
-				want := []string{catalogs[loc][fk], catalogs[loc]["ai_instruction_app"], catalogs[loc][sk]}
-				if got := Prompt(loc, f, s); got != strings.Join(want, "\n\n") || slices.Contains(want, "") {
-					t.Errorf("%s, %s + %s: a piece is missing or empty", loc, fk, sk)
+	const howto = "see docs/memory/content/howtos/add-an-import-language.mdx"
+	for _, loc := range i18n.Locales() {
+		w, ok := recipeimport.PromptWordsFor(loc)
+		if !ok || examples[loc] == nil || i18n.EnglishName(loc) == "" {
+			t.Errorf("%s: no import table, no prompts/examples/%s.tmpl or no name in locales.json; %s", loc, loc, howto)
+			continue
+		}
+		v := reflect.ValueOf(w)
+		for i := range v.NumField() {
+			if v.Field(i).IsZero() || v.Field(i).Kind() == reflect.Slice && v.Field(i).Len() == 0 {
+				t.Errorf("%s: the import table gives no prompt word for %s; %s", loc, v.Type().Field(i).Name, howto)
+			}
+		}
+		for f := range formatFiles {
+			for s := range sourceFiles {
+				p := Prompt(loc, f, s)
+				if strings.Contains(p, "<no value>") || strings.Contains(p, "{{") {
+					t.Errorf("%s, %v + %v: a slot is left unfilled", loc, f, s)
 				}
+				// The member's recipe stays theirs: when the app asks, the
+				// model fixes what it reads but never estimates or invents.
+				if strings.Contains(strings.ToLower(p), "estimat") {
+					t.Errorf("%s, %v + %v: the app's prompt mentions estimating", loc, f, s)
+				}
+				want := []string{"Write everything in " + i18n.EnglishName(loc) + ","}
+				if f == FormatRecipe {
+					want = append(want, w.Servings+": (number)", w.Prep+": (minutes) "+w.Minutes, w.Cook+": ", w.Tags+": ", w.Source+": ",
+						"“"+w.Ingredients+"”", "“"+w.Steps+"”", "Units only: "+strings.Join(w.RecipeUnits, ", ")+".")
+				} else {
+					want = append(want, "“"+w.List+":”", "Units only: "+strings.Join(w.ListUnits, ", ")+".")
+				}
+				for _, s := range want {
+					if !strings.Contains(p, s) {
+						t.Errorf("%s, %v: the prompt lacks %q", loc, f, s)
+					}
+				}
+			}
+		}
+		for _, unit := range w.RecipeUnits {
+			p, _ := recipeimport.ReadText("Test\n" + w.Ingredients + "\n1 " + unit + " test\n" + w.Steps + "\n1. Mix.")
+			if d := recipeimport.Build(p, nil); p.Language != loc || len(d.Recipe.IngredientGroups) != 1 ||
+				d.Recipe.IngredientGroups[0].Ingredients[0].Unit == nil || *d.Recipe.IngredientGroups[0].Ingredients[0].Unit != unit {
+				t.Errorf("%s: the recipe prompt allows the unit %q, which the import does not read as a %s unit; %s", loc, unit, loc, howto)
+			}
+		}
+		for _, unit := range w.ListUnits {
+			if it, err := shopping.ParseListText("1 " + unit + " test"); err != nil || it.Items[0].Unit == nil || *it.Items[0].Unit != unit {
+				t.Errorf("%s: the list prompt allows the unit %q, which the list does not read as a unit; %s", loc, unit, howto)
+			}
+		}
+
+		if !strings.Contains(Instruction(loc, FormatRecipe), "Estimate uncertain amounts") ||
+			!strings.Contains(Instruction(loc, FormatRecipe), "one or two sentences of description") {
+			t.Errorf("%s: the chat's recipe instruction no longer lets it estimate or describe", loc)
+		}
+		for s := range sourceFiles {
+			if p := Prompt(loc, FormatRecipe, s); !strings.Contains(p, "the description, only if the input has one") || strings.Contains(p, "sentences of description") {
+				t.Errorf("%s, %v: the app's prompt asks for a description the source may lack", loc, s)
+			}
+		}
+		// A recipe without a description, as the app's prompt allows, imports.
+		bare, ok := recipeimport.ReadText("Test\n\n" + w.Servings + ": 4\n\n" + w.Ingredients + "\n200 g test\n\n" + w.Steps + "\n1. Mix.")
+		if d := recipeimport.Build(bare, nil).Recipe; !ok || d.Title != "Test" || d.Description != "" || d.Servings != 4 || len(d.Steps) != 1 {
+			t.Errorf("%s: a recipe without a description reads as %+v", loc, d)
+		}
+
+		// The example is what the model copies: the whole instruction pasted
+		// back gives a complete, clean draft and list.
+		p, ok := recipeimport.ReadText(Instruction(loc, FormatRecipe))
+		d := recipeimport.Build(p, nil)
+		in := d.Recipe
+		named, steps := 0, len(in.Steps)
+		for _, g := range in.IngredientGroups {
+			if g.Name != nil && *g.Name != "" && len(g.Ingredients) > 0 {
+				named++
+			}
+		}
+		if !ok || p.Language != loc || in.Title == "" || in.Description == "" || in.Servings != 4 || in.PrepMinutes == nil || in.CookMinutes == nil ||
+			len(in.Tags) == 0 || in.SourceName == nil || named < 2 || steps < 3 || len(d.Review) != 0 {
+			t.Errorf("%s: the recipe example reads as %+v, reviews %+v; it needs a title, a description, servings 4, prep and cook time, tags, a source, two named groups, three steps and no line to check; %s", loc, in, d.Review, howto)
+		}
+		ex := slotsFor(loc, FormatList).Example
+		lt, err := shopping.ParseListText(Instruction(loc, FormatList))
+		if err != nil || lt.Name == "" || len(lt.Items) != strings.Count(ex, "\n") {
+			t.Errorf("%s: the list example reads as %q, %d items, %v; want a name and one item per line; %s", loc, lt.Name, len(lt.Items), err, howto)
+		}
+		for _, it := range lt.Items {
+			if strings.Contains(it.Name, ",") || it.Quantity != nil && strings.ContainsAny(it.Name, "0123456789") {
+				t.Errorf("%s: the list example's item %+v is split wrong; %s", loc, it, howto)
 			}
 		}
 	}
@@ -78,5 +157,21 @@ func TestScanPromptBySource(t *testing.T) {
 func TestPromptFallsBackToEnglish(t *testing.T) {
 	if Prompt("xx", FormatList, SourcePages) != Prompt("en", FormatList, SourcePages) || Prompt("en", FormatList, SourcePages) == "" {
 		t.Error("unknown locale does not fall back to en")
+	}
+}
+
+// The user docs show every chat instruction in full, as the card copies it.
+func TestUserDocsShowTheInstructions(t *testing.T) {
+	const page = "../../../docs/user/content/(guide)/guide/text-format.mdx"
+	raw, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, loc := range i18n.Locales() {
+		for f := range formatFiles {
+			if !strings.Contains(string(raw), "````text\n"+Instruction(loc, f)+"\n````") {
+				t.Errorf("%s: %s does not show the %s instruction for %v as it is; paste Instruction's text there", page, loc, loc, f)
+			}
+		}
 	}
 }

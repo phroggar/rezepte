@@ -372,6 +372,7 @@ func run() error {
 	oidc.RegisterSettings(srv.API(), oidcSettings)
 	ai.RegisterSettings(srv.API(), aiSettings)
 	ai.RegisterTest(srv.API(), aiSettings, aiClient)
+	ai.RegisterInstructions(srv.API())
 	ai.RegisterScans(srv.API(), scans, aiSettings, images)
 	ai.RegisterListWrites(srv.API(), aiSettings, aiClient, shoppingSvc)
 	preview.Register(srv.API(), previews)

@@ -378,6 +378,21 @@ test('the AI instruction copies from the dialog, with and without text', async (
 	).toBeVisible();
 });
 
+test('an AI instruction that fails to load says so and loads again', async ({ page }) => {
+	let fail = true;
+	await page.route('**/api/v1/ai/instructions/*', (route) =>
+		fail ? route.abort() : route.fallback()
+	);
+	await openImport(page);
+	const alert = dialog(page).getByRole('alert').filter({ hasText: 'could not be loaded' });
+	await expect(alert).toBeVisible();
+	await expect(dialog(page).getByRole('button', { name: 'Copy AI instruction' })).toHaveCount(0);
+	fail = false;
+	await alert.getByRole('button', { name: 'Try again' }).click();
+	await expect(dialog(page).getByRole('button', { name: 'Copy AI instruction' })).toBeEnabled();
+	await expect(alert).toHaveCount(0);
+});
+
 test('an admin is offered the zip import in the dialog', async ({ page }) => {
 	await openImport(page);
 	await expect(dialog(page).getByRole('link', { name: 'Import a zip file' })).toHaveAttribute(

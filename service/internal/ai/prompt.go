@@ -1,50 +1,46 @@
 package ai
 
 import (
+	"context"
 	"embed"
-	"encoding/json"
-	"fmt"
+	"io/fs"
+	"net/http"
+	"slices"
+	"strings"
+	"text/template"
 
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/i18n"
+	"github.com/s-frei/rezepte/service/internal/recipeimport"
 )
 
 //go:embed messages/*.json
 var messageFiles embed.FS
 
-const baseLocale = "en"
+// The prompt's master texts, one per piece and in English for every
+// language, and one example per language and format; see Prompt.
+//
+//go:embed prompts
+var promptFiles embed.FS
 
-// promptKeys are the catalog keys the service reads. The prefix
-// ai_instruction_ also matches UI copy, so the keys are listed.
-var promptKeys = []string{
-	"ai_instruction_recipe", "ai_instruction_list", "ai_instruction_app",
-	"ai_instruction_source_pages", "ai_instruction_source_own",
-	"ai_test_joke_prompt", "ai_test_image_prompt",
-}
+// promptKeys are the catalog keys the service reads: the connection test's
+// prompts. The prefix ai_test_ also matches UI copy, so the keys are listed.
+var promptKeys = []string{"ai_test_joke_prompt", "ai_test_image_prompt"}
 
 var catalogs = i18n.Catalogs(messageFiles)
 
 // FilterCatalog keeps the prompt keys of a frontend catalog: the copy the
 // service sends to the model.
 func FilterCatalog(raw []byte) (map[string]string, error) {
-	var all map[string]any
-	if err := json.Unmarshal(raw, &all); err != nil {
-		return nil, fmt.Errorf("parse catalog: %w", err)
-	}
-	out := map[string]string{}
-	for _, k := range promptKeys {
-		if s, ok := all[k].(string); ok {
-			out[k] = s
-		}
-	}
-	return out, nil
+	return i18n.Filter(raw, func(k string) bool { return slices.Contains(promptKeys, k) })
 }
 
 // text returns key in locale, falling back to English.
 func text(locale, key string) string {
-	if s := catalogs[locale][key]; s != "" {
-		return s
-	}
-	return catalogs[baseLocale][key]
+	s, _ := i18n.Lookup(catalogs, locale, key)
+	return s
 }
 
 // Format is the shape the model answers in: the same text a member copies
@@ -66,13 +62,112 @@ const (
 	SourceOwnText               // the member's own text, typed or dictated
 )
 
-var formatKeys = map[Format]string{FormatRecipe: "ai_instruction_recipe", FormatList: "ai_instruction_list"}
+var formatFiles = map[Format]string{FormatRecipe: "recipe", FormatList: "list"}
 
-var sourceKeys = map[Source]string{SourcePages: "ai_instruction_source_pages", SourceOwnText: "ai_instruction_source_own"}
+var sourceFiles = map[Source]string{SourcePages: "source_pages", SourceOwnText: "source_own"}
+
+var funcs = template.FuncMap{"units": func(us []string) string { return strings.Join(us, ", ") }}
+
+// pieces are prompts/*.tmpl: a format file defines <format>_chat,
+// <format>_format and <format>_ask, a source or the app's rules is the
+// file itself. examples are prompts/examples/<locale>.tmpl,
+// each defining "recipe" and "list".
+var pieces, examples = parsePrompts()
+
+func parsePrompts() (*template.Template, map[string]*template.Template) {
+	pieces := template.Must(template.New("").Funcs(funcs).ParseFS(promptFiles, "prompts/*.tmpl"))
+	examples := map[string]*template.Template{}
+	files, err := fs.Glob(promptFiles, "prompts/examples/*.tmpl")
+	if err != nil {
+		panic(err)
+	}
+	for _, f := range files {
+		examples[strings.TrimSuffix(f[len("prompts/examples/"):], ".tmpl")] = template.Must(template.ParseFS(promptFiles, f))
+	}
+	return pieces, examples
+}
+
+// slots fill the master texts for one language, each from the place that
+// owns it: the language's English name from i18n, the keywords and units
+// from the import table, the example from prompts/examples.
+type slots struct {
+	recipeimport.PromptWords
+	Language string
+	Example  string
+	Chat     bool // for the chat, which may write what the source lacks
+}
+
+// slotsFor returns the slots for locale and format f, English's for a
+// locale without a name, an import table or an example.
+func slotsFor(locale string, f Format) slots {
+	w, ok := recipeimport.PromptWordsFor(locale)
+	ex := examples[locale]
+	if !ok || ex == nil || i18n.EnglishName(locale) == "" {
+		locale = i18n.BaseLocale()
+		w, _ = recipeimport.PromptWordsFor(locale)
+		ex = examples[locale]
+	}
+	s := slots{PromptWords: w, Language: i18n.EnglishName(locale)}
+	s.Example = execute(ex, formatFiles[f], s)
+	return s
+}
+
+// execute runs the template name of t. The templates are embedded and
+// TestPromptEveryLanguage runs each with every language, so an error can
+// only come from a commit and fails that commit first.
+func execute(t *template.Template, name string, data any) string {
+	var b strings.Builder
+	if err := t.ExecuteTemplate(&b, name, data); err != nil {
+		panic("ai: prompt " + name + ": " + err.Error())
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// Instruction is the text a member copies into an AI chat for format f,
+// in locale: the chat's rules, the format and the opening question. Only
+// the chat may estimate what it cannot read: there the member asks it to
+// make a recipe up.
+func Instruction(locale string, f Format) string {
+	sl, name := slotsFor(locale, f), formatFiles[f]
+	sl.Chat = true
+	return execute(pieces, name+"_chat", sl) + "\n\n" + execute(pieces, name+"_format", sl) + "\n\n" + execute(pieces, name+"_ask", sl)
+}
 
 // Prompt is the system prompt when Rezepte itself asks the model: the
-// format, the rules for the app asking, and how to read the source, in the
-// member's language.
+// format, the rules for the app asking, and how to read the source; never
+// the chat's rules. The master texts are English for every language; the
+// slots make the model write in the member's language with that
+// language's keywords and units.
 func Prompt(locale string, f Format, s Source) string {
-	return text(locale, formatKeys[f]) + "\n\n" + text(locale, "ai_instruction_app") + "\n\n" + text(locale, sourceKeys[s])
+	sl := slotsFor(locale, f)
+	return execute(pieces, formatFiles[f]+"_format", sl) + "\n\n" + execute(pieces, "app.tmpl", sl) + "\n\n" + execute(pieces, sourceFiles[s]+".tmpl", sl)
+}
+
+type instructionInput struct {
+	Format string `path:"format" enum:"recipe,list"`
+}
+
+type instructionOutput struct {
+	Body struct {
+		Text string `json:"text" doc:"The instruction, in your language"`
+	}
+}
+
+// RegisterInstructions installs the instruction a member copies into an
+// AI chat. It needs no AI model: the chat is someone else's.
+func RegisterInstructions(api huma.API) {
+	huma.Register(api, huma.Operation{
+		OperationID: "get-ai-instruction", Method: http.MethodGet, Path: "/api/v1/ai/instructions/{format}",
+		Summary: "The instruction for an AI chat", Tags: []string{"recipes"},
+		Description: "The text a member pastes into an AI chat so it answers with a recipe or a shopping list the import reads, in the member's language.",
+		Security:    auth.SessionSecurity, Errors: []int{401, 403, 422},
+	}, func(ctx context.Context, in *instructionInput) (*instructionOutput, error) {
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := &instructionOutput{}
+		out.Body.Text = Instruction(string(u.Locale), map[string]Format{"recipe": FormatRecipe, "list": FormatList}[in.Format])
+		return out, nil
+	})
 }

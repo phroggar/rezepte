@@ -26,6 +26,12 @@ func TestParseRejectsABaseLocaleOutsideTheSet(t *testing.T) {
 	}
 }
 
+func TestParseRejectsALocaleWithoutAName(t *testing.T) {
+	if _, err := parse([]byte(`{"baseLocale":"en","locales":["en","de"],"names":{"en":"English"}}`)); err == nil {
+		t.Fatal("parse accepted a locale without an English name")
+	}
+}
+
 func TestParseRejectsAnEmptySet(t *testing.T) {
 	if _, err := parse([]byte(`{"baseLocale":"en","locales":[]}`)); err == nil {
 		t.Fatal("parse accepted an empty locale set")

@@ -54,3 +54,8 @@ export function testAiModel(
 		signal
 	});
 }
+
+/** The instruction a member copies into an AI chat, in their language. */
+export async function getAiInstruction(format: 'recipe' | 'list'): Promise<string> {
+	return (await api<{ text: string }>(`/ai/instructions/${format}`)).text;
+}

@@ -2,17 +2,14 @@ package shopping_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/s-frei/rezepte/service/internal/recipe"
 
-	"github.com/s-frei/rezepte/service/internal/i18n"
 	"github.com/s-frei/rezepte/service/internal/shopping"
 )
 
@@ -236,74 +233,6 @@ func show[T any](p *T) any {
 		return nil
 	}
 	return *p
-}
-
-// The list instruction, pasted back whole, gives its example list: the name
-// from the name line and every item exactly. A new app language adds its row.
-func TestEveryAppLanguageListInstructionImports(t *testing.T) {
-	const howto = "see docs/memory/content/howtos/add-an-import-language.mdx"
-	want := map[string]struct {
-		name  string
-		items []recipe.Ingredient
-	}{
-		"de": {"Wocheneinkauf", []recipe.Ingredient{
-			{Quantity: numPtr(2), Unit: strPtr("l"), Name: "Milch", Note: strPtr("1,5 %")},
-			{Quantity: numPtr(500), Unit: strPtr("g"), Name: "Mehl"},
-			{Quantity: numPtr(6), Name: "Eier"},
-			{Quantity: numPtr(1), Unit: strPtr("Bund"), Name: "Petersilie", Note: strPtr("glatt")},
-			{Quantity: numPtr(1), Unit: strPtr("Glas"), Name: "Kapern"},
-			{Name: "Zahnpasta"},
-		}},
-		"en": {"Groceries", []recipe.Ingredient{
-			{Quantity: numPtr(2), Unit: strPtr("l"), Name: "milk", Note: strPtr("1.5 %")},
-			{Quantity: numPtr(500), Unit: strPtr("g"), Name: "flour"},
-			{Quantity: numPtr(6), Name: "eggs"},
-			{Quantity: numPtr(1), Unit: strPtr("bunch"), Name: "parsley", Note: strPtr("flat-leaf")},
-			{Quantity: numPtr(1), Unit: strPtr("jar"), Name: "capers"},
-			{Name: "toothpaste"},
-		}},
-	}
-	for _, l := range i18n.Locales() {
-		body, err := os.ReadFile("../../../frontend/messages/" + l + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var catalog map[string]any
-		if err := json.Unmarshal(body, &catalog); err != nil {
-			t.Fatalf("frontend/messages/%s.json: %v", l, err)
-		}
-		instruction, _ := catalog["ai_instruction_list"].(string)
-		parts := strings.SplitN(instruction, "```", 3)
-		w, ok := want[l]
-		if len(parts) < 3 || !ok {
-			t.Errorf("%s: ai_instruction_list is missing, has no fenced example, or this test has no row for it; %s", l, howto)
-			continue
-		}
-		word, _, _ := strings.Cut(strings.TrimSpace(parts[1]), ":")
-		if !slices.Contains(shopping.ListNameWords, word) || !strings.Contains(parts[0], word+":") {
-			t.Errorf("%s: ai_instruction_list names the list with %q, which is not in listNameWords or not in its prose; %s", l, word, howto)
-		}
-		lt, err := shopping.ParseListText(instruction)
-		if err != nil || lt.Name != w.name || len(lt.Items) != len(w.items) {
-			t.Errorf("%s: ai_instruction_list reads as %q, %+v, %v; want %q and %d items", l, lt.Name, lt.Items, err, w.name, len(w.items))
-			continue
-		}
-		for i := range w.items {
-			wantItem(t, lt.Items[i], w.items[i])
-		}
-		// Every unit the instruction allows reads as a unit.
-		i := strings.Index(parts[0], "g, kg")
-		if i < 0 {
-			t.Errorf("%s: ai_instruction_list lists no units; %s", l, howto)
-			continue
-		}
-		units, _, _ := strings.Cut(parts[0][i:], ".")
-		for _, unit := range strings.Split(units, ", ") {
-			if it, err := shopping.ParseListText("1 " + unit + " Test"); err != nil || it.Items[0].Unit == nil || *it.Items[0].Unit != unit {
-				t.Errorf("%s: ai_instruction_list allows the unit %q, which the list does not read as a unit; %s", l, unit, howto)
-			}
-		}
-	}
 }
 
 func TestListShape(t *testing.T) {

@@ -1,4 +1,5 @@
 {
 	"baseLocale": "en",
-	"locales": ["en", "de"]
+	"locales": ["en", "de"],
+	"names": { "en": "English", "de": "German" }
 }

@@ -29,6 +29,9 @@ var localesJSON []byte
 type settings struct {
 	BaseLocale string   `json:"baseLocale"`
 	Locales    []string `json:"locales"`
+	// Names are the languages' names in English, for the AI prompt, which
+	// tells the model which language to write in. Not an inlang field.
+	Names map[string]string `json:"names"`
 }
 
 var parsed = mustParse(localesJSON)
@@ -45,6 +48,12 @@ func Locales() []string {
 // and an instance whose operator configured none.
 func BaseLocale() string {
 	return parsed.BaseLocale
+}
+
+// EnglishName returns the language's name in English ("German" for "de"),
+// "" for a locale the app does not have.
+func EnglishName(locale string) string {
+	return parsed.Names[locale]
 }
 
 // mustParse panics on a broken file. It is embedded, so a broken one can only
@@ -67,6 +76,11 @@ func parse(raw []byte) (settings, error) {
 	}
 	if !slices.Contains(s.Locales, s.BaseLocale) {
 		return settings{}, fmt.Errorf("locales.json: baseLocale %q is not in locales %v", s.BaseLocale, s.Locales)
+	}
+	for _, l := range s.Locales {
+		if s.Names[l] == "" {
+			return settings{}, fmt.Errorf("locales.json: no English name for %q in names", l)
+		}
 	}
 	return s, nil
 }

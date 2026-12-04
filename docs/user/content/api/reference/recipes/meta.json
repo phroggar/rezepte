@@ -3,6 +3,7 @@
   "description": "Creating, reading, updating and deleting recipes, and searching them.",
   "pages": [
     "index",
+    "get-ai-instruction",
     "list-authors",
     "list-ingredients",
     "create-pdf",
