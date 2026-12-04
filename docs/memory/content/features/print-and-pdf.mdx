@@ -138,7 +138,7 @@ A member can print a recipe or save it as a PDF; both are the same document, ren
 
 **Servings printed at another count say so.** When a recipe's `servings.value` differs from `servings.original`, A4's facts row sets `labels.scaledFrom` small and muted under the value and the card's meta adds `labels.scaledFromShort` in parentheses, each with `{n}` replaced by the recipe's own servings; the client keeps `{n}` in both labels for that (`TestScaledFromNote`). A sheet filed later then still tells that its amounts are for another count.
 
-**The source prints as `source.display`**, which `buildClientRecipe` sets to the name, else the host of the URL (`host` drops `www.`), so the built-in and custom templates print the same; the schema describes it. The band's caption shows the host of the QR target (`host` in `lib.typ`), so no data field carries the instance's host. `labels` carry only what a template prints: the folio "x / y" needs none.
+**The source prints as `source.display`**, which `buildClientRecipe` takes from `sourceLabel`, the rule the page's credit line uses (the trimmed name, else the readable host without `www.` or a port), so paper and screen name a source alike and the built-in and custom templates print the same; the schema describes it. The band's caption shows the host of the QR target (`host` in `lib.typ`), so no data field carries the instance's host. `labels` carry only what a template prints: the folio "x / y" needs none.
 
 ### Footer band and pagination
 

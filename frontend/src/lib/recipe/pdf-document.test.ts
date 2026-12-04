@@ -58,6 +58,10 @@ describe('buildClientRecipe', () => {
 			buildClientRecipe({ ...recipe, sourceUrl: url, sourceName: 'Omas Buch' }, 2).source?.display
 		).toBe('Omas Buch');
 	});
+		// As the page names it: readable umlauts, no port.
+		expect(
+			buildClientRecipe({ ...recipe, sourceUrl: 'https://müller.de:8443/x' }, 2).source?.display
+		).toBe('müller.de');
 
 	it('maps step segments with the on-screen amount', () => {
 		const [step] = c.steps;

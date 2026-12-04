@@ -5,6 +5,7 @@ import { formatMinutes } from './format';
 import { segmentStep } from './references';
 import type { PrintOptions } from './print-options.svelte';
 import { formatQuantityFor, roundScaled, scaleQuantity } from './scale';
+import { sourceLabel } from './source';
 
 /** Mirror of the Go `ClientRecipe` (service/internal/pdf); lists are never null. */
 export type ClientRecipe = {
@@ -103,15 +104,6 @@ export function pdfRequest(
 const minutes = (n: number | null): Minutes | null =>
 	n === null ? null : { minutes: n, display: formatMinutes(n) };
 
-// A URL's host without a leading `www.`: how paper names a source.
-function host(href: string): string {
-	try {
-		return new URL(href).host.replace(/^www\./, '');
-	} catch {
-		return href;
-	}
-}
-
 /**
  * Text as paper sets it: a number keeps the word, fraction glyph, `°` or `%`
  * after it on its line ("etwa 300 g", "1 ½ TL", "180 °C", "5 %"), by a no-break space in the data, so
@@ -123,7 +115,7 @@ const glued = (text: string | null) => (text === null ? null : glueAmounts(text)
 
 export function buildClientRecipe(recipe: Recipe, servings: number): ClientRecipe {
 	const { prepMinutes: prep, cookMinutes: cook } = recipe;
-	const source = recipe.sourceName ?? (recipe.sourceUrl && host(recipe.sourceUrl));
+	const source = sourceLabel(recipe.sourceName, recipe.sourceUrl);
 	const ingredientGroups: ClientRecipe['ingredientGroups'] = recipe.ingredientGroups.map((g) => ({
 		name: g.name,
 		ingredients: g.ingredients.map((i) => {
