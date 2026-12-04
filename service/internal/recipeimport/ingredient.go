@@ -174,8 +174,9 @@ func splitUnitModifier(s string, lang *language) (modifier, rest string) {
 	return s[m[2]:m[3]], strings.TrimLeft(s[m[3]:], " ,")
 }
 
-// maxQuantity is the largest amount an item takes, as the shopping API's.
-const maxQuantity = 100000
+// maxQuantity is the largest amount a recipe ingredient takes, as the
+// shopping API's.
+var maxQuantity = float64(limit[recipe.Ingredient]("Quantity", "maximum"))
 
 // readQuantity reads the matched amount with lang's separators ("1.000,5" is
 // 1000.5) and refuses one that is not above 0 and at most maxQuantity: a
