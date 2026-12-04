@@ -2,7 +2,6 @@
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Plus from '@lucide/svelte/icons/plus';
 	import CalendarRange from '@lucide/svelte/icons/calendar-range';
-	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -21,7 +20,7 @@
 	import { mondayOf, weekDays } from '#lib/mealplan/week.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { rememberPlan, shell } from '#lib/shell.svelte.js';
-	import { invitations } from '#lib/shopping/invitations.svelte.js';
+	import { invitations, trackInvitations } from '#lib/shopping/invitations.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -39,20 +38,12 @@
 	// Only "My plan": a light nudge to plan together.
 	const alone = $derived(data.plans.length === 1 && data.invitations.length === 0);
 
-	// Answered here: gone at once, before the next read. Each read starts
-	// afresh: the server knows the answers then, and a new invitation to
-	// the same list or plan counts again.
-	let answered = $derived.by(() => {
-		void data;
-		return [] as string[];
-	});
-	const invited = $derived(data.invitations.filter((i) => !answered.includes(i.planId)));
-	$effect(() => {
-		invitations.plans = invited.length;
-	});
-	$effect(() => {
-		if (invitations.plans !== untrack(() => invited.length)) void invalidateAll();
-	});
+	const tracked = trackInvitations(
+		() => data,
+		'plans',
+		(i) => i.planId
+	);
+	const invited = $derived(tracked.invited);
 
 	/** When the overview last read its plans again, to take one burst of events as one. */
 	let read = 0;
@@ -108,7 +99,7 @@
 		await acceptPlan(planId, { from: monday, to: weekDays(monday)[6] });
 		rememberPlan(planId);
 		// The plan opens in the overview's place: its count drops here, as the card goes.
-		answered = [...answered, planId];
+		tracked.answer(planId);
 		invitations.plans = Math.max(0, invitations.plans - 1);
 		await goto(planHref(planId));
 	}
@@ -158,7 +149,7 @@
 					gone={m.plan_gone()}
 					accept={() => accept(invitation.planId)}
 					decline={() => leavePlan(invitation.planId)}
-					ondone={() => (answered = [...answered, invitation.planId])}
+					ondone={() => tracked.answer(invitation.planId)}
 				/>
 			{/each}
 		</div>

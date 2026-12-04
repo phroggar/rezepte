@@ -8,7 +8,7 @@
 	import { session } from '#lib/auth.svelte.js';
 	import PlaceSwitch from '#lib/components/shell/PlaceSwitch.svelte';
 	import InvitationCard from '#lib/components/shopping/InvitationCard.svelte';
-	import { invitations as nav } from '#lib/shopping/invitations.svelte.js';
+	import { trackInvitations } from '#lib/shopping/invitations.svelte.js';
 	import { listHref } from '#lib/shopping/href.js';
 	import { startList } from '#lib/shopping/new-list.svelte.js';
 	import ListCard from '#lib/components/shopping/ListCard.svelte';
@@ -22,15 +22,14 @@
 
 	let { data }: PageProps = $props();
 
-	// Answered here: gone at once, before the next read. Each read starts
-	// afresh: the server knows the answers then, and a new invitation to
-	// the same list or plan counts again.
-	let answered = $derived.by(() => {
-		void data;
-		return [] as string[];
-	});
 	const lists = $derived(data.items);
-	const invited = $derived(data.invitations.filter((i) => !answered.includes(i.listId)));
+	const tracked = trackInvitations(
+		() => data,
+		'lists',
+		(i) => i.listId
+	);
+	const invited = $derived(tracked.invited);
+	const answer = tracked.answer;
 	const mine = $derived(lists.filter((l) => l.owner.id === session.user?.id));
 	const shared = $derived(lists.filter((l) => l.owner.id !== session.user?.id));
 
@@ -38,15 +37,6 @@
 		if (data.signedOut) void redirectSignedOut();
 		else if (data.failed) untrack(() => toast.error(m.lists_load_error()));
 	});
-	$effect(() => {
-		if (!data.failed) nav.lists = invited.length;
-	});
-	// The shell's count moved on its own (the tab came back): read the cards it counts.
-	$effect(() => {
-		if (!data.failed && nav.lists !== untrack(() => invited.length)) void invalidateAll();
-	});
-
-	const answer = (listId: string) => (answered = [...answered, listId]);
 
 	$effect(() => {
 		shell.breadcrumb = m.lists_title();

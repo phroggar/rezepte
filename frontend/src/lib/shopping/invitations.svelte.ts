@@ -1,3 +1,5 @@
+import { untrack } from 'svelte';
+import { invalidateAll } from '$app/navigation';
 import { listPlans } from '#lib/api/mealplan.js';
 import { listShoppingLists } from '#lib/api/shopping.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -26,3 +28,39 @@ export const invitations = $state({
 		return invitationsLabel(invitations.count);
 	}
 });
+
+/**
+ * An overview's invitation cards, for a component's script: the last read's
+ * ones minus those answered here since. Answered ones go at once, before the
+ * next read; each read starts afresh, since the server knows the answers
+ * then and a new invitation to the same list or plan counts again. The
+ * shell's count follows the cards, and when it moves on its own (the tab
+ * came back) the page reads again. A read that failed or signed out counts
+ * nothing either way.
+ */
+export function trackInvitations<T>(
+	read: () => { invitations: T[]; failed?: boolean; signedOut?: boolean },
+	kind: 'lists' | 'plans',
+	idOf: (invitation: T) => string
+) {
+	let answered = $derived.by(() => {
+		void read();
+		return [] as string[];
+	});
+	const invited = $derived(read().invitations.filter((i) => !answered.includes(idOf(i))));
+	const usable = () => !read().failed && !read().signedOut;
+	$effect(() => {
+		if (usable()) invitations[kind] = invited.length;
+	});
+	$effect(() => {
+		if (usable() && invitations[kind] !== untrack(() => invited.length)) void invalidateAll();
+	});
+	return {
+		get invited() {
+			return invited;
+		},
+		answer(id: string) {
+			answered = [...answered, id];
+		}
+	};
+}
