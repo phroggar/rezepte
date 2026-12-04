@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -215,6 +216,10 @@ func Middleware(sessions *Service, tokens *TokenService, secureCookies bool) fun
 					return
 				}
 				v, err := tokens.Authenticate(ctx.Context(), raw)
+				if err != nil && !CredentialRefused(err) {
+					_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "", err)
+					return
+				}
 				if err != nil {
 					ctx.SetHeader("WWW-Authenticate", "Bearer")
 					_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, bearerAuthFailureMessage(err))
@@ -242,6 +247,10 @@ func Middleware(sessions *Service, tokens *TokenService, secureCookies bool) fun
 				return
 			}
 			v, err := sessions.Authenticate(ctx.Context(), cookie.Value)
+			if err != nil && !CredentialRefused(err) {
+				_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "", err)
+				return
+			}
 			if err != nil {
 				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "session invalid or expired")
 				return
@@ -254,4 +263,14 @@ func Middleware(sessions *Service, tokens *TokenService, secureCookies bool) fun
 			next(huma.WithValue(ctx, userKey{}, v.User))
 		}
 	}
+}
+
+// CredentialRefused reports whether err says the credential itself is no
+// good: no such session, no such token, or not a token at all. Only those
+// answer 401. Anything else, such as a database busy past its timeout, is
+// the server's fault and answers 500: a 401 sends every open tab to the
+// login page, where an open editor loses its unsaved changes, and tells an
+// integration to throw away a token that is fine.
+func CredentialRefused(err error) bool {
+	return errors.Is(err, ErrNoSession) || errors.Is(err, ErrNoToken) || errors.Is(err, ErrNotAPIToken)
 }

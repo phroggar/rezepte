@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,6 +34,10 @@ func RequireAuthOrLogin(sessions *Service, tokens *TokenService, secure bool) fu
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if raw, ok := bearerToken(r.Header.Get("Authorization")); ok {
 				v, err := tokens.Authenticate(r.Context(), raw)
+				if err != nil && !CredentialRefused(err) {
+					InternalError(w, r, err)
+					return
+				}
 				if err != nil {
 					w.Header().Set("WWW-Authenticate", "Bearer")
 					writeUnauthorized(w, bearerAuthFailureMessage(err))
@@ -54,6 +59,10 @@ func RequireAuthOrLogin(sessions *Service, tokens *TokenService, secure bool) fu
 				return
 			}
 			v, err := sessions.Authenticate(r.Context(), cookie.Value)
+			if err != nil && !CredentialRefused(err) {
+				InternalError(w, r, err)
+				return
+			}
 			if err != nil {
 				deny("session invalid or expired")
 				return
@@ -79,4 +88,12 @@ func navigatingBrowser(r *http.Request) bool {
 // the shape huma.WriteErr produces for protected huma operations.
 func writeUnauthorized(w http.ResponseWriter, detail string) {
 	httpserver.WriteProblem(w, http.StatusUnauthorized, detail)
+}
+
+// InternalError answers a failure to check the credential, such as a busy
+// database, with a 500 and logs its cause, as huma's error hook does for
+// the operations.
+func InternalError(w http.ResponseWriter, r *http.Request, err error) {
+	slog.ErrorContext(r.Context(), "http: internal error", "method", r.Method, "path", r.URL.Path, "err", err)
+	httpserver.WriteProblem(w, http.StatusInternalServerError, "internal error")
 }

@@ -34,7 +34,7 @@ Two authenticators, declared as two OpenAPI security schemes (`session`, `token`
 <Tabs items={['Cookie session', 'API token', 'Public']}>
   <Tab value="Cookie session">
 
-    Operations with `Security: auth.SessionSecurity` require the `rezepte_session` cookie. The middleware resolves it to a `user.User` available via `auth.UserFrom(ctx)`. Missing or expired sessions yield `401`.
+    Operations with `Security: auth.SessionSecurity` require the `rezepte_session` cookie. The middleware resolves it to a `user.User` available via `auth.UserFrom(ctx)`. Missing or expired sessions yield `401`; a session that cannot be checked, such as with the database failing, yields `500`.
 
   </Tab>
   <Tab value="API token">

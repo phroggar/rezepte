@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,7 @@ func okHandler() http.Handler {
 // requireEnv is the shared setup for the TokenOnly and RequireAuthOrLogin
 // tests: an admin, both services, and a session cookie value.
 type requireEnv struct {
+	conn         *sql.DB
 	sessions     *auth.Service
 	tokens       *auth.TokenService
 	sessionToken string
@@ -52,7 +54,7 @@ func newRequireEnv(t *testing.T) *requireEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &requireEnv{sessions: sessions, tokens: tokens, sessionToken: sess.Token, ownerID: sam.ID}
+	return &requireEnv{conn: conn, sessions: sessions, tokens: tokens, sessionToken: sess.Token, ownerID: sam.ID}
 }
 
 // issue creates a token carrying scopes for env's owner and returns its raw
@@ -416,4 +418,58 @@ func TestTokenOnlyPanicsWithNoScopes(t *testing.T) {
 		}
 	}()
 	auth.TokenOnly()
+}
+
+// A credential that cannot be checked because the database fails is the
+// server's fault, not the caller's: a 401 would send every open tab to the
+// login page and tell an integration its token is gone. Only a session or
+// token that does not exist answers 401.
+func TestAuthFailureOtherThanABadCredentialIs500(t *testing.T) {
+	env := newRequireEnv(t)
+	raw := env.issue(t, auth.ScopeRecipesRead)
+	cfg, _ := config.LoadFrom(map[string]string{})
+	srv := httpserver.New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{}, httpserver.Options{
+		APIMiddleware:   auth.Middleware(env.sessions, env.tokens, false),
+		SecuritySchemes: auth.SecuritySchemes(),
+	})
+	huma.Register(srv.API(), huma.Operation{
+		OperationID: "protected",
+		Method:      http.MethodGet,
+		Path:        "/protected",
+		Security:    auth.Protected(auth.ScopeRecipesRead),
+	}, func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+	api := srv.Handler()
+	spec := auth.RequireAuthOrLogin(env.sessions, env.tokens, false)(okHandler())
+	if err := env.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, h := range []struct {
+		name string
+		h    http.Handler
+	}{{"operation", api}, {"contract route", spec}} {
+		for _, c := range []struct {
+			name   string
+			authz  string
+			cookie *http.Cookie
+		}{
+			{"session", "", &http.Cookie{Name: auth.CookieName, Value: env.sessionToken}},
+			{"token", "Bearer " + raw, nil},
+		} {
+			t.Run(h.name+" "+c.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+				if c.authz != "" {
+					req.Header.Set("Authorization", c.authz)
+				}
+				if c.cookie != nil {
+					req.AddCookie(c.cookie)
+				}
+				rec := httptest.NewRecorder()
+				h.h.ServeHTTP(rec, req)
+				if rec.Code != http.StatusInternalServerError {
+					t.Fatalf("status = %d %s, want 500", rec.Code, rec.Body.String())
+				}
+			})
+		}
+	}
 }

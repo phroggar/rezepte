@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,7 @@ type env struct {
 	tokens    *auth.TokenService
 	settings  *oidc.Settings
 	sam, anna user.User
+	conn      *sql.DB
 }
 
 // newEnv runs against a fresh fake provider.
@@ -88,7 +90,7 @@ func newServer(t *testing.T, cfg *oidc.Config) *env {
 		func(ctx context.Context) string { return settings.Provider(ctx).Issuer }, nil, nil)
 	oidc.Register(srv.API(), oidc.New(settings, sessions, users, auth.NewDevice(make([]byte, 32)), false))
 	oidc.RegisterSettings(srv.API(), settings)
-	return &env{h: srv.Handler(), users: users, sessions: sessions, tokens: tokens, settings: settings, sam: sam, anna: anna}
+	return &env{h: srv.Handler(), users: users, sessions: sessions, tokens: tokens, settings: settings, sam: sam, anna: anna, conn: conn}
 }
 
 // configure stores idp as the instance's provider, the way the owner does in
@@ -366,6 +368,20 @@ func TestLinkNeedsASession(t *testing.T) {
 	}
 	if cookieNamed(rec, "rezepte_oidc") != nil {
 		t.Fatal("flow cookie set without a session")
+	}
+}
+
+// TestLinkWithBrokenDatabaseIsNotSignedOut: a session that cannot be
+// checked, such as with the database gone, is the server's fault, a 500,
+// not a reason to send a signed-in person to the login form.
+func TestLinkWithBrokenDatabaseIsNotSignedOut(t *testing.T) {
+	e := newEnv(t)
+	session := e.passwordLogin(t)
+	if err := e.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if rec := start(e.h, url.Values{"intent": {"link"}}, publicURL, session); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("got %d to %q, want 500", rec.Code, rec.Header().Get("Location"))
 	}
 }
 

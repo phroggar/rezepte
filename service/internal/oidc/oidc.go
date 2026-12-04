@@ -156,6 +156,10 @@ func (l *Login) start(cfg Config, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v, err := l.sessions.Authenticate(ctx, c.Value)
+		if err != nil && !auth.CredentialRefused(err) {
+			auth.InternalError(w, r, err)
+			return
+		}
 		if err != nil {
 			redirect(w, r, "/login?next=/settings")
 			return
@@ -315,6 +319,10 @@ func (l *Login) link(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc
 		return
 	}
 	v, err := l.sessions.Authenticate(ctx, c.Value)
+	if err != nil && !auth.CredentialRefused(err) {
+		auth.InternalError(w, r, err)
+		return
+	}
 	if err != nil || v.User.ID != f.UserID {
 		l.fail(w, r, f.Intent, "session changed during the flow", nil)
 		return
