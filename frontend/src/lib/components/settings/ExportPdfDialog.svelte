@@ -41,7 +41,7 @@
 </script>
 
 {#snippet body()}
-	<p class="text-label font-bold tracking-[0.08em] text-text-muted uppercase">
+	<p class="eyebrow text-text-muted">
 		{count === 1 ? m.settings_transfer_pdf_count_one() : m.settings_transfer_pdf_count({ count })}
 	</p>
 	<Dialog.Title class="mt-1 font-display text-heading font-medium">

@@ -99,9 +99,7 @@
 
 <div>
 	<div class="mb-2 flex items-baseline justify-between">
-		<span class="text-label font-bold tracking-[0.08em] text-text-muted uppercase"
-			>{m.add_to_list_list_label()}</span
-		>
+		<span class="eyebrow text-text-muted">{m.add_to_list_list_label()}</span>
 		{#if choices.length > 0 && !failed}
 			<!-- A 44px target that keeps the line's height: padding out, margin back. -->
 			<button

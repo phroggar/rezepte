@@ -119,9 +119,7 @@
 	/** A field's look, red in focus too while it is wrong: one focus color, never two competing. */
 	const fieldClass = (k: Key) =>
 		`h-11 w-full min-w-0 rounded-md border bg-surface-elevated px-3 text-body outline-none transition placeholder:text-text-muted ${
-			invalid(k)
-				? 'border-[1.5px] border-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)]'
-				: 'border-border focus:border-primary'
+			invalid(k) ? 'field-invalid' : 'border-border focus:border-primary'
 		}`;
 
 	async function submit(event: SubmitEvent) {

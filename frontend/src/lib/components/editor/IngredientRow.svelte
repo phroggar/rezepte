@@ -141,7 +141,7 @@
 	 * label to name the field.
 	 */
 	const box = (error: boolean) =>
-		`field relative min-w-0 rounded-md border bg-surface-elevated transition motion-reduce:transition-none *:not-[legend]:-mt-1.5 @xl:*:not-[legend]:mt-0 ${error ? 'border-[1.5px] border-destructive p-[0.5px] text-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)] [--limit-border:1.5px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-destructive' : 'group/field border-border p-px text-field-label [--limit-border:1px] focus-within:border-2 focus-within:border-primary focus-within:p-0 focus-within:text-primary focus-within:[--limit-border:2px]'}`;
+		`field relative min-w-0 rounded-md border bg-surface-elevated transition motion-reduce:transition-none *:not-[legend]:-mt-1.5 @xl:*:not-[legend]:mt-0 ${error ? 'field-invalid p-[0.5px] text-destructive [--limit-border:1.5px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-destructive' : 'group/field border-border p-px text-field-label [--limit-border:1px] focus-within:border-2 focus-within:border-primary focus-within:p-0 focus-within:text-primary focus-within:[--limit-border:2px]'}`;
 	const legend = (error: boolean) =>
 		`ml-2.5 text-label font-medium tracking-[0.01em] whitespace-nowrap @xl:sr-only ${error ? 'h-[13.5px] bg-linear-to-b from-[var(--limit-ring,var(--color-surface))] from-50% to-transparent to-50% leading-[13.5px]' : 'h-3.25 leading-3.25 group-focus-within/field:h-3.5 group-focus-within/field:leading-3.5'}`;
 	/**

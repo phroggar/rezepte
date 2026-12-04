@@ -119,10 +119,7 @@
 		<!-- The ingredient list's perforation, so the credit reads as a stub
 		     torn off the card rather than part of the recipe. -->
 		<footer class="relative flex items-center justify-between gap-4 px-6 pt-[22px] pb-[26px]">
-			<span
-				class="absolute inset-x-[18px] top-0 h-1 bg-[radial-gradient(circle,var(--color-handle)_1.6px,transparent_2px)] bg-[length:9px_4px] bg-repeat-x"
-				aria-hidden="true"
-			></span>
+			<span class="absolute inset-x-[18px] top-0 dotted-rule" aria-hidden="true"></span>
 			<Lockup variant="horizontal" class="h-10" />
 			<p class="text-right text-caption text-text-muted">
 				{m.share_card_footer()}<br />

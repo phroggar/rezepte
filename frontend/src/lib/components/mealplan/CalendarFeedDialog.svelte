@@ -108,7 +108,7 @@
 	const webcal = (url: string) => url.replace(/^https?:/, 'webcal:');
 
 	const subscribed = $derived(feed.kind === 'active' || feed.kind === 'fresh');
-	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';
+	const label = 'eyebrow text-text-muted';
 </script>
 
 {#snippet body()}

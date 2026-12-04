@@ -207,10 +207,7 @@
 	{#if copyable}
 		<!-- One sheet with the list: the notches are page-colored circles centered on the tear line, so card and stub each lose half. -->
 		<div class="relative -mx-6 mt-2.5 -mb-2.5">
-			<div
-				class="mx-[18px] h-1 bg-[radial-gradient(circle,var(--color-handle)_1.6px,transparent_2px)] bg-[length:9px_4px] bg-repeat-x"
-				aria-hidden="true"
-			></div>
+			<div class="mx-[18px] dotted-rule" aria-hidden="true"></div>
 			<span
 				class="absolute top-0.5 -left-[11px] size-[22px] -translate-y-1/2 rounded-full bg-background"
 				aria-hidden="true"

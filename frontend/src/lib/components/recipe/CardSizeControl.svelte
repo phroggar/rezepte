@@ -63,7 +63,7 @@
 				aria-hidden="true"
 				class="absolute bg-accent transition-transform duration-240 ease-glide motion-reduce:transition-none {small
 					? 'top-px left-px size-7 rounded-sm'
-					: 'top-[3px] left-[3px] size-9 rounded-[calc(var(--radius-md)-4px)]'}"
+					: 'top-[3px] left-[3px] size-9 rounded-segment'}"
 				style:transform="translateX(calc({index} * (100% + var(--spacing) * 0.5)))"
 			></span>
 		{/if}
@@ -85,7 +85,7 @@
 							onkeydown={(event) => handleKey(event, i)}
 							class="relative inline-flex items-center justify-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {small
 								? 'size-7 rounded-sm'
-								: 'size-9 rounded-[calc(var(--radius-md)-4px)]'} {checked
+								: 'size-9 rounded-segment'} {checked
 								? 'text-accent-foreground'
 								: 'hover-tint text-text-muted'}"
 						>

@@ -52,10 +52,8 @@
 			? 'rounded-t-2xl border-transparent bg-accent text-accent-foreground'
 			: 'border-handle'}"
 	>
-		<span
-			class="text-label font-bold tracking-[0.08em] whitespace-nowrap uppercase {today
-				? ''
-				: 'text-text-muted'}">{names.weekday}{today ? ` · ${m.week_today()}` : ''}</span
+		<span class="eyebrow whitespace-nowrap {today ? '' : 'text-text-muted'}"
+			>{names.weekday}{today ? ` · ${m.week_today()}` : ''}</span
 		>
 		<span class="font-display text-heading leading-none font-medium {past ? 'text-text-muted' : ''}"
 			>{names.number}</span

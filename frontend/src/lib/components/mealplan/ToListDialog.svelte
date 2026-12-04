@@ -366,7 +366,7 @@
 		);
 	}
 
-	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';
+	const label = 'eyebrow text-text-muted';
 	const field =
 		'flex min-h-11 w-full items-center gap-2.5 rounded-md border border-border bg-surface-elevated px-4 py-1.5 text-left text-body-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 	const navButton =

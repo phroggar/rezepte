@@ -102,7 +102,7 @@
 
 	// The floating field keeps its own soft ring (see the styles below).
 	const classes = $derived(
-		`${floating ? 'h-14.5 border-border pt-5.5 pb-1.5 outline-none' : `h-11 transition focus-visible:outline-2 focus-visible:outline-offset-2 ${invalid ? 'border-[1.5px] border-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)] focus-visible:outline-destructive' : 'border-border focus-visible:outline-primary'}`} block w-full rounded-md border bg-surface-elevated px-4 text-input text-text placeholder:text-text-muted ${invalid ? 'focus:border-destructive' : 'focus:border-primary'} ${suffix ? 'pr-11' : ''} ${className}`
+		`${floating ? 'h-14.5 border-border pt-5.5 pb-1.5 outline-none' : `h-11 transition focus-visible:outline-2 focus-visible:outline-offset-2 ${invalid ? 'field-invalid focus-visible:outline-destructive' : 'border-border focus-visible:outline-primary'}`} block w-full rounded-md border bg-surface-elevated px-4 text-input text-text placeholder:text-text-muted ${invalid ? 'focus:border-destructive' : 'focus:border-primary'} ${suffix ? 'pr-11' : ''} ${className}`
 	);
 
 	// Prefix and suffix are part of what the field means ("30" is 30 minutes,

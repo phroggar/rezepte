@@ -280,7 +280,7 @@
 		<div
 			data-limit-box
 			class="relative flex min-h-11 flex-wrap items-center gap-3 rounded-md border bg-surface-elevated px-2 py-1.5 transition has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 md:gap-1.5 {invalid
-				? 'border-[1.5px] border-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)] has-[input:focus]:border-destructive has-[input:focus-visible]:outline-destructive'
+				? 'field-invalid has-[input:focus]:border-destructive has-[input:focus-visible]:outline-destructive'
 				: 'border-border has-[input:focus]:border-primary has-[input:focus-visible]:outline-primary'}"
 			style:--limit-border={invalid ? '1.5px' : '1px'}
 		>

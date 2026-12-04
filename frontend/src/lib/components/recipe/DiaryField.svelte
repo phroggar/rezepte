@@ -61,9 +61,7 @@
 	const invalid = $derived(shown?.severity === 'error');
 	// The box's edge and focus ring, the editor's and the composer's alike.
 	const edge = $derived(
-		invalid
-			? 'border-[1.5px] border-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)] outline-destructive'
-			: 'border-border outline-primary'
+		invalid ? 'field-invalid outline-destructive' : 'border-border outline-primary'
 	);
 
 	// In the composer the count stops short of Send, whatever its width.

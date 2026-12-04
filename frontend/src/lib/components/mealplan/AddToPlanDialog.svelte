@@ -193,7 +193,7 @@
 	}
 
 	const dot = 'size-1.5 rounded-full bg-primary group-has-checked/pick:bg-primary-foreground/70';
-	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';
+	const label = 'eyebrow text-text-muted';
 </script>
 
 <!-- How many meals a desktop tile or the tray already holds: a sticker on

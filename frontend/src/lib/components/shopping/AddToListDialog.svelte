@@ -145,7 +145,7 @@
 		}
 	}
 
-	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';
+	const label = 'eyebrow text-text-muted';
 </script>
 
 {#snippet body()}

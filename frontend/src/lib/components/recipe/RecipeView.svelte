@@ -263,10 +263,7 @@
 		<!-- A contents-sheet leader ties the copy action to the heading of the list it copies. -->
 		<div class="mb-4 flex items-baseline gap-3">
 			<h2 class="font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
-			<span
-				class="h-1 flex-1 bg-[radial-gradient(circle,var(--color-handle)_1.6px,transparent_2px)] bg-[length:9px_4px] bg-repeat-x"
-				aria-hidden="true"
-			></span>
+			<span class="dotted-rule flex-1" aria-hidden="true"></span>
 			<button
 				type="button"
 				aria-label={m.ingredients_copy_all()}

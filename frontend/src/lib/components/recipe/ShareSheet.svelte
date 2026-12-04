@@ -88,7 +88,7 @@
 			recipe.totalMinutes ? [m.share_fact_time(), formatMinutes(recipe.totalMinutes)] : null
 		].filter((fact) => fact !== null)
 	);
-	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';
+	const label = 'eyebrow text-text-muted';
 
 	const TAB_KEY = 'rezepte-share-tab';
 	// Without PDFs there is no PDF tab. Unknown settings (they failed to
