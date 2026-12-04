@@ -219,7 +219,7 @@
 			// so this asks for the shown week (seven days) and drops its days; the
 			// filter is the point, not a leftover. A tray-only mode if it grows.
 			if (!only && !span.from) answer = answer.filter((e) => e.day === null);
-			if (mine !== previewReq) return;
+			if (mine !== previewReq || !open) return;
 			for (const entry of answer) {
 				const old = before.get(entry.entryId);
 				const set = picks.get(entry.entryId);
@@ -246,7 +246,7 @@
 			entries = answer;
 			previewLoaded = true;
 		} catch (error) {
-			if (mine !== previewReq) return;
+			if (mine !== previewReq || !open) return;
 			// Said in place, with its retry: recipes of the days before must not stay.
 			// A range the server refuses gets no retry; other days are the way out.
 			previewFailed = refusedWith(error, 'range_reversed', 'range_too_long') ? 'range' : 'error';

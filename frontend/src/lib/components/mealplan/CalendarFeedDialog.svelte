@@ -53,13 +53,13 @@
 		feed = { kind: 'loading' };
 		try {
 			const state = await getCalendarFeed();
-			if (mine !== req) return;
+			if (mine !== req || !open) return;
 			feed =
 				state.active && state.createdAt
 					? { kind: 'active', since: state.createdAt }
 					: { kind: 'none' };
 		} catch (error) {
-			if (mine !== req) return;
+			if (mine !== req || !open) return;
 			feed = { kind: 'failed' };
 			if (!isSignedOut(error)) toast.error(m.plan_calendar_error());
 		}

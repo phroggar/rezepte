@@ -53,9 +53,9 @@
 		view = { kind: 'loading' };
 		try {
 			const { staples } = await getStaples(planId);
-			if (mine === req) view = { kind: 'ready', staples };
+			if (mine === req && open) view = { kind: 'ready', staples };
 		} catch (error) {
-			if (mine !== req) return;
+			if (mine !== req || !open) return;
 			view = { kind: 'failed' };
 			if (!isSignedOut(error)) toast.error(m.plan_staples_error());
 		}

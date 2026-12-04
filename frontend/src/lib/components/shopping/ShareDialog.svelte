@@ -68,15 +68,18 @@
 	// A pick left from the last time is dropped: closing never invites.
 	$effect(() => {
 		if (!open) return;
-		run++;
+		const mine = ++run;
 		sending = false;
 		picked = [];
 		notice = null;
 		failed = new Set();
 		fresh = new Set();
 		listPeople().then(
-			(all) => (people = all),
+			(all) => {
+				if (mine === run && open) people = all;
+			},
 			(error) => {
+				if (mine !== run || !open) return;
 				if (!isSignedOut(error)) toast.error(m.users_load_error());
 			}
 		);

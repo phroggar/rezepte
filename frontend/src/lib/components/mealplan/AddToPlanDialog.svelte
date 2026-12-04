@@ -101,10 +101,10 @@
 		const range = { from: weeks[0][0], to: weeks[1][6] };
 		getPlan(planId, range)
 			.then((p) => {
-				if (mine === occ) planned = p.entries;
+				if (mine === occ && open) planned = p.entries;
 			})
 			.catch(() => {
-				if (mine === occ) planned = [];
+				if (mine === occ && open) planned = [];
 			});
 	});
 
@@ -147,12 +147,12 @@
 		plansFailed = false;
 		try {
 			const all = (await listPlans()).plans;
-			if (mine !== req) return;
+			if (mine !== req || !open) return;
 			plans = all;
 			const last = lastPlan();
 			planId = (all.find((p) => p.id === last) ?? all.find((p) => p.personal) ?? all[0])?.id ?? '';
 		} catch (error) {
-			if (mine !== req) return;
+			if (mine !== req || !open) return;
 			plansFailed = true;
 			if (!isSignedOut(error)) toast.error(m.plan_plans_load_error());
 		}
