@@ -11,16 +11,12 @@ const STORAGE_KEY = 'rezepte:checked-ingredients';
  * so a single `sessionStorage` entry can hold checked state for every
  * recipe a user has open in the same tab.
  */
-export function ingredientKey(
-	recipeId: string,
-	groupIndex: number,
-	ingredientIndex: number
-): string {
+export function tickKey(recipeId: string, groupIndex: number, ingredientIndex: number): string {
 	return `${recipeId}:${groupIndex}:${ingredientIndex}`;
 }
 
 /**
- * True when `key` (as built by `ingredientKey`) belongs to `recipeId`.
+ * True when `key` (as built by `tickKey`) belongs to `recipeId`.
  *
  * Matches on `${recipeId}:` rather than a plain `startsWith(recipeId)` so
  * one recipe id being a prefix of another's (e.g. `abc` vs. `abcd`) can't

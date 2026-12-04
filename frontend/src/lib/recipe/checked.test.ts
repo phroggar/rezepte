@@ -1,32 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	belongsToRecipe,
-	ingredientKey,
+	tickKey,
 	loadCheckedKeys,
 	parseCheckedKeys,
 	saveCheckedKeys,
 	serializeCheckedKeys
 } from './checked';
 
-describe('ingredientKey', () => {
+describe('tickKey', () => {
 	it('joins recipe id, group index and ingredient index with colons', () => {
-		expect(ingredientKey('recipe-1', 0, 2)).toBe('recipe-1:0:2');
+		expect(tickKey('recipe-1', 0, 2)).toBe('recipe-1:0:2');
 	});
 });
 
 describe('belongsToRecipe', () => {
 	it('matches a key built for the same recipe', () => {
-		expect(belongsToRecipe(ingredientKey('recipe-1', 1, 0), 'recipe-1')).toBe(true);
+		expect(belongsToRecipe(tickKey('recipe-1', 1, 0), 'recipe-1')).toBe(true);
 	});
 
 	it('does not match a key from a different recipe', () => {
-		expect(belongsToRecipe(ingredientKey('recipe-2', 1, 0), 'recipe-1')).toBe(false);
+		expect(belongsToRecipe(tickKey('recipe-2', 1, 0), 'recipe-1')).toBe(false);
 	});
 
 	it('does not false-match when one recipe id is a prefix of another', () => {
 		// "abcd:0:0".startsWith("abc") is true, but this key does not belong
 		// to recipe "abc" - the colon boundary must be respected.
-		expect(belongsToRecipe(ingredientKey('abcd', 0, 0), 'abc')).toBe(false);
+		expect(belongsToRecipe(tickKey('abcd', 0, 0), 'abc')).toBe(false);
 	});
 });
 
@@ -71,7 +71,7 @@ describe('serializeCheckedKeys', () => {
 
 describe('round trip', () => {
 	it('parseCheckedKeys(serializeCheckedKeys(keys)) recovers the keys', () => {
-		const keys = [ingredientKey('recipe-1', 0, 0), ingredientKey('recipe-1', 1, 2)];
+		const keys = [tickKey('recipe-1', 0, 0), tickKey('recipe-1', 1, 2)];
 		expect(parseCheckedKeys(serializeCheckedKeys(keys))).toEqual(keys);
 	});
 });

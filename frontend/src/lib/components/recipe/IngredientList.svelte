@@ -7,7 +7,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import type { IngredientGroup } from '#lib/api/recipes.js';
-	import { ingredientKey } from '#lib/recipe/checked.js';
+	import { tickKey } from '#lib/recipe/checked.js';
 	import { isChecked, toggle } from '#lib/recipe/checked.svelte.js';
 	import { formatFactor, formatServings } from '#lib/recipe/format.js';
 	import { MIN_ROWS, splitColumns, type ColumnPart } from '#lib/recipe/ingredient-columns.js';
@@ -84,7 +84,7 @@
 			: index === part.to - 1
 				? 'border-b min-[600px]:max-[840px]:border-b-0'
 				: 'border-b';
-	const checkedAt = (g: number, i: number) => isChecked(ingredientKey(recipeId, g, i));
+	const checkedAt = (g: number, i: number) => isChecked(tickKey(recipeId, g, i));
 	const total = $derived(groups.reduce((sum, group) => sum + group.ingredients.length, 0));
 	const open = $derived(
 		groups.reduce(
@@ -123,7 +123,7 @@
 			<ul class="col-span-full grid grid-cols-subgrid">
 				{#each group.ingredients.slice(part.from, part.to) as ingredient, i (i)}
 					{@const ingredientIndex = part.from + i}
-					{@const key = ingredientKey(recipeId, groupIndex, ingredientIndex)}
+					{@const key = tickKey(recipeId, groupIndex, ingredientIndex)}
 					{@const rowChecked = isChecked(key)}
 					{@const amountInk = rowChecked
 						? 'text-text-muted transition-colors duration-220 ease-glide'

@@ -2,7 +2,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { belongsToRecipe, loadCheckedKeys, saveCheckedKeys } from './checked';
 
 // A single reactive set, shared across every open recipe in this tab - keys
-// are built with `ingredientKey` from `./checked`
+// are built with `tickKey` from `./checked`
 // (`${recipeId}:${groupIndex}:${ingredientIndex}`) so different recipes
 // never collide. `SvelteSet` (rather than a plain `Set` inside `$state`)
 // gives fine-grained reactivity for `.has()`/`.add()`/`.delete()`.

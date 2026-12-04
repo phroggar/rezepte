@@ -1,5 +1,5 @@
 import type { IngredientGroup } from '#lib/api/recipes.js';
-import { ingredientKey } from '#lib/recipe/checked.js';
+import { tickKey } from '#lib/recipe/checked.js';
 
 /** Selection keys use the same `group:index` shape as the recipe page's checks. */
 export const pickKey = (group: number, index: number) => `${group}:${index}`;
@@ -17,7 +17,7 @@ export function preselected(
 	const picked = new Set<string>();
 	groups.forEach((group, g) =>
 		group.ingredients.forEach((_, i) => {
-			if (!isChecked(ingredientKey(recipeId, g, i))) picked.add(pickKey(g, i));
+			if (!isChecked(tickKey(recipeId, g, i))) picked.add(pickKey(g, i));
 		})
 	);
 	return picked;
