@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,15 +56,6 @@ func typesOf(s map[string]any) []string {
 	return nil
 }
 
-func has(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 func TestSchemaNullability(t *testing.T) {
 	var buf bytes.Buffer
 	if err := WriteSchema(&buf); err != nil {
@@ -88,7 +80,7 @@ func TestSchemaNullability(t *testing.T) {
 	}
 	// Nullable means the type list has null, or the target def does.
 	nullable := func(p map[string]any) bool {
-		return has(typesOf(p), "null") || has(typesOf(resolve(t, root, p)), "null")
+		return slices.Contains(typesOf(p), "null") || slices.Contains(typesOf(resolve(t, root, p)), "null")
 	}
 	for _, c := range [][2]string{{"Recipe", "source"}, {"Recipe", "photo"}, {"Recipe", "qr"}, {"Data", "book"}, {"Times", "prep"}} {
 		if !nullable(prop(c[0], c[1])) {

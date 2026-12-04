@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestKaesespaetzleA4(t *testing.T) {
 	if got := strs(t, queryTemplate(t, d, set, "recipe-title")); len(got) != 1 || got[0] != "Käsespätzle" {
 		t.Errorf("recipe-title = %q", got)
 	}
-	if got := strs(t, queryTemplate(t, d, set, "quantity")); !contains(got, "200 g Mehl") {
+	if got := strs(t, queryTemplate(t, d, set, "quantity")); !slices.Contains(got, "200 g Mehl") {
 		t.Errorf("quantity = %q", got)
 	}
 	if got := strs(t, queryTemplate(t, d, set, "source")); len(got) != 1 || got[0] != "example.com" {
@@ -128,15 +129,6 @@ func TestKaesespaetzleA4(t *testing.T) {
 	if got := queryTemplate(t, d, set, "ingredient-ref"); len(got) != want {
 		t.Errorf("ingredient-ref = %d, want %d", len(got), want)
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func TestSourceWithoutFooter(t *testing.T) {
@@ -216,7 +208,7 @@ func TestOversizedGroupRepeatsHeading(t *testing.T) {
 		r.IngredientGroups = []Group{{Name: r.IngredientGroups[0].Name, Ingredients: all}}
 		got := strs(t, queryTemplate(t, d, builtin(), "group-heading"))
 		want := *r.IngredientGroups[0].Name + " (" + d.Labels.Continued + ")"
-		if !contains(got, *r.IngredientGroups[0].Name) || !contains(got, want) {
+		if !slices.Contains(got, *r.IngredientGroups[0].Name) || !slices.Contains(got, want) {
 			t.Errorf("%s: group-heading = %q, want the name and %q", paper, got, want)
 		}
 	}
