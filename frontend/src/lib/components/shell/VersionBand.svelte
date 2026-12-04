@@ -109,7 +109,9 @@
 		{@render icon()}
 		<span class="min-w-0 flex-1 leading-tight">
 			<span class="block font-display {main} font-medium">{m.update_band_name()}</span>
-			<span class="mt-0.5 block text-caption text-text-muted">
+			<!-- One line: a dev build's version (`1.7.0-178-g8a40af80`) would
+			     break at its hyphens; cut, it keeps the whole in its title. -->
+			<span class="mt-0.5 block truncate text-caption text-text-muted" title={status.current}>
 				{m.update_band_version({ version: status.current })}
 			</span>
 		</span>
