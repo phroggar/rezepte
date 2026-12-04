@@ -215,7 +215,7 @@ func TestCreateListGetUpdateDelete(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &bySlug); err != nil {
 		t.Fatal(err)
 	}
-	if len(bySlug.IngredientGroups) != 2 || bySlug.ID != created.ID {
+	if len(bySlug.IngredientGroups) != 2 || bySlug.ID != created.ID || bySlug.TotalMinutes == nil || *bySlug.TotalMinutes != *card.TotalMinutes {
 		t.Fatalf("bySlug = %+v", bySlug)
 	}
 

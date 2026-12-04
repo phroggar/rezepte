@@ -663,6 +663,7 @@ func (s *Service) load(ctx context.Context, row sqlc.Recipe) (Recipe, error) {
 			Steps:            outSteps,
 			EditPolicy:       policyFromDB(row.EditPolicy),
 		},
+		TotalMinutes: totalMinutes(row.PrepMinutes, row.CookMinutes),
 		CoverImageID: row.CoverImageID,
 		Images:       images,
 		CreatedAt:    created,

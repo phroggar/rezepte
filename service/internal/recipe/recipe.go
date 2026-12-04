@@ -131,6 +131,9 @@ type Recipe struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Input
+	// TotalMinutes is prep plus cook minutes, null when neither is set: the
+	// same sum a Card carries, so no client adds them up by its own rule.
+	TotalMinutes *int      `json:"totalMinutes" nullable:"true"`
 	CoverImageID *string   `json:"coverImageId" nullable:"true"`
 	Images       []Image   `json:"images"`
 	CreatedAt    time.Time `json:"createdAt"`
