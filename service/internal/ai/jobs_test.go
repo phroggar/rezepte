@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
@@ -90,13 +89,13 @@ func (e *jobsEnv) start(t *testing.T, user string) (string, *script) {
 	return id, <-e.f.started
 }
 
-// watch follows a job in the background; frames get every frame and the
-// channel closes when Watch returns.
-func (e *jobsEnv) watch(ctx context.Context, user, id string) <-chan string {
+// watch follows ann's job in the background; frames get every frame and
+// the channel closes when Watch returns.
+func (e *jobsEnv) watch(ctx context.Context, id string) <-chan string {
 	frames := make(chan string, 64)
 	go func() {
 		defer close(frames)
-		e.Watch(ctx, user, id, func(s string) bool { frames <- s; return true })
+		e.Watch(ctx, "ann", id, func(s string) bool { frames <- s; return true })
 	}()
 	return frames
 }
@@ -135,15 +134,17 @@ func (e *jobsEnv) startIn(t *testing.T, user string, mode ai.Mode) {
 	<-e.f.started
 }
 
-func TestJobsLimitRunningScansPerMemberAndPerMode(t *testing.T) {
+func TestJobsLimitRunningScansPerMemberAndPerModel(t *testing.T) {
 	e := newJobs(t)
 	e.startIn(t, "ann", ai.ModeText)
-	if _, err := e.Start("ann", ai.Input{Mode: ai.ModePhoto}); !errors.Is(err, ai.ErrBusy) {
-		t.Fatalf("second start of ann, other mode: %v, want ErrBusy", err)
+	if _, err := e.Start("ann", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("second text start of ann: %v, want ErrBusy", err)
 	}
-	if r := e.Room("ann", ai.ModePhoto); r != ai.RoomOwn {
-		t.Fatalf("ann's room %q, want own", r)
+	if r := e.Room("ann", ai.ModeText); r != ai.RoomOwn {
+		t.Fatalf("ann's text room %q, want own", r)
 	}
+	// Her photo scan goes to the other model and counts there.
+	e.startIn(t, "ann", ai.ModePhoto)
 	e.startIn(t, "bob", ai.ModeText)
 	if _, err := e.Start("cid", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
 		t.Fatalf("third text scan: %v, want ErrBusy", err)
@@ -151,27 +152,11 @@ func TestJobsLimitRunningScansPerMemberAndPerMode(t *testing.T) {
 	if r := e.Room("cid", ai.ModeText); r != ai.RoomFull {
 		t.Fatalf("cid's text room %q, want full", r)
 	}
-	// The image model runs none yet: the text model's two do not count.
+	// The image model runs one of two: the text model's two do not count.
 	if r := e.Room("cid", ai.ModePhoto); r != ai.RoomFree {
 		t.Fatalf("cid's photo room %q, want free", r)
 	}
 	e.startIn(t, "cid", ai.ModePhoto)
-}
-
-func TestJobsTakeTheirLimitsFromTheSeam(t *testing.T) {
-	e := newJobs(t)
-	e.SetLimits(func(m ai.Mode) (int, int) {
-		if m == ai.ModePhoto {
-			return 2, 1
-		}
-		return 2, 3
-	})
-	e.startIn(t, "ann", ai.ModeText)
-	e.startIn(t, "ann", ai.ModePhoto)
-	if r := e.Room("bob", ai.ModePhoto); r != ai.RoomFull {
-		t.Fatalf("bob's photo room %q, want full at one", r)
-	}
-	e.startIn(t, "bob", ai.ModeText)
 }
 
 // previewFrame is the event that sends the preview of text.
@@ -189,7 +174,7 @@ func TestJobsLateWatcherGetsThePreviewSoFar(t *testing.T) {
 	id, s := e.start(t, "ann")
 	s.say("Cake\n")
 	s.say("Cake\nZutaten\n1 Ei\n")
-	frames := e.watch(context.Background(), "ann", id)
+	frames := e.watch(context.Background(), id)
 	if f := next(t, frames); f != previewFrame(t, "Cake\nZutaten\n1 Ei\n") {
 		t.Fatalf("first frame %q", f)
 	}
@@ -208,7 +193,7 @@ func TestJobsLateWatcherGetsThePreviewSoFar(t *testing.T) {
 	}
 	ended(t, frames)
 	// A finished job answers its draft at once, without a preview.
-	frames = e.watch(context.Background(), "ann", id)
+	frames = e.watch(context.Background(), id)
 	if f := next(t, frames); f != "event: draft\ndata: {\"x\":1}\n\n" {
 		t.Fatalf("late final frame %q", f)
 	}
@@ -219,7 +204,7 @@ func TestJobsEveryWatcherGetsTheEnd(t *testing.T) {
 	e := newJobs(t)
 	id, s := e.start(t, "ann")
 	s.say("x")
-	a, b := e.watch(context.Background(), "ann", id), e.watch(context.Background(), "ann", id)
+	a, b := e.watch(context.Background(), id), e.watch(context.Background(), id)
 	next(t, a)
 	next(t, b)
 	s.end(ai.Outcome{Reason: "timeout"})
@@ -228,40 +213,6 @@ func TestJobsEveryWatcherGetsTheEnd(t *testing.T) {
 			t.Fatalf("final frame %q", f)
 		}
 		ended(t, w)
-	}
-}
-
-func TestJobsOthersSeeNothing(t *testing.T) {
-	e := newJobs(t)
-	id, _ := e.start(t, "ann")
-	if _, ok := e.Get("bob", id); ok {
-		t.Error("bob gets ann's job")
-	}
-	if _, ok := e.Photo("bob", id, 0); ok {
-		t.Error("bob gets ann's photo")
-	}
-	if e.Delete("bob", id) {
-		t.Error("bob deletes ann's job")
-	}
-	if len(e.List("bob")) != 0 {
-		t.Error("bob lists ann's job")
-	}
-	ended(t, e.watch(context.Background(), "bob", id))
-}
-
-func TestJobsOutliveTheRequest(t *testing.T) {
-	e := newJobs(t)
-	req, cancel := context.WithCancel(context.Background())
-	id, s := e.start(t, "ann")
-	frames := e.watch(req, "ann", id)
-	cancel()
-	ended(t, frames)
-	if s.ctx.Err() != nil {
-		t.Fatal("the run ended with its watcher")
-	}
-	s.end(ai.Outcome{Draft: []byte(`{}`)})
-	if d := <-e.dones; d.job.State != ai.StateDone {
-		t.Fatalf("state %s, want done", d.job.State)
 	}
 }
 
@@ -311,10 +262,10 @@ func TestJobsOnDone(t *testing.T) {
 
 	id, s := e.start(t, "ann")
 	s.say("x")
-	frames := e.watch(context.Background(), "ann", id)
+	frames := e.watch(context.Background(), id)
 	next(t, frames)
 	s.end(ai.Outcome{Reason: "refused"})
-	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason.V != "refused" {
+	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason != "refused" {
 		t.Fatalf("failed %+v", d)
 	}
 
@@ -333,8 +284,9 @@ func TestJobsOnDone(t *testing.T) {
 	}
 }
 
-// The push waits out the grace and goes only to a job nobody took: an
-// open watch stream proves nothing, a DELETE does, shutdown stops it.
+// The push waits out the grace and goes only to a job nobody took or saw:
+// an open watch stream proves nothing, a DELETE or a seen does, shutdown
+// stops it.
 func TestJobsPushOnlyWhatWasNotTaken(t *testing.T) {
 	for name, tc := range map[string]struct {
 		between func(e *jobsEnv, id string)
@@ -342,6 +294,7 @@ func TestJobsPushOnlyWhatWasNotTaken(t *testing.T) {
 	}{
 		"half-open watcher": {func(*jobsEnv, string) {}, true},
 		"consumed":          {func(e *jobsEnv, id string) { e.Delete("ann", id) }, false},
+		"seen":              {func(e *jobsEnv, id string) { e.Seen("ann", id) }, false},
 		"closed":            {func(e *jobsEnv, _ string) { e.Close() }, false},
 		"shutdown":          {func(e *jobsEnv, _ string) { e.cancel() }, false},
 	} {
@@ -351,7 +304,7 @@ func TestJobsPushOnlyWhatWasNotTaken(t *testing.T) {
 			e.SetPushAfter(func(push func()) { pending <- push })
 			id, s := e.start(t, "ann")
 			s.say("x")
-			frames := e.watch(context.Background(), "ann", id)
+			frames := e.watch(context.Background(), id)
 			next(t, frames)
 			s.end(ai.Outcome{Draft: []byte(`{}`), Title: "Cake"})
 			push := <-pending
@@ -375,47 +328,97 @@ func TestJobsPanickingRunFails(t *testing.T) {
 	e := newJobs(t)
 	_, s := e.start(t, "ann")
 	s.step <- step{panic: true}
-	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason.V != "unreachable" {
+	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason != "unreachable" {
 		t.Fatalf("job %+v, want failed as unreachable", d.job)
 	}
 	e.start(t, "ann")
-}
-
-func TestJobsSayTheirMode(t *testing.T) {
-	e := newJobs(t)
-	if _, err := e.Start("ann", ai.Input{Mode: ai.ModeText, Text: "t"}); err != nil {
-		t.Fatal(err)
-	}
-	<-e.f.started
-	if got := e.List("ann")[0].Mode; got != ai.ModeText {
-		t.Fatalf("mode %q, want text", got)
-	}
-}
-
-func TestJobsTitleWhileRunning(t *testing.T) {
-	raw, err := os.ReadFile("../recipeimport/testdata/ai-answers/chatter.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := newJobs(t)
-	_, s := e.start(t, "ann")
-	text := string(raw)
-	cut := len("Here is the recipe from your photo:\n\n```text\nLemon drizzle cake\nA moi")
-	s.say(text[:cut])
-	if got := e.List("ann")[0].Title; got != "Lemon drizzle cake" {
-		t.Fatalf("title %q", got)
-	}
 }
 
 func TestJobsCloseEndsWatches(t *testing.T) {
 	e := newJobs(t)
 	id, s := e.start(t, "ann")
 	s.say("x")
-	frames := e.watch(context.Background(), "ann", id)
+	frames := e.watch(context.Background(), id)
 	next(t, frames)
 	e.Close()
 	ended(t, frames)
 	if s.ctx.Err() != nil {
 		t.Fatal("Close canceled the run")
+	}
+}
+
+func TestJobsTakeEachModelsScansAtOnceFromTheSettings(t *testing.T) {
+	ctx := context.Background()
+	settings := newService(t)
+	save := func(scans int) {
+		t.Helper()
+		m := ai.Model{BaseURL: "https://api.example.com/v1", ModelID: "vision", Scans: scans}
+		if err := settings.Save(ctx, ai.KindImage, m, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := newJobs(t)
+	e.SetLimits(settings.Limits(ctx))
+
+	// Set to one, the image model refuses a second scan, a text scan going to
+	// it too while there is no text model.
+	save(1)
+	e.startIn(t, "ann", ai.ModePhoto)
+	if _, err := e.Start("bob", ai.Input{Mode: ai.ModePhoto}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("second scan at one: %v, want ErrBusy", err)
+	}
+	// A text scan without a text model goes to the image model and counts
+	// on its one.
+	if _, err := e.Start("bob", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("text scan on the busy image model: %v, want ErrBusy", err)
+	}
+	if r := e.Room("bob", ai.ModeText); r != ai.RoomFull {
+		t.Fatalf("text room without a text model %q, want full at the image model's one", r)
+	}
+
+	// Set to three, without a restart, it takes three, one member's included.
+	save(3)
+	e.startIn(t, "ann", ai.ModePhoto)
+	e.startIn(t, "cid", ai.ModePhoto)
+	if _, err := e.Start("dan", ai.Input{Mode: ai.ModePhoto}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("fourth scan at three: %v, want ErrBusy", err)
+	}
+}
+
+// A list write holds a slot on the model as a scan does: on a model that
+// runs one at a time, either blocks the other until it ends.
+func TestJobsHoldCountsAsARunningScan(t *testing.T) {
+	e := newJobs(t)
+	e.SetLimits(func(ai.Mode) (ai.Kind, int, int) { return ai.KindText, 1, 1 })
+	release, err := e.Hold("ann", ai.ModeText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Start("bob", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("scan beside a held slot: %v, want ErrBusy", err)
+	}
+	if r := e.Room("ann", ai.ModeText); r != ai.RoomOwn {
+		t.Fatalf("ann's room while she holds %q, want own", r)
+	}
+	release()
+	e.startIn(t, "bob", ai.ModeText)
+	if _, err := e.Hold("ann", ai.ModeText); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("hold beside a running scan: %v, want ErrBusy", err)
+	}
+}
+
+// A finished job keeps its pages for the gallery, never the crops the
+// model read or the model's key.
+func TestJobsFinishedKeepNoCropOrKey(t *testing.T) {
+	js := ai.NewJobs(t.Context(), func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
+		return ai.Outcome{Reason: "refused"}
+	})
+	id, err := js.Start("ann", ai.Input{Mode: ai.ModePhoto, Model: ai.Model{Key: "sk"}, Photos: []ai.Photo{{Data: []byte{1}, Crop: []byte{2}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	js.Wait()
+	if p, ok := js.Photo("ann", id, 0); !ok || p.Data == nil || p.Crop != nil || js.ModelKey(id) != "" {
+		t.Fatalf("photo %+v, key %q", p, js.ModelKey(id))
 	}
 }

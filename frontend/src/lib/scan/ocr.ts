@@ -17,6 +17,9 @@ import { lineText, plausibleWords } from './run.js';
  */
 export type Word = { text: string; x: number; y: number; w: number; h: number; shown: boolean };
 
+/** What a read needs of a page: its JPEG, its size in pixels and its region. */
+type ReadPage = { prepared: Blob; width: number; height: number; region: Region | null };
+
 /** The page's text, its word boxes and the lines plausible enough to show. */
 type PageText = { text: string; words: Word[]; lines: string[] };
 
@@ -62,13 +65,11 @@ export async function createReader(signal: AbortSignal) {
 		 * the page's coordinates, so the word boxes fit the whole photo
 		 * (`ocr-rectangle.test.ts`).
 		 */
-		async read(page: Blob, region?: Region | null): Promise<PageText> {
-			const bitmap = await createImageBitmap(page);
-			const { width, height } = bitmap;
-			bitmap.close();
+		async read(page: ReadPage): Promise<PageText> {
+			const { prepared, region, width, height } = page;
 			const options = region ? { rectangle: pixelRect(region, width, height) } : {};
 			const { data } = await abortable(
-				worker.recognize(page, options, { text: true, blocks: true }),
+				worker.recognize(prepared, options, { text: true, blocks: true }),
 				signal
 			);
 			const words: Word[] = [];

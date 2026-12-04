@@ -22,6 +22,7 @@
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import X from '@lucide/svelte/icons/x';
 	import CircleCheckIcon from '#lib/components/icons/CircleCheckIcon.svelte';
+	import AiPlace from '#lib/components/scan/AiPlace.svelte';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import { testAiModel, type AiKind, type AiModelInput, type AiTestResult } from '#lib/api/ai.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -39,7 +40,7 @@
 		kind: AiKind;
 		/** The values to test; null means the form shows what is missing, so nothing is sent. */
 		config: () => Omit<AiModelInput, 'name'> | null;
-		/** The model's display name, for the running line; its ID stands in without one. */
+		/** The model's display name, for the running line. */
 		name: () => string;
 		/** The last outcome, shown under the button; the dialog clears it on open. */
 		result?: AiTestOutcome | null;
@@ -134,6 +135,7 @@
 					...base,
 					ok: false,
 					title: m.settings_ai_test_unreachable(),
+					said: r.message || undefined,
 					fix: m.settings_ai_test_fix_unreachable()
 				};
 		}
@@ -147,7 +149,7 @@
 		controller = own;
 		started = performance.now();
 		elapsed = 0;
-		asking = name().trim() || input.model;
+		asking = name();
 		result = null;
 		const took = () => (performance.now() - started) / 1000;
 		try {
@@ -155,7 +157,11 @@
 			if (!own.signal.aborted) result = describe(answer, took());
 		} catch (error) {
 			if (own.signal.aborted || isSignedOut(error)) return;
-			const badUrl = error instanceof ApiError && error.status === 422;
+			// Only a refused address is the address's fault; the dialog checks the rest first.
+			const badUrl =
+				error instanceof ApiError &&
+				error.status === 422 &&
+				error.errors.some((e) => e.code === 'not_url');
 			result = badUrl
 				? {
 						ok: false,
@@ -176,28 +182,26 @@
 		}
 	}
 
-	const where = $derived(
-		result?.local === undefined ? '' : result.local ? m.scan_model_local() : m.scan_model_cloud()
-	);
 	// The cold-start note only where it can be the reason: a local model, or
 	// in the dialog, where the address is not known to be local, after a wait.
 	const cold = $derived(local ?? elapsed >= 5);
 	const head = 'flex items-start gap-2 text-body-sm font-semibold';
-	const body = 'ps-6';
+	// Under the title, past its icon; on a phone the lines take the full width.
+	const body = 'md:ps-6';
 </script>
 
 <div class="grid gap-3">
-	<!-- What the test does beside its button, which turns into Stop while it
-	     runs; on a phone the button goes under the text. -->
-	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-		<div class="min-w-0 flex-1 basis-52">
+	<!-- What the test does, the button under it as wide as the card at every
+	     size: the cards are barely wider on a computer than on a phone. -->
+	<div class="grid gap-3">
+		<div class="min-w-0">
 			<p class="text-caption font-semibold text-text">{m.settings_ai_test_title()}</p>
 			<p class="text-caption text-pretty text-text-muted">
 				{kind === 'text' ? m.settings_ai_test_about_text() : m.settings_ai_test_about_image()}
 			</p>
 		</div>
 		<!-- One button whose label swaps, so keyboard focus stays on it. -->
-		<Button variant="secondary" onclick={() => (asking ? abort() : void run())}>
+		<Button variant="secondary" class="w-full" onclick={() => (asking ? abort() : void run())}>
 			{#if asking}
 				<X aria-hidden="true" class="size-4" />
 				{m.settings_ai_test_stop()}
@@ -214,7 +218,7 @@
 		{#if asking}
 			<!-- A model is working: the AI glow, the one place in settings that wears
 			     it, its halo pulled in so the dialog's scroll box cannot cut it. -->
-			<div class="ai-glow rounded-lg p-0.5 after:inset-0! after:blur-[8px]!">
+			<div class="ai-glow rounded-lg p-0.5 [--ai-halo-blur:8px] [--ai-halo-inset:0]">
 				<div class="grid gap-1 rounded-[calc(var(--radius-lg)-2px)] bg-surface px-3.5 py-2.5">
 					<p class="{head} text-text">
 						<Sparkles aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-primary" />
@@ -238,15 +242,18 @@
 			<div class="grid gap-1.5 rounded-lg bg-success-soft px-3.5 py-2.5">
 				<p class="{head} text-success-foreground">
 					{#key result}<CircleCheckIcon class="mt-0.5 size-4 shrink-0" />{/key}
-					<span class="min-w-0 flex-1">{result.title}{where ? ` · ${where}` : ''}</span>
+					<span class="min-w-0 flex-1"
+						>{result.title}{#if result.local !== undefined}<AiPlace
+								local={result.local}
+								class="ms-2 align-[-2px] font-normal"
+							/>{/if}</span
+					>
 					<span class="shrink-0 font-normal tabular-nums">{seconds(result.seconds)}</span>
 				</p>
 				{#if result.quote}
-					<blockquote
-						class="ms-6 border-s-2 border-success-foreground/40 ps-3 font-display text-body-lg text-pretty wrap-anywhere text-text italic"
-					>
+					<p class="{body} text-body-sm text-pretty wrap-anywhere text-text">
 						<q>{result.quote}</q>
-					</blockquote>
+					</p>
 				{:else if result.detail}
 					<p class="{body} text-body-sm wrap-anywhere text-text">{result.detail}</p>
 				{/if}
@@ -265,7 +272,12 @@
 					<p class="{body} text-caption wrap-anywhere text-text-muted">{result.detail}</p>
 				{/if}
 				{#if result.said}
-					<p class="{body} text-caption wrap-anywhere text-text-muted"><q>{result.said}</q></p>
+					<!-- The provider's own words, set apart as what it sent back. -->
+					<p
+						class="rounded-md bg-surface px-3 py-2 text-caption wrap-anywhere text-text-muted md:ms-6"
+					>
+						{result.said}
+					</p>
 				{/if}
 			</div>
 		{/if}

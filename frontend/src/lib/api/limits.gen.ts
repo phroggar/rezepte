@@ -902,6 +902,14 @@ export const limits = {
 			maximum: 99
 		}
 	},
+	'start-recipe-scan': {
+		photo: {
+			maxItems: 4
+		},
+		text: {
+			maxLength: 65536
+		}
+	},
 	'switch-account': {
 		userId: {
 			required: true,
@@ -917,6 +925,9 @@ export const limits = {
 		},
 		key: {
 			maxLength: 1000
+		},
+		keyFrom: {
+			enum: ['text', 'image']
 		},
 		model: {
 			required: true,
@@ -938,6 +949,9 @@ export const limits = {
 		key: {
 			maxLength: 1000
 		},
+		keyFrom: {
+			enum: ['text', 'image']
+		},
 		model: {
 			required: true,
 			minLength: 1,
@@ -945,6 +959,11 @@ export const limits = {
 		},
 		name: {
 			maxLength: 100
+		},
+		scans: {
+			integer: true,
+			minimum: 0,
+			maximum: 5
 		}
 	},
 	'update-mail-settings': {

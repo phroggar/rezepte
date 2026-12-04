@@ -4,22 +4,20 @@ import type { ScanJob } from '#lib/api/scan.js';
  * the top bar, the empty overview, the phone's New sheet and the palette.
  * A `prefill` is put into the field, ready to read (see `openImport`);
  * `side` is the switch at its top, kept while the dialog stays open;
- * `scanning` is set while the scan screen shows, and `collecting` while the
- * scan's pages are set up; both want a wide dialog;
+ * `layout` is what the form shows, set by `ImportForm` alone: the scan
+ * screen (`scanning`) and the scan's pages (`collecting`) want a wide dialog;
  * `resume` is a background scan to show on it (see `openScan`). */
 export const importDialog = $state<{
 	open: boolean;
 	prefill: string;
 	side: 'text' | 'photo';
-	scanning: boolean;
-	collecting: boolean;
+	layout: 'form' | 'scanning' | 'collecting';
 	resume: ScanJob | null;
 }>({
 	open: false,
 	prefill: '',
 	side: 'text',
-	scanning: false,
-	collecting: false,
+	layout: 'form',
 	resume: null
 });
 

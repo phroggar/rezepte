@@ -72,11 +72,16 @@ it('stops silently on abort', async () => {
 	expect(await pending).toEqual([]);
 });
 
-it('maps 429 to busy and a 422 reason through', async () => {
-	stub(new Response('{}', { status: 429 }));
+it("maps the service's rate_limited to busy and a 422 reason through", async () => {
+	stub(new Response(JSON.stringify({ errors: [{ code: 'rate_limited' }] }), { status: 429 }));
 	expect(await startScan({ mode: 'photo', text: '', photos: [], regions: [] })).toEqual({
 		failure: 'busy'
 	});
+	// A proxy's own 429 carries no code and says nothing of the model.
+	stub(new Response('<html>slow down</html>', { status: 429 }));
+	await expect(
+		startScan({ mode: 'photo', text: '', photos: [], regions: [] })
+	).rejects.toMatchObject({ status: 429 });
 	stub(new Response(JSON.stringify({ errors: [{ code: 'ai_off' }] }), { status: 422 }));
 	expect(await startScan({ mode: 'text', text: 't', photos: [], regions: [] })).toEqual({
 		failure: 'no-ai'
@@ -101,16 +106,21 @@ it('posts the photos and their regions as repeated parts and returns the id', as
 	expect(body.getAll('region')).toEqual(['0,0.5,1,0.5', '0,0,1,1']);
 });
 
-it('ends the watch on a lasting error status, retries a transient one', async () => {
-	stub(new Response('', { status: 500 }));
-	expect(await watch()).toEqual([{ kind: 'error', reason: 'refused' }]);
-	stub(new Response('', { status: 503 }));
-	expect(await watch()).toEqual([{ kind: 'error', reason: 'connection-lost' }]);
+it("never calls a status refused, retries any 5xx: a proxy's says nothing of the job", async () => {
+	// A job this member may not watch is not there for them.
+	stub(new Response('', { status: 403 }));
+	expect(await watch()).toEqual([{ kind: 'error', reason: 'gone' }]);
+	stub(new Response('', { status: 400 }));
+	expect(await watch()).toEqual([{ kind: 'error', reason: 'unknown' }]);
+	for (const status of [500, 503, 520]) {
+		stub(new Response('', { status }));
+		expect(await watch()).toEqual([{ kind: 'error', reason: 'connection-lost' }]);
+	}
 });
 
-it('redirects on a 401 watch and ends it as refused', async () => {
+it('redirects on a 401 watch and ends it without a word: the job runs on', async () => {
 	stub(new Response('', { status: 401 }));
-	expect(await watch()).toEqual([{ kind: 'error', reason: 'refused' }]);
+	expect(await watch()).toEqual([]);
 	expect(redirect).toHaveBeenCalledOnce();
 });
 
@@ -119,6 +129,17 @@ it('redirects on a 401 photo', async () => {
 	const job = { id: 'j', photos: 1 } as ScanJob;
 	await expect(scanPhotos(job)).rejects.toThrow();
 	expect(redirect).toHaveBeenCalledOnce();
+});
+
+it("reads the photos under the caller's signal", async () => {
+	const f = vi.fn(async () => new Response(new Blob(['x'], { type: 'image/jpeg' })));
+	vi.stubGlobal('fetch', f);
+	const { signal } = new AbortController();
+	await scanPhotos({ id: 'j', photos: 2 } as ScanJob, signal);
+	expect(f.mock.calls.map(([, init]: unknown[]) => (init as RequestInit).signal)).toEqual([
+		signal,
+		signal
+	]);
 });
 
 it('parses a CRLF event split between \\r and \\n', async () => {

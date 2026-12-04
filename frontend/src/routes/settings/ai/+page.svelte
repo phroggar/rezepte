@@ -32,11 +32,13 @@
 		<Skeleton class="h-64 rounded-2xl" />
 		<Skeleton class="h-64 rounded-2xl" />
 	{:else}
-		{#each ['text', 'image'] as const as kind (kind)}
+		<!-- The image model first: it reads photos and text, the setup to recommend. -->
+		{#each ['image', 'text'] as const as kind (kind)}
 			<AiModelCard
 				{kind}
 				current={models[kind]}
 				other={models[kind === 'text' ? 'image' : 'text']}
+				textFrom={models.textFrom}
 				onchange={() => void load()}
 			/>
 		{/each}

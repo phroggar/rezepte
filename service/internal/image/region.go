@@ -73,7 +73,8 @@ func (r Region) pixels(w, h int) stdimage.Rectangle {
 
 // CropRegion decodes a page the way a recipe photo is decoded - the same
 // formats, limits, EXIF orientation and decode slots - and returns the part
-// inside r as a JPEG.
+// inside r as a JPEG, at most as large as the browser makes a whole page
+// (the detail variant's long edge), transparency on white.
 func (s *Service) CropRegion(ctx context.Context, data []byte, r Region) ([]byte, error) {
 	select {
 	case s.decodeSlots <- struct{}{}:
@@ -89,6 +90,8 @@ func (s *Service) CropRegion(ctx context.Context, data []byte, r Region) ([]byte
 	b := img.Bounds()
 	var out bytes.Buffer
 	part := subImage(img, r.pixels(b.Dx(), b.Dy()).Add(b.Min))
+	w, h := fit(part.Bounds().Dx(), part.Bounds().Dy(), variants[1].maxSide)
+	part = resize(part, w, h)
 	if err := jpeg.Encode(&out, part, &jpeg.Options{Quality: regionQuality}); err != nil {
 		return nil, fmt.Errorf("encode region: %w", err)
 	}

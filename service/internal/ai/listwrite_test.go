@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/s-frei/rezepte/service/internal/ai"
 )
@@ -81,15 +82,69 @@ func TestWriteListRefusals(t *testing.T) {
 			t.Errorf("answer %.20q: %d %s", answer, status, body)
 		}
 	}
-	e.answer = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) }
-	status, body := e.postJSON(t, e.ann, "/api/v1/shopping-lists/write", in)
-	<-e.seen
-	if status != http.StatusBadGateway || !strings.Contains(body, `"code":"unreachable"`) {
-		t.Errorf("model down: %d %s", status, body)
+	// Each failure of the model answers as a scan's reason would.
+	for name, tc := range map[string]struct {
+		answer func(http.ResponseWriter, *http.Request)
+		status int
+		code   string
+	}{
+		"down":    {func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) }, http.StatusBadGateway, "unreachable"},
+		"refused": {providerAnswers(http.StatusForbidden), http.StatusBadGateway, "ai_refused"},
+		// A list cut short would lose its last items unreviewed.
+		"cut":     {cutAnswer("Milch\nButter\n"), http.StatusBadGateway, "ai_cut"},
+		"timeout": {silentAnswer, http.StatusGatewayTimeout, "ai_timeout"},
+	} {
+		if name == "timeout" {
+			defer ai.SetFirstByteTimeout(50 * time.Millisecond)()
+		}
+		e.answer = tc.answer
+		status, body := e.postJSON(t, e.ann, "/api/v1/shopping-lists/write", in)
+		<-e.seen
+		if status != tc.status || !strings.Contains(body, `"code":"`+tc.code+`"`) {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
 	}
 	// Session only: a token never spends the owner's model.
 	b, _ := json.Marshal(in)
 	if resp := e.do(t, http.MethodPost, "/api/v1/shopping-lists/write", strings.NewReader(string(b)), "application/json", nil, e.token); resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("token: %d", resp.StatusCode)
 	}
+}
+
+// A list write and a scan count on one limit: either answers the other's
+// 429 while it runs.
+func TestWriteListSharesTheScanLimit(t *testing.T) {
+	e := newScanEnv(t)
+	e.useModels(t, ai.KindText)
+	release := make(chan struct{})
+	e.answer = blockingAnswer(release, "Milch\n")
+	in := map[string]string{"text": ramble, "defaultName": "Einkaufsliste"}
+	written := make(chan int, 1)
+	go func() {
+		status, _ := e.postJSON(t, e.ann, "/api/v1/shopping-lists/write", in)
+		written <- status
+	}()
+	<-e.seen
+	wantReason(t, e.start(t, e.ann, "text", "x", nil, pngPage), 429, "rate_limited ")
+	close(release)
+	if status := <-written; status != http.StatusCreated {
+		t.Fatalf("write: %d", status)
+	}
+
+	release = make(chan struct{})
+	defer close(release)
+	e.answer = blockingAnswer(release, "")
+	e.started(t, e.ann, "text", "x", nil, pngPage)
+	<-e.seen
+	status, body := e.postJSON(t, e.ann, "/api/v1/shopping-lists/write", in)
+	if status != http.StatusTooManyRequests || !strings.Contains(body, `"code":"rate_limited"`) {
+		t.Fatalf("write beside a scan: %d %s", status, body)
+	}
+}
+
+// silentAnswer sends nothing until the request ends.
+func silentAnswer(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.(http.Flusher).Flush()
+	<-r.Context().Done()
 }

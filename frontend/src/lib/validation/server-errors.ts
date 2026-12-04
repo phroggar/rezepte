@@ -27,6 +27,23 @@ export const generic = { kind: 'pattern' } as const;
 const n = (x = 0) => x.toLocaleString(getLocale());
 
 /**
+ * What a model's own failure says, for any request that waits on one. Apart
+ * from `readings`, so that such a request can ask whether a refusal is one
+ * of them.
+ */
+export const aiReadings = {
+	ai_refused: {
+		why: () => m.validation_ai_refused_why(),
+		how: () => m.validation_ai_refused_how()
+	},
+	ai_timeout: {
+		why: () => m.validation_ai_timeout_why(),
+		how: () => m.validation_ai_timeout_how()
+	},
+	ai_cut: { why: () => m.validation_ai_cut_why(), how: () => m.validation_ai_cut_how() }
+} satisfies Record<string, Reading>;
+
+/**
  * What each of the server's codes says. The type makes the table complete:
  * a code added to the API fails `svelte-check` until it is given a reading
  * here, on purpose. A form may still say it better for its own field or
@@ -178,6 +195,7 @@ export const readings: Record<ErrorCode, Reading> = {
 	mail_off: generic,
 	// The scan's own failure screen words it.
 	ai_off: generic,
+	...aiReadings,
 	needs_password: generic,
 	env_locked: generic,
 	// A setting of the server, shown where it matters instead of offered.

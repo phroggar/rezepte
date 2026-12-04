@@ -1,5 +1,7 @@
 import { api, ApiError, BASE, redirectSignedOut } from './client';
 import type { RecipeDraft } from './drafts';
+import type { ErrorCode } from './limits.gen';
+import type { AiModelName } from './settings';
 import { regionParam, type Region } from '#lib/scan/region.js';
 
 const FAILURES = [
@@ -16,6 +18,9 @@ const FAILURES = [
 	'unknown'
 ] as const;
 export type ScanFailure = (typeof FAILURES)[number];
+
+/** What goes to the AI: the photos, or only text. */
+export type ScanMode = 'photo' | 'text';
 
 export type ScanEvent =
 	/** The draft the answer reads as so far, as the service parses it. */
@@ -35,21 +40,30 @@ export type ScanJob = {
 	finishedAt: string | null;
 	reason: ScanFailure | null;
 	photos: number;
-	mode: 'photo' | 'text';
+	mode: ScanMode;
+	/** The model it runs on, settled when it started. */
+	model: AiModelName;
 	/** Each page's framed region, null for the whole page. */
 	regions: (Region | null)[];
 	/** The member's own text, for a scan of text alone. */
 	text?: string;
 };
 
-/** No byte for this long, pings included, means the stream is dead. */
+/**
+ * No byte for this long, pings included, means the stream is dead. The
+ * service pings every 5 s; `TestScanPingsWithinTheBrowsersStall` holds the two apart.
+ */
 const STALL_MS = 20_000;
 
 const asFailure = (v: unknown): ScanFailure | undefined => FAILURES.find((f) => f === v);
 
-/** Starts a background scan; 422 carries the reason, 429 means `busy`. */
+/** Whether the service refused the call with this code: its word, where a status could be a proxy's. */
+const coded = (error: ApiError, code: ErrorCode): boolean =>
+	error.errors.some((e) => e.code === code);
+
+/** Starts a background scan; the service's `rate_limited` means `busy`, a 422 carries the reason. */
 export async function startScan(input: {
-	mode: 'photo' | 'text';
+	mode: ScanMode;
 	text: string;
 	photos: Blob[];
 	/** One per photo: the part the AI reads in photo mode, kept for a resume in both. */
@@ -64,11 +78,12 @@ export async function startScan(input: {
 		return await api<{ id: string }>('/recipe-drafts/scans', { method: 'POST', body });
 	} catch (error) {
 		if (error instanceof ApiError) {
-			if (error.status === 429) return { failure: 'busy' };
-			// Too large: sending the same pages again cannot help.
+			// The model's room, by the service's code: a proxy's own 429 says
+			// nothing of it and is thrown, for another try.
+			if (coded(error, 'rate_limited')) return { failure: 'busy' };
+			// Too large, whoever says so: sending the same pages again cannot help.
 			if (error.status === 413) return { failure: 'bad-input' };
-			if (error.status === 422)
-				return { failure: error.errors[0]?.code === 'ai_off' ? 'no-ai' : 'bad-input' };
+			if (error.status === 422) return { failure: coded(error, 'ai_off') ? 'no-ai' : 'bad-input' };
 		}
 		throw error;
 	}
@@ -77,7 +92,9 @@ export async function startScan(input: {
 /**
  * Follows a scan's events until `draft` or `error`. A stream that ends
  * earlier reports `connection-lost` (the job still runs: watch again); a 404
- * reports `gone` (the server forgot the job). An abort ends it silently.
+ * or a 403 reports `gone` (the job is not there for this member). An abort
+ * ends it silently, and so does a 401: the browser is leaving for the login
+ * page, and the job, which runs on, must not be taken for failed.
  */
 export async function watchScan(
 	id: string,
@@ -89,8 +106,8 @@ export async function watchScan(
 		if (e.kind === 'draft' || e.kind === 'error') ended = true;
 		onEvent(e);
 	};
-	// The service pings every 5 s: a stream silent for STALL_MS is dead even
-	// when the connection has not noticed, so it is dropped and watched again.
+	// A stream silent for STALL_MS is dead even when the connection has not
+	// noticed, so it is dropped and watched again.
 	const stall = new AbortController();
 	const forward = () => stall.abort();
 	signal.addEventListener('abort', forward, { once: true });
@@ -107,15 +124,18 @@ export async function watchScan(
 			signal: stall.signal
 		});
 		if (res.status === 401) {
-			// Retrying into the 401 would loop: end the watch.
+			// Retrying into the 401 would loop, and any reason reported would
+			// fail a job that runs on: the watch just ends.
 			void redirectSignedOut();
-			return emit({ kind: 'error', reason: 'refused' });
+			return;
 		}
-		if (res.status === 404) return emit({ kind: 'error', reason: 'gone' });
+		if (res.status === 404 || res.status === 403) return emit({ kind: 'error', reason: 'gone' });
 		if (!res.ok) {
-			// Only a transient status is worth another watch.
-			const transient = [408, 429, 502, 503, 504].includes(res.status);
-			return emit({ kind: 'error', reason: transient ? 'connection-lost' : 'refused' });
+			// A transient status is worth another watch: any 5xx (a proxy's
+			// 520 too) says nothing about the job, which runs on. `refused`
+			// is the model's own word, never a status's.
+			const transient = res.status >= 500 || [408, 429].includes(res.status);
+			return emit({ kind: 'error', reason: transient ? 'connection-lost' : 'unknown' });
 		}
 		if (!res.body) return emit({ kind: 'error', reason: 'connection-lost' });
 		const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -171,21 +191,19 @@ export function listScans(): Promise<ScanJob[]> {
 }
 
 /** Per mode whether a scan would start now: `own` while one of the member's runs. */
-export type ScanRoom = Record<'photo' | 'text', 'free' | 'own' | 'full'>;
+export type ScanRoom = Record<ScanMode, 'free' | 'own' | 'full'>;
 
 export function scanRoom(): Promise<ScanRoom> {
 	return api<ScanRoom>('/recipe-drafts/scans/room');
 }
 
 /** The job's photos in order, ready for the editor's queue. */
-export function scanPhotos(job: ScanJob): Promise<File[]> {
+export function scanPhotos(job: ScanJob, signal?: AbortSignal): Promise<File[]> {
 	return Promise.all(
 		Array.from({ length: job.photos }, async (_, n) => {
 			const res = await fetch(
 				`${BASE}/recipe-drafts/scans/${encodeURIComponent(job.id)}/photos/${n}`,
-				{
-					credentials: 'same-origin'
-				}
+				{ credentials: 'same-origin', signal }
 			);
 			if (res.status === 401) void redirectSignedOut();
 			if (!res.ok) throw new Error(`scan photo ${res.status}`);
@@ -195,6 +213,11 @@ export function scanPhotos(job: ScanJob): Promise<File[]> {
 			});
 		})
 	);
+}
+
+/** The job's result is on the member's screen: no push for it. */
+export function seeScan(id: string): Promise<void> {
+	return api<void>(`/recipe-drafts/scans/${encodeURIComponent(id)}/seen`, { method: 'POST' });
 }
 
 export function discardScan(id: string): Promise<void> {

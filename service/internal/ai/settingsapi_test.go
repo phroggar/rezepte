@@ -111,66 +111,68 @@ func TestOwnerReadsWithoutKey(t *testing.T) {
 	}
 	got := decode(t, rec)
 	text, _ := got["text"].(map[string]any)
-	want := map[string]any{"name": "Qwen lokal", "baseUrl": "http://box:11434/v1", "model": "qwen3", "keySet": true}
+	want := map[string]any{"name": "Qwen lokal", "displayName": "Qwen lokal", "set": true, "baseUrl": "http://box:11434/v1", "model": "qwen3", "keySet": true}
 	for k, v := range want {
 		if text[k] != v {
 			t.Errorf("text.%s = %v, want %v", k, text[k], v)
 		}
 	}
 	image, _ := got["image"].(map[string]any)
-	if image["keySet"] != false || image["baseUrl"] != "" {
+	if image["keySet"] != false || image["baseUrl"] != "" || image["set"] != false || image["displayName"] != "" {
 		t.Errorf("image = %v", image)
+	}
+	if got["textFrom"] != "text" {
+		t.Errorf("textFrom = %v", got["textFrom"])
+	}
+}
+
+// Text mode goes to the text model, else the image model, else nowhere;
+// a model without a name is shown by its ID.
+func TestOwnerSeesWhereTextGoes(t *testing.T) {
+	e := newAPI(t)
+	if got := decode(t, e.do("GET", aiPath, "", e.owner, "")); got["textFrom"] != "none" {
+		t.Fatalf("no model: %v", got["textFrom"])
+	}
+	e.do("PUT", aiPath+"/image", `{"baseUrl":"http://box:11434/v1","model":"llava"}`, e.owner, "")
+	got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
+	if got["textFrom"] != "image" || got["image"].(map[string]any)["displayName"] != "llava" {
+		t.Fatalf("image alone: %v", got)
 	}
 }
 
 func TestOwnerOnly(t *testing.T) {
 	e := newAPI(t)
-	for _, c := range []*http.Cookie{e.admin, e.mem} {
-		for _, m := range []string{"GET", "PUT", "DELETE"} {
-			p := aiPath
-			if m != "GET" {
-				p += "/text"
+	const body = `{"baseUrl":"http://box:11434/v1","model":"m"}` // both the save's and the test's
+	for _, op := range []struct{ method, path string }{
+		{"GET", aiPath}, {"PUT", aiPath + "/text"}, {"DELETE", aiPath + "/text"}, {"POST", aiPath + "/text/test"},
+	} {
+		for _, c := range []*http.Cookie{e.admin, e.mem} {
+			if rec := e.do(op.method, op.path, body, c, ""); rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s %s: %d", op.method, op.path, c.Value[:4], rec.Code)
 			}
-			if rec := e.do(m, p, textBody, c, ""); rec.Code != http.StatusForbidden {
-				t.Errorf("%s %s: %d", m, c.Value[:4], rec.Code)
-			}
 		}
-	}
-	for _, m := range []string{"GET", "PUT", "DELETE"} {
-		p := aiPath
-		if m != "GET" {
-			p += "/text"
+		if rec := e.do(op.method, op.path, body, nil, e.token); rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s token: %d", op.method, op.path, rec.Code)
 		}
-		if rec := e.do(m, p, textBody, nil, e.token); rec.Code != http.StatusForbidden {
-			t.Errorf("%s token: %d", m, rec.Code)
-		}
-		if rec := e.do(m, p, textBody, nil, ""); rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s anonymous: %d", m, rec.Code)
+		if rec := e.do(op.method, op.path, body, nil, ""); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s anonymous: %d", op.method, op.path, rec.Code)
 		}
 	}
 }
 
-func TestPutKeepsOrClearsKey(t *testing.T) {
+func TestSaveAndTestRefusals(t *testing.T) {
 	e := newAPI(t)
-	e.do("PUT", aiPath+"/image", `{"name":"V","baseUrl":"http://v/v1","model":"m","key":"k"}`, e.owner, "")
-	rec := e.do("PUT", aiPath+"/image", `{"name":"V2","baseUrl":"http://v/v1","model":"m"}`, e.owner, "")
-	if img := decode(t, rec)["image"].(map[string]any); rec.Code != 200 || img["keySet"] != true || img["name"] != "V2" {
-		t.Fatalf("keep: %d %s", rec.Code, rec.Body.String())
-	}
-	rec = e.do("PUT", aiPath+"/image", `{"name":"V2","baseUrl":"http://v/v1","model":"m","key":""}`, e.owner, "")
-	if img := decode(t, rec)["image"].(map[string]any); img["keySet"] != false {
-		t.Fatalf("clear: %s", rec.Body.String())
-	}
-}
-
-func TestPutRefusesBadBaseURL(t *testing.T) {
-	e := newAPI(t)
-	rec := e.do("PUT", aiPath+"/text", `{"baseUrl":"box:11434","model":"m"}`, e.owner, "")
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("%d %s", rec.Code, rec.Body.String())
-	}
-	if rec := e.do("PUT", aiPath+"/nope", textBody, e.owner, ""); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("kind: %d", rec.Code)
+	for name, tc := range map[string]struct{ method, path, body, location string }{
+		"bad base URL":          {"PUT", "/text", `{"baseUrl":"box:11434","model":"m"}`, "body.baseUrl"},
+		"unknown kind":          {"PUT", "/nope", textBody, "path.kind"},
+		"six scans":             {"PUT", "/text", `{"baseUrl":"http://box/v1","model":"m","scans":6}`, "body.scans"},
+		"negative scans":        {"PUT", "/text", `{"baseUrl":"http://box/v1","model":"m","scans":-1}`, "body.scans"},
+		"test of a bad address": {"POST", "/text/test", `{"baseUrl":"ftp://x","model":"m"}`, "body.baseUrl"},
+	} {
+		rec := e.do(tc.method, aiPath+tc.path, tc.body, e.owner, "")
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), tc.location) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
 	}
 }
 

@@ -1,6 +1,31 @@
 package ai
 
-import "time"
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"time"
+)
+
+// No test asks real DNS: every name fails to resolve, and isLocal reads its
+// shape, unless a test resolves names with SetLookup.
+func init() {
+	lookupIP = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no DNS in tests") }
+}
+
+// SetLookup resolves names from hosts for a test and forgets every
+// earlier answer.
+func SetLookup(hosts map[string][]netip.Addr) (restore func()) {
+	old := lookupIP
+	lookupIP = func(_ context.Context, h string) ([]netip.Addr, error) {
+		if ips, ok := hosts[h]; ok {
+			return ips, nil
+		}
+		return nil, errors.New("no such host")
+	}
+	localNames.Clear()
+	return func() { lookupIP = old; localNames.Clear() }
+}
 
 // SetPingEvery shortens the watch stream's ping for a test.
 func SetPingEvery(d time.Duration) (restore func()) {
@@ -14,3 +39,20 @@ func (js *Jobs) Wait() { js.wg.Wait() }
 
 // SetPushAfter replaces the push grace timer: after gets each pending push.
 func (js *Jobs) SetPushAfter(after func(push func())) { js.after = after }
+
+// PingEvery is the watch stream's ping interval.
+func PingEvery() time.Duration { return pingEvery }
+
+// SetFirstByteTimeout shortens the wait for a model's first byte for a test.
+func SetFirstByteTimeout(d time.Duration) (restore func()) {
+	old := firstByteTimeout
+	firstByteTimeout = d
+	return func() { firstByteTimeout = old }
+}
+
+// ModelKey is the key job id still holds for its model.
+func (js *Jobs) ModelKey(id string) string {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	return js.jobs[id].in.Model.Key
+}

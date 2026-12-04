@@ -52,6 +52,27 @@ test('reads request bodies and query parameters into rules by operation and path
 	});
 });
 
+test('reads a multipart form as a body', () => {
+	const form = {
+		type: 'object',
+		properties: {
+			text: { type: 'string', maxLength: 9 },
+			photo: { type: 'array', maxItems: 4, items: { type: 'string', format: 'binary' } }
+		}
+	};
+	const doc = {
+		paths: {
+			'/scans': {
+				post: {
+					operationId: 'scan',
+					requestBody: { content: { 'multipart/form-data': { schema: form } } }
+				}
+			}
+		}
+	};
+	expect(limitsOf(doc)).toEqual({ scan: { text: { maxLength: 9 }, photo: { maxItems: 4 } } });
+});
+
 test('reads the error codes and refuses a document without them', () => {
 	const doc = (code: unknown) => ({
 		components: { schemas: { ErrorDetail: { properties: { code } } } }

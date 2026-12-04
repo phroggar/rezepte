@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -25,7 +24,6 @@ const (
 	maxScanBody  = 17 << 20
 	maxScanPhoto = 4 << 20
 	maxPages     = 4
-	maxScanText  = 65536
 )
 
 // ScanRequest is the chat turn a scan sends: the prompt, the recognized or
@@ -74,26 +72,39 @@ func NewRun(c *Client, imports *recipeimport.Service) RunFunc {
 		if ctx.Err() != nil {
 			return Outcome{} // deleted or shut down: nobody hears of it
 		}
+		// An answer cut at the provider's length limit is a draft to check,
+		// as one whose fence never closes.
+		cut := errors.Is(err, ErrCut)
+		if cut {
+			err = nil
+		}
 		var res recipeimport.Result
 		if err == nil {
 			res, err = imports.FromText(ctx, answer)
+			res.Draft.Cut = res.Draft.Cut || cut
 		}
 		var out Outcome
 		if err == nil {
 			out.Title = res.Draft.Recipe.Title
 			out.Draft, err = json.Marshal(recipeimport.DraftBody(res, imports))
 		}
-		status := 0
-		var pe *ProviderError
-		if errors.As(err, &pe) {
-			status = pe.Status
-		}
 		if err != nil {
 			out = Outcome{Reason: scanReason(err)}
 		}
-		slog.Info("ai: scan ended", "mode", in.Mode, "status", status, "reason", out.Reason)
+		logEnd("ai: scan ended", err, "mode", in.Mode, "reason", out.Reason)
 		return out
 	}
+}
+
+// logEnd logs a request to the model: an unreachable or timed-out one at
+// Warn with its cause, anything else at Info with the provider's status.
+func logEnd(msg string, err error, attrs ...any) {
+	attrs = append(attrs, "status", providerStatus(err))
+	if c := cause(err); c != "" {
+		slog.Warn(msg, append(attrs, "err", c)...)
+		return
+	}
+	slog.Info(msg, attrs...)
 }
 
 // scanReason is the reason code a member sees for err.
@@ -116,7 +127,7 @@ func scanReason(err error) string {
 
 type scanForm struct {
 	Mode  string          `form:"mode" required:"false" doc:"photo sends the photos to the image model, text sends only text"`
-	Text  string          `form:"text" required:"false" doc:"The recognized text of every page, or the member's own text, at most 65,536 characters; required in text mode"`
+	Text  string          `form:"text" required:"false" maxLength:"65536" doc:"The recognized text of every page, or the member's own text, at most 65,536 characters; required in text mode"`
 	Photo []huma.FormFile `form:"photo" required:"false" doc:"1 to 4 pages in order, JPEG, PNG or WebP, each at most 4 MiB; text mode only keeps them and takes none for text alone"`
 	// One per photo, in order, or none at all. Never empty: huma reads a
 	// form field whose first value is empty as absent.
@@ -144,8 +155,10 @@ type ScanRoom struct {
 
 type scanRoomOutput struct{ Body ScanRoom }
 
+// errBusy answers ErrBusy, for a scan and a list write alike: both count
+// on the model's limit.
 func errBusy() error {
-	return huma.Error429TooManyRequests("a scan of yours runs, or as many as the instance allows in this mode")
+	return huma.Error429TooManyRequests("you, or the instance, run as much on this AI model as it allows")
 }
 
 type scanID struct {
@@ -179,9 +192,9 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		Middlewares: huma.Middlewares{image.LimitBody(api, "body.photo", maxScanBody)},
 		Errors:      []int{401, 403, 413, 422, 429},
 	}, func(ctx context.Context, in *startScanInput) (*startScanOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		f := in.RawBody.Data()
 		defer func() {
@@ -198,13 +211,13 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		}
 		mode := Mode(f.Mode)
 		m, ok := s.For(mode)
-		switch n := utf8.RuneCountInString(f.Text); {
+		resolveLocal(m.BaseURL) // the job's model says local as its address does now
+		// The text's length is the schema's to check (maxLength).
+		switch {
 		case !ok || (mode != ModePhoto && mode != ModeText):
 			return nil, refused("body.mode", problem.NotOneOf, 0)
 		case mode == ModeText && strings.TrimSpace(f.Text) == "":
 			return nil, refused("body.text", problem.Required, 0)
-		case n > maxScanText:
-			return nil, refused("body.text", problem.TooLong, maxScanText)
 		case len(f.Photo) == 0 && mode == ModePhoto:
 			return nil, refused("body.photo", problem.Required, 0)
 		case len(f.Photo) > maxPages:
@@ -261,6 +274,10 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		}
 		return &startScanOutput{Body: ScanStarted{ID: id}}, nil
 	})
+	// huma reads no constraint tag on a file field: the page limit reaches
+	// the schema, and the browser's tray, from here.
+	form := api.OpenAPI().Paths["/api/v1/recipe-drafts/scans"].Post.RequestBody.Content["multipart/form-data"].Schema
+	form.Properties["photo"].MaxItems = new(maxPages)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-recipe-scans", Method: http.MethodGet, Path: "/api/v1/recipe-drafts/scans",
@@ -357,6 +374,22 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(p.Data)
 		}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "see-recipe-scan", Method: http.MethodPost, Path: "/api/v1/recipe-drafts/scans/{id}/seen",
+		Summary: "Say a scan's result is on your screen", Tags: []string{"recipes"},
+		Description: "The scan stays until it is taken or deleted, and its push is not sent.",
+		Security:    auth.SessionSecurity, DefaultStatus: http.StatusNoContent, Errors: []int{401, 403, 404},
+	}, func(ctx context.Context, in *scanID) (*struct{}, error) {
+		uid, err := auth.CurrentUserID(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !jobs.Seen(uid, in.ID) {
+			return nil, huma.Error404NotFound("scan not found")
+		}
+		return &struct{}{}, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -12,9 +12,10 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -26,13 +27,53 @@ var (
 	ErrTimeout     = errors.New("the model stopped answering")
 	ErrTooLong     = errors.New("the model's answer is too long")
 	ErrEmpty       = errors.New("the model answered nothing")
+	// ErrCut comes with the text so far when the provider ended the answer
+	// at its length limit (finish_reason "length").
+	ErrCut = errors.New("the model's answer was cut at its length limit")
 )
 
-// ProviderError is a 4xx or 5xx answer, wrapped in ErrRefused.
+// ProviderError is a 4xx or 5xx answer, wrapped in ErrRefused, or in
+// ErrUnreachable for a status worth a retry (retryable).
 type ProviderError struct {
 	// Status is 0 for an error sent inside a stream that began with 200.
 	Status  int
 	Message string
+}
+
+// providerStatus is the provider's HTTP status in err, 0 for none.
+func providerStatus(err error) int {
+	var pe *ProviderError
+	if errors.As(err, &pe) {
+		return pe.Status
+	}
+	return 0
+}
+
+// retryable reports a provider status that says "not now" rather than
+// "never": a timeout, a rate limit or the provider's own fault.
+func retryable(status int) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500
+}
+
+// cause is the reason behind an unreachable or timed-out request without
+// the sentinel's words, "" for any other error: a provider's message may
+// quote the prompt, so it never reaches the log this way.
+func cause(err error) string {
+	if (!errors.Is(err, ErrUnreachable) && !errors.Is(err, ErrTimeout)) || errors.As(err, new(*ProviderError)) {
+		return ""
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	msg := err.Error()
+	for _, s := range []error{ErrUnreachable, ErrTimeout} {
+		msg = strings.TrimPrefix(msg, s.Error()+": ")
+	}
+	if r := []rune(msg); len(r) > maxMessage {
+		msg = string(r[:maxMessage])
+	}
+	return msg
 }
 
 func (e *ProviderError) Error() string {
@@ -54,7 +95,15 @@ var (
 
 // awsMetadataV6 is the EC2 metadata service's IPv6 address: not link-local,
 // but as much a cloud metadata endpoint as 169.254.169.254.
-var awsMetadataV6 = net.ParseIP("fd00:ec2::254")
+var awsMetadataV6 = netip.MustParseAddr("fd00:ec2::254")
+
+// refusedAddr reports whether the client never dials ip: a link-local
+// address (cloud metadata) or awsMetadataV6. isLocal asks it first, so a
+// refused address never reads as the owner's network.
+func refusedAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip == awsMetadataV6
+}
 
 const (
 	maxAnswer  = 64 << 10
@@ -85,7 +134,8 @@ type Client struct {
 }
 
 // optional are request fields a provider may refuse: a 400 that names one
-// drops it for that base URL and model until a restart.
+// (or a 422, as some providers answer) drops it for that base URL and model
+// until a restart.
 var optional = []string{"reasoning_effort", "temperature"}
 
 // NewClient returns a client that uses no proxy, follows no redirect and
@@ -107,7 +157,7 @@ func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return fmt.Errorf("split %q: %w", address, err)
 	}
-	if ip := net.ParseIP(host); ip == nil || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.Equal(awsMetadataV6) {
+	if ip, err := netip.ParseAddr(host); err != nil || refusedAddr(ip) {
 		return fmt.Errorf("refusing link-local address %s", host)
 	}
 	return nil
@@ -139,17 +189,44 @@ type chatRequest struct {
 type chatChunk struct {
 	Choices []struct {
 		Delta struct {
-			Content          string `json:"content"`
-			Reasoning        string `json:"reasoning"`
-			ReasoningContent string `json:"reasoning_content"`
+			Content chunkContent `json:"content"`
 		} `json:"delta"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Error json.RawMessage `json:"error"`
 }
 
+// chunkContent is a delta's content: a string, or (Mistral) a list of
+// parts of which only the text ones count.
+type chunkContent string
+
+func (c *chunkContent) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*c = chunkContent(s)
+		return nil
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(b, &parts); err != nil {
+		return fmt.Errorf("delta content: %w", err)
+	}
+	var out strings.Builder
+	for _, p := range parts {
+		if p.Type == "text" {
+			out.WriteString(p.Text)
+		}
+	}
+	*c = chunkContent(out.String())
+	return nil
+}
+
 // Stream sends req to m and reads the streamed answer. It returns the whole
 // content with a leading <think> block stripped and calls onDelta per content
-// chunk after stripping. Reasoning deltas are dropped.
+// chunk after stripping. Reasoning deltas are dropped. An answer the
+// provider cut at its length limit returns its text together with ErrCut.
 func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(string)) (string, error) {
 	key := m.BaseURL + "\x00" + m.ModelID
 	for {
@@ -170,10 +247,11 @@ func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(
 	}
 }
 
-// refusedField names the optional field a 400 complains about, if it was sent.
+// refusedField names the optional field a 400 or 422 complains about, if it
+// was sent.
 func refusedField(err error, skip map[string]bool) string {
 	var pe *ProviderError
-	if !errors.As(err, &pe) || pe.Status != http.StatusBadRequest {
+	if !errors.As(err, &pe) || (pe.Status != http.StatusBadRequest && pe.Status != http.StatusUnprocessableEntity) {
 		return ""
 	}
 	for _, f := range optional {
@@ -191,10 +269,9 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 	}
 	// One timer is both deadlines: it starts at firstByteTimeout and every
 	// read of the body resets it to idleTimeout.
-	rctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var timedOut atomic.Bool
-	timeout := func() { timedOut.Store(true); cancel() }
+	rctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	timeout := func() { cancel(ErrTimeout) }
 	timer := time.AfterFunc(firstByteTimeout, timeout)
 	defer timer.Stop()
 	total := time.AfterFunc(streamTimeout, timeout)
@@ -203,7 +280,7 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 		if ctx.Err() != nil {
 			return fmt.Errorf("ai stream: %w", ctx.Err())
 		}
-		if timedOut.Load() {
+		if errors.Is(context.Cause(rctx), ErrTimeout) {
 			// not %w: a timeout must not read as the caller's context.Canceled
 			return fmt.Errorf("%w: %s", ErrTimeout, err.Error())
 		}
@@ -221,6 +298,13 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 	}
 	resp, err := c.http.Do(hreq)
 	if err != nil {
+		// The error names the URL, which goes to the log: a query may hold a
+		// secret some provider takes there.
+		if ue, ok := errors.AsType[*url.Error](err); ok {
+			if before, _, found := strings.Cut(ue.URL, "?"); found {
+				ue.URL = before + "?…"
+			}
+		}
 		return "", fail(err, ErrUnreachable)
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -230,10 +314,15 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 	r := &resetReader{r: resp.Body, timer: timer}
 	if resp.StatusCode >= 400 {
 		raw, _ := io.ReadAll(io.LimitReader(r, 64<<10))
-		return "", fmt.Errorf("%w: %w", ErrRefused, providerError(resp.StatusCode, raw))
+		sentinel := ErrRefused
+		if retryable(resp.StatusCode) {
+			sentinel = ErrUnreachable
+		}
+		return "", fmt.Errorf("%w: %w", sentinel, providerError(resp.StatusCode, raw))
 	}
 
 	var t thinkFilter
+	cut := false
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxRaw)
 	for sc.Scan() {
@@ -251,7 +340,8 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 		}
 		var text string
 		for _, ch := range chunk.Choices {
-			text += ch.Delta.Content
+			text += string(ch.Delta.Content)
+			cut = cut || ch.FinishReason == "length"
 		}
 		d, err := t.add(text)
 		if err != nil {
@@ -272,6 +362,9 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 	}
 	if t.text() == "" {
 		return "", ErrEmpty
+	}
+	if cut {
+		return t.text(), ErrCut
 	}
 	return t.text(), nil
 }

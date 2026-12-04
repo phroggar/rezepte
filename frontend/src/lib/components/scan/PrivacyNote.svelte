@@ -1,9 +1,29 @@
+<script lang="ts" module>
+	import type { ScanMode } from '#lib/api/scan.js';
+	import type { AiModelName } from '#lib/api/settings.js';
+	import { m } from '#lib/paraglide/messages.js';
+
+	type Served = { mode: ScanMode; model: AiModelName };
+
+	/** The line itself, for a mark that says it only to screen readers. */
+	export function privacyLine(
+		{ mode, model }: { mode: ScanMode; model: Pick<AiModelName, 'local'> },
+		alone = false
+	) {
+		if (alone) return model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud();
+		return model.local
+			? mode === 'text'
+				? m.scan_privacy_text_local()
+				: m.scan_privacy_photo_local()
+			: mode === 'text'
+				? m.scan_privacy_text_cloud()
+				: m.scan_privacy_photo_cloud();
+	}
+</script>
+
 <script lang="ts">
 	import Cloud from '@lucide/svelte/icons/cloud';
 	import Lock from '@lucide/svelte/icons/lock';
-	import { m } from '#lib/paraglide/messages.js';
-
-	type Served = { mode: 'photo' | 'text'; model: { name: string; local: boolean } };
 
 	// Whether what a scan sends leaves the owner's network, in one quiet line
 	// under the choice that decides it. It never names the model: its chip or
@@ -21,16 +41,7 @@
 
 	const Icon = $derived(model.local ? Lock : Cloud);
 
-	function line({ mode, model }: Served) {
-		if (alone) return model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud();
-		return model.local
-			? mode === 'text'
-				? m.scan_privacy_text_local()
-				: m.scan_privacy_photo_local()
-			: mode === 'text'
-				? m.scan_privacy_text_cloud()
-				: m.scan_privacy_photo_cloud();
-	}
+	const line = (served: Served) => privacyLine(served, alone);
 </script>
 
 <p class="flex items-start gap-2 px-0.5 text-caption text-pretty text-text-muted">

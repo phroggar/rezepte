@@ -3,14 +3,19 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 )
 
 // ErrInvalidBaseURL means a base URL is not an http or https address.
@@ -41,6 +46,22 @@ const (
 // Model is one configured endpoint. Key never leaves the service.
 type Model struct {
 	Name, BaseURL, Key, ModelID string
+	// Scans is how many scans may run at once on this model across the
+	// instance; 0 follows the address (ScansAtOnce).
+	Scans int
+}
+
+// ScansAtOnce is the model's limit: the owner's, or one on the owner's own
+// network, where a small machine serves one scan at a time, and three in
+// the cloud.
+func (m Model) ScansAtOnce() int {
+	if m.Scans > 0 {
+		return m.Scans
+	}
+	if isLocal(m.BaseURL) {
+		return 1
+	}
+	return 3
 }
 
 // Set reports whether the model is usable.
@@ -60,47 +81,59 @@ func (s Settings) Of(kind Kind) Model {
 // AIModelName is a model as members see it: its name only.
 type AIModelName struct { //nolint:revive // the prefix is the API schema name, apart from Model
 	Name  string `json:"name"`
-	Local bool   `json:"local" doc:"True when the model runs on the owner's own network: a loopback or private address, a host without a dot, or a .local name"`
+	Local bool   `json:"local" doc:"True when the model runs on the owner's own network: its address, or the one its name resolves to, is loopback or private; a name that does not resolve counts when it has no dot or a home suffix such as .local"`
 }
 
 // AIAvailability is which scan modes work, by the model each would use.
 type AIAvailability struct { //nolint:revive // the prefix is the API schema name
-	Text  *AIModelName `json:"text" doc:"The model text mode would use; null when none is set up"`
-	Image *AIModelName `json:"image" doc:"The photo model; null when none is set up"`
+	Text  recipe.OrNull[AIModelName] `json:"text" doc:"The model text mode would use; null when none is set up"`
+	Image recipe.OrNull[AIModelName] `json:"image" doc:"The photo model; null when none is set up"`
 }
 
 // For returns the model a mode uses: photo needs the image model, text
 // prefers the text model and falls back to the image model.
 func (s Settings) For(mode Mode) (Model, bool) {
-	if mode == ModeText && s.Text.Set() {
-		return s.Text, true
-	}
-	if s.Image.Set() {
-		return s.Image, true
+	if m := s.Of(s.kindFor(mode)); m.Set() {
+		return m, true
 	}
 	return Model{}, false
+}
+
+// kindFor is the model a scan in mode goes to: the text model for text
+// while one is set, the image model otherwise.
+func (s Settings) kindFor(mode Mode) Kind {
+	if mode == ModeText && s.Text.Set() {
+		return KindText
+	}
+	return KindImage
+}
+
+// Named is the model as members see it: its name, else its ID.
+func (m Model) Named() AIModelName {
+	return AIModelName{Name: cmp.Or(m.Name, m.ModelID), Local: isLocal(m.BaseURL)}
 }
 
 // Available is the settings as members may see them.
 func (s Settings) Available() AIAvailability {
 	var a AIAvailability
-	name := func(m Model) *AIModelName {
-		n := &AIModelName{Name: m.Name, Local: isLocal(m.BaseURL)}
-		if n.Name == "" {
-			n.Name = m.ModelID
-		}
-		return n
-	}
 	if m, ok := s.For(ModeText); ok {
-		a.Text = name(m)
+		n := m.Named()
+		a.Text.V = &n
 	}
 	if s.Image.Set() {
-		a.Image = name(s.Image)
+		n := s.Image.Named()
+		a.Image.V = &n
 	}
 	return a
 }
 
-// isLocal reports whether the base URL points at the owner's own network.
+// isLocal reports whether the base URL points at the owner's own network:
+// an address, or a name resolving only to addresses, that are loopback,
+// private (ULA included) or CGNAT and that the client does not refuse
+// (refusedAddr). A name that does not resolve falls back to its shape: no
+// dot, or a home suffix such as .local. A name's answer is kept until
+// resolveLocal asks again, at a save, a test and a scan's start, so no
+// settings read waits for DNS twice.
 func isLocal(base string) bool {
 	u, err := url.Parse(base)
 	if err != nil {
@@ -108,9 +141,54 @@ func isLocal(base string) bool {
 	}
 	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if ip, err := netip.ParseAddr(h); err == nil {
-		ip = ip.Unmap()
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip)
+		return localAddr(ip)
 	}
+	if v, ok := localNames.Load(h); ok {
+		return v.(bool)
+	}
+	return resolveHost(h)
+}
+
+// resolveLocal resolves the base URL's host anew for isLocal.
+func resolveLocal(base string) {
+	if u, err := url.Parse(base); err == nil {
+		resolveHost(strings.TrimSuffix(strings.ToLower(u.Hostname()), "."))
+	}
+}
+
+// localNames holds each host name's last answer of resolveHost.
+var localNames sync.Map
+
+// lookupIP resolves a host name; tests replace it.
+var lookupIP = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+func resolveHost(h string) bool {
+	if _, err := netip.ParseAddr(h); err == nil || h == "" {
+		return false // an address needs no resolving
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	ips, err := lookupIP(ctx, h)
+	local := err == nil && len(ips) > 0
+	for _, ip := range ips {
+		local = local && localAddr(ip)
+	}
+	if err != nil || len(ips) == 0 {
+		local = localShape(h)
+	}
+	localNames.Store(h, local)
+	return local
+}
+
+func localAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return !refusedAddr(ip) && (ip.IsLoopback() || ip.IsPrivate() || cgnat.Contains(ip))
+}
+
+// localShape is isLocal for a name that does not resolve.
+func localShape(h string) bool {
 	if !strings.Contains(h, ".") {
 		return true
 	}
@@ -138,8 +216,8 @@ func (s *SettingsService) Get(ctx context.Context) (Settings, error) {
 		return Settings{}, fmt.Errorf("read ai settings: %w", err)
 	}
 	return Settings{
-		Text:  Model{Name: r.AiTextName, BaseURL: r.AiTextBaseUrl, Key: r.AiTextKey, ModelID: r.AiTextModel},
-		Image: Model{Name: r.AiImageName, BaseURL: r.AiImageBaseUrl, Key: r.AiImageKey, ModelID: r.AiImageModel},
+		Text:  Model{Name: r.AiTextName, BaseURL: r.AiTextBaseUrl, Key: r.AiTextKey, ModelID: r.AiTextModel, Scans: int(r.AiTextScans)},
+		Image: Model{Name: r.AiImageName, BaseURL: r.AiImageBaseUrl, Key: r.AiImageKey, ModelID: r.AiImageModel, Scans: int(r.AiImageScans)},
 	}, nil
 }
 
@@ -168,35 +246,71 @@ func endpoint(base, path string) string {
 	return u.String()
 }
 
-// Save stores m as kind. A nil key keeps the stored one, "" clears it.
-func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *string) error {
+// Save stores m as kind. A nil key keeps the stored one, "" clears it; with
+// keyFrom set, a nil key takes keyFrom's stored key instead, so one
+// connection serves both models without the key ever reaching the browser.
+// A stored key goes only to the address it was saved for.
+func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *string, keyFrom Kind) error {
 	base, err := NormalizeBaseURL(m.BaseURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("save %s model: %w", kind, err)
 	}
 	m.BaseURL = base
+	resolveLocal(base)
 	if key != nil {
 		m.Key = *key
 	} else {
-		cur, err := s.Get(ctx)
+		stored, ok, err := s.storedKey(ctx, kind, keyFrom, base)
 		if err != nil {
-			return err
+			return fmt.Errorf("save %s model: %w", kind, err)
 		}
-		stored := cur.Of(kind)
-		if stored.Key != "" && stored.BaseURL != m.BaseURL {
+		if !ok {
 			return fmt.Errorf("save %s model: %w", kind, ErrKeyRequired)
 		}
-		m.Key = stored.Key
+		m.Key = stored
 	}
 	if kind == KindText {
-		err = s.q.UpdateAITextModel(ctx, sqlc.UpdateAITextModelParams{AiTextName: m.Name, AiTextBaseUrl: m.BaseURL, AiTextKey: m.Key, AiTextModel: m.ModelID})
+		err = s.q.UpdateAITextModel(ctx, sqlc.UpdateAITextModelParams{AiTextName: m.Name, AiTextBaseUrl: m.BaseURL, AiTextKey: m.Key, AiTextModel: m.ModelID, AiTextScans: int64(m.Scans)})
 	} else {
-		err = s.q.UpdateAIImageModel(ctx, sqlc.UpdateAIImageModelParams{AiImageName: m.Name, AiImageBaseUrl: m.BaseURL, AiImageKey: m.Key, AiImageModel: m.ModelID})
+		err = s.q.UpdateAIImageModel(ctx, sqlc.UpdateAIImageModelParams{AiImageName: m.Name, AiImageBaseUrl: m.BaseURL, AiImageKey: m.Key, AiImageModel: m.ModelID, AiImageScans: int64(m.Scans)})
 	}
 	if err != nil {
 		return fmt.Errorf("save %s model: %w", kind, err)
 	}
 	return nil
+}
+
+// storedKey is the key stored for kind, or for keyFrom when set, and
+// whether it may go to base: a stored key goes only to the address it was
+// saved for. Save refuses otherwise, RunTest goes without.
+func (s *SettingsService) storedKey(ctx context.Context, kind, keyFrom Kind, base string) (key string, ok bool, err error) {
+	cur, err := s.Get(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	m := cur.Of(cmp.Or(keyFrom, kind))
+	return m.Key, m.Key == "" || m.BaseURL == base, nil
+}
+
+// Limits is the Jobs limit from the settings, read on each call so a saved
+// change counts from the next start: a model allows its ScansAtOnce on the
+// whole instance and to each member alike, a text scan without a text
+// model counting on the image model. Without a model, or when the
+// settings cannot be read, DefaultLimits holds.
+func (s *SettingsService) Limits(ctx context.Context) Limits {
+	return func(mode Mode) (model Kind, perUser, total int) {
+		cur, err := s.Get(ctx)
+		if err != nil {
+			return DefaultLimits(mode)
+		}
+		model = cur.kindFor(mode)
+		m := cur.Of(model)
+		if !m.Set() {
+			return DefaultLimits(mode)
+		}
+		n := m.ScansAtOnce()
+		return model, n, n
+	}
 }
 
 // Clear resets one model.

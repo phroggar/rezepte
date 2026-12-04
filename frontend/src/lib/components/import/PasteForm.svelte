@@ -19,12 +19,12 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
-	import Cloud from '@lucide/svelte/icons/cloud';
-	import Lock from '@lucide/svelte/icons/lock';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
 	import type { AiText } from '#lib/components/import/ai-text.svelte.js';
+	import AiPlace from '#lib/components/scan/AiPlace.svelte';
 	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
+	import { privacyLine } from '#lib/components/scan/PrivacyNote.svelte';
 	import Switch from '#lib/components/ui/Switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -136,7 +136,6 @@
 
 <!-- The AI's switch in the field's foot, where the text goes beside it. -->
 {#snippet aiSwitch(model: { local: boolean })}
-	{@const Where = model.local ? Lock : Cloud}
 	{@const on = !!ai?.on}
 	<div class="flex min-h-9 items-center gap-2 text-caption">
 		<Switch
@@ -156,16 +155,11 @@
 		>
 			<AiSparkle class="size-3.5 {on ? '' : 'opacity-50 grayscale'}" />{copyAi.switch}
 		</span>
-		<span
-			class="ms-auto flex items-center gap-1 text-text-muted"
-			title={model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}
-		>
-			<Where class="size-3.5" aria-hidden="true" />
-			<span aria-hidden="true">{model.local ? m.scan_model_local() : m.scan_model_cloud()}</span>
-			<span class="sr-only"
-				>{model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}</span
-			>
-		</span>
+		<AiPlace
+			local={model.local}
+			said={privacyLine({ mode: 'text', model }, true)}
+			class="ms-auto text-text-muted"
+		/>
 	</div>
 {/snippet}
 
@@ -235,7 +229,8 @@
 				{disabled}
 				aria-invalid={invalid ? 'true' : undefined}
 				aria-describedby={shown ? `${fieldId}-error` : undefined}
-				style:min-height={sheet && value ? `calc(${rows}lh + 0.875rem)` : undefined}
+				style:min-height={sheet && value ? `min(calc(${rows}lh + 0.875rem), 30svh)` : undefined}
+				style:max-height={sheet && !value ? '30svh' : undefined}
 				class="{sheet && value
 					? 'field-sizing-content resize-none'
 					: 'resize-y'} relative block w-full [scrollbar-gutter:stable] bg-transparent pt-2 pr-2.5 pb-1.5 pl-3.5 text-body-sm outline-none disabled:opacity-60"
@@ -266,7 +261,7 @@
 			     off the button keeps its place. -->
 			<span
 				class="-m-0.5 flex rounded-pill p-0.5 max-md:w-[calc(100%+4px)] {ai.on && canSubmit
-					? 'ai-glow after:inset-0! after:blur-[10px]!'
+					? 'ai-glow [--ai-halo-blur:10px] [--ai-halo-inset:0]'
 					: ''}"
 			>
 				<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">

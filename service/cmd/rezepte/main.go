@@ -273,6 +273,8 @@ func run() error {
 	aiSettings := ai.NewSettings(sqlc.New(conn))
 	// Scans run on ctx, never on a request's: a member may leave the page.
 	scans := ai.NewJobs(ctx, ai.NewRun(aiClient, imports))
+	// Each model's scans at once, as the owner set them, read at every start.
+	scans.SetLimits(aiSettings.Limits(ctx))
 	// A scan its member has not taken 10 s after it ended pushes them.
 	scans.OnDone(notifications.ScanFinished)
 	// One tick sweeps expired shares, finished scans and unclaimed comment
@@ -374,7 +376,7 @@ func run() error {
 	ai.RegisterTest(srv.API(), aiSettings, aiClient)
 	ai.RegisterInstructions(srv.API())
 	ai.RegisterScans(srv.API(), scans, aiSettings, images)
-	ai.RegisterListWrites(srv.API(), aiSettings, aiClient, shoppingSvc)
+	ai.RegisterListWrites(srv.API(), scans, aiSettings, aiClient, shoppingSvc)
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)
 	share.RegisterPublic(srv.API(), shares, recipes, images, avatars)

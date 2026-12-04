@@ -4,11 +4,10 @@
  * JPEG of quality 0.85.
  */
 
+import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from '#lib/api/recipes.js';
+
 const LONG_EDGE = 1600;
 const QUALITY = 0.85;
-/** The gallery's own cap, `image.MaxUploadBytes` in the service. */
-const GALLERY_MAX_BYTES = 10 * 1024 * 1024;
-const GALLERY_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** unreadable: the browser cannot decode the file; too-large: it cannot scale it down. */
 export class PhotoError extends Error {
@@ -26,16 +25,21 @@ export function decodeFailure(
 	size: { width: number; height: number } | null,
 	bytes: number
 ): PhotoError['reason'] {
-	const big = size ? size.width * size.height > BIG_PIXELS : bytes > GALLERY_MAX_BYTES;
+	const big = size ? size.width * size.height > BIG_PIXELS : bytes > MAX_IMAGE_BYTES;
 	return big ? 'too-large' : 'unreadable';
 }
 
-/** The photo's upright size, read from its header without decoding all of it. */
-async function probe(file: File): Promise<{ width: number; height: number } | null> {
-	const url = URL.createObjectURL(file);
+/** A page's size in pixels and its width over its height, read once. */
+export type PageSize = { width: number; height: number; ratio: number };
+
+/** The photo's upright size, the one way it is read. */
+async function probe(photo: Blob): Promise<{ width: number; height: number } | null> {
+	const url = URL.createObjectURL(photo);
 	try {
 		const img = new Image();
 		img.src = url;
+		// The load event, not decode(): a 48 MP photo's header is enough, and
+		// iOS fails to decode one whole.
 		await new Promise((resolve, reject) => {
 			img.onload = resolve;
 			img.onerror = reject;
@@ -48,19 +52,13 @@ async function probe(file: File): Promise<{ width: number; height: number } | nu
 	}
 }
 
-/** A prepared photo's width over its height, for one read back from a job; 3/4 if unreadable. */
-export async function shape(photo: Blob): Promise<number> {
-	try {
-		const bitmap = await createImageBitmap(photo);
-		const ratio = bitmap.width / bitmap.height;
-		bitmap.close();
-		return ratio || 3 / 4;
-	} catch {
-		return 3 / 4;
-	}
+/** The size of a photo read back from a job; a 3:4 page if unreadable. */
+export async function shape(photo: Blob): Promise<PageSize> {
+	const size = (await probe(photo)) ?? { width: 3, height: 4 };
+	return { ...size, ratio: size.width / size.height };
 }
 
-export async function prepare(file: File): Promise<{ upload: Blob; ratio: number }> {
+export async function prepare(file: File): Promise<{ upload: Blob } & PageSize> {
 	// Decoding a 48 MP photo at full size fails on iOS: decode it straight
 	// at the size the upload keeps.
 	const size = await probe(file);
@@ -85,7 +83,7 @@ export async function prepare(file: File): Promise<{ upload: Blob; ratio: number
 		const width = Math.max(1, Math.round(bitmap.width * scale));
 		const height = Math.max(1, Math.round(bitmap.height * scale));
 		const upload = await encode(bitmap, width, height);
-		return { upload, ratio: width / height };
+		return { upload, width, height, ratio: width / height };
 	} catch {
 		// A canvas over the device's limits (a 48 MP photo on iOS) fails here.
 		throw new PhotoError('too-large');
@@ -130,7 +128,7 @@ function draw(
  * never lost.
  */
 export function galleryFile(file: File, prepared: Blob): File {
-	if (GALLERY_TYPES.includes(file.type) && file.size <= GALLERY_MAX_BYTES) return file;
+	if (ACCEPTED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_IMAGE_BYTES) return file;
 	const name = file.name.replace(/\.[^.]*$/, '') + '.jpg';
 	return new File([prepared], name, { type: 'image/jpeg' });
 }

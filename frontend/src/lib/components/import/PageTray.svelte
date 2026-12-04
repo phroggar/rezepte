@@ -124,7 +124,7 @@
 						src={page.preview}
 						alt={pageName(page, index)}
 						draggable="false"
-						class="absolute inset-0 size-full [-webkit-user-drag:none] max-md:object-[50%_40%] {whole
+						class="absolute inset-0 size-full object-[50%_40%] [-webkit-user-drag:none] {whole
 							? 'object-contain'
 							: 'object-cover'}"
 						style:object-position={!whole && page.region ? regionFocus(page.region) : undefined}
@@ -135,7 +135,7 @@
 					{@render open(page, index)}
 					<span
 						aria-hidden="true"
-						class="pointer-events-none absolute top-2 left-2 grid size-7 place-items-center rounded-full bg-surface/90 text-caption font-bold text-text tabular-nums shadow-card"
+						class="pointer-events-none absolute top-2 left-2 grid size-7 place-items-center rounded-full bg-surface text-caption font-bold text-text tabular-nums shadow-card"
 						>{index + 1}</span
 					>
 					{@render remove(page, index)}

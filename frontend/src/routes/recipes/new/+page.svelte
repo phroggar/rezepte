@@ -18,6 +18,7 @@
 	import { refusalOr } from '#lib/recipe/access.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { takeDraft, type ImportedDraft } from '#lib/recipe/draft.js';
+	import { scanJobs } from '#lib/scan/jobs.svelte.js';
 	import { resolvePhotos, type QueuedPhoto } from '#lib/recipe/step-photos.js';
 
 	// `?title=` prefills the title and nothing else, for "Als neues Rezept" on
@@ -40,7 +41,13 @@
 		);
 	}
 
-	function announce(draft: ImportedDraft | null) {
+	/**
+	 * The editor has the draft: a scan's job leaves the service only now.
+	 * A draft the leave guard dropped ("Keep editing") never gets here, and
+	 * its scan stays in the capsule.
+	 */
+	function taken(draft: ImportedDraft | null) {
+		if (draft?.scan) scanJobs.discard(draft.scan);
 		if (draft?.photoFailed) toast.error(m.import_photo_failed());
 		if (draft?.draft.truncated) toast(m.import_truncated());
 		if (draft?.draft.cut) toast(m.import_cut());
@@ -49,7 +56,7 @@
 	const first = takeDraft();
 	let imported = $state.raw(first);
 	let initial = $state.raw(startFrom(first));
-	onMount(() => announce(first));
+	onMount(() => taken(first));
 
 	// An import started while this page is open (palette, top bar) arrives
 	// by a navigation to the same URL, which keeps the page: take it then and
@@ -59,7 +66,7 @@
 		if (!next) return;
 		imported = next;
 		initial = startFrom(next);
-		announce(next);
+		taken(next);
 	});
 
 	// Set when the links could not be set: the save opens the new recipe's editor.

@@ -30,7 +30,7 @@
 		sweeping,
 		looking = false,
 		top = false,
-		ratio = $bindable(3 / 4),
+		ratio = 3 / 4,
 		class: className = '',
 		corner
 	}: {
@@ -50,7 +50,7 @@
 		looking?: boolean;
 		/** The page at the frame's top, not its middle: a card rising from below covers the blur first. */
 		top?: boolean;
-		/** The photo's width over its height, once loaded. */
+		/** The photo's width over its height, as the page knows it. */
 		ratio?: number;
 		class?: string;
 		/** Lies over the frame's top right corner (a size switch). */
@@ -139,10 +139,6 @@
 						{src}
 						alt={m.scan_page({ number })}
 						class="block size-full rounded-sm object-cover"
-						onload={(e) => {
-							const img = e.currentTarget as HTMLImageElement;
-							ratio = img.naturalWidth / img.naturalHeight || 3 / 4;
-						}}
 					/>
 					{#if region}
 						<RegionVeil {region} {ratio} />

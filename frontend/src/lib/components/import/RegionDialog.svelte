@@ -124,7 +124,7 @@
 		else said = regionOf(view, frame, ratio);
 	}
 
-	// --- Pointer: one finger pans, two pinch, an edge or a corner moves the frame.
+	// One finger pans, two pinch, an edge or a corner moves the frame.
 	type Point = { x: number; y: number };
 	const pointers = new SvelteMap<number, Point>();
 	let gesture:
@@ -257,7 +257,7 @@
 		return () => node.removeEventListener('wheel', on);
 	};
 
-	// --- Keys: arrows pan, + and - zoom; on an edge, Shift and the arrows
+	// Arrows pan, + and - zoom; on an edge, Shift and the arrows
 	// along it move it, as do the arrows alone (it is a slider).
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 	const ARROWS: Record<string, [number, number]> = {
@@ -334,32 +334,19 @@
 	// The handles: a bar on each edge's middle and a bracket at each corner,
 	// each inside a hit area at least 44px across.
 	const HIT = 44;
-	const edges = $derived([
-		{
-			side: 'top' as const,
-			label: m.scan_region_edge_top(),
-			now: pct(current.y),
-			orientation: 'vertical' as const
-		},
-		{
-			side: 'bottom' as const,
-			label: m.scan_region_edge_bottom(),
-			now: pct(current.y + current.h),
-			orientation: 'vertical' as const
-		},
-		{
-			side: 'left' as const,
-			label: m.scan_region_edge_left(),
-			now: pct(current.x),
-			orientation: 'horizontal' as const
-		},
-		{
-			side: 'right' as const,
-			label: m.scan_region_edge_right(),
-			now: pct(current.x + current.w),
-			orientation: 'horizontal' as const
-		}
-	]);
+	const edges = $derived(
+		(['top', 'bottom', 'left', 'right'] as const).map((side) => {
+			const [label, at] = (
+				{
+					top: [m.scan_region_edge_top, current.y],
+					bottom: [m.scan_region_edge_bottom, current.y + current.h],
+					left: [m.scan_region_edge_left, current.x],
+					right: [m.scan_region_edge_right, current.x + current.w]
+				} as const
+			)[side];
+			return { side, label: label(), now: pct(at), across: side === 'top' || side === 'bottom' };
+		})
+	);
 	function edgeBox(side: keyof Edges) {
 		const { l, t, w, h } = frame;
 		// Along the edge, the corners' hit areas take its ends.
@@ -401,10 +388,10 @@
 
 <!-- Never disabled and never hidden: a press that makes it moot keeps the
      focus, and the foot keeps its shape. -->
-{#snippet whole_page(cls: string)}
+{#snippet wholePage(className: string)}
 	<Button
 		variant="ghost"
-		class="aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent {cls}"
+		class="aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent {className}"
 		aria-disabled={whole}
 		onclick={reset}
 	>
@@ -413,7 +400,7 @@
 	</Button>
 {/snippet}
 
-{#snippet stageBox(cls: string, height?: number)}
+{#snippet stageBox(className: string, height?: number)}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={stageEl}
@@ -428,7 +415,7 @@
 		class="relative touch-none overflow-hidden bg-lightbox select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lightbox-primary {active ===
 		'pan'
 			? 'cursor-grabbing'
-			: 'cursor-grab'} {cls}"
+			: 'cursor-grab'} {className}"
 		onpointerdown={down}
 		onpointermove={move}
 		onpointerup={up}
@@ -485,18 +472,17 @@
 			</div>
 			{#each edges as e (e.side)}
 				{@const box = edgeBox(e.side)}
-				{@const across = e.side === 'top' || e.side === 'bottom'}
 				<div
 					data-edge={e.side}
 					role="slider"
 					tabindex="0"
 					aria-label={e.label}
-					aria-orientation={e.orientation}
+					aria-orientation={e.across ? 'vertical' : 'horizontal'}
 					aria-valuemin={0}
 					aria-valuemax={100}
 					aria-valuenow={e.now}
 					aria-valuetext="{e.now} %"
-					class="group absolute grid place-items-center outline-none {across
+					class="group absolute grid place-items-center outline-none {e.across
 						? 'cursor-ns-resize'
 						: 'cursor-ew-resize'} {motion}"
 					style:left="{box.left}px"
@@ -506,7 +492,7 @@
 					onpointerdown={(ev) => edgeDown(ev, { [e.side]: true })}
 				>
 					<i
-						class="block rounded-pill bg-lightbox-foreground shadow-[0_1px_6px_color-mix(in_srgb,var(--color-lightbox)_55%,transparent)] transition-[background-color,scale] group-focus-visible:bg-lightbox-primary group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-lightbox-primary {across
+						class="block rounded-pill bg-lightbox-foreground shadow-[0_1px_6px_color-mix(in_srgb,var(--color-lightbox)_55%,transparent)] transition-[background-color,scale] group-focus-visible:bg-lightbox-primary group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-lightbox-primary {e.across
 							? 'h-1.5 w-10'
 							: 'h-10 w-1.5'} {active === 'edge' ? '' : 'group-hover:scale-110'}"
 					></i>
@@ -541,7 +527,7 @@
 			)}
 		</div>
 		<div class="flex gap-3 border-t border-border px-5 pt-3.5 pb-5">
-			{@render whole_page('shrink-0')}
+			{@render wholePage('shrink-0')}
 			<Button class="min-w-0 flex-1" onclick={apply}>{m.scan_region_apply()}</Button>
 		</div>
 	</BottomSheet>
@@ -557,7 +543,7 @@
 		{@render head()}
 		{@render stageBox('mt-5 h-[clamp(18rem,calc(100dvh-16rem),38rem)] rounded-2xl')}
 		<div class="mt-5 flex items-center gap-3 border-t border-border pt-4">
-			{@render whole_page('-ml-3')}
+			{@render wholePage('-ml-3')}
 			<DialogActions class="ml-auto">
 				<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 				<Button onclick={apply}>{m.scan_region_apply()}</Button>

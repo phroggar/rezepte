@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,62 +52,77 @@ func run(t *testing.T, m Model) (string, []string, error) {
 	return out, deltas, err
 }
 
-func TestStreamJoinsChunks(t *testing.T) {
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, content("Omas "), content("Apfelkuchen\n"), content("…"), "[DONE]")
-	})
-	out, deltas, err := run(t, m)
-	if err != nil || out != "Omas Apfelkuchen\n…" || len(deltas) != 3 {
-		t.Fatalf("got %q %q %v", out, deltas, err)
-	}
-}
-
-func TestStreamStripsLeadingThink(t *testing.T) {
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, content("\n<thi"), content("nk>hmm </th"), content("ink>\n\n"), content("```recipe\n"), content("x\n```"), "[DONE]")
-	})
-	out, deltas, err := run(t, m)
-	if err != nil || out != "```recipe\nx\n```" {
-		t.Fatalf("got %q %v", out, err)
-	}
-	if strings.Join(deltas, "") != out || deltas[0] != "```recipe\n" {
-		t.Fatalf("deltas %q", deltas)
-	}
-}
-
-func TestStreamDropsReasoning(t *testing.T) {
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, `{"choices":[{"delta":{"role":"assistant"}}]}`,
-			`{"choices":[{"delta":{"reasoning_content":"think"}}]}`,
-			`{"choices":[{"delta":{"reasoning":"more"}}]}`,
-			content("ok"), "[DONE]")
-	})
-	out, deltas, err := run(t, m)
-	if err != nil || out != "ok" || len(deltas) != 1 {
-		t.Fatalf("got %q %q %v", out, deltas, err)
-	}
-}
-
-func TestStreamSendsNoAuthWithoutKey(t *testing.T) {
-	var auth atomic.Value
-	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		auth.Store(r.Header.Get("Authorization"))
-		sse(w, content("ok"))
-	})
-	if _, _, err := run(t, m); err != nil || auth.Load() != "" {
-		t.Fatalf("auth %q %v", auth.Load(), err)
-	}
-}
-
-func TestStreamSendsBearerKey(t *testing.T) {
-	var auth atomic.Value
-	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		auth.Store(r.Header.Get("Authorization"))
-		sse(w, content("ok"))
-	})
-	m.Key = "sk-1"
-	if _, _, err := run(t, m); err != nil || auth.Load() != "Bearer sk-1" {
-		t.Fatalf("auth %q %v", auth.Load(), err)
+// Each case is a stream in and the answer, deltas and Authorization out.
+func TestStreamReads(t *testing.T) {
+	for name, tc := range map[string]struct {
+		payloads []string
+		key      string
+		out      string
+		deltas   []string
+		err      error
+		errText  string
+	}{
+		"joins chunks": {
+			payloads: []string{content("Omas "), content("Apfelkuchen\n"), content("…"), "[DONE]"},
+			out:      "Omas Apfelkuchen\n…", deltas: []string{"Omas ", "Apfelkuchen\n", "…"},
+		},
+		"strips a leading think": {
+			payloads: []string{content("\n<thi"), content("nk>hmm </th"), content("ink>\n\n"), content("```recipe\n"), content("x\n```"), "[DONE]"},
+			out:      "```recipe\nx\n```", deltas: []string{"```recipe\n", "x\n```"},
+		},
+		"drops reasoning": {
+			payloads: []string{`{"choices":[{"delta":{"role":"assistant"}}]}`, `{"choices":[{"delta":{"reasoning_content":"think"}}]}`,
+				`{"choices":[{"delta":{"reasoning":"more"}}]}`, content("ok"), "[DONE]"},
+			out: "ok", deltas: []string{"ok"},
+		},
+		"sends the key as a bearer": {payloads: []string{content("ok")}, key: "sk-1", out: "ok", deltas: []string{"ok"}},
+		"a null error is none": {
+			payloads: []string{`{"choices":[{"delta":{"content":"o"}}],"error":null}`, `{"choices":[{"delta":{"content":"k"}}],"error":null}`, "[DONE]"},
+			out:      "ok", deltas: []string{"o", "k"},
+		},
+		// OpenRouter and LiteLLM report an upstream failure inside a 200 stream.
+		"an error in the stream has no status": {
+			payloads: []string{content("a"), `{"error":{"message":"upstream down"}}`},
+			err:      ErrRefused, errText: "provider answered: upstream down",
+		},
+		// Mistral sends content as a list of parts.
+		"reads content parts": {
+			payloads: []string{`{"choices":[{"delta":{"content":[{"type":"text","text":"o"},{"type":"thinking","thinking":"hm"}]}}]}`, content("k"), "[DONE]"},
+			out:      "ok", deltas: []string{"o", "k"},
+		},
+		"no [DONE] still answers": {payloads: []string{content("ok")}, out: "ok", deltas: []string{"ok"}},
+		"cut at the length limit": {
+			payloads: []string{content("Mehl\n"), `{"choices":[{"delta":{"content":"Zuc"},"finish_reason":"length"}]}`, "[DONE]"},
+			err:      ErrCut,
+		},
+		"too long":               {payloads: append(slices.Repeat([]string{content(strings.Repeat("x", 1024))}, 65), "[DONE]"), err: ErrTooLong},
+		"only thinking is empty": {payloads: []string{content("<think>only thinking</think>\n"), "[DONE]"}, err: ErrEmpty},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var auth atomic.Value
+			m := fake(t, func(w http.ResponseWriter, r *http.Request) {
+				auth.Store(r.Header.Get("Authorization"))
+				sse(w, tc.payloads...)
+			})
+			m.Key = tc.key
+			out, deltas, err := run(t, m)
+			if tc.err != nil {
+				if !errors.Is(err, tc.err) || !strings.Contains(err.Error(), tc.errText) {
+					t.Fatalf("err %v, want %v %q", err, tc.err, tc.errText)
+				}
+				return
+			}
+			if err != nil || out != tc.out || !slices.Equal(deltas, tc.deltas) {
+				t.Fatalf("got %q %q %v", out, deltas, err)
+			}
+			want := "" // without a key, no header
+			if tc.key != "" {
+				want = "Bearer " + tc.key
+			}
+			if auth.Load() != want {
+				t.Fatalf("Authorization %q, want %q", auth.Load(), want)
+			}
+		})
 	}
 }
 
@@ -309,18 +325,6 @@ func TestStreamKeepsSlowButSteady(t *testing.T) {
 	}
 }
 
-func TestStreamErrorCarriesNoStatus(t *testing.T) {
-	// OpenRouter and LiteLLM report an upstream failure inside a 200 stream.
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, content("a"), `{"error":{"message":"upstream down"}}`)
-	})
-	_, _, err := run(t, m)
-	var pe *ProviderError
-	if !errors.Is(err, ErrRefused) || !errors.As(err, &pe) || pe.Status != 0 || pe.Message != "upstream down" {
-		t.Fatalf("got %v", err)
-	}
-}
-
 func TestStreamCancel(t *testing.T) {
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		sse(w, content("a"))
@@ -334,33 +338,51 @@ func TestStreamCancel(t *testing.T) {
 	}
 }
 
-func TestStreamTooLong(t *testing.T) {
-	chunk := content(strings.Repeat("x", 1024))
+func TestStreamCutKeepsTheText(t *testing.T) {
 	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		for range 65 {
-			sse(w, chunk)
-		}
-		sse(w, "[DONE]")
+		sse(w, content("Mehl\n"), `{"choices":[{"delta":{"content":"Zuc"},"finish_reason":"length"}]}`)
 	})
-	if _, _, err := run(t, m); !errors.Is(err, ErrTooLong) {
-		t.Fatalf("err %v", err)
-	}
-}
-
-func TestStreamEmpty(t *testing.T) {
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, content("<think>only thinking</think>\n"), "[DONE]")
-	})
-	if _, _, err := run(t, m); !errors.Is(err, ErrEmpty) {
-		t.Fatalf("err %v", err)
-	}
-}
-
-func TestStreamNullErrorIsNoError(t *testing.T) {
-	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, `{"choices":[{"delta":{"content":"o"}}],"error":null}`, `{"choices":[{"delta":{"content":"k"}}],"error":null}`, "[DONE]")
-	})
-	if out, _, err := run(t, m); err != nil || out != "ok" {
+	if out, _, err := run(t, m); !errors.Is(err, ErrCut) || out != "Mehl\nZuc" {
 		t.Fatalf("got %q %v", out, err)
+	}
+}
+
+// A status that says "not now" is worth a retry; any other 4xx is refused.
+func TestStreamRetryableStatus(t *testing.T) {
+	for status, want := range map[int]error{
+		http.StatusRequestTimeout: ErrUnreachable, http.StatusTooManyRequests: ErrUnreachable,
+		http.StatusBadGateway: ErrUnreachable, http.StatusForbidden: ErrRefused, http.StatusNotFound: ErrRefused,
+	} {
+		m := fake(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", status) })
+		_, _, err := run(t, m)
+		var pe *ProviderError
+		if !errors.Is(err, want) || !errors.As(err, &pe) || pe.Status != status || cause(err) != "" {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+}
+
+func TestStreamRetriesWithoutAFieldA422Names(t *testing.T) {
+	var calls atomic.Int32
+	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "reasoning_effort") {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = io.WriteString(w, `{"detail":[{"loc":["body","reasoning_effort"],"msg":"Extra inputs are not permitted"}]}`)
+			return
+		}
+		sse(w, content("ok"))
+	})
+	if out, _, err := run(t, m); err != nil || out != "ok" || calls.Load() != 2 {
+		t.Fatalf("got %q %v after %d calls", out, err, calls.Load())
+	}
+}
+
+// The log's cause names no query: a provider may take a secret there.
+func TestCauseHidesTheQuery(t *testing.T) {
+	_, _, err := run(t, Model{BaseURL: "http://127.0.0.1:1/v1?key=secret", ModelID: "m"})
+	if !errors.Is(err, ErrUnreachable) || strings.Contains(err.Error(), "secret") || !strings.Contains(cause(err), "connection refused") {
+		t.Fatalf("err %v, cause %q", err, cause(err))
 	}
 }

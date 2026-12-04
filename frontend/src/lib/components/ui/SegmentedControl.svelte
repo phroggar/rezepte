@@ -19,6 +19,7 @@
 		disabled = false,
 		size = 'md',
 		track = 'background',
+		fill = false,
 		onchange
 	}: {
 		value: T;
@@ -43,6 +44,11 @@
 		 * It fills its box from `md` too, the segments sharing it equally.
 		 */
 		track?: 'background' | 'surface';
+		/**
+		 * Fills its box from `md` as on phones, the segments sharing it: a
+		 * form field of its own line rather than a control in a row.
+		 */
+		fill?: boolean;
 		/** Fires after the user picks a different segment. */
 		onchange?: (value: T) => void;
 	} = $props();
@@ -141,7 +147,9 @@
 				aria-disabled={disabled || undefined}
 				class="relative flex w-full flex-wrap rounded-3xl p-1 {onSurface
 					? 'border border-handle bg-surface md:border-[1.5px]'
-					: 'bg-background md:inline-flex md:w-auto'}"
+					: fill
+						? 'bg-background'
+						: 'bg-background md:inline-flex md:w-auto'}"
 			>
 				<span
 					bind:this={pillEl}
@@ -167,7 +175,9 @@
 								? 'h-7 text-body-sm'
 								: 'h-9 text-body-sm'} min-w-fit flex-1 items-center justify-center gap-2 rounded-pill px-2 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1 {onSurface
 							? 'duration-300 ease-glide motion-reduce:duration-0'
-							: 'md:flex-none md:px-4'} {checked
+							: fill
+								? 'md:px-4'
+								: 'md:flex-none md:px-4'} {checked
 							? onSurface
 								? 'text-primary-foreground'
 								: 'text-text'

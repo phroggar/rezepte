@@ -26,7 +26,7 @@ func (q *Queries) ClaimRecipeDigestDay(ctx context.Context, day string) (int64, 
 
 const clearAIImageModel = `-- name: ClearAIImageModel :exec
 UPDATE instance_settings
-SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = ''
+SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = '', ai_image_scans = 0
 WHERE id = 1
 `
 
@@ -37,7 +37,7 @@ func (q *Queries) ClearAIImageModel(ctx context.Context) error {
 
 const clearAITextModel = `-- name: ClearAITextModel :exec
 UPDATE instance_settings
-SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = ''
+SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = '', ai_text_scans = 0
 WHERE id = 1
 `
 
@@ -70,8 +70,8 @@ func (q *Queries) ClearOIDCSettings(ctx context.Context) error {
 }
 
 const getAISettings = `-- name: GetAISettings :one
-SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model,
-       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model
+SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model, ai_text_scans,
+       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model, ai_image_scans
 FROM instance_settings WHERE id = 1
 `
 
@@ -80,10 +80,12 @@ type GetAISettingsRow struct {
 	AiTextBaseUrl  string
 	AiTextKey      string
 	AiTextModel    string
+	AiTextScans    int64
 	AiImageName    string
 	AiImageBaseUrl string
 	AiImageKey     string
 	AiImageModel   string
+	AiImageScans   int64
 }
 
 // The one query that reads the AI keys.
@@ -95,10 +97,12 @@ func (q *Queries) GetAISettings(ctx context.Context) (GetAISettingsRow, error) {
 		&i.AiTextBaseUrl,
 		&i.AiTextKey,
 		&i.AiTextModel,
+		&i.AiTextScans,
 		&i.AiImageName,
 		&i.AiImageBaseUrl,
 		&i.AiImageKey,
 		&i.AiImageModel,
+		&i.AiImageScans,
 	)
 	return i, err
 }
@@ -359,7 +363,7 @@ func (q *Queries) SetShareLifetimes(ctx context.Context, arg SetShareLifetimesPa
 
 const updateAIImageModel = `-- name: UpdateAIImageModel :exec
 UPDATE instance_settings
-SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?
+SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?, ai_image_scans = ?
 WHERE id = 1
 `
 
@@ -368,6 +372,7 @@ type UpdateAIImageModelParams struct {
 	AiImageBaseUrl string
 	AiImageKey     string
 	AiImageModel   string
+	AiImageScans   int64
 }
 
 func (q *Queries) UpdateAIImageModel(ctx context.Context, arg UpdateAIImageModelParams) error {
@@ -376,13 +381,14 @@ func (q *Queries) UpdateAIImageModel(ctx context.Context, arg UpdateAIImageModel
 		arg.AiImageBaseUrl,
 		arg.AiImageKey,
 		arg.AiImageModel,
+		arg.AiImageScans,
 	)
 	return err
 }
 
 const updateAITextModel = `-- name: UpdateAITextModel :exec
 UPDATE instance_settings
-SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?
+SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?, ai_text_scans = ?
 WHERE id = 1
 `
 
@@ -391,6 +397,7 @@ type UpdateAITextModelParams struct {
 	AiTextBaseUrl string
 	AiTextKey     string
 	AiTextModel   string
+	AiTextScans   int64
 }
 
 func (q *Queries) UpdateAITextModel(ctx context.Context, arg UpdateAITextModelParams) error {
@@ -399,6 +406,7 @@ func (q *Queries) UpdateAITextModel(ctx context.Context, arg UpdateAITextModelPa
 		arg.AiTextBaseUrl,
 		arg.AiTextKey,
 		arg.AiTextModel,
+		arg.AiTextScans,
 	)
 	return err
 }

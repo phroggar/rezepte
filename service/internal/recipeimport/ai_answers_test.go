@@ -87,6 +87,10 @@ func TestReadPartialReadsTheHead(t *testing.T) {
 	if p.Title != "Omas Apfelkuchen" || p.Servings != 12 || p.Description != "Ein saftiger Rührkuchen." {
 		t.Errorf("ReadPartial(head) = %+v", p)
 	}
+	// Chatter before the fence is no title.
+	if p := recipeimport.ReadPartial("Here is the recipe from your photo:\n\n```text\nLemon drizzle cake\nA moi"); p.Title != "Lemon drizzle cake" {
+		t.Errorf("ReadPartial(chatter head) title %q", p.Title)
+	}
 }
 
 // The card shows servings only once the answer names them: until then the

@@ -11,7 +11,8 @@
 		type ShoppingList
 	} from '#lib/api/shopping.js';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import { tick } from 'svelte';
+	import Clock from '@lucide/svelte/icons/clock';
+	import { tick, untrack } from 'svelte';
 	import { TOGGLE } from '#lib/components/editor/link-list.js';
 	import { AiText } from '#lib/components/import/ai-text.svelte.js';
 	import PasteForm, { focusField } from '#lib/components/import/PasteForm.svelte';
@@ -19,11 +20,16 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/auth.svelte.js';
-	import { getSettings, type Settings } from '#lib/api/settings.js';
+	import { AiModels } from '#lib/scan/models.svelte.js';
 	import { modelFor } from '#lib/scan/pages.svelte.js';
 	import { addedIds } from '#lib/shopping/added.js';
 	import { failList, refusalAt } from '#lib/shopping/fail.js';
-	import { hasCode } from '#lib/validation/server-errors.js';
+	import {
+		aiReadings,
+		hasCode,
+		parseServerError,
+		refusedWith
+	} from '#lib/validation/server-errors.js';
 	import { check } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
@@ -56,22 +62,18 @@
 		document.getElementById('list-import-name')?.focus();
 	}
 	let sending = $state(false);
+	/** The model is writing as much as it can at once (`rate_limited`): calm, the text stays. */
+	let full = $state(false);
 
 	// The owner's models, read once the dialog first opens: with one, the
 	// switch offers the AI, as on the recipe import's text side. A failed
-	// read leaves the import as it was.
-	let models = $state<Settings['ai'] | null>(null);
-	let modelsRead = false;
+	// read leaves the import as it was, and the next opening reads again.
+	const models = new AiModels();
 	$effect(() => {
-		if (!open || modelsRead) return;
-		modelsRead = true;
-		getSettings().then(
-			(settings) => (models = settings.ai),
-			() => (modelsRead = false)
-		);
+		if (open) untrack(() => models.want(true));
 	});
 	const ai = new AiText({
-		model: () => (models ? modelFor(models, 'text') : null),
+		model: () => (models.ai ? modelFor(models.ai, 'text') : null),
 		text: () => text,
 		judge: () => !check(text, pasteRule),
 		check: checkListText
@@ -96,13 +98,19 @@
 	);
 
 	// Closed, it forgets the paste, as the recipe import does: the new-list
-	// one lives in the layout for the whole visit.
+	// one lives in the layout for the whole visit. An answer still on its
+	// way (a model writes for a while) then belongs to no opening: it must
+	// neither open a list unasked nor show its error in the next one.
+	let sent = 0;
 	$effect(() => {
 		if (open) return;
+		sent++;
+		sending = false;
 		text = '';
 		name = '';
 		naming = false;
 		refusal = null;
+		full = false;
 	});
 
 	const app = (why: string, how: string): Problem => ({ kind: 'app', severity: 'error', why, how });
@@ -113,12 +121,17 @@
 		written: boolean
 	): Pick<NonNullable<typeof refusal>, 'on' | 'problem'> | null {
 		if (!(err instanceof ApiError)) return null;
-		// A proxy that gave up on a slow model answers 504.
-		if (written && (err.status === 502 || err.status === 504))
+		// The model did not answer, by the service's code; a proxy that gave
+		// up on a slow model answers 504 with none.
+		if (written && (refusedWith(err, 'unreachable') || err.status === 504))
 			return {
 				on: 'text',
 				problem: app(m.list_import_ai_failed_why(), m.list_import_ai_failed_how())
 			};
+		// The model's own failure (refused, timed out, cut off), in its words.
+		const model = written && err.errors.find((e) => Object.hasOwn(aiReadings, e.code));
+		const said = model ? parseServerError(model).problem : null;
+		if (said) return { on: 'text', problem: said };
 		if (err.status !== 422) return null;
 		const first = err.errors[0];
 		if (hasCode(first, 'too_many'))
@@ -156,11 +169,13 @@
 		if (!text.trim() || sending || over) return;
 		sending = true;
 		refusal = null;
+		full = false;
 		// Before the await: a live refetch must not hide what the import added.
 		const before = mode.kind === 'add' ? { ...mode.list, items: [...mode.list.items] } : null;
 		// With the switch on the owner's model writes the text as a list
 		// first; the service reads its answer as it reads a paste.
 		const written = ai.on;
+		const mine = ++sent;
 		try {
 			const list =
 				mode.kind === 'add'
@@ -171,9 +186,15 @@
 							m.list_import_default_name(),
 							written
 						);
+			if (mine !== sent) return;
 			open = false;
 			ondone(list, before ? addedIds(before, list, session.user?.id) : []);
 		} catch (err) {
+			if (mine !== sent) return;
+			if (written && refusedWith(err, 'rate_limited')) {
+				full = true;
+				return;
+			}
 			const found = refused(err, written);
 			if (found) {
 				refusal = { ...found, text, name };
@@ -186,7 +207,7 @@
 					?.scrollIntoView({ block: 'nearest' });
 			} else failList(err, mode.kind === 'add' ? m.list_action_error() : m.lists_create_error());
 		} finally {
-			sending = false;
+			if (mine === sent) sending = false;
 		}
 	}
 </script>
@@ -222,6 +243,17 @@
 	>
 		{#snippet children(field, row, help)}
 			{@render field()}
+			{#if full}
+				<!-- Calm, not an error, as the scan's full model: nothing failed. -->
+				<div
+					role="status"
+					data-list-busy
+					class="mt-3 flex items-center gap-3 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground"
+				>
+					<Clock class="size-4 shrink-0" aria-hidden="true" />
+					<p class="min-w-0 flex-1">{m.list_import_ai_busy()}</p>
+				</div>
+			{/if}
 			{#if mode.kind === 'new'}
 				<div class="mt-2 flex justify-end">
 					<button

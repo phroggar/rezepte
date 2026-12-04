@@ -26,7 +26,7 @@ describe('ScanPages', () => {
 		const scan = new ScanPages();
 		const adding = scan.add([new File(['a'], 'a.jpg'), new File(['b'], 'b.jpg')]);
 		scan.clear();
-		expect(await adding).toEqual({ refused: 0 });
+		expect(await adding).toEqual({ refused: 0, leftOut: 0 });
 		expect(scan.pages).toEqual([]);
 		expect(scan.pending).toBe(0);
 		await scan.add([new File(['c'], 'c.jpg')]);
@@ -46,10 +46,21 @@ describe('scan modes', () => {
 		expect(defaultMode({ text, image: null })).toBe('text');
 	});
 
-	it('lets the image model serve text mode too', () => {
-		expect(availableModes({ text: null, image })).toEqual(['photo', 'text']);
-		expect(modelFor({ text: null, image }, 'text')).toBe(image);
+	// The service names the image model for text when no text model is set.
+	it("takes each mode's model as the service names it", () => {
+		expect(availableModes({ text: image, image })).toEqual(['photo', 'text']);
+		expect(modelFor({ text: image, image }, 'text')).toBe(image);
 		expect(modelFor({ text, image }, 'text')).toBe(text);
+		expect(modelFor({ text, image }, 'photo')).toBe(image);
+	});
+
+	it('leaves out the files past the page limit', async () => {
+		vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+		const scan = new ScanPages();
+		const files = Array.from({ length: 6 }, (_, n) => new File([String(n)], `${n}.jpg`));
+		expect(await scan.add(files)).toEqual({ refused: 0, leftOut: 2 });
+		expect(scan.pages).toHaveLength(4);
+		vi.unstubAllGlobals();
 	});
 
 	it('defaults to photo and then to the last choice still served', () => {

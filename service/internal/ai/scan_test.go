@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +14,8 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -129,7 +130,7 @@ func newScanEnv(t *testing.T) *scanEnv {
 	e.settings = ai.NewSettings(sqlc.New(conn))
 	ai.RegisterScans(srv.API(), e.jobs, e.settings, image.NewService(conn, t.TempDir()))
 	e.lists = shopping.NewService(conn)
-	ai.RegisterListWrites(srv.API(), e.settings, ai.NewClient(), e.lists)
+	ai.RegisterListWrites(srv.API(), e.jobs, e.settings, ai.NewClient(), e.lists)
 	server := httptest.NewServer(srv.Handler())
 	e.url = server.URL
 	t.Cleanup(func() { e.jobs.Close(); server.Close(); cancel(); e.jobs.Wait() })
@@ -139,7 +140,7 @@ func newScanEnv(t *testing.T) *scanEnv {
 func (e *scanEnv) useModels(t *testing.T, kinds ...ai.Kind) {
 	t.Helper()
 	for _, k := range kinds {
-		if err := e.settings.Save(context.Background(), k, ai.Model{BaseURL: e.model.URL, ModelID: "m"}, nil); err != nil {
+		if err := e.settings.Save(context.Background(), k, ai.Model{BaseURL: e.model.URL, ModelID: "m"}, nil, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -204,7 +205,8 @@ func (e *scanEnv) do(t *testing.T, method, path string, body io.Reader, contentT
 	return resp
 }
 
-func (e *scanEnv) start(t *testing.T, c *http.Cookie, mode, text string, photos ...[]byte) *http.Response {
+// start posts a scan: regions, one per photo, or nil for none.
+func (e *scanEnv) start(t *testing.T, c *http.Cookie, mode, text string, regions []string, photos ...[]byte) *http.Response {
 	t.Helper()
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
@@ -214,13 +216,16 @@ func (e *scanEnv) start(t *testing.T, c *http.Cookie, mode, text string, photos 
 		fw, _ := mw.CreateFormFile("photo", fmt.Sprintf("p%d", i))
 		_, _ = fw.Write(p)
 	}
+	for _, r := range regions {
+		_ = mw.WriteField("region", r)
+	}
 	_ = mw.Close()
 	return e.do(t, http.MethodPost, scansPath, &b, mw.FormDataContentType(), c, "")
 }
 
-func (e *scanEnv) started(t *testing.T, c *http.Cookie, mode, text string, photos ...[]byte) string {
+func (e *scanEnv) started(t *testing.T, c *http.Cookie, mode, text string, regions []string, photos ...[]byte) string {
 	t.Helper()
-	resp := e.start(t, c, mode, text, photos...)
+	resp := e.start(t, c, mode, text, regions, photos...)
 	if resp.StatusCode != http.StatusAccepted {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("start status %d: %s", resp.StatusCode, b)
@@ -305,109 +310,86 @@ func wantReason(t *testing.T, resp *http.Response, status int, reason string) {
 	}
 }
 
+// Text mode sends the text alone, whatever pages and frames come with it;
+// the job keeps the pages, or, for a text alone, the text.
 func TestScanTextMode(t *testing.T) {
-	e := newScanEnv(t)
-	e.useModels(t, ai.KindText)
-	answer := fixture(t, "chatter.txt")
-	e.answer = streamAnswer(answer)
-	id := e.started(t, e.ann, "text", "Lemon drizzle cake\n200 g butter", pngPage)
-	seen := <-e.seen
-	for _, p := range seen.user {
-		if p.Type != "text" {
-			t.Errorf("text mode sent a %s part", p.Type)
-		}
-	}
-	if len(seen.user) != 1 || seen.user[0].Text != "Lemon drizzle cake\n200 g butter" {
-		t.Errorf("user parts %+v", seen.user)
-	}
-	f := final(t, e.watch(t, id))
-	var d struct {
-		Recipe    struct{ Title string }
-		Duplicate *struct{}
-		Cut       bool
-	}
-	if err := json.Unmarshal([]byte(f.data), &d); err != nil || f.event != "draft" {
-		t.Fatalf("final %+v: %v", f, err)
-	}
-	if d.Recipe.Title != "Lemon drizzle cake" || d.Cut || !strings.Contains(f.data, `"duplicate":null`) {
-		t.Errorf("draft %s", f.data)
-	}
-	<-e.dones
-	resp := e.do(t, http.MethodGet, scansPath, nil, "", e.ann, "")
-	var list []map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&list)
-	if len(list) != 1 || list[0]["state"] != "done" || list[0]["title"] != "Lemon drizzle cake" || list[0]["photos"] != 1.0 ||
-		list[0]["reason"] != nil || list[0]["finishedAt"] == nil || list[0]["text"] != nil {
-		t.Errorf("list %v", list)
-	}
-}
-
-func TestScanTextAlone(t *testing.T) {
-	e := newScanEnv(t)
-	e.useModels(t, ai.KindText)
-	e.answer = streamAnswer(fixture(t, "chatter.txt"))
-	id := e.started(t, e.ann, "text", "Lemon drizzle cake\n200 g butter")
-	seen := <-e.seen
-	if len(seen.user) != 1 || seen.user[0].Type != "text" || seen.user[0].Text != "Lemon drizzle cake\n200 g butter" {
-		t.Errorf("user parts %+v", seen.user)
-	}
-	if f := final(t, e.watch(t, id)); f.event != "draft" {
-		t.Fatalf("final %+v", f)
-	}
-	<-e.dones
-	resp := e.do(t, http.MethodGet, scansPath, nil, "", e.ann, "")
-	var list []map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&list)
-	if len(list) != 1 || list[0]["photos"] != 0.0 || list[0]["text"] != "Lemon drizzle cake\n200 g butter" {
-		t.Errorf("list %v", list)
-	}
-	resp = e.do(t, http.MethodGet, scansPath+"/"+id+"/photos/0", nil, "", e.ann, "")
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("photo of a text alone: %d", resp.StatusCode)
+	const text = "Lemon drizzle cake\n200 g butter"
+	for name, tc := range map[string]struct {
+		regions []string
+		photos  [][]byte
+	}{
+		"with a page":        {nil, [][]byte{pngPage}},
+		"with a framed page": {[]string{"0.1,0.1,0.5,0.5"}, [][]byte{jpegPage}},
+		"alone":              {nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newScanEnv(t)
+			e.useModels(t, ai.KindText)
+			e.answer = streamAnswer(fixture(t, "chatter.txt"))
+			id := e.started(t, e.ann, "text", text, tc.regions, tc.photos...)
+			if seen := <-e.seen; len(seen.user) != 1 || seen.user[0].Type != "text" || seen.user[0].Text != text {
+				t.Errorf("user parts %+v, want the text alone", seen.user)
+			}
+			f := final(t, e.watch(t, id))
+			var d struct {
+				Recipe struct{ Title string }
+				Cut    bool
+			}
+			if err := json.Unmarshal([]byte(f.data), &d); err != nil || f.event != "draft" {
+				t.Fatalf("final %+v: %v", f, err)
+			}
+			if d.Recipe.Title != "Lemon drizzle cake" || d.Cut || !strings.Contains(f.data, `"duplicate":null`) {
+				t.Errorf("draft %s", f.data)
+			}
+			<-e.dones
+			resp := e.do(t, http.MethodGet, scansPath, nil, "", e.ann, "")
+			var list []map[string]any
+			_ = json.NewDecoder(resp.Body).Decode(&list)
+			var wantText any
+			if len(tc.photos) == 0 {
+				wantText = text
+			}
+			if len(list) != 1 || list[0]["state"] != "done" || list[0]["mode"] != "text" || list[0]["title"] != "Lemon drizzle cake" ||
+				list[0]["photos"] != float64(len(tc.photos)) || list[0]["reason"] != nil || list[0]["finishedAt"] == nil || list[0]["text"] != wantText {
+				t.Errorf("list %v", list)
+			}
+			// The model it ran on, named as members see it: the ID without a name.
+			if m, _ := list[0]["model"].(map[string]any); m["name"] != "m" || m["local"] != true {
+				t.Errorf("model %v", list[0]["model"])
+			}
+			photo := e.do(t, http.MethodGet, scansPath+"/"+id+"/photos/0", nil, "", e.ann, "")
+			want := http.StatusOK
+			if len(tc.photos) == 0 {
+				want = http.StatusNotFound
+			}
+			if photo.StatusCode != want {
+				t.Errorf("photo 0: %d, want %d", photo.StatusCode, want)
+			}
+			wantReason(t, e.do(t, http.MethodPost, scansPath+"/"+id+"/seen", nil, "", e.ann, ""), 204, "")
+		})
 	}
 }
 
 func TestScanPhotoModeNeedsPhotos(t *testing.T) {
 	e := newScanEnv(t)
 	e.useModels(t, ai.KindImage)
-	wantReason(t, e.start(t, e.ann, "photo", ""), 422, "required body.photo")
+	wantReason(t, e.start(t, e.ann, "photo", "", nil), 422, "required body.photo")
 }
 
 func TestScanCutAnswerSaysCut(t *testing.T) {
 	e := newScanEnv(t)
 	e.useModels(t, ai.KindText)
 	e.answer = streamAnswer(fixture(t, "truncated.txt"))
-	id := e.started(t, e.ann, "text", "x", pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, pngPage)
 	f := final(t, e.watch(t, id))
 	if f.event != "draft" || !strings.Contains(f.data, `"cut":true`) {
 		t.Fatalf("final %+v", f)
 	}
 }
 
-func TestScanPhotoMode(t *testing.T) {
-	e := newScanEnv(t)
-	e.useModels(t, ai.KindImage)
-	e.answer = streamAnswer(fixture(t, "clean.txt"))
-	e.started(t, e.ann, "photo", "", pngPage, jpegPage)
-	seen := <-e.seen
-	want := []string{
-		"data:image/png;base64," + base64.StdEncoding.EncodeToString(pngPage),
-		"data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpegPage),
-	}
-	if len(seen.user) != 2 {
-		t.Fatalf("user parts %+v, want two images and no text", seen.user)
-	}
-	for i, p := range seen.user {
-		if p.Type != "image_url" || p.ImageURL.URL != want[i] {
-			t.Errorf("part %d: %+v", i, p)
-		}
-	}
-	<-e.dones
-}
-
 func TestScanRefusals(t *testing.T) {
 	e := newScanEnv(t)
-	wantReason(t, e.start(t, e.ann, "text", "x", pngPage), 422, "ai_off ")
+	wantReason(t, e.start(t, e.ann, "text", "x", nil, pngPage), 422, "ai_off ")
 	e.useModels(t, ai.KindText)
 	big := append(append([]byte{}, pngPage...), make([]byte, 5<<20)...)
 	for name, tc := range map[string]struct {
@@ -422,16 +404,16 @@ func TestScanRefusals(t *testing.T) {
 		"blank text in text mode":           {"text", " \n\t ", [][]byte{pngPage}, 422, "required body.text"},
 		"not an image":                      {"text", "x", [][]byte{[]byte("GIF89a not allowed")}, 422, "unsupported_type body.photo"},
 		"unknown mode":                      {"video", "x", [][]byte{pngPage}, 422, "not_one_of body.mode"},
-		"text too long":                     {"text", strings.Repeat("ä", 65537), [][]byte{pngPage}, 422, "too_long body.text"},
+		"text too long":                     {"text", strings.Repeat("ä", 65537), [][]byte{pngPage}, 422, "too_long form.text"},
 		"a 5 MiB photo":                     {"text", "x", [][]byte{big}, 413, "file_too_large body.photo"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			wantReason(t, e.start(t, e.ann, tc.mode, tc.text, tc.photos...), tc.status, tc.reason)
+			wantReason(t, e.start(t, e.ann, tc.mode, tc.text, nil, tc.photos...), tc.status, tc.reason)
 		})
 	}
 	t.Run("a body over 17 MiB", func(t *testing.T) {
 		huge := append(append([]byte{}, pngPage...), make([]byte, 18<<20)...)
-		wantReason(t, e.start(t, e.ann, "text", "x", huge), 413, "")
+		wantReason(t, e.start(t, e.ann, "text", "x", nil, huge), 413, "")
 	})
 	t.Run("a token", func(t *testing.T) {
 		wantReason(t, e.do(t, http.MethodGet, scansPath, nil, "", nil, e.token), 403, "")
@@ -447,9 +429,9 @@ func TestScanOfAnotherIsNotFound(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	e.answer = blockingAnswer(release, "")
-	id := e.started(t, e.ann, "text", "x", pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, pngPage)
 	for _, op := range []struct{ method, path string }{
-		{http.MethodGet, "/events"}, {http.MethodGet, "/photos/0"}, {http.MethodDelete, ""},
+		{http.MethodGet, "/events"}, {http.MethodGet, "/photos/0"}, {http.MethodPost, "/seen"}, {http.MethodDelete, ""},
 	} {
 		wantReason(t, e.do(t, op.method, scansPath+"/"+id+op.path, nil, "", e.bob, ""), 404, "")
 	}
@@ -464,22 +446,47 @@ func TestScanFailures(t *testing.T) {
 		answer func(http.ResponseWriter, *http.Request)
 		reason string
 	}{
-		"no recipe": {streamAnswer("hello"), "no-recipe-in-text"},
-		"provider error": {func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(500)
-			_, _ = io.WriteString(w, `{"error":{"message":"secret provider detail"}}`)
-		}, "refused"},
+		"no recipe":      {streamAnswer("hello"), "no-recipe-in-text"},
+		"provider error": {providerAnswers(http.StatusForbidden), "refused"},
+		// A rate limit or the provider's own fault is worth a retry.
+		"provider busy":  {providerAnswers(http.StatusTooManyRequests), "unreachable"},
+		"provider fault": {providerAnswers(http.StatusInternalServerError), "unreachable"},
+		"cut":            {cutAnswer("```recipe\nKuchen\n\nZutaten:\n- 200 g Mehl\n```\n"), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newScanEnv(t)
 			e.useModels(t, ai.KindText)
 			e.answer = tc.answer
-			id := e.started(t, e.ann, "text", "x", pngPage)
+			id := e.started(t, e.ann, "text", "x", nil, pngPage)
 			f := final(t, e.watch(t, id))
+			if tc.reason == "" {
+				// A cut answer is a draft to check, as an unclosed fence is.
+				if f.event != "draft" || !strings.Contains(f.data, `"cut":true`) {
+					t.Fatalf("final %+v, want a cut draft", f)
+				}
+				return
+			}
 			if f.event != "error" || f.data != `{"reason":"`+tc.reason+`"}` {
 				t.Fatalf("final %+v, want %s", f, tc.reason)
 			}
 		})
+	}
+}
+
+func providerAnswers(status int) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, `{"error":{"message":"secret provider detail"}}`)
+	}
+}
+
+// cutAnswer streams text and ends it with finish_reason "length", as a
+// provider does at its token limit.
+func cutAnswer(text string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": text}, "finish_reason": "length"}}})
+		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
 	}
 }
 
@@ -489,7 +496,7 @@ func TestScanPingsWhileTheModelIsSilent(t *testing.T) {
 	e.useModels(t, ai.KindText)
 	release := make(chan struct{})
 	e.answer = blockingAnswer(release, fixture(t, "clean.txt"))
-	id := e.started(t, e.ann, "text", "x", pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, pngPage)
 	frames := e.watch(t, id)
 	if f := <-frames; f.event != "ping" {
 		t.Fatalf("first frame %+v, want a ping", f)
@@ -500,12 +507,29 @@ func TestScanPingsWhileTheModelIsSilent(t *testing.T) {
 	}
 }
 
+// The browser drops a stream silent for its STALL_MS: the ping must come
+// well within it.
+func TestScanPingsWithinTheBrowsersStall(t *testing.T) {
+	src, err := os.ReadFile("../../../frontend/src/lib/api/scan.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`STALL_MS = ([\d_]+);`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("no STALL_MS in scan.ts")
+	}
+	ms, _ := strconv.Atoi(strings.ReplaceAll(string(m[1]), "_", ""))
+	if stall := time.Duration(ms) * time.Millisecond; ai.PingEvery()*3 > stall {
+		t.Fatalf("ping every %s against a stall of %s", ai.PingEvery(), stall)
+	}
+}
+
 func TestScanRunsOnWithoutAWatcher(t *testing.T) {
 	e := newScanEnv(t)
 	e.useModels(t, ai.KindText)
 	release := make(chan struct{})
 	e.answer = blockingAnswer(release, fixture(t, "clean.txt"))
-	id := e.started(t, e.ann, "text", "x", pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, pngPage)
 	seen := <-e.seen
 	resp := e.do(t, http.MethodGet, scansPath+"/"+id+"/events", nil, "", e.ann, "")
 	_ = resp.Body.Close()
@@ -528,16 +552,16 @@ func TestScanDeleteCancelsAndFrees(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	e.answer = blockingAnswer(release, "")
-	id := e.started(t, e.ann, "text", "x", pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, pngPage)
 	seen := <-e.seen
-	wantReason(t, e.start(t, e.ann, "text", "x", pngPage), 429, "rate_limited ")
+	wantReason(t, e.start(t, e.ann, "text", "x", nil, pngPage), 429, "rate_limited ")
 	wantReason(t, e.do(t, http.MethodDelete, scansPath+"/"+id, nil, "", e.ann, ""), 204, "")
 	select {
 	case <-seen.ctx.Done():
 	case <-time.After(10 * time.Second):
 		t.Fatal("the model request runs on")
 	}
-	e.started(t, e.ann, "text", "x", pngPage)
+	e.started(t, e.ann, "text", "x", nil, pngPage)
 	wantReason(t, e.do(t, http.MethodGet, scansPath+"/"+id+"/events", nil, "", e.ann, ""), 404, "")
 }
 
@@ -560,16 +584,17 @@ func TestScanRoomAndBusyBeforeAnyPage(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	e.answer = blockingAnswer(release, "")
-	e.started(t, e.ann, "text", "x", pngPage)
+	e.started(t, e.ann, "text", "x", nil, pngPage)
 	<-e.seen
-	if r := room(e.ann); r != `{"photo":"own","text":"own"}` {
+	// Hers counts on the text model; a photo scan goes to the other one.
+	if r := room(e.ann); r != `{"photo":"free","text":"own"}` {
 		t.Fatalf("ann's room while hers runs %s", r)
 	}
 	if r := room(e.bob); r != `{"photo":"free","text":"free"}` {
 		t.Fatalf("bob's room %s", r)
 	}
 	// Busy answers before a page is read: this one is no photo at all.
-	wantReason(t, e.start(t, e.ann, "text", "x", []byte("not a photo")), 429, "rate_limited ")
+	wantReason(t, e.start(t, e.ann, "text", "x", nil, []byte("not a photo")), 429, "rate_limited ")
 }
 
 func TestScanPhoto(t *testing.T) {
@@ -578,7 +603,7 @@ func TestScanPhoto(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	e.answer = blockingAnswer(release, "")
-	id := e.started(t, e.ann, "text", "x", jpegPage, pngPage)
+	id := e.started(t, e.ann, "text", "x", nil, jpegPage, pngPage)
 	resp := e.do(t, http.MethodGet, scansPath+"/"+id+"/photos/0", nil, "", e.ann, "")
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || !bytes.Equal(b, jpegPage) || resp.Header.Get("Content-Type") != "image/jpeg" ||

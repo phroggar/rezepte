@@ -2,28 +2,20 @@
 	import { containRect, coverRect, frameIn, type Region } from '#lib/scan/region.js';
 
 	// A page's region drawn over its photo, the photo cut by `object-fit:
-	// cover` at `object-position` (x, y), its middle by default (see
-	// `regionFocus`): the veil measures its box, maps the region onto the
+	// cover` at the region's middle (see `regionFocus`): the veil measures its box, maps the region onto the
 	// part that shows and cuts it there. The rest dims; a primary ring lies
 	// inside the region's edge, on the box's own edge and corners where the
 	// region reaches them, so no line floats or is cut off.
 	let {
 		region,
 		ratio,
-		x = region.x + region.w / 2,
-		y = region.y + region.h / 2,
-		fit = 'cover',
-		class: className = ''
+		fit = 'cover'
 	}: {
 		region: Region;
 		/** The photo's width over its height. */
 		ratio: number;
-		/** The photo's `object-position`, as fractions. */
-		x?: number;
-		y?: number;
 		/** How the photo fits its box: cut to it, or whole inside it. */
 		fit?: 'cover' | 'contain';
-		class?: string;
 	} = $props();
 
 	let w = $state(0);
@@ -32,7 +24,9 @@
 		w && h
 			? frameIn(
 					region,
-					fit === 'contain' ? containRect(ratio, w / h) : coverRect(ratio, w / h, x, y)
+					fit === 'contain'
+						? containRect(ratio, w / h)
+						: coverRect(ratio, w / h, region.x + region.w / 2, region.y + region.h / 2)
 				)
 			: null
 	);
@@ -45,7 +39,7 @@
 	data-region-veil
 	bind:clientWidth={w}
 	bind:clientHeight={h}
-	class="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] {className}"
+	class="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
 >
 	{#if frame}
 		<div

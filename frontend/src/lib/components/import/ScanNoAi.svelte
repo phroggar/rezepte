@@ -14,7 +14,7 @@
 	// would add (the photo itself), with the way to set one up for the owner
 	// (Settings → AI is theirs alone) and who does for anyone else.
 	let { cover }: { /** The first page, for the strips. */ cover?: ScanPage } = $props();
-	const owner = $derived(session.user?.role === 'superadmin');
+	const isOwner = $derived(session.user?.role === 'superadmin');
 </script>
 
 <!-- The last card takes the height the column leaves, so it ends on the
@@ -40,7 +40,7 @@
 			</p>
 			<p class="text-caption text-pretty text-text-muted">{m.scan_no_ai_with()}</p>
 			<p class="mt-2 text-body-sm text-pretty">
-				{#if owner}
+				{#if isOwner}
 					<a
 						href={resolve('/settings/ai')}
 						onclick={() => (importDialog.open = false)}

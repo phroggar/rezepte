@@ -17,6 +17,7 @@
     "delete-recipe-scan",
     "watch-recipe-scan",
     "get-recipe-scan-photo",
+    "see-recipe-scan",
     "list-recipes",
     "create-recipe",
     "get-recipe-by-slug",

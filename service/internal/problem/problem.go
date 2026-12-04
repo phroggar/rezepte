@@ -187,6 +187,12 @@ var (
 	MailOff = code("mail_off")
 	// AIOff is a scan asked for on an instance without an AI model.
 	AIOff = code("ai_off")
+	// AIRefused is a request the AI model's provider refused.
+	AIRefused = code("ai_refused")
+	// AITimeout is an AI model that stopped answering.
+	AITimeout = code("ai_timeout")
+	// AICut is an AI model's answer that broke off at its length limit.
+	AICut = code("ai_cut")
 	// NeedsPassword is a sign-in method removed from an account that has
 	// no password to fall back on.
 	NeedsPassword = code("needs_password")

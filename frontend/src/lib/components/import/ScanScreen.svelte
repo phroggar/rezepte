@@ -1,14 +1,7 @@
 <script lang="ts">
-	import Camera from '@lucide/svelte/icons/camera';
 	import Check from '@lucide/svelte/icons/check';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
-	import Clock from '@lucide/svelte/icons/clock';
-	import Eye from '@lucide/svelte/icons/eye';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import Minimize2 from '@lucide/svelte/icons/minimize-2';
-	import ScrollText from '@lucide/svelte/icons/scroll-text';
-	import FileX from '@lucide/svelte/icons/file-x';
-	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Bell from '@lucide/svelte/icons/bell';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
@@ -20,6 +13,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import type { Settings } from '#lib/api/settings.js';
 	import ScanCard from '#lib/components/import/ScanCard.svelte';
+	import ScanFailure from '#lib/components/import/ScanFailure.svelte';
 	import ScanStage from '#lib/components/import/ScanStage.svelte';
 	import RegionVeil from '#lib/components/import/RegionVeil.svelte';
 	import { regionFocus } from '#lib/scan/region.js';
@@ -31,10 +25,21 @@
 	import { deviceState } from '#lib/push.svelte.js';
 	import { SWEEP_MS, type ScanRun } from '#lib/scan/run.svelte.js';
 	import { lateAfter, writingPart } from '#lib/scan/run.js';
+	import {
+		BODY,
+		huggingWidth,
+		PEEK,
+		phoneFrameHeight,
+		raisedHeight,
+		restingHeight,
+		scanSteps,
+		SIDE,
+		sideWidth,
+		type StepState
+	} from '#lib/scan/layout.js';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { formatClock } from '#lib/recipe/timers.js';
 	import { narrow } from '#lib/ui/narrow.js';
-	import { scrollFades } from '#lib/ui/scroll-fades.svelte.js';
 
 	// The scan screen as a relay: the stage watches what works right now.
 	// First the photo, with the words text recognition finds or the AI's
@@ -62,7 +67,7 @@
 	const failed = $derived(run.phase === 'failed');
 	const done = $derived(run.phase === 'done');
 	const photoMode = $derived(run.mode === 'photo');
-	const count = $derived(run.previews.length);
+	const count = $derived(run.pages.length);
 	/** The member's own text, set as a sheet where a photo would be. */
 	const typed = $derived(run.typed !== null);
 	// A run of the member's own text keeps the action's name and is never
@@ -116,45 +121,39 @@
 	);
 	const toggle = () => (chosen = focus === 'photo' ? 'result' : 'photo');
 
-	type Step = { label: string; state: '' | 'now' | 'done' | 'stuck'; ai: boolean };
-	const steps = $derived.by((): Step[] => {
-		const end: Step = { label: m.scan_step_done(), state: done ? 'done' : '', ai: false };
-		if (photoMode) {
-			return [
-				{
-					label: m.scan_step_look(),
-					state: writes || done ? 'done' : failed ? 'stuck' : 'now',
-					ai: true
-				},
-				{
-					label: m.scan_step_write(),
-					state: done ? 'done' : failed && writes ? 'stuck' : writes ? 'now' : '',
-					ai: true
-				},
-				end
-			];
-		}
-		const write: Step = {
-			label: m.scan_step_write(),
-			state: done
-				? 'done'
-				: failed && run.outcome === 'retry'
-					? 'stuck'
-					: run.phase === 'writing' || (typed && !failed)
-						? 'now'
-						: '',
-			ai: true
-		};
-		// The member's own text needs no reading: the AI writes from the start.
-		if (typed) return [write, end];
-		const read: Step = {
-			label: m.scan_step_read(),
-			state: run.outcome === 'no-text' ? 'stuck' : run.read ? 'done' : 'now',
-			ai: false
-		};
-		if (!run.mode) return [read, end];
-		return [read, write, end];
-	});
+	type Step = { label: string; state: StepState; ai: boolean };
+	const LABEL = {
+		look: m.scan_step_look,
+		read: m.scan_step_read,
+		write: m.scan_step_write,
+		done: m.scan_step_done
+	};
+	const steps = $derived(
+		scanSteps({
+			mode: run.mode,
+			typed,
+			phase: run.phase,
+			outcome: run.outcome,
+			read: run.read,
+			writes
+		}).map(({ kind, state }): Step => ({
+			label: LABEL[kind](),
+			state,
+			ai: kind === 'look' || kind === 'write'
+		}))
+	);
+
+	/** A step's color as a bar: the phone's segment, the computer's line to the next. */
+	const tone = (step: Step) =>
+		step.state === 'done'
+			? 'bg-primary'
+			: step.state === 'now'
+				? step.ai
+					? 'flow-line flow-line-ai'
+					: 'flow-line'
+				: step.state === 'stuck'
+					? 'bg-destructive'
+					: 'bg-border';
 
 	/** The step at work, or stuck: the phone names it under its step bar. */
 	const current = $derived(
@@ -236,54 +235,6 @@
 
 	// The no-text screen offers the image model when the photos did not go to it.
 	const offer = $derived(run.outcome === 'no-text' && run.mode !== 'photo' ? ai.image : null);
-	// A scan that failed can try the other way, where that model exists: a
-	// photo scan with text recognized the text model, a text scan the image model.
-	// A photo scan fails at once, while text recognition may still read: the
-	// text model's offer holds its room from the first frame, its button
-	// waiting until the text is read, its line saying so if none was found.
-	const textSlot = $derived(run.outcome === 'retry' && photoMode && !run.resumed ? ai.text : null);
-	const textState = $derived(!run.read ? 'reading' : run.recognized.trim() ? 'ready' : 'none');
-	const photoOffer = $derived(
-		run.outcome === 'retry' && run.mode === 'text' && count ? ai.image : null
-	);
-	// Text without a recipe stays so on a second try: the photos lead then.
-	const photoFirst = $derived(!!photoOffer && run.failure === 'no-recipe-in-text');
-	const own = $derived(run.busy?.own ?? null);
-	const minutes = $derived(
-		own ? Math.max(1, Math.round((Date.now() - Date.parse(own.startedAt)) / 60000)) : 0
-	);
-	const failureTitle = $derived.by(() => {
-		if (run.outcome === 'no-text')
-			return count > 1 ? m.scan_no_text({ count }) : m.scan_no_text_one();
-		switch (run.failure) {
-			case 'busy':
-				return own ? m.scan_busy_own() : m.scan_busy_other();
-			case 'unreachable':
-			case 'unknown':
-				return m.scan_failed_unreachable();
-			case 'timeout':
-				return m.scan_failed_timeout();
-			case 'refused':
-				return m.scan_failed_refused();
-			case 'no-recipe-in-text':
-				return m.scan_failed_no_recipe();
-			case 'gone':
-				return m.scan_failed_gone();
-			default:
-				return typed ? m.import_ai_failed_start() : m.scan_failed_start();
-		}
-	});
-	// A local model is slow, or still loading after a pause: worth saying.
-	const failureBody = $derived(
-		[
-			run.model?.local && run.failure === 'busy' ? m.scan_busy_local() : '',
-			run.model?.local && run.failure === 'unreachable' ? m.scan_failed_local_hint() : '',
-			run.model?.local && run.failure === 'timeout' ? m.scan_failed_timeout_hint() : '',
-			m.scan_kept()
-		]
-			.filter(Boolean)
-			.join(' ')
-	);
 
 	// The words text recognition finds, counted up with the sweep that boxes
 	// them; photo mode counts none: none go to the AI.
@@ -324,13 +275,20 @@
 		const tick = setInterval(() => (now = performance.now()), 120);
 		return () => clearInterval(tick);
 	});
+	// Each page's lines start their sweep the moment they arrive.
+	$effect.pre(() => {
+		for (const [n, all] of run.texts.entries())
+			if (all !== undefined && arrived[n] === undefined) {
+				arrived[n] = untrack(() => now);
+			}
+	});
 	const lines = $derived.by(() => {
 		if (photoMode) return [];
 		const out: string[] = [];
 		for (const [n, all] of run.texts.entries()) {
 			if (all === undefined) continue;
-			arrived[n] ??= now;
-			const share = prefersReducedMotion.current ? 1 : Math.min(1, (now - arrived[n]) / SWEEP_MS);
+			const since = now - (arrived[n] ?? now);
+			const share = prefersReducedMotion.current ? 1 : Math.min(1, since / SWEEP_MS);
 			out.push(...all.slice(0, Math.ceil(all.length * share)));
 		}
 		return out;
@@ -338,7 +296,7 @@
 
 	// The tallest page: the phone keeps the recipe under it or over all
 	// of the pages, for the whole scan.
-	const tallest = $derived(run.ratios.length ? Math.min(...run.ratios) : 3 / 4);
+	const tallest = $derived(count ? Math.min(...run.pages.map((p) => p.ratio)) : 3 / 4);
 
 	// The desktop's photo column: hugging the page on the stage while the
 	// photo has the focus (at most 60 %, the card at least CARD_MIN), so the
@@ -348,31 +306,15 @@
 	// a tall page fills the stage's height. The frame fills the column down
 	// to the pages and the tally at its foot, the tally's bottom level with
 	// the card's; what the page leaves of it shows the page blurred.
-	/** The side column's narrowest width once the recipe has the room. */
-	const SIDE = 248;
-	/** The frame's mat and rim on both sides together. */
-	const EDGES = 22;
-	/** The card never narrower than its head's line, on a tablet too. */
-	const CARD_MIN = 320;
-	const GUTTER = 20;
-	let ratio = $state(3 / 4);
+	const ratio = $derived(run.pages[run.page]?.ratio ?? 3 / 4);
 	let room = $state(0);
 	let stageHeight = $state(0);
 	let footHeight = $state(0);
 	const hasFoot = $derived(count > 1 || showTally);
 	const hugging = $derived(
-		Math.floor(
-			Math.max(
-				SIDE,
-				Math.min(
-					(stageHeight - (hasFoot ? footHeight + 12 : 0) - EDGES) * ratio + EDGES,
-					room * 0.6,
-					room - GUTTER - CARD_MIN
-				)
-			)
-		)
+		huggingWidth({ stageHeight, foot: hasFoot ? footHeight + 12 : 0, ratio, room })
 	);
-	const side = $derived(Math.floor(Math.max(SIDE, Math.min(hugging, room * 0.4))));
+	const side = $derived(sideWidth(hugging, room));
 	// Done, the recipe is what the member checks: the column gives way to
 	// SIDE, the tally's room, and the card takes the rest, calmly.
 	const rest = $derived(done ? SIDE : side);
@@ -392,25 +334,19 @@
 	// every size.
 	let phoneWidth = $state(0);
 	let phoneHeight = $state(0);
-	/** The card's head: two lines of what to expect, later the tally. */
-	const PEEK = 64;
 	/** The head's measured height: a peek holding the tally over the hint is taller. */
 	let headHeight = $state(60);
 	const peek = $derived(Math.max(PEEK, headHeight + 4));
-	const phoneFrame = $derived(Math.min(phoneHeight, (phoneWidth - EDGES) / tallest + EDGES));
+	const phoneFrame = $derived(phoneFrameHeight(phoneWidth, phoneHeight, tallest));
 	const under = $derived(Math.floor(phoneHeight - phoneFrame - 12));
-	/** The card with its 60 px head and two full lines of its body (70 px with its padding). */
-	const BODY = 142;
-	const resting = $derived(
-		under >= BODY ? under : under >= PEEK || run.phase === 'writing' ? peek : 0
-	);
+	const resting = $derived(restingHeight(under, peek, run.phase === 'writing'));
 	const cardHeight = $derived(
 		!run.mode || failed
 			? 0
 			: done
 				? phoneHeight
 				: focus === 'result'
-					? Math.max(resting, Math.round(phoneHeight * 0.7))
+					? raisedHeight(phoneHeight, resting)
 					: resting
 	);
 	/** The card covers part of the photo; a tap on what shows of it lowers the card. */
@@ -530,14 +466,9 @@
 <!-- The line from a step to the next: filled once the step is done, a
      flow toward the next while it runs (the AI palette for the AI's work). -->
 {#snippet link(step: Step, className: string)}
+	<!-- A stuck step's line stays plain: the step's node says it. -->
 	<span
-		class="h-0.5 rounded-pill {step.state === 'done'
-			? 'bg-primary'
-			: step.state === 'now'
-				? step.ai
-					? 'flow-line flow-line-ai'
-					: 'flow-line'
-				: 'bg-border'} {className}"
+		class="h-0.5 rounded-pill {step.state === 'stuck' ? 'bg-border' : tone(step)} {className}"
 		aria-hidden="true"
 	></span>
 {/snippet}
@@ -593,132 +524,6 @@
 		<Icon class="mt-px size-[15px] shrink-0" aria-hidden="true" />
 		{text}
 	</p>
-{/snippet}
-
-{#snippet alert(compact: boolean)}
-	{@const busy = run.failure === 'busy'}
-	{@const Icon = run.outcome === 'no-text' ? FileX : busy ? Clock : CircleAlert}
-	{@const other = offer ?? textSlot ?? photoOffer}
-	<!-- On a phone the photo's chip is gone and the offer names the model.
-         One edge for all of it: the icon stands in the title's line. -->
-	<div role="alert" class="grid">
-		{#if run.outcome !== 'no-text' && run.model && !compact && !phone}
-			<div class="mb-3 flex max-w-full min-w-0 justify-self-start">
-				<AiModelChip name={run.model.name} local={run.model.local} />
-			</div>
-		{/if}
-		<div class="grid min-w-0 gap-1.5 text-pretty">
-			<h3 class="flex items-start gap-2 text-card-sm leading-snug font-bold text-balance">
-				<Icon
-					class="mt-0.5 size-4.5 shrink-0 {busy ? 'text-plan-foreground' : 'text-destructive'}"
-					strokeWidth={2.4}
-					aria-hidden="true"
-				/>{failureTitle}
-			</h3>
-			{#if busy}
-				<p class="-mt-0.5 text-caption font-semibold">
-					{own
-						? own.title
-							? m.scan_busy_own_meta({ title: own.title, minutes })
-							: m.scan_busy_own_untitled({ minutes })
-						: m.scan_busy_other_meta()}
-				</p>
-			{/if}
-			{#if run.outcome === 'no-text'}
-				<p class="text-body-sm text-text-muted">{m.scan_no_text_cause()}</p>
-				{#if !offer}<p class="text-body-sm text-text-muted">{m.scan_no_text_tip()}</p>{/if}
-			{:else}
-				<p class="text-body-sm text-text-muted">{failureBody}</p>
-			{/if}
-		</div>
-		{#if other}
-			<div
-				class="mt-3.5 grid justify-items-start gap-1.5 border-t border-dashed border-border pt-3"
-			>
-				<!-- The other model by name in its line: a second chip would read as the same one. -->
-				{#if textSlot && !offer}
-					<!-- Both lines in one cell: the room of the longer, whichever shows. -->
-					<p class="grid text-body-sm text-text-muted" data-text-offer>
-						<span class="[grid-area:1/1] {textState === 'none' ? 'invisible' : ''}"
-							>{m.scan_text_offer({ name: textSlot.name })}</span
-						>
-						<span class="[grid-area:1/1] {textState === 'none' ? '' : 'invisible'}"
-							>{count === 1 ? m.scan_no_text_one() : m.scan_no_text({ count })}</span
-						>
-					</p>
-				{:else}
-					<p class="text-body-sm text-text-muted">
-						{(offer ? m.scan_no_text_offer : m.scan_photo_offer)({ name: other.name })}
-					</p>
-				{/if}
-			</div>
-		{/if}
-		{#if !compact}
-			<div class="mt-4 flex flex-wrap gap-2">{@render actions()}</div>
-		{/if}
-	</div>
-{/snippet}
-
-<!-- What a failed scan offers: under the alert on a computer, at the
-     failure card's foot on a phone, in the thumb's reach. -->
-{#snippet actions()}
-	{#if run.outcome === 'no-text'}
-		{#if offer}
-			<Button onclick={() => run.sendPhotos()}>
-				<Camera class="size-4" aria-hidden="true" />{m.scan_send_photos()}
-			</Button>
-			<Button variant="secondary" onclick={onnewphoto}>{m.scan_new_photo()}</Button>
-		{:else}
-			<Button onclick={onnewphoto}>
-				<Camera class="size-4" aria-hidden="true" />{m.scan_new_photo()}
-			</Button>
-			<Button variant="secondary" onclick={() => run.retry()}>
-				<RotateCcw class="size-4" aria-hidden="true" />{m.scan_retry()}
-			</Button>
-		{/if}
-	{:else}
-		{#if photoFirst}
-			<Button onclick={() => run.sendPhotos()}>
-				<Camera class="size-4" aria-hidden="true" />{m.scan_send_photo()}
-			</Button>
-		{/if}
-		{#if count || typed}
-			<Button variant={photoFirst ? 'secondary' : 'primary'} onclick={() => run.retry()}>
-				<RotateCcw class="size-4" aria-hidden="true" />{m.scan_retry()}
-			</Button>
-		{:else}
-			<!-- A job whose photos did not come back has nothing to try again with. -->
-			<Button onclick={onnewphoto}>
-				<Camera class="size-4" aria-hidden="true" />{m.scan_new_photo()}
-			</Button>
-		{/if}
-		{#if textSlot}
-			<!-- Live once the text is read; both labels hold the button's width. -->
-			<Button
-				variant="secondary"
-				onclick={() => run.sendText()}
-				disabled={textState !== 'ready'}
-				data-send-text
-			>
-				<ScrollText class="size-4" aria-hidden="true" /><span class="grid"
-					><span class="[grid-area:1/1] {textState === 'reading' ? 'invisible' : ''}"
-						>{m.scan_send_text()}</span
-					><span class="[grid-area:1/1] {textState === 'reading' ? '' : 'invisible'}"
-						>{m.scan_text_reading()}</span
-					></span
-				>
-			</Button>
-		{:else if photoOffer && !photoFirst}
-			<Button variant="secondary" onclick={() => run.sendPhotos()}>
-				<Camera class="size-4" aria-hidden="true" />{m.scan_send_photo()}
-			</Button>
-		{/if}
-		{#if own}
-			<Button variant="secondary" onclick={() => run.resume(own)}>
-				<Eye class="size-4" aria-hidden="true" />{m.scan_to_running()}
-			</Button>
-		{/if}
-	{/if}
 {/snippet}
 
 <!-- The buttons while the scan runs: leaving lets the job run on; a cancel
@@ -828,7 +633,7 @@
 {#snippet result()}
 	{#if failed}
 		<div class="flex min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5">
-			<div class="w-full max-w-md">{@render alert(false)}</div>
+			<div class="w-full max-w-md"><ScanFailure {run} {ai} {offer} {onnewphoto} /></div>
 		</div>
 	{:else}
 		{@render card(false)}
@@ -838,16 +643,16 @@
 {#snippet stage(className: string, corner?: Snippet, top = false)}
 	{#if count || typed}
 		<ScanStage
-			src={run.previews[run.page] ?? run.previews[0]}
+			src={(run.pages[run.page] ?? run.pages[0])?.preview}
 			text={run.typed ?? undefined}
 			reading={typed && (run.phase === 'reading' || run.phase === 'writing')}
 			number={run.page + 1}
 			words={photoMode ? undefined : run.words[run.page]}
-			region={run.regions[run.page]}
+			region={run.pages[run.page]?.region}
 			sweeping={!photoMode && !run.read}
 			{looking}
 			{top}
-			bind:ratio
+			{ratio}
 			class={className}
 			{corner}
 		/>
@@ -856,11 +661,11 @@
 
 {#snippet strip()}
 	<ul class="flex flex-wrap gap-2" aria-label={m.scan_pages_label()}>
-		{#each run.previews as src, n (src)}
+		{#each run.pages as { preview, region, ratio: shape }, n (preview)}
 			<li>
 				<button
 					type="button"
-					disabled={!run.read}
+					disabled={!photoMode && !run.read}
 					onclick={() => (run.page = n)}
 					aria-label={m.scan_page({ number: n + 1 })}
 					aria-current={n === run.page || undefined}
@@ -870,13 +675,13 @@
 						: 'opacity-70 enabled:hover:opacity-100'}"
 				>
 					<img
-						{src}
+						src={preview}
 						alt=""
 						class="size-full object-cover"
-						style:object-position={run.regions[n] && regionFocus(run.regions[n])}
+						style:object-position={region && regionFocus(region)}
 					/>
-					{#if run.regions[n]}
-						<RegionVeil region={run.regions[n]} ratio={run.ratios[n] ?? 3 / 4} />
+					{#if region}
+						<RegionVeil {region} ratio={shape} />
 					{/if}
 				</button>
 			</li>
@@ -923,15 +728,7 @@
 		{#each steps as step (step.label)}
 			<li
 				aria-current={step.state === 'now' ? 'step' : undefined}
-				class="h-[3px] rounded-pill {step.state === 'done'
-					? 'bg-primary'
-					: step.state === 'now'
-						? step.ai
-							? 'flow-line flow-line-ai'
-							: 'flow-line'
-						: step.state === 'stuck'
-							? 'bg-destructive'
-							: 'bg-border'}"
+				class="h-[3px] rounded-pill {tone(step)}"
 			>
 				<span class="sr-only">{step.label}{@render stateWord(step)}</span>
 			</li>
@@ -978,26 +775,6 @@
 			</Popover.Portal>
 		</Popover.Root>
 	{/if}
-{/snippet}
-
-<!-- The phone's failure: what went wrong over what to do, the actions
-     always in sight while the reason scrolls. -->
-{#snippet phoneFailure()}
-	<div
-		class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface-elevated"
-	>
-		<div class="scroll-fades relative flex min-h-0 flex-1 flex-col">
-			<div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-3" {@attach scrollFades()}>
-				<div bind:clientHeight={failText}>{@render alert(true)}</div>
-			</div>
-		</div>
-		<div
-			class="grid gap-2 border-t border-border p-3 [&>button]:h-11"
-			bind:clientHeight={failActions}
-		>
-			{@render actions()}
-		</div>
-	</div>
 {/snippet}
 
 <!-- The phone's card: a head that says what to expect until the AI writes,
@@ -1134,7 +911,15 @@
 					class="flex min-h-0 {failAlone ? 'flex-1' : 'mt-3 max-h-[70%] shrink-0'}"
 					in:fly={{ y: 40, duration: prefersReducedMotion.current ? 0 : 300 }}
 				>
-					{@render phoneFailure()}
+					<ScanFailure
+						{run}
+						{ai}
+						{offer}
+						{onnewphoto}
+						compact
+						bind:textHeight={failText}
+						bind:actionsHeight={failActions}
+					/>
 				</div>
 			{/if}
 		</div>

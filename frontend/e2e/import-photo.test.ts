@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Settings } from '../src/lib/api/settings';
 import { createUser, login, openImport, tinyPng, uniqueToken } from './helpers';
+import { dialog, pick, stubAi } from './scan-helpers';
 
 // The photo side of the import dialog: pages as tiles, and what goes to the
 // AI. The models come from a stubbed `get-settings`; the scan itself is not
@@ -13,29 +14,10 @@ const page1 = { name: 'page-1.png', mimeType: 'image/png', buffer: tinyPng([240,
 const page2 = { name: 'page-2.png', mimeType: 'image/png', buffer: tinyPng([200, 190, 170]) };
 const broken = { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') };
 
-async function stubAi(page: Page, ai: Settings['ai']) {
-	await page.route('**/api/v1/settings', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({ response, json: { ...(await response.json()), ai } });
-	});
-}
-
-function dialog(page: Page) {
-	return page.getByRole('dialog', { name: /Import recipe|Scan recipe/ });
-}
-
 async function openPhotoSide(page: Page) {
 	await openImport(page);
 	await dialog(page).getByRole('radio', { name: 'Photo' }).click();
 	await expect(dialog(page).getByText('Photograph the recipe page')).toBeVisible();
-}
-
-async function pick(page: Page, files: (typeof page1)[]) {
-	const chooser = page.waitForEvent('filechooser');
-	await dialog(page)
-		.getByRole('button', { name: /^(Upload photo|Choose)$/ })
-		.click();
-	await (await chooser).setFiles(files);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -188,6 +170,12 @@ test('models that fail to load offer a retry, not the no-AI path', async ({ page
 	const d = dialog(page);
 	await expect(d.getByText("We couldn't load the AI models.")).toBeVisible();
 	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
+	// The text side says so too: its AI switch is missing for the same reason.
+	await d.getByRole('button', { name: 'Back to the photo choice' }).click();
+	await d.getByRole('radio', { name: 'Link or text' }).click();
+	await expect(d.getByText("We couldn't load the AI models.")).toBeVisible();
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	await pick(page, [page1]);
 	await page.unroute('**/api/v1/settings');
 	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
 	await d.getByRole('button', { name: 'Try again' }).click();

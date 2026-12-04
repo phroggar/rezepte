@@ -12,7 +12,7 @@ import type { Rect } from '#lib/images/focus.js';
 /** x and y place the top-left corner, w and h the size, as fractions of the page. */
 export type Region = Rect;
 
-/** The least width and height of a region: the service's `image.MinRegion`. */
+/** The least width and height of a region: the service's `image.MinRegion` (held to it by a test). */
 export const MIN_REGION = 0.1;
 /** How far the photo zooms in past fitting the stage. */
 export const MAX_ZOOM = 6;

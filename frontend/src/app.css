@@ -1513,8 +1513,17 @@ body {
  * The AI glow: the AI palette turning around a box while an AI works on
  * what it shows (the scan's card, the photo on a phone). The box's padding
  * is the visible rim; a blurred copy behind it is the halo, quieter in dark,
- * where the light stops glared. Reduced motion never starts the turn.
+ * where the light stops glared. A small box, or one a scroll box would cut,
+ * pulls the halo in with `--ai-halo-inset` and `--ai-halo-blur`. Reduced
+ * motion never starts the turn.
  */
+/* The AI palette once: the glow, its ring and the AI's flowing line take it. */
+:root {
+	--ai-palette:
+		var(--color-ai-1), var(--color-ai-2), var(--color-ai-3), var(--color-ai-4), var(--color-ai-5),
+		var(--color-ai-1);
+}
+
 @property --ai-angle {
 	syntax: '<angle>';
 	initial-value: 0deg;
@@ -1538,20 +1547,12 @@ body {
 		inset: 0;
 		z-index: -1;
 		border-radius: inherit;
-		background: conic-gradient(
-			from var(--ai-angle),
-			var(--color-ai-1),
-			var(--color-ai-2),
-			var(--color-ai-3),
-			var(--color-ai-4),
-			var(--color-ai-5),
-			var(--color-ai-1)
-		);
+		background: conic-gradient(from var(--ai-angle), var(--ai-palette));
 		animation: ai-turn 3s linear infinite;
 	}
 	&::after {
-		inset: -4px;
-		filter: blur(18px);
+		inset: var(--ai-halo-inset, -4px);
+		filter: blur(var(--ai-halo-blur, 18px));
 		opacity: 0.75;
 	}
 	@variant dark {
@@ -1577,15 +1578,7 @@ body {
 @utility ai-ring {
 	padding: 3px;
 	border-radius: inherit;
-	background: conic-gradient(
-		from var(--ai-angle),
-		var(--color-ai-1),
-		var(--color-ai-2),
-		var(--color-ai-3),
-		var(--color-ai-4),
-		var(--color-ai-5),
-		var(--color-ai-1)
-	);
+	background: conic-gradient(from var(--ai-angle), var(--ai-palette));
 	/* Alpha only: the content box cut out of the whole. */
 	mask:
 		linear-gradient(black 0 0) content-box exclude,
@@ -1653,7 +1646,5 @@ body {
 }
 
 @utility flow-line-ai {
-	--flow-colors:
-		var(--color-ai-1), var(--color-ai-2), var(--color-ai-3), var(--color-ai-4), var(--color-ai-5),
-		var(--color-ai-1);
+	--flow-colors: var(--ai-palette);
 }

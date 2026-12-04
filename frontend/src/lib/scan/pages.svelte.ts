@@ -1,17 +1,21 @@
-import type { Settings } from '#lib/api/settings.js';
+import type { ScanMode } from '#lib/api/scan.js';
+import type { AiModelName, Settings } from '#lib/api/settings.js';
 import { load, save } from '#lib/storage.js';
 import { galleryFile, PhotoError, prepare } from './photo.js';
 import { isWhole, type Region } from './region.js';
 import { moveItem } from '#lib/sortable/order.js';
+import { rules } from '#lib/validation/fields.js';
 
-/** At most this many pages go into one scan. */
-export const MAX_PAGES = 4;
+/** At most this many pages go into one scan: the service's limit. */
+export const MAX_PAGES = rules.scan.maxPages;
 
 export type ScanPage = {
 	id: string;
 	/** The downscaled JPEG that goes to OCR and the AI. */
 	prepared: Blob;
-	/** Its width over its height. */
+	/** Its size in pixels and its width over its height, read once. */
+	width: number;
+	height: number;
 	ratio: number;
 	/** An object URL of `prepared`, for the tile. */
 	preview: string;
@@ -34,9 +38,10 @@ export class ScanPages {
 	 * Prepares the files one after another (a phone holds one decoded photo
 	 * at a time) and adds those that fit under `MAX_PAGES`; a file that fails
 	 * (the browser cannot read or scale it) counts as refused, and the rest
-	 * go on. A `clear` meanwhile drops whatever is still being prepared.
+	 * go on; `leftOut` counts the files past `MAX_PAGES`. A `clear`
+	 * meanwhile drops whatever is still being prepared.
 	 */
-	async add(files: File[]): Promise<{ refused: number }> {
+	async add(files: File[]): Promise<{ refused: number; leftOut: number }> {
 		const generation = this.#generation;
 		const taken = files.slice(0, Math.max(0, MAX_PAGES - this.pages.length - this.pending));
 		let refused = 0;
@@ -44,13 +49,13 @@ export class ScanPages {
 		for (const file of taken) {
 			if (generation !== this.#generation) break;
 			try {
-				const { upload, ratio } = await prepare(file);
+				const { upload, ...size } = await prepare(file);
 				if (generation !== this.#generation) break;
 				this.pages.push({
 					// Not `crypto.randomUUID`: it is missing over plain http on a home network.
 					id: `page-${++next}`,
 					prepared: upload,
-					ratio,
+					...size,
 					preview: URL.createObjectURL(upload),
 					gallery: galleryFile(file, upload),
 					region: null
@@ -63,7 +68,8 @@ export class ScanPages {
 				if (generation === this.#generation) this.pending--;
 			}
 		}
-		return { refused: generation === this.#generation ? refused : 0 };
+		const current = generation === this.#generation;
+		return { refused: current ? refused : 0, leftOut: current ? files.length - taken.length : 0 };
 	}
 
 	/** Sets the part of the page that is read; the whole page clears it. */
@@ -102,18 +108,13 @@ export function takeFiles(onfiles: (files: File[]) => void) {
 	};
 }
 
-/** What goes to the AI: the photos, or only the text recognized on the device. */
-export type ScanMode = 'photo' | 'text';
-export type AiModel = { name: string; local: boolean };
+export type { ScanMode };
 
 const MODE_KEY = 'rezepte.scan-mode';
 
-/**
- * The model that serves a mode: the image model reads photos, and text too
- * when no text model is set.
- */
-export function modelFor(ai: Settings['ai'], mode: ScanMode): AiModel | null {
-	return mode === 'photo' ? ai.image : (ai.text ?? ai.image);
+/** The model that serves a mode, as the service names it (text falls back there). */
+export function modelFor(ai: Settings['ai'], mode: ScanMode): AiModelName | null {
+	return mode === 'photo' ? ai.image : ai.text;
 }
 
 /** The modes some model serves, photo first. */

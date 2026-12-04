@@ -792,12 +792,16 @@ test("the AI writes a list from a member's own words; without a model the instru
 		});
 	});
 	const sent: string[] = [];
-	let down = true;
+	// The model first has no slot free, then does not answer, then writes.
 	await page.route('**/api/v1/shopping-lists/write', async (route) => {
 		const body = route.request().postDataJSON();
 		sent.push(body.text);
-		if (down) {
-			down = false;
+		if (sent.length === 1)
+			return route.fulfill({
+				status: 429,
+				json: { status: 429, detail: 'busy', errors: [{ code: 'rate_limited' }] }
+			});
+		if (sent.length === 2) {
 			return route.fulfill({
 				status: 502,
 				json: {
@@ -839,6 +843,13 @@ test("the AI writes a list from a member's own words; without a model the instru
 	await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeHidden();
 	const write = dialog.getByRole('button', { name: 'List with AI' });
 	await write.click();
+	// A model with no slot free says so calmly, the text kept.
+	const busy = dialog.locator('[data-list-busy]');
+	await expect(busy).toHaveRole('status');
+	await expect(busy).toContainText('as many tasks as it can at once');
+	await expect(field).toHaveValue(RAMBLE);
+	await write.click();
+	await expect(busy).toBeHidden();
 	// A model that does not answer leaves the text in the field with a way on.
 	await expect(dialog.locator('#list-import-field-error')).toContainText('The AI did not answer');
 	await expect(field).toHaveValue(RAMBLE);
@@ -846,7 +857,7 @@ test("the AI writes a list from a member's own words; without a model the instru
 	await expect(page.getByRole('heading', { level: 1, name: 'Wocheneinkauf' })).toBeVisible();
 	await expect(openRows(page)).toHaveCount(3);
 	await expect(page.getByRole('button', { name: 'Butter', exact: true })).toBeVisible();
-	expect(sent).toEqual([RAMBLE, RAMBLE]);
+	expect(sent).toEqual([RAMBLE, RAMBLE, RAMBLE]);
 });
 
 const RAMBLE = 'Wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta heute Abend';

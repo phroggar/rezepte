@@ -17,8 +17,8 @@ import (
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
 )
 
-// ErrBusy means a scan of this person runs, or the instance runs as many
-// in the mode as it allows.
+// ErrBusy means this person, or the instance, runs as many scans on the
+// model as it allows.
 var ErrBusy = errors.New("busy")
 
 const (
@@ -26,13 +26,20 @@ const (
 	jobLifetime        = 24 * time.Hour
 )
 
-// Limits says how many scans may run at once when a new one goes to mode:
-// perUser counts one member's running scans in any mode, total counts
-// the instance's running scans in that mode (that is, on its model).
-type Limits func(mode Mode) (perUser, total int)
+// Limits says which model a new scan in mode goes to and how many scans
+// may run on it at once: perUser counts one member's running scans on that
+// model, total the instance's. Scans in both modes count on one model
+// when it serves both.
+type Limits func(mode Mode) (model Kind, perUser, total int)
 
-// DefaultLimits is one scan per member and two per model.
-func DefaultLimits(Mode) (perUser, total int) { return 1, 2 }
+// DefaultLimits is one scan per member and two per model, each mode on
+// its own model.
+func DefaultLimits(mode Mode) (model Kind, perUser, total int) {
+	if mode == ModeText {
+		return KindText, 1, 2
+	}
+	return KindImage, 1, 2
+}
 
 // Room is whether a scan in a mode could start now, as the member sees it.
 type Room string
@@ -45,9 +52,10 @@ const (
 )
 
 // pushGrace is how long a scan that ended waits before it pushes its
-// member: the scan screen deletes a job about a second after it showed its
-// draft or error, so a job still there was not seen. A stream that merely
-// stays open proves nothing; a locked phone holds one for minutes.
+// member: the scan screen marks a job seen (Seen) about a second after it
+// showed its draft, or deletes it after an error, so a job still unseen
+// was not. A stream that merely stays open proves nothing; a locked phone
+// holds one for minutes.
 const pushGrace = 10 * time.Second
 
 // pingEvery is how often a watch stream sends a comment while the model is
@@ -98,78 +106,97 @@ type ScanJob struct {
 	Title      string                        `json:"title" doc:"The title the answer reads as so far while running, the draft's title once done"`
 	StartedAt  time.Time                     `json:"startedAt"`
 	FinishedAt recipe.OrNull[time.Time]      `json:"finishedAt" doc:"Null while running"`
-	Reason     recipe.OrNull[string]         `json:"reason" doc:"Why it failed: unreachable, refused, timeout or no-recipe-in-text; null otherwise"`
+	Reason     *string                       `json:"reason" enum:"unreachable,refused,timeout,no-recipe-in-text" nullable:"true" doc:"Why it failed; null otherwise"`
 	Photos     int                           `json:"photos" doc:"How many pages it holds, served under photos/{n}"`
 	Mode       Mode                          `json:"mode" enum:"photo,text" doc:"What went to the model: the photos or the recognized text"`
 	Regions    []recipe.OrNull[image.Region] `json:"regions" nullable:"false" doc:"Each page's framed region, null for the whole page"`
 	Text       string                        `json:"text,omitempty" doc:"The member's own text, for a scan of text alone (no photos)"`
+	Model      AIModelName                   `json:"model" doc:"The model it runs on, settled at its start"`
 }
 
 type job struct {
 	ScanJob
 	user    string
 	in      Input
+	model   Kind            // the model it counts on, settled at its start
 	preview json.RawMessage // the latest preview, as its event sends it
-	title   string          // the preview's title
 	draft   json.RawMessage
+	seen    bool // its result was on the member's screen: no push
 	cancel  context.CancelFunc
 	changed chan struct{} // closed and replaced on every change, closed for good once gone
 }
 
 // Jobs keeps scans in memory: one mutex over one map.
-// ponytail: worst case 5 jobs × 4 photos × 4 MiB per person for 24 h in
-// memory; move them into a table if that ever matters.
+// ponytail: worst case per person four finished jobs for 24 h plus their
+// running ones (up to the model's scans at once), each four 4 MiB pages;
+// move the pages into a table if that ever matters.
 type Jobs struct {
 	ctx    context.Context
 	run    RunFunc
 	limits Limits
 	mu     sync.Mutex
 	jobs   map[string]*job
+	holds  map[*hold]struct{}
 	onDone func(userID string, j ScanJob)
-	after  func(f func()) // runs f once pushGrace passed; tests replace it
-	closed chan struct{}
-	close  sync.Once
-	wg     sync.WaitGroup // the runs, so tests can wait for them
+	after  func(f func())     // runs f once pushGrace passed; tests replace it
+	open   context.Context    // done once Close was called or ctx ended
+	shut   context.CancelFunc // Close
+	wg     sync.WaitGroup     // the runs, so tests can wait for them
 }
 
 // NewJobs runs every job on its own child of ctx, never on a request's.
 func NewJobs(ctx context.Context, run RunFunc) *Jobs {
+	open, shut := context.WithCancel(ctx)
 	return &Jobs{
-		ctx: ctx, run: run, limits: DefaultLimits, jobs: map[string]*job{}, closed: make(chan struct{}),
+		ctx: ctx, run: run, limits: DefaultLimits, jobs: map[string]*job{}, holds: map[*hold]struct{}{}, open: open, shut: shut,
 		after: func(f func()) { time.AfterFunc(pushGrace, f) },
 	}
 }
 
 // OnDone sets fn to be called pushGrace after a run ended by itself, done
-// or failed, if the job is still there: never after Delete, Close or the
-// parent context's end. Set it before the first Start.
+// or failed, if the job is still there and unseen: never after Seen,
+// Delete, Close or the parent context's end. Set it before the first Start.
 func (js *Jobs) OnDone(fn func(userID string, j ScanJob)) { js.onDone = fn }
 
 // SetLimits replaces DefaultLimits; the settings plug in here. Set it
 // before the first Start.
 func (js *Jobs) SetLimits(fn Limits) { js.limits = fn }
 
+// hold is a slot taken without a job: a request that asks the model while
+// it runs (a list write).
+type hold struct {
+	user  string
+	model Kind
+}
+
 // Room says whether userID could start a scan in mode now. Start decides
 // again under its lock: this is the answer before any upload.
 func (js *Jobs) Room(userID string, mode Mode) Room {
+	model, perUser, total := js.limits(mode)
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	return js.room(userID, mode)
+	return js.room(userID, model, perUser, total)
 }
 
-// room is Room; the caller holds the lock.
-func (js *Jobs) room(userID string, mode Mode) Room {
-	perUser, total := js.limits(mode)
+// room counts the running jobs and holds on model against its limits; the
+// caller holds the lock and read the limits before taking it, since they
+// may come from the database.
+func (js *Jobs) room(userID string, model Kind, perUser, total int) Room {
 	mine, all := 0, 0
-	for _, j := range js.jobs {
-		if j.State != StateRunning {
-			continue
-		}
-		if j.user == userID {
+	count := func(user string) {
+		all++
+		if user == userID {
 			mine++
 		}
-		if j.in.Mode == mode {
-			all++
+	}
+	for _, j := range js.jobs {
+		if j.State == StateRunning && j.model == model {
+			count(j.user)
+		}
+	}
+	for h := range js.holds {
+		if h.model == model {
+			count(h.user)
 		}
 	}
 	switch {
@@ -181,17 +208,37 @@ func (js *Jobs) room(userID string, mode Mode) Room {
 	return RoomFree
 }
 
-// Start runs in as userID's job and returns its id, or ErrBusy.
-func (js *Jobs) Start(userID string, in Input) (string, error) {
+// Hold takes userID a slot on the model a scan in mode would go to, for a
+// request that asks the model without a job: until release it counts as a
+// running scan of theirs. ErrBusy when Start would refuse.
+func (js *Jobs) Hold(userID string, mode Mode) (release func(), err error) {
+	model, perUser, total := js.limits(mode)
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	if js.room(userID, in.Mode) != RoomFree {
+	if js.room(userID, model, perUser, total) != RoomFree {
+		return nil, ErrBusy
+	}
+	h := &hold{user: userID, model: model}
+	js.holds[h] = struct{}{}
+	return func() {
+		js.mu.Lock()
+		defer js.mu.Unlock()
+		delete(js.holds, h)
+	}, nil
+}
+
+// Start runs in as userID's job and returns its id, or ErrBusy.
+func (js *Jobs) Start(userID string, in Input) (string, error) {
+	model, perUser, total := js.limits(in.Mode)
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	if js.room(userID, model, perUser, total) != RoomFree {
 		return "", ErrBusy
 	}
 	ctx, cancel := context.WithCancel(js.ctx)
 	j := &job{
-		ScanJob: ScanJob{ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in)},
-		user:    userID, in: in, cancel: cancel, changed: make(chan struct{}),
+		ScanJob: ScanJob{ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in), Model: in.Model.Named()},
+		user:    userID, in: in, model: model, cancel: cancel, changed: make(chan struct{}),
 	}
 	js.jobs[j.ID] = j
 	js.wg.Go(func() { js.exec(ctx, j) })
@@ -216,7 +263,7 @@ func (js *Jobs) exec(ctx context.Context, j *job) {
 			// A removed job's channel is closed for good; a line that
 			// changed nothing (a blank one, the fence) is not news.
 			if js.jobs[j.ID] == j && !bytes.Equal(b, j.preview) {
-				j.preview, j.title = b, d.Recipe.Title
+				j.preview, j.Title = b, d.Recipe.Title
 				j.notify()
 			}
 		})
@@ -245,8 +292,14 @@ func (js *Jobs) finish(j *job, out Outcome) {
 	}
 	now := time.Now().UTC()
 	j.FinishedAt = recipe.OrNull[time.Time]{V: &now}
+	// A finished job keeps only what it shows: its pages, never the crops
+	// the model read or the model's key.
+	for i := range j.in.Photos {
+		j.in.Photos[i].Crop = nil
+	}
+	j.in.Model.Key = ""
 	if out.Reason != "" {
-		j.State, j.Reason = StateFailed, recipe.OrNull[string]{V: &out.Reason}
+		j.State, j.Reason, j.Title = StateFailed, &out.Reason, ""
 	} else {
 		j.State, j.draft, j.Title = StateDone, out.Draft, out.Title
 	}
@@ -260,13 +313,8 @@ func (js *Jobs) finish(j *job, out Outcome) {
 	}
 	js.after(func() {
 		js.mu.Lock()
-		live := js.jobs[j.ID] == j && js.ctx.Err() == nil
+		live := js.jobs[j.ID] == j && !j.seen && js.open.Err() == nil
 		js.mu.Unlock()
-		select {
-		case <-js.closed:
-			live = false
-		default:
-		}
 		if live {
 			onDone(j.user, snap)
 		}
@@ -324,11 +372,7 @@ func (js *Jobs) List(userID string) []ScanJob {
 		if j.user != userID {
 			continue
 		}
-		s := j.ScanJob
-		if s.State == StateRunning {
-			s.Title = j.title
-		}
-		out = append(out, s)
+		out = append(out, j.ScanJob)
 	}
 	slices.SortFunc(out, func(a, b ScanJob) int {
 		return a.StartedAt.Compare(b.StartedAt)
@@ -357,6 +401,18 @@ func (js *Jobs) Photo(userID, id string, n int) (Photo, bool) {
 	return j.in.Photos[n], true
 }
 
+// Seen marks userID's finished job id as shown to them: it stays to be
+// taken, and pushes nothing.
+func (js *Jobs) Seen(userID, id string) bool {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	j := js.get(userID, id)
+	if j != nil {
+		j.seen = true
+	}
+	return j != nil
+}
+
 // Delete cancels a running job or discards a finished one.
 func (js *Jobs) Delete(userID, id string) bool {
 	js.mu.Lock()
@@ -380,7 +436,7 @@ func (js *Jobs) Sweep(now time.Time) {
 }
 
 // Close ends every watch stream, without a final event.
-func (js *Jobs) Close() { js.close.Do(func() { close(js.closed) }) }
+func (js *Jobs) Close() { js.shut() }
 
 // Watch writes userID's job id to send as Server-Sent Events: the latest
 // preview, then each new one, a ping while nothing comes, and the final
@@ -401,7 +457,7 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 		js.mu.Lock()
 		gone := js.jobs[id] != j
 		preview, state, changed := j.preview, j.State, j.changed
-		draft, reason := j.draft, j.Reason.V
+		draft, reason := j.draft, j.Reason
 		js.mu.Unlock()
 		if gone {
 			return
@@ -429,7 +485,7 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 			}
 		case <-ctx.Done():
 			return
-		case <-js.closed:
+		case <-js.open.Done():
 			return
 		}
 	}

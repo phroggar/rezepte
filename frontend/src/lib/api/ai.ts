@@ -6,18 +6,41 @@ export type AiKind = 'text' | 'image';
 /** A configured model as the owner sees it; the key itself never comes back. */
 export type AiModel = {
 	name: string;
+	/** The name members see: `name`, else the model ID; empty while not set up. */
+	displayName: string;
+	/** Whether the model is set up: an address and a model ID. */
+	set: boolean;
 	/** Empty when the model is not set up. */
 	baseUrl: string;
 	model: string;
 	keySet: boolean;
 	/** Whether the base URL is on the owner's own network, as members see it on the chip. */
 	local: boolean;
+	/** Scans at once on this model across the instance, as set; 0 follows the address. */
+	scans: number;
+	/** The limit in effect; 0 while the model is not set up. */
+	scansAtOnce: number;
 };
 
-export type AiSettings = Record<AiKind, AiModel>;
+export type AiSettings = Record<AiKind, AiModel> & {
+	/** The model text mode goes to: its own, the image model while none is set, or none. */
+	textFrom: AiKind | 'none';
+};
 
-/** What the dialog saves; an omitted key keeps the stored one, an empty one removes it. */
-export type AiModelInput = { name: string; baseUrl: string; model: string; key?: string };
+/**
+ * What the dialog saves; an omitted key keeps the stored one, an empty one
+ * removes it. `keyFrom` takes the other model's stored key instead, in the
+ * service: the browser never sees a key.
+ */
+export type AiModelInput = {
+	name: string;
+	baseUrl: string;
+	model: string;
+	key?: string;
+	keyFrom?: AiKind;
+	/** 0 follows the address: 1 on the owner's own network, 3 in the cloud. */
+	scans?: number;
+};
 
 /** A failed test is an answer too: `ok` false with the reason. */
 export type AiTestResult = {
@@ -36,6 +59,11 @@ export function getAiSettings(): Promise<AiSettings> {
 
 export function saveAiModel(kind: AiKind, input: AiModelInput): Promise<AiSettings> {
 	return api<AiSettings>(`/settings/ai/${kind}`, { method: 'PUT', body: JSON.stringify(input) });
+}
+
+/** Whether both models are set up on one connection: the same address and model. */
+export function sameConnection(a: AiModel, b: AiModel): boolean {
+	return !!a.baseUrl && a.baseUrl === b.baseUrl && a.model === b.model;
 }
 
 export function clearAiModel(kind: AiKind): Promise<void> {

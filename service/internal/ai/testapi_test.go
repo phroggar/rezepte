@@ -63,7 +63,8 @@ func TestConnectionTest(t *testing.T) {
 		{"image reads the word", "image", apfel.URL, map[string]any{"ok": true, "reply": "APFEL"}},
 		{"image cannot see", "image", blind.URL, map[string]any{"ok": false, "reason": "no-image"}},
 		{"refused", "text", denied.URL, map[string]any{"ok": false, "reason": "refused", "status": float64(401), "message": "bad key"}},
-		{"unreachable", "text", "http://127.0.0.1:1", map[string]any{"ok": false, "reason": "unreachable"}},
+		// The cause is short: the network's words, not the URL.
+		{"unreachable", "text", "http://127.0.0.1:1", map[string]any{"ok": false, "reason": "unreachable", "message": "dial tcp 127.0.0.1:1: connect: connection refused"}},
 	}
 	for _, c := range cases {
 		rec := e.do("POST", aiPath+"/"+c.kind+"/test", testBody(c.url, ""), e.owner, "")
@@ -105,14 +106,48 @@ func TestConnectionTestSendsStoredKeyOnlyToStoredURL(t *testing.T) {
 	}
 }
 
-func TestConnectionTestOwnerOnly(t *testing.T) {
+// One connection for both models: keyFrom takes the other model's stored
+// key, which never reaches the browser and goes only to its own address.
+func TestKeyFromTakesTheOtherModelsKey(t *testing.T) {
+	srv, got := fakeModel(t, "Apfel", 200)
+	other, otherGot := fakeModel(t, "Apfel", 200)
 	e := newAPI(t)
-	for _, c := range []*http.Cookie{e.admin, e.mem} {
-		if rec := e.do("POST", aiPath+"/text/test", testBody("http://x/v1", ""), c, ""); rec.Code != http.StatusForbidden {
-			t.Errorf("%d", rec.Code)
-		}
+	e.do("PUT", aiPath+"/text", `{"baseUrl":"`+srv.URL+`","model":"m","key":"text-key"}`, e.owner, "")
+	from := func(url string) string { return `{"baseUrl":"` + url + `","model":"m","keyFrom":"text"}` }
+
+	e.do("POST", aiPath+"/image/test", from(srv.URL), e.owner, "")
+	if got.last() != "Bearer text-key" {
+		t.Errorf("unsaved test: Authorization = %q", got.last())
 	}
-	if rec := e.do("POST", aiPath+"/text/test", testBody("ftp://x", ""), e.owner, ""); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("bad url: %d", rec.Code)
+	e.do("POST", aiPath+"/image/test", from(other.URL), e.owner, "")
+	if otherGot.last() != "" {
+		t.Errorf("other address: Authorization = %q, want none", otherGot.last())
+	}
+	if rec := e.do("PUT", aiPath+"/image", from(other.URL), e.owner, ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("save to another address: %d, want 422", rec.Code)
+	}
+	rec := e.do("PUT", aiPath+"/image", from(srv.URL), e.owner, "")
+	if img := decode(t, rec)["image"].(map[string]any); rec.Code != 200 || img["keySet"] != true {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
+	}
+	// Stored as the image model's own: its test sends it without keyFrom.
+	e.do("POST", aiPath+"/image/test", testBody(srv.URL, ""), e.owner, "")
+	if got.last() != "Bearer text-key" {
+		t.Errorf("saved copy: Authorization = %q", got.last())
+	}
+}
+
+// The text card without a text model tests the image model as text mode
+// uses it: the joke, sent with the image model's stored key.
+func TestTextTestThroughTheImageModel(t *testing.T) {
+	srv, got := fakeModel(t, "Why did the egg blush?", 200)
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/image", `{"baseUrl":"`+srv.URL+`","model":"m","key":"image-key"}`, e.owner, "")
+	rec := e.do("POST", aiPath+"/text/test", `{"baseUrl":"`+srv.URL+`","model":"m","keyFrom":"image"}`, e.owner, "")
+	if res := decode(t, rec); rec.Code != 200 || res["ok"] != true || res["reply"] != "Why did the egg blush?" {
+		t.Fatalf("text test: %d %s", rec.Code, rec.Body.String())
+	}
+	if got.last() != "Bearer image-key" {
+		t.Errorf("Authorization = %q, want the image model's key", got.last())
 	}
 }

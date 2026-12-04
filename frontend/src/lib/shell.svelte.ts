@@ -1,4 +1,5 @@
-import type { Snippet } from 'svelte';
+import { untrack, type Snippet } from 'svelte';
+import { prefersReducedMotion } from 'svelte/motion';
 import { resolve } from '$app/paths';
 import { timers } from '#lib/recipe/timers.svelte.js';
 import { scanJobs } from '#lib/scan/jobs.svelte.js';
@@ -76,6 +77,43 @@ export function playerPlace(aboveNav: boolean): string {
 		: bottomNav.docked
 			? 'inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
 			: 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+0.95*(4rem+env(safe-area-inset-bottom))+env(safe-area-inset-bottom)+0.5rem)]';
+}
+
+/**
+ * A player at the bottom (the cook-timer player, the scan capsule): its
+ * place, whether that place springs, and how long it takes to rise in.
+ * Its place springs only with the nav's morph on one page. A page that
+ * brings or drops the nav places it at once: it sprang down to the edge on
+ * every way into a recipe. `settled` catches up a frame after the nav came
+ * or went, so the spring is off for exactly that change. Created during a
+ * component's init: it starts an effect.
+ */
+export class Player {
+	#aboveNav: () => boolean;
+	#settled = $state(false);
+
+	constructor(aboveNav: () => boolean) {
+		this.#aboveNav = aboveNav;
+		this.#settled = untrack(aboveNav);
+		$effect(() => {
+			const now = aboveNav();
+			const frame = requestAnimationFrame(() => (this.#settled = now));
+			return () => cancelAnimationFrame(frame);
+		});
+	}
+
+	get place(): string {
+		return playerPlace(this.#aboveNav());
+	}
+
+	get springs(): boolean {
+		return this.#aboveNav() && this.#settled && !bottomNav.still;
+	}
+
+	/** It rises in when it appears and fades when it goes. */
+	get rise(): number {
+		return prefersReducedMotion.current ? 0 : 250;
+	}
 }
 
 /** The places the phone's bottom nav can mark as current. */

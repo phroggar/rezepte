@@ -113,6 +113,8 @@ type InstanceSetting struct {
 	AiImageBaseUrl         string
 	AiImageKey             string
 	AiImageModel           string
+	AiTextScans            int64
+	AiImageScans           int64
 }
 
 type MailLog struct {

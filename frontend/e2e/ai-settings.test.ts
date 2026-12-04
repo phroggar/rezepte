@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createUser, login, openDialog, openImport, tinyPng, uniqueToken } from './helpers';
+import { dialog, pick } from './scan-helpers';
 
 // The AI models are instance-wide, so this file owns them: serial, desktop
 // only (the mobile project ignores it). The provider is a fake on loopback
@@ -153,6 +154,8 @@ test('a saved key is never shown and goes only to its own address', async ({ pag
 	await expect(card).toContainText('Key set');
 	await expect(card).toContainText(`${base}/joke/v1`);
 	await expect(card).toContainText('On your network · Key set');
+	// On the owner's own network one scan runs at a time, until the owner says more.
+	await expect(card).toContainText('1 AI task at a time');
 
 	// The card's test sends the stored key to the stored address.
 	await card.getByRole('button', { name: 'Test connection' }).click();
@@ -171,6 +174,23 @@ test('a saved key is never shown and goes only to its own address', async ({ pag
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog).toContainText('The stored key belongs to the previous address.');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+
+	// The image model takes the text model's connection over, its key too,
+	// which stays in the service: the field stays empty and the test uses it.
+	const imageCard = page.getByRole('region', { name: 'Image model' });
+	dialog = await openDialog(page, imageCard.getByRole('button', { name: 'Set up' }));
+	await dialog.getByRole('button', { name: 'From the text model' }).click();
+	await expect(dialog.getByLabel('Base URL')).toHaveValue(`${base}/joke/v1`);
+	await expect(dialog.getByLabel('API key')).toHaveValue('');
+	await expect(dialog.getByRole('button', { name: 'From the text model' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Test connection' }).click();
+	await expect(testResult(dialog)).toContainText('This model does not read images.');
+	expect(seen.at(-1)).toEqual({ path: '/joke/v1/chat/completions', auth: `Bearer ${KEY}` });
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(imageCard).toContainText('Key set');
+	await page.request.delete('/api/v1/settings/ai/image');
 
 	expect(await page.content()).not.toContain(KEY);
 	expect(bodies.length).toBeGreaterThan(0);
@@ -199,22 +219,19 @@ test('an image model that does not look at the picture is named', async ({ page 
 test('the import dialog names the saved models', async ({ page }) => {
 	await login(page);
 	await openImport(page);
-	const dialog = page.getByRole('dialog', { name: /Import recipe|Scan recipe/ });
-	await dialog.getByRole('radio', { name: 'Photo' }).click();
-	const chooser = page.waitForEvent('filechooser');
-	await dialog.getByRole('button', { name: /^(Upload photo|Choose)$/ }).click();
-	await (
-		await chooser
-	).setFiles({ name: 'page.png', mimeType: 'image/png', buffer: tinyPng([240, 230, 210]) });
+	const d = dialog(page);
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	await pick(page, [{ name: 'page.png', mimeType: 'image/png', buffer: tinyPng([240, 230, 210]) }]);
 	// Saved above: the text model named Qwen, the image model without a name.
-	await expect(dialog.getByRole('radio', { name: /The photo/ })).toContainText(/qwen3:4b\s*local/);
-	await expect(dialog.getByRole('radio', { name: /Only the text/ })).toContainText(/Qwen\s*local/);
+	await expect(d.getByRole('radio', { name: /The photo/ })).toContainText(/qwen3:4b\s*local/);
+	await expect(d.getByRole('radio', { name: /Only the text/ })).toContainText(/Qwen\s*local/);
 });
 
 test('Remove clears a model', async ({ page }) => {
 	await login(page);
 	await page.goto('/settings/ai');
-	for (const name of ['Text model', 'Image model']) {
+	// The image model first: while it is set, the text card shows it.
+	for (const name of ['Image model', 'Text model']) {
 		const card = page.getByRole('region', { name });
 		await card.getByRole('button', { name: 'Remove' }).click();
 		// Asked in place, with what the instance loses.
@@ -226,4 +243,58 @@ test('Remove clears a model', async ({ page }) => {
 	}
 	const settings = await (await page.request.get('/api/v1/settings')).json();
 	expect(settings.ai).toEqual({ text: null, image: null });
+});
+
+test('without a text model the image model reads the text and lends its connection', async ({
+	page
+}) => {
+	await login(page);
+	const save = (kind: string, data: object) =>
+		page.request.put(`/api/v1/settings/ai/${kind}`, { data });
+	await save('image', { name: 'Claude', baseUrl: `${base}/joke/v1`, model: 'vision', key: KEY });
+	await page.goto('/settings/ai');
+	const card = page.getByRole('region', { name: 'Text model' });
+	await expect(card).toContainText('Uses the image model');
+	await expect(card).toContainText('Claude');
+	// Its test asks the image model for the joke, the key staying on the service.
+	await card.getByRole('button', { name: 'Test connection' }).click();
+	await expect(card.getByRole('status')).toContainText(JOKE);
+	expect(seen.at(-1)).toEqual({ path: '/joke/v1/chat/completions', auth: `Bearer ${KEY}` });
+
+	// Its own model on the same service: only the model ID is left to type,
+	// and the focus waits there.
+	const dialog = await openDialog(page, card.getByRole('button', { name: 'Set up', exact: true }));
+	await dialog.getByRole('button', { name: 'From the image model' }).click();
+	await expect(dialog.getByLabel('Base URL')).toHaveValue(`${base}/joke/v1`);
+	await expect(dialog.getByLabel('Model ID')).toBeFocused();
+	await expect(dialog.getByLabel('Model ID')).toHaveValue('');
+	await dialog.getByLabel('Model ID').fill('small');
+	await dialog.getByRole('button', { name: 'Test connection' }).click();
+	await expect(testResult(dialog)).toContainText('Connected');
+	expect(seen.at(-1)).toEqual({ path: '/joke/v1/chat/completions', auth: `Bearer ${KEY}` });
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(card).toContainText('small');
+	await expect(card).not.toContainText('Text and photos go to the same model.');
+
+	// The same model twice is said calmly, and the text model can go.
+	await save('text', { name: '', baseUrl: `${base}/joke/v1`, model: 'vision', keyFrom: 'image' });
+	await page.reload();
+	await expect(card).toContainText('Text and photos go to the same model.');
+	await card.getByRole('button', { name: 'Use the image model for text' }).click();
+	await expect(card).toContainText('Uses the image model');
+	// The image model's limit, picked in its dialog, counts for the whole instance.
+	const imageCard = page.getByRole('region', { name: 'Image model' });
+	await expect(imageCard).toContainText('1 AI task at a time');
+	const edit = await openDialog(page, imageCard.getByRole('button', { name: 'Edit' }));
+	// Never set, it stays Auto: the card says what Auto comes to.
+	await expect(edit.getByRole('radio', { name: 'Auto' })).toBeChecked();
+	await edit.getByRole('radio', { name: '4' }).click();
+	await edit.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(edit).toBeHidden();
+	await expect(imageCard).toContainText('4 AI tasks at a time');
+	expect(
+		(await save('image', { baseUrl: `${base}/joke/v1`, model: 'vision', scans: 6 })).status()
+	).toBe(422);
+	await page.request.delete('/api/v1/settings/ai/image');
 });

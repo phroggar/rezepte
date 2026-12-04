@@ -8,54 +8,51 @@ import (
 
 	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/push"
-	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
-func scanJob(state, title string) ai.ScanJob {
-	j := ai.ScanJob{ID: "J0B", State: state, Title: title}
+// scanJob is job J0B in state with title; a text makes it a job of the
+// member's own text.
+func scanJob(state, title, text string) ai.ScanJob {
+	j := ai.ScanJob{ID: "J0B", State: state, Title: title, Text: text}
 	if state == ai.StateFailed {
 		reason := "no-recipe-in-text"
-		j.Reason = recipe.OrNull[string]{V: &reason}
+		j.Reason = &reason
 	}
 	return j
 }
 
-func TestScanDonePushesItsOwner(t *testing.T) {
-	f := newFanout(t)
-	p := &fakePusher{ch: make(chan pushed, 1)}
-	f.svc.pusher = p
-	mia := f.person(t, "mia", user.RoleUser, false)
-	f.svc.ScanFinished(mia.ID, scanJob(ai.StateDone, "Omas Apfelkuchen"))
-	select {
-	case got := <-p.ch:
-		want := push.Message{Kind: "scan_done", Title: "Rezept fertig", Body: "„Omas Apfelkuchen“ ist fertig gelesen", URL: "/import?scan=J0B", Tag: "scan:J0B"}
-		if got.to != mia.ID || got.m != want {
-			t.Errorf("pushed %+v, want %+v to mia", got, want)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("no push")
-	}
-}
-
-// A draft without a title still says what is ready.
-func TestScanDoneUntitled(t *testing.T) {
-	f := newFanout(t)
-	p := f.pusher()
-	mia := f.person(t, "mia", user.RoleUser, true)
-	f.svc.pushScan(context.Background(), mia.ID, scanJob(ai.StateDone, " "))
-	if len(p.sent) != 1 || p.sent[0].m.Body != "Dein gescanntes Rezept ist fertig gelesen" {
-		t.Errorf("pushed %+v", p.sent)
-	}
-}
-
-func TestScanFailedPushes(t *testing.T) {
-	f := newFanout(t)
-	p := f.pusher()
-	mia := f.person(t, "mia", user.RoleUser, true)
-	f.svc.pushScan(context.Background(), mia.ID, scanJob(ai.StateFailed, ""))
-	if len(p.sent) != 1 || p.sent[0].m.Title != "Rezept nicht erkannt" || p.sent[0].m.URL != "/import?scan=J0B" || p.sent[0].m.Tag != "scan:J0B" {
-		t.Errorf("pushed %+v", p.sent)
+// The push says what ended, done or failed, and links the job. A job of
+// the member's own text is never called a scan; a draft without a title
+// still says what is ready.
+func TestScanFinishedPushesItsOwner(t *testing.T) {
+	const own = "Omas Apfelkuchen, 200 g Butter"
+	for name, tc := range map[string]struct {
+		job         ai.ScanJob
+		title, body string
+	}{
+		"done":            {scanJob(ai.StateDone, "Omas Apfelkuchen", ""), "Rezept fertig", "„Omas Apfelkuchen“ ist fertig gelesen"},
+		"done untitled":   {scanJob(ai.StateDone, " ", ""), "Rezept fertig", "Dein gescanntes Rezept ist fertig gelesen"},
+		"failed":          {scanJob(ai.StateFailed, "", ""), "Rezept nicht erkannt", "Sieh dir die Fotos an und versuch es nochmal"},
+		"own text done":   {scanJob(ai.StateDone, "Omas Apfelkuchen", own), "Rezept fertig", "„Omas Apfelkuchen“ ist fertig geschrieben"},
+		"own text failed": {scanJob(ai.StateFailed, "", own), "Rezept nicht geschrieben", "Dein Text ist noch da, versuch es nochmal"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFanout(t)
+			p := &fakePusher{ch: make(chan pushed, 1)}
+			f.svc.pusher = p
+			mia := f.person(t, "mia", user.RoleUser, false)
+			f.svc.ScanFinished(mia.ID, tc.job)
+			select {
+			case got := <-p.ch:
+				want := push.Message{Kind: "scan_done", Title: tc.title, Body: tc.body, URL: "/import?scan=J0B", Tag: "scan:J0B"}
+				if got.to != mia.ID || got.m != want {
+					t.Errorf("pushed %+v, want %+v to mia", got, want)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("no push")
+			}
+		})
 	}
 }
 
@@ -71,7 +68,7 @@ func TestScanPushRespectsSwitches(t *testing.T) {
 		if _, err := f.svc.SetPreferences(ctx, mia, prefs); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		f.svc.pushScan(ctx, mia.ID, scanJob(ai.StateDone, "Kuchen"))
+		f.svc.pushScan(ctx, mia.ID, scanJob(ai.StateDone, "Kuchen", ""))
 		if len(p.sent) != 0 {
 			t.Errorf("%s: pushed %+v", name, p.sent)
 		}
@@ -86,21 +83,5 @@ func TestScanDoneIsPushOnly(t *testing.T) {
 		if !slices.Contains(KindsFor(role, ChannelPush), KindScanDone) {
 			t.Errorf("%s: no scan_done by push", role)
 		}
-	}
-}
-
-// A job of the member's own text is never called a scan.
-func TestScanOfOwnTextSpeaksOfWriting(t *testing.T) {
-	f := newFanout(t)
-	p := f.pusher()
-	mia := f.person(t, "mia", user.RoleUser, true)
-	done := scanJob(ai.StateDone, "Omas Apfelkuchen")
-	done.Text = "Omas Apfelkuchen, 200 g Butter"
-	failed := scanJob(ai.StateFailed, "")
-	failed.Text = done.Text
-	f.svc.pushScan(context.Background(), mia.ID, done)
-	f.svc.pushScan(context.Background(), mia.ID, failed)
-	if len(p.sent) != 2 || p.sent[0].m.Body != "„Omas Apfelkuchen“ ist fertig geschrieben" || p.sent[1].m.Title != "Rezept nicht geschrieben" || p.sent[1].m.Body != "Dein Text ist noch da, versuch es nochmal" {
-		t.Errorf("pushed %+v", p.sent)
 	}
 }

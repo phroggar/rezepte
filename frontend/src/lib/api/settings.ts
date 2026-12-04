@@ -27,12 +27,12 @@ export type Settings = {
 	recipeDigestHour: number;
 	/** Whether the service can render PDFs. */
 	pdf: { available: boolean };
-	/** The models behind the AI import; null when none is set up. */
-	ai: {
-		text: { name: string; local: boolean } | null;
-		image: { name: string; local: boolean } | null;
-	};
+	/** The models behind the AI import; null when none is set up. Text falls back to the image model in the service. */
+	ai: { text: AiModelName | null; image: AiModelName | null };
 };
+
+/** A model as members see it: its name (else its ID) and whether it runs on the owner's network. */
+export type AiModelName = { name: string; local: boolean };
 
 export function getSettings(): Promise<Settings> {
 	return api<Settings>('/settings');

@@ -1,7 +1,11 @@
 package image
 
 import (
+	"bytes"
 	stdimage "image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"testing"
 )
 
@@ -40,5 +44,30 @@ func TestRegionPixels(t *testing.T) {
 	}
 	if got := (Region{X: 0.999, Y: 0.999, W: 0.1, H: 0.1}).pixels(10, 10); got.Dx() < 1 || got.Dy() < 1 || got.Max.X > 10 {
 		t.Errorf("corner %v", got)
+	}
+}
+
+// A region of a large PNG reaches the model no larger than a whole page the
+// browser sends, and its transparent part white, not black.
+func TestCropRegionCapsAndFlattens(t *testing.T) {
+	src := stdimage.NewNRGBA(stdimage.Rect(0, 0, 4000, 3000)) // transparent
+	var in bytes.Buffer
+	if err := png.Encode(&in, src); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(nil, t.TempDir())
+	out, err := svc.CropRegion(t.Context(), in.Bytes(), Region{X: 0, Y: 0, W: 1, H: 0.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 1600 || b.Dy() != 600 {
+		t.Errorf("crop %v, want 1600×600", b)
+	}
+	if r, _, _, _ := img.At(10, 10).RGBA(); r>>8 < 250 {
+		t.Errorf("transparent part reads %v, want white", color.GrayModel.Convert(img.At(10, 10)))
 	}
 }

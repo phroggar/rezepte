@@ -1,4 +1,4 @@
-import type { AiModel } from '#lib/scan/pages.svelte.js';
+import type { AiModelName } from '#lib/api/settings.js';
 
 /**
  * Whether a text import sends the field's text to the AI, for `PasteForm`'s
@@ -50,7 +50,7 @@ export class AiText {
 	}
 
 	/** The model the text goes to; null without one, and then no AI shows. */
-	get model(): AiModel | null {
+	get model(): AiModelName | null {
 		return this.#o.model();
 	}
 
@@ -67,7 +67,7 @@ export class AiText {
 
 type AiTextOptions = {
 	/** The text model, else the image model (`modelFor(ai, 'text')`). */
-	model: () => AiModel | null;
+	model: () => AiModelName | null;
 	/** The field's text; null for input the AI never takes (a link). */
 	text: () => string | null;
 	/** Whether the text may be judged now (not over the field's limit). */

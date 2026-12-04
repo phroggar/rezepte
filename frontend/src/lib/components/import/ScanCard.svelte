@@ -5,7 +5,8 @@
 	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scrollFades } from '#lib/ui/scroll-fades.svelte.js';
-	import type { AiModel, ScanMode } from '#lib/scan/pages.svelte.js';
+	import type { AiModelName } from '#lib/api/settings.js';
+	import type { ScanMode } from '#lib/scan/pages.svelte.js';
 	import type { RecipeInput } from '#lib/api/recipes.js';
 	import { formatMinutes } from '#lib/recipe/format.js';
 	import { ingredientText } from '#lib/recipe/ingredient-text.js';
@@ -37,7 +38,7 @@
 		doneLabel
 	}: {
 		mode: ScanMode | null;
-		model: AiModel | null;
+		model: AiModelName | null;
 		/** Recognition has finished. */
 		read: boolean;
 		/** The recipe as the service reads the answer so far. */

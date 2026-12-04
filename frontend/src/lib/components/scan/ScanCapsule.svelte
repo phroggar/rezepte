@@ -3,7 +3,6 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { untrack } from 'svelte';
 	import { backOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import { session } from '#lib/auth.svelte.js';
 	import { importDialog, openScan } from '#lib/import.svelte.js';
@@ -11,7 +10,7 @@
 	import { formatClock } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
 	import { scanJobs } from '#lib/scan/jobs.svelte.js';
-	import { bottomNav, playerPlace } from '#lib/shell.svelte.js';
+	import { bottomNav, Player } from '#lib/shell.svelte.js';
 
 	/** A phone's bottom nav is on this page: the capsule sits above it. */
 	let { aboveNav }: { aboveNav: boolean } = $props();
@@ -48,17 +47,8 @@
 		job ? formatClock(Math.max(0, Math.floor((now - Date.parse(job.startedAt)) / 1000)) * 1000) : ''
 	);
 
-	// The cook-timer player's place, and above it while one runs. Its place
-	// springs only with the nav's morph on one page, as the player's does.
-	const place = $derived(playerPlace(aboveNav));
-	let settled = $state(untrack(() => aboveNav));
-	$effect(() => {
-		const now = aboveNav;
-		const frame = requestAnimationFrame(() => (settled = now));
-		return () => cancelAnimationFrame(frame);
-	});
-	const springs = $derived(aboveNav && settled && !bottomNav.still);
-	const rise = $derived(prefersReducedMotion.current ? 0 : 250);
+	// The cook-timer player's place, and above it while one runs.
+	const player = new Player(() => aboveNav);
 </script>
 
 <!-- A member's photo scan away from the scan screen, on every page and
@@ -69,9 +59,9 @@
 {#if job}
 	<div
 		data-scan-capsule={job.state}
-		in:fly={{ y: 16, duration: rise, easing: backOut }}
+		in:fly={{ y: 16, duration: player.rise, easing: backOut }}
 		out:fade={{ duration: 150 }}
-		class="fixed z-30 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:scan-capsule] motion-reduce:transition-none {place} {springs
+		class="fixed z-30 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:scan-capsule] motion-reduce:transition-none {player.place} {player.springs
 			? ''
 			: 'transition-none'} md:inset-x-auto md:right-6 md:bottom-6 {timers.list.length
 			? '-translate-y-[3.25rem]'
@@ -79,7 +69,7 @@
 	>
 		<div
 			class="rounded-pill shadow-lift md:max-w-[480px] {job.state === 'running'
-				? 'ai-glow p-0.5 after:inset-0! after:blur-[10px]!'
+				? 'ai-glow p-0.5 [--ai-halo-blur:10px] [--ai-halo-inset:0]'
 				: 'bg-border p-px'}"
 		>
 			<button

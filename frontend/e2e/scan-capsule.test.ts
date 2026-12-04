@@ -11,6 +11,16 @@ import {
 	tinyPng,
 	uniqueToken
 } from './helpers';
+import {
+	dialog,
+	editorPhotos,
+	expectEditor,
+	gemma,
+	only,
+	openRecipe,
+	qwen,
+	stubAi
+} from './scan-helpers';
 
 // The scan capsule: a member's background scan on every page. The scan
 // endpoints are stubbed; the elapsed clock runs on a paused page clock.
@@ -36,6 +46,7 @@ function job(state: ScanJob['state'], over: Partial<ScanJob> = {}): ScanJob {
 		reason: state === 'failed' ? 'no-recipe-in-text' : null,
 		photos: 2,
 		mode: 'photo',
+		model: gemma,
 		regions: [null, null],
 		...over
 	};
@@ -63,6 +74,7 @@ async function stubJobs(
 			);
 			return route.fulfill({ status: 204 });
 		}
+		if (path.endsWith('/seen')) return route.fulfill({ status: 204 });
 		if (path.endsWith('/room')) {
 			const own = jobs.some((j) => j.state === 'running') ? 'own' : 'free';
 			return route.fulfill({ json: { photo: own, text: own } });
@@ -87,22 +99,9 @@ async function stubJobs(
 }
 
 /** A text and an image model, so both modes are offered. */
-async function stubAi(page: Page) {
-	await page.route('**/api/v1/settings', async (route) => {
-		const response = await route.fetch();
-		const ai = { text: { name: 'Qwen', local: true }, image: { name: 'Gemma', local: true } };
-		await route.fulfill({ response, json: { ...(await response.json()), ai } });
-	});
-}
+const both = { text: qwen, image: gemma };
 
 const capsule = (page: Page) => page.locator('[data-scan-capsule]');
-const dialog = (page: Page) => page.getByRole('dialog', { name: /Import recipe|Scan recipe/ });
-const editorPhotos = (page: Page) => page.getByRole('listitem', { name: /^Photo \d$/ });
-
-/** Runs a test only in these projects; the others cover the same code. */
-function only(...projects: string[]) {
-	test.skip(!projects.includes(test.info().project.name), `covered in ${projects.join(', ')}`);
-}
 
 async function phone(page: Page) {
 	if (test.info().project.name !== 'desktop') {
@@ -110,19 +109,9 @@ async function phone(page: Page) {
 	}
 }
 
-/** The finished scan's one way on: "Open recipe", focused once done. */
-async function openRecipe(page: Page) {
-	const open = dialog(page).getByRole('button', { name: 'Open recipe' });
-	await expect(open).toBeFocused({ timeout: 30_000 });
-	await open.click();
-}
-
-async function expectEditor(page: Page) {
-	await expect(page).toHaveURL(/\/recipes\/new$/, { timeout: 30_000 });
-	await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(
-		'Omas Apfelkuchen'
-	);
-	await expect(editorPhotos(page)).toHaveCount(2);
+/** The job's two photos in the editor, in their order. */
+async function expectJobEditor(page: Page) {
+	await expectEditor(page, 'Omas Apfelkuchen', 2);
 	const wide = (n: number) =>
 		editorPhotos(page)
 			.nth(n)
@@ -147,7 +136,7 @@ test('a running scan shows its clock on a recipe page and the overview, and lead
 }) => {
 	only('desktop', 'mobile', 'webkit');
 	await phone(page);
-	await stubAi(page);
+	await stubAi(page, both);
 	const recipe = await createRecipe(page, loadFixture(0));
 	const seen = await stubJobs(page, [job('running')], 'hold');
 	await page.clock.install({ time: NOW - 5_000 });
@@ -182,8 +171,8 @@ test('a running scan shows its clock on a recipe page and the overview, and lead
 	await expect(c).toBeHidden();
 	await seen.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
 	await openRecipe(page);
-	await expectEditor(page);
-	expect(seen.deletes).toEqual(['job-running']);
+	await expectJobEditor(page);
+	await expect.poll(() => seen.deletes).toEqual(['job-running']);
 });
 
 test('a done scan opens the editor with its photos and is discarded once', async ({ page }) => {
@@ -197,28 +186,53 @@ test('a done scan opens the editor with its photos and is discarded once', async
 	await expect(c.getByRole('button')).toContainText('View');
 	await c.getByRole('button').click();
 	await openRecipe(page);
-	await expectEditor(page);
-	expect(seen.deletes).toEqual(['job-done']);
+	await expectJobEditor(page);
+	// Discarded by the editor, once it has the draft.
+	await expect.poll(() => seen.deletes).toEqual(['job-done']);
 	await expect(c).toBeHidden();
 });
 
-test('a done scan with a duplicate shows the duplicate panel', async ({ page }) => {
+test('an editor that keeps its unsaved recipe leaves the done scan in the capsule', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await phone(page);
+	const seen = await stubJobs(page, [job('done')]);
+	await page.goto('/recipes/new');
+	const title = page.getByRole('textbox', { name: 'Title', exact: true });
+	await title.fill('My own recipe');
+	// A phone hides the capsule while a field has the keyboard.
+	await title.blur();
+	const c = capsule(page);
+	const guard = page.getByRole('dialog', { name: 'Discard changes?' });
+
+	// "Open recipe" asks first; kept, the editor is as it was and the scan
+	// is neither taken nor lost.
+	await c.getByRole('button').click();
+	await openRecipe(page);
+	await guard.getByRole('button', { name: 'Cancel' }).click();
+	await expect(guard).toHaveCount(0);
+	await expect(title).toHaveValue('My own recipe');
+	await expect(c).toHaveAttribute('data-scan-capsule', 'done');
+	expect(seen.deletes).toEqual([]);
+
+	// Opened again and the editor's recipe discarded, the scan arrives and goes.
+	await c.getByRole('button').click();
+	await openRecipe(page);
+	await guard.getByRole('button', { name: 'Discard' }).click();
+	await expectJobEditor(page);
+	await expect.poll(() => seen.deletes).toEqual(['job-done']);
+	await expect(c).toBeHidden();
+});
+
+test('a done scan opens though the AI models could not be read', async ({ page }) => {
 	only('desktop');
-	const duplicate = {
-		id: 'r1',
-		slug: 'omas-apfelkuchen',
-		title: 'Omas Apfelkuchen',
-		createdBy: { id: 'u1', displayName: 'Oma', username: 'oma', color: 'amber', avatar: null }
-	};
-	const body = ANSWER.replaceAll('"duplicate":null', `"duplicate":${JSON.stringify(duplicate)}`);
-	expect(body).not.toBe(ANSWER);
-	await stubJobs(page, [job('done')], body);
+	await page.route('**/api/v1/settings', (route) => route.abort());
+	await stubJobs(page, [job('done')]);
 	await page.goto('/');
 	await capsule(page).getByRole('button').click();
 	await openRecipe(page);
-	await expect(dialog(page).getByText('This recipe is already here:')).toBeVisible({
-		timeout: 30_000
-	});
+	await expectJobEditor(page);
 });
 
 /** The failed job's pages are tiles on the photo side again, the job discarded once. */
@@ -234,7 +248,7 @@ test("a failed scan's photos come back as pages to try again in the other mode",
 }) => {
 	only('desktop', 'mobile', 'webkit');
 	await phone(page);
-	await stubAi(page);
+	await stubAi(page, both);
 	// The new scan is held, to cancel it.
 	const seen = await stubJobs(page, [job('failed')], (id) => (id === 'job-new' ? 'hold' : FAILED));
 	await page.goto('/');
@@ -265,7 +279,7 @@ test("a failed scan's photos come back as pages to try again in the other mode",
 
 test("a resumed scan and a failed one keep their pages' regions", async ({ page }) => {
 	only('desktop');
-	await stubAi(page);
+	await stubAi(page, both);
 	const lower = { x: 0, y: 0.5, w: 1, h: 0.5 };
 	const running = await stubJobs(page, [job('running', { regions: [lower, null] })], 'hold');
 	await page.goto('/');
@@ -277,7 +291,7 @@ test("a resumed scan and a failed one keep their pages' regions", async ({ page 
 	await page.keyboard.press('Escape');
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 
-	await stubAi(page);
+	await stubAi(page, both);
 	const seen = await stubJobs(page, [job('failed', { regions: [lower, null] })], (id) =>
 		id === 'job-new' ? 'hold' : FAILED
 	);
@@ -299,7 +313,7 @@ test('a failed run of own text is never called a scan and gives the text back', 
 }) => {
 	only('desktop', 'mobile');
 	await phone(page);
-	await stubAi(page);
+	await stubAi(page, both);
 	const text = 'Omas Apfelkuchen\n200 g Butter';
 	const seen = await stubJobs(page, [job('failed', { photos: 0, mode: 'text', text })], FAILED);
 	await page.goto('/');
@@ -319,11 +333,11 @@ test("the push's link opens the scan as the capsule does", async ({ page }) => {
 	const seen = await stubJobs(page, jobs);
 	await page.goto('/import?scan=job-done');
 	await openRecipe(page);
-	await expectEditor(page);
-	expect(seen.deletes).toEqual(['job-done']);
+	await expectJobEditor(page);
+	await expect.poll(() => seen.deletes).toEqual(['job-done']);
 
 	await page.unrouteAll({ behavior: 'wait' });
-	await stubAi(page);
+	await stubAi(page, both);
 	const failed = await stubJobs(page, jobs, FAILED);
 	await page.goto('/import?scan=job-failed');
 	await expect(page).toHaveURL('/');

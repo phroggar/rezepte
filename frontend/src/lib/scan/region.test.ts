@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import openapi from '../../../../docs/user/public/openapi.json';
 import {
 	clampView,
 	containRect,
@@ -117,6 +118,12 @@ describe('helpers', () => {
 		expect(shown.y).toBeCloseTo(7 / 32);
 		const r = within({ x: 0, y: 0.5, w: 1, h: 0.5 }, shown);
 		expect(r.y).toBeCloseTo((0.5 - 7 / 32) / (9 / 16));
+	});
+
+	test("MIN_REGION is the service's image.MinRegion", () => {
+		const region = openapi.components.schemas.Region.properties;
+		expect(region.w.minimum).toBe(MIN_REGION);
+		expect(region.h.minimum).toBe(MIN_REGION);
 	});
 
 	test('regionParam and isWhole', () => {

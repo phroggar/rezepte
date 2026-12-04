@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
-	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -29,7 +27,7 @@ type TestResult struct {
 	Reply   string `json:"reply,omitempty" doc:"What the model answered, when ok"`
 	Reason  string `json:"reason,omitempty" enum:"refused,unreachable,timeout,no-image" doc:"Why the test failed"`
 	Status  int    `json:"status,omitempty" doc:"The provider's HTTP status, for refused"`
-	Message string `json:"message,omitempty" doc:"The provider's message, for refused"`
+	Message string `json:"message,omitempty" doc:"The provider's message for refused, the network's cause for unreachable"`
 	Local   bool   `json:"local" doc:"True when the tested address is on the owner's own network"`
 }
 
@@ -39,30 +37,30 @@ type aiTestInput struct {
 		BaseURL string  `json:"baseUrl" minLength:"1" maxLength:"2000"`
 		Model   string  `json:"model" minLength:"1" maxLength:"200"`
 		Key     *string `json:"key,omitempty" maxLength:"1000" doc:"Omitted uses the stored key, but only for the stored address"`
+		KeyFrom string  `json:"keyFrom,omitempty" enum:"text,image" doc:"With key omitted, use this model's stored key instead, again only for its address"`
 	}
 }
 
 type testOutput struct{ Body TestResult }
 
 // RunTest asks the model for a joke (text) or to read a word from an image
-// (image). The stored key goes only to the stored address.
-func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m Model, key *string, locale string) (TestResult, error) {
+// (image). The stored key, kind's or keyFrom's, goes only to its own address.
+func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m Model, key *string, keyFrom Kind, locale string) (TestResult, error) {
 	base, err := NormalizeBaseURL(m.BaseURL)
 	if err != nil {
 		return TestResult{}, err
 	}
 	m.BaseURL = base
-	switch {
-	case key != nil:
+	resolveLocal(base)
+	if key != nil {
 		m.Key = *key
-	default:
-		cur, err := svc.Get(ctx)
+	} else {
+		stored, ok, err := svc.storedKey(ctx, kind, keyFrom, base)
 		if err != nil {
 			return TestResult{}, err
 		}
-		stored := cur.Of(kind)
-		if stored.BaseURL == base {
-			m.Key = stored.Key
+		if ok {
+			m.Key = stored
 		}
 	}
 	req := Request{User: []Part{{Text: text(locale, "ai_test_joke_prompt")}}}
@@ -75,7 +73,7 @@ func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m 
 	res := TestResult{OK: true, Reply: strings.TrimSpace(reply)}
 	var pe *ProviderError
 	switch {
-	case err == nil:
+	case err == nil, errors.Is(err, ErrCut):
 		if kind == KindImage && !strings.Contains(strings.ToLower(reply), "apfel") {
 			res = TestResult{Reason: "no-image", Reply: res.Reply}
 		}
@@ -86,10 +84,10 @@ func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m 
 	default:
 		// Unreachable, an empty or oversized answer: the address does not
 		// speak the protocol.
-		res = TestResult{Reason: "unreachable"}
+		res = TestResult{Reason: "unreachable", Message: cause(err)}
 	}
 	res.Local = isLocal(base)
-	slog.Info("ai model test", "kind", kind, "ok", res.OK, "status", res.Status, "reason", res.Reason)
+	logEnd("ai: model tested", err, "kind", kind, "ok", res.OK, "reason", res.Reason)
 	return res, nil
 }
 
@@ -105,12 +103,9 @@ func RegisterTest(api huma.API, svc *SettingsService, c *Client) {
 		if err != nil {
 			return nil, err
 		}
-		res, err := RunTest(ctx, c, svc, Kind(in.Kind), Model{BaseURL: in.Body.BaseURL, ModelID: in.Body.Model}, in.Body.Key, string(u.Locale))
-		if errors.Is(err, ErrInvalidBaseURL) {
-			return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.baseUrl", problem.NotURL, err.Error()))
-		}
+		res, err := RunTest(ctx, c, svc, Kind(in.Kind), Model{BaseURL: in.Body.BaseURL, ModelID: in.Body.Model}, in.Body.Key, Kind(in.Body.KeyFrom), string(u.Locale))
 		if err != nil {
-			return nil, err
+			return nil, refusedSetting(err)
 		}
 		return &testOutput{Body: res}, nil
 	})

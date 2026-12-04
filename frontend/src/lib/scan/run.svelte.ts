@@ -3,31 +3,47 @@ import type { RecipeInput } from '#lib/api/recipes.js';
 import {
 	listScans,
 	scanPhotos,
+	scanRoom,
 	startScan,
 	watchScan,
 	type ScanFailure,
 	type ScanJob
 } from '#lib/api/scan.js';
-import type { Settings } from '#lib/api/settings.js';
+import type { AiModelName, Settings } from '#lib/api/settings.js';
 import { ScreenWakeLock } from '#lib/recipe/wake-lock.svelte.js';
-import { createReader, type Word } from './ocr.js';
+import type { Word } from './ocr.js';
 import { shape } from './photo.js';
-import type { Region } from './region.js';
-import { modelFor, type AiModel, type ScanMode, type ScanPage } from './pages.svelte.js';
-import { scanJobs } from './jobs.svelte.js';
+import { modelFor, type ScanMode, type ScanPage } from './pages.svelte.js';
+import { ownRunning, scanJobs } from './jobs.svelte.js';
 import { afterFailure, worthRetry } from './run.js';
 
 /** One full pass of the sheen over a page, in ms. */
 export const SWEEP_MS = 2600;
 /** Watching again after a lost connection: 2, 5, then every 15 s. */
 const BACKOFF_MS = [2000, 5000, 15000];
+/**
+ * How long text recognition may take to start, and then for each page. A
+ * phone reads a page in seconds; past this the reader hangs, and the scan
+ * goes on with what was read rather than wait forever.
+ */
+const OCR_STALL_MS = 60_000;
 
 type Hooks = {
-	/** The finished draft and the photos for the gallery, in order. */
-	ondraft: (draft: RecipeDraft, photos: File[]) => void;
+	/**
+	 * The finished draft, the photos for the gallery in order, and the job
+	 * it came from: whoever takes the draft discards the job.
+	 */
+	ondraft: (draft: RecipeDraft, photos: File[], job: string | null) => void;
 	/** To the text side with the recognized text; reason is null on the path without AI. */
 	onfallback: (text: string, reason: ScanFailure | null, photos: File[]) => void;
 };
+
+/** Rejects with the abort reason once signal aborts: the other side of a race. */
+const aborted = (signal: AbortSignal) =>
+	new Promise<never>((_, reject) => {
+		if (signal.aborted) return reject(signal.reason);
+		signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+	});
 
 const sleep = (ms: number, signal: AbortSignal) =>
 	new Promise<void>((resolve, reject) => {
@@ -48,12 +64,12 @@ export class ScanRun {
 	words = $state<Word[][]>([]);
 	/** The page on the stage. */
 	page = $state(0);
-	previews = $state<string[]>([]);
-	/** Each page's width over its height, known up front. */
-	ratios = $state<number[]>([]);
-	/** Each page's region; null for the whole page. */
-	regions = $state<(Region | null)[]>([]);
-	/** Whether recognition has finished (it runs on beside the AI in photo mode, until done). */
+	/** The pages in order, with their previews, shapes and regions. */
+	pages = $state.raw<ScanPage[]>([]);
+	/**
+	 * Whether recognition has finished. Photo mode starts it only once a
+	 * failure may need the text, so there it stays false while the scan runs.
+	 */
 	read = $state(false);
 	/** Each page's lines plausible enough to show, once that page is read. */
 	texts = $state<string[][]>([]);
@@ -71,8 +87,8 @@ export class ScanRun {
 	/** Set on `busy`: the member's own running scan, if it is theirs. */
 	busy = $state<{ own: ScanJob | null } | null>(null);
 	mode = $state<ScanMode | null>(null);
-	/** Null without a mode: the path without AI. */
-	model = $state<AiModel | null>(null);
+	/** Null without a mode: the path without AI. A job's own, once resumed. */
+	model = $state<AiModelName | null>(null);
 	/** Watching a job started elsewhere: no text was recognized here. */
 	resumed = $state(false);
 	/** A scan of the member's own text: no pages, the text is the page. */
@@ -82,9 +98,15 @@ export class ScanRun {
 
 	#hooks: Hooks;
 	#ai: Settings['ai'] = { text: null, image: null };
-	#pages: ScanPage[] = [];
 	#own: string[] = [];
-	#ocr: Promise<void> = Promise.resolve();
+	/** Recognition under way or finished in this try; null before it started. */
+	#ocr: Promise<void> | null = null;
+	/** A resumed job's photos on their way from the service, and their download. */
+	#gallery: Promise<File[]> | null = null;
+	#download = new AbortController();
+	/** The resumed job's photos have become the stage's pages, or never will. */
+	#shown: Promise<void> = Promise.resolve();
+	#stopped = false;
 	#run = new AbortController();
 	#watch = new AbortController();
 	#job: string | null = null;
@@ -102,10 +124,7 @@ export class ScanRun {
 
 	start(pages: ScanPage[], mode: ScanMode | null, ai: Settings['ai']): void {
 		this.#ai = ai;
-		this.#pages = pages;
-		this.previews = pages.map((p) => p.preview);
-		this.ratios = pages.map((p) => p.ratio);
-		this.regions = pages.map((p) => p.region);
+		this.pages = pages;
 		this.#setMode(mode);
 		void this.#begin();
 	}
@@ -121,16 +140,21 @@ export class ScanRun {
 
 	/**
 	 * Watches a job started elsewhere or earlier: its photos, no word boxes,
-	 * and the model its mode went to. A run made only for it (the capsule,
-	 * the push) takes the dialog's models.
+	 * and the model it runs on. A run made only for it (the capsule, the
+	 * push) takes the dialog's models for a later try. The watch starts at
+	 * once and the photos come beside it: they only dress the stage, and
+	 * "Open recipe" waits for them (`open`).
 	 */
-	async resume(job: ScanJob, ai?: Settings['ai']): Promise<void> {
+	resume(job: ScanJob, ai?: Settings['ai']): void {
 		if (ai) this.#ai = ai;
 		this.#end();
+		this.#download.abort();
+		this.#drop();
 		this.#run = new AbortController();
 		this.#reset();
 		this.resumed = true;
-		this.#setMode(job.mode);
+		this.mode = job.mode;
+		this.model = job.model;
 		this.read = true;
 		this.typed = job.text ?? null;
 		this.recognized = job.text ?? '';
@@ -141,31 +165,30 @@ export class ScanRun {
 		this.#begun(Date.parse(job.startedAt));
 		this.phase = 'writing';
 		void this.#lock.acquire();
-		const signal = this.#run.signal;
-		let files: File[];
-		try {
-			files = await scanPhotos(job);
-		} catch {
-			// The job may run on fine: the watch says whether it is gone, and
-			// the editor takes a draft without its photos.
-			files = [];
-		}
-		const ratios = await Promise.all(files.map(shape));
-		if (signal.aborted) return;
+		this.#download = new AbortController();
+		// The job may run on fine without them: the watch says whether it is
+		// gone, and the editor takes a draft without its photos.
+		const gallery = (this.#gallery = scanPhotos(job, this.#download.signal).catch(() => []));
+		this.#shown = this.#show(job, gallery, this.#download.signal);
+		this.#follow();
+	}
+
+	/** The resumed job's photos as the stage's pages, once they are here. */
+	async #show(job: ScanJob, gallery: Promise<File[]>, signal: AbortSignal) {
+		const files = await gallery;
+		const sizes = await Promise.all(files.map(shape));
+		// A stopped run draws nothing more: its previews would never be revoked.
+		if (signal.aborted || this.#stopped) return;
 		this.#revoke();
 		this.#own = files.map((file) => URL.createObjectURL(file));
-		this.previews = this.#own;
-		this.ratios = ratios;
-		this.regions = files.map((_, n) => job.regions?.[n] ?? null);
-		this.#pages = files.map((file, n) => ({
+		this.pages = files.map((file, n) => ({
 			id: `job-${job.id}-${n}`,
 			prepared: file,
-			ratio: ratios[n],
+			...sizes[n],
 			preview: this.#own[n],
 			gallery: file,
-			region: this.regions[n]
+			region: job.regions?.[n] ?? null
 		}));
-		this.#follow();
 	}
 
 	retry(): void {
@@ -189,27 +212,35 @@ export class ScanRun {
 	/** Stops recognition and the job; nothing arrives afterwards. */
 	cancel(): void {
 		this.#canceled = true;
-		this.#seen();
+		this.#download.abort();
+		this.#drop();
 		this.stop();
 	}
 
 	/**
 	 * Stops watching and recognition; a started job runs on. A finished
-	 * draft still on the screen goes to the editor: its job is gone already.
+	 * draft still on the screen goes to the editor, and a failure shown
+	 * is done with.
 	 */
 	stop(): void {
-		if (!this.#canceled) this.open();
+		// Photos still on their way are dropped, unless a draft waits for them.
+		const opening = !this.#canceled && this.open();
+		if (!opening) this.#download.abort();
+		this.#stopped = true;
+		if (this.phase === 'failed') this.#drop();
 		this.#end();
 		this.#revoke();
 		document.removeEventListener('visibilitychange', this.#visible);
 	}
 
+	/** A new try goes to the mode's model as the settings name it now. */
 	#setMode(mode: ScanMode | null) {
 		this.mode = mode;
 		this.model = mode ? modelFor(this.#ai, mode) : null;
 	}
 
 	#reset() {
+		this.#ocr = null;
 		this.#draft = null;
 		this.failure = null;
 		this.outcome = null;
@@ -221,19 +252,27 @@ export class ScanRun {
 
 	async #begin() {
 		this.#end();
+		// A try again leaves the failed job behind.
+		this.#drop();
 		this.#run = new AbortController();
 		const signal = this.#run.signal;
 		this.#reset();
-		if (this.resumed) {
-			// The job's photos are read here first, in the job's mode; its
-			// own text is there already.
-			this.resumed = false;
-			this.read = this.typed !== null;
-		}
 		this.phase = 'reading';
 		void this.#lock.acquire();
-		if (!this.read) this.#ocr = this.#recognize(signal);
+		if (this.resumed) {
+			// The job's photos are read here first, in the job's mode; its
+			// own text is there already. They go up again with the new job,
+			// so any still on their way are waited for.
+			this.resumed = false;
+			this.read = this.typed !== null;
+			await this.#shown;
+			if (signal.aborted) return;
+			this.#gallery = null;
+		}
+		// The AI reads the photos themselves: the text is recognized only if
+		// a failure needs it (`#fail`), so a scan that works never loads the reader.
 		if (this.mode === 'photo') return this.#scan(signal);
+		if (!this.read) this.#ocr = this.#recognize(signal, true);
 		await this.#ocr;
 		if (signal.aborted) return;
 		if (!this.recognized) return this.#failed('no-text');
@@ -244,21 +283,42 @@ export class ScanRun {
 		await this.#scan(signal);
 	}
 
-	async #recognize(signal: AbortSignal) {
+	/**
+	 * Reads the pages one after another. `paced` is the reading the member
+	 * watches: each page takes the stage and keeps it for its sweep. Unpaced
+	 * (after a photo scan failed) it only fetches the text, as fast as it
+	 * reads. A reader that stalls for `OCR_STALL_MS` is given up, and what
+	 * was read by then counts.
+	 */
+	async #recognize(signal: AbortSignal, paced: boolean) {
 		const texts: string[] = [];
 		this.words = [];
 		this.texts = [];
+		const watchdog = new AbortController();
+		const forward = () => watchdog.abort(signal.reason);
+		signal.addEventListener('abort', forward, { once: true });
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const alive = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => watchdog.abort(new Error('text recognition stalled')), OCR_STALL_MS);
+		};
 		try {
-			const reader = await createReader(signal);
+			alive();
+			// Loaded only now: tesseract.js stays out of the app's first load.
+			const { createReader } = await Promise.race([import('./ocr.js'), aborted(watchdog.signal)]);
+			const reader = await createReader(watchdog.signal);
 			try {
-				for (const [n, page] of this.#pages.entries()) {
-					this.page = n;
+				for (const [n, page] of this.pages.entries()) {
+					if (paced) this.page = n;
 					const shown = performance.now();
-					const { text, words, lines } = await reader.read(page.prepared, page.region);
+					alive();
+					const { text, words, lines } = await reader.read(page);
 					this.words[n] = words;
 					this.texts[n] = lines;
 					texts.push(text.trim());
+					if (!paced) continue;
 					// Each page, the last too, shows at least one full sweep over its words.
+					clearTimeout(timer);
 					await sleep(Math.max(SWEEP_MS, SWEEP_MS * 2 - (performance.now() - shown)), signal);
 				}
 			} finally {
@@ -266,8 +326,11 @@ export class ScanRun {
 			}
 		} catch (error) {
 			if (signal.aborted) return;
-			// A reader that cannot start reads nothing; the AI may still read the photos.
+			// A reader that cannot start or stalls reads nothing more; the AI may still read the photos.
 			console.error('scan recognition', error);
+		} finally {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', forward);
 		}
 		this.recognized = texts.filter(Boolean).join('\n\n');
 		this.read = true;
@@ -279,8 +342,8 @@ export class ScanRun {
 			started = await startScan({
 				mode: this.mode ?? 'text',
 				text: this.mode === 'text' ? this.recognized : '',
-				photos: this.#pages.map((p) => p.prepared),
-				regions: this.#pages.map((p) => p.region)
+				photos: this.pages.map((p) => p.prepared),
+				regions: this.pages.map((p) => p.region)
 			});
 		} catch {
 			started = { failure: 'unreachable' };
@@ -349,33 +412,49 @@ export class ScanRun {
 
 	/**
 	 * Done is the end: the result stays on the screen until the member opens
-	 * it. Text recognition still reading beside a photo scan stops too
-	 * (`#end`), since nothing needs its text now, and the pages are free to
-	 * browse. A failure keeps it reading: the text model's offer waits for it.
+	 * it, and the job stays on the service until then, so a reload or a
+	 * discarded tab finds it in the capsule. No text recognition runs by now
+	 * (text mode read before the job, photo mode reads only after a failure),
+	 * and a resumed job's photos still on their way keep coming.
 	 */
 	#done(draft: RecipeDraft) {
 		this.#draft = draft;
 		this.written = { recipe: draft.recipe, servingsRead: true };
 		this.phase = 'done';
 		this.read = true;
-		this.#end();
+		this.#quiet();
 		this.#seen();
 	}
 
-	/** Hands the finished draft to the editor. */
-	open(): void {
+	/**
+	 * Hands the finished draft on with its job, which this run lets go of
+	 * without discarding it: the editor does that once it has the draft, so
+	 * an editor that keeps its unsaved recipe instead leaves the scan in the
+	 * capsule. A resumed job's photos still on their way are waited for.
+	 * Whether there was a draft to hand on.
+	 */
+	open(): boolean {
 		const draft = this.#draft;
-		if (!draft) return;
+		if (!draft) return false;
 		this.#draft = null;
-		this.#hooks.ondraft(draft, this.#photos());
+		const job = this.#job;
+		this.#job = null;
+		if (this.#gallery) void this.#gallery.then((photos) => this.#hooks.ondraft(draft, photos, job));
+		else this.#hooks.ondraft(draft, this.#photos(), job);
+		return true;
 	}
 
 	/**
-	 * The result or the error is on the screen: the job is discarded now,
-	 * so the service pushes nothing to a member who watches. A dialog
-	 * closed before leaves it for the capsule.
+	 * The result or the error is on the screen: the service pushes nothing
+	 * to a member who watches. A dialog closed before leaves it unseen, for
+	 * the capsule and its push.
 	 */
 	#seen() {
+		if (this.#job) scanJobs.see(this.#job);
+	}
+
+	/** The job is canceled, failed on the screen or tried again: gone here and on the service. */
+	#drop() {
 		const job = this.#job;
 		this.#job = null;
 		if (job) scanJobs.discard(job);
@@ -389,6 +468,9 @@ export class ScanRun {
 	 */
 	async #fail(reason: ScanFailure) {
 		const signal = this.#run.signal;
+		// A photo scan reads the text only now, for the text side or the
+		// text model's offer; a resumed one has no pages of its own to read.
+		if (!this.read) this.#ocr ??= this.#recognize(signal, false);
 		if (worthRetry(reason)) this.#quiet();
 		else await this.#ocr;
 		if (signal.aborted) return;
@@ -402,12 +484,19 @@ export class ScanRun {
 		);
 		if (next === 'text-side') {
 			this.#end();
+			// The text side takes it from here: the failed job is done with,
+			// or the capsule would show it as a failed scan for a day.
+			this.#drop();
 			return this.#hooks.onfallback(this.recognized, reason, this.#photos());
 		}
 		if (reason === 'busy') {
-			const jobs = await listScans().catch(() => []);
+			// The service says whether the member's own scans fill the model.
+			const mode = this.mode ?? 'text';
+			const [jobs, room] = await Promise.all([listScans(), scanRoom()]).catch(
+				(): [ScanJob[], null] => [[], null]
+			);
 			if (signal.aborted) return;
-			this.busy = { own: jobs.find((job) => job.state === 'running') ?? null };
+			this.busy = { own: room?.[mode] === 'own' ? ownRunning(jobs, mode) : null };
 		}
 		this.#failed(next);
 	}
@@ -433,7 +522,7 @@ export class ScanRun {
 	}
 
 	#photos(): File[] {
-		return this.#pages.map((p) => p.gallery);
+		return this.pages.map((p) => p.gallery);
 	}
 
 	#revoke() {

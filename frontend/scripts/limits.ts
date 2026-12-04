@@ -1,6 +1,6 @@
 /**
- * Writes src/lib/api/limits.gen.ts: every constraint a request schema or
- * query parameter in docs/user/public/openapi.json carries, keyed by
+ * Writes src/lib/api/limits.gen.ts: every constraint a request schema (JSON
+ * or a multipart form) or query parameter in docs/user/public/openapi.json carries, keyed by
  * operationId and then by JSON path (`[]` for an array item, `query.` for a
  * parameter), so the form checks the very limits the server enforces; and
  * the codes the server names a refusal with, so the app holds copy for each.
@@ -70,7 +70,8 @@ export function limitsOf(doc: Schema): Record<string, Record<string, Rule>> {
 		for (const op of Object.values<Schema>(item)) {
 			if (!op?.operationId) continue;
 			const out = (ops[op.operationId] ??= {});
-			const body = op.requestBody?.content?.['application/json']?.schema;
+			const content = op.requestBody?.content;
+			const body = (content?.['application/json'] ?? content?.['multipart/form-data'])?.schema;
 			if (body) walk(doc, body, '', false, out);
 			for (const p of op.parameters ?? []) {
 				if (p.in === 'query') walk(doc, p.schema, `query.${p.name}`, !!p.required, out);

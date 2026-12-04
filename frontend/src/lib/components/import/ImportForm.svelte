@@ -20,12 +20,12 @@
 		type DraftFailure,
 		type RecipeDraft
 	} from '#lib/api/drafts.js';
-	import { getSettings, type Settings } from '#lib/api/settings.js';
+	import type { Settings } from '#lib/api/settings.js';
 	import { AiText } from '#lib/components/import/ai-text.svelte.js';
 	import PageTray from '#lib/components/import/PageTray.svelte';
 	import PasteForm from '#lib/components/import/PasteForm.svelte';
 	import PhotoPicker from '#lib/components/import/PhotoPicker.svelte';
-	import ScanRunScreen from '#lib/components/import/ScanRun.svelte';
+	import ScanScreen from '#lib/components/import/ScanScreen.svelte';
 	import ScanModeChoice from '#lib/components/import/ScanModeChoice.svelte';
 	import ScanNoAi from '#lib/components/import/ScanNoAi.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
@@ -48,9 +48,10 @@
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
 	import { serverProblems } from '#lib/validation/server-errors.js';
+	import { AiModels } from '#lib/scan/models.svelte.js';
 	import { ScanRun } from '#lib/scan/run.svelte.js';
 	import { scanPhotos, type ScanFailure, type ScanJob } from '#lib/api/scan.js';
-	import { scanJobs } from '#lib/scan/jobs.svelte.js';
+	import { ownRunning, scanJobs } from '#lib/scan/jobs.svelte.js';
 
 	let {
 		ondone,
@@ -74,42 +75,28 @@
 				? m.scan_lead_sort_touch()
 				: m.scan_lead_sort_mouse()
 	);
-	let models = $state<
-		{ state: 'idle' | 'loading' | 'failed' } | { state: 'ready'; ai: Settings['ai'] }
-	>({ state: 'idle' });
 	let mode = $state<ScanMode | null>(null);
+	const models = new AiModels((ai) => (mode = defaultMode(ai)));
 	let photoError = $state<string | null>(null);
 	const photo = $derived(importDialog.side === 'photo');
 	const collecting = $derived(photo && scan.pages.length + scan.pending > 0);
 	// The chosen mode's model, for the privacy line over the phone's Scan bar.
-	const served = $derived(models.state === 'ready' && mode ? modelFor(models.ai, mode) : null);
+	const served = $derived(models.ai && mode ? modelFor(models.ai, mode) : null);
 	// The other way's model, whose line the privacy line keeps room for.
 	const other = $derived.by(() => {
-		if (models.state !== 'ready' || !mode) return undefined;
+		if (!models.ai || !mode) return undefined;
 		const next: ScanMode = mode === 'photo' ? 'text' : 'photo';
 		const model = modelFor(models.ai, next);
 		return model ? { mode: next, model } : undefined;
 	});
-	// The pages and the choice stand side by side in a wide dialog.
+	// The dialog's shape: the scan screen and the pages want it wide.
 	$effect(() => {
-		importDialog.collecting = collecting && !run;
+		importDialog.layout = run ? 'scanning' : collecting ? 'collecting' : 'form';
+		return () => (importDialog.layout = 'form');
 	});
 
-	function loadModels() {
-		models = { state: 'loading' };
-		getSettings().then(
-			(settings) => {
-				models = { state: 'ready', ai: settings.ai };
-				mode = defaultMode(settings.ai);
-			},
-			(error) => {
-				// 401 already redirects to the login page (see #lib/api/client).
-				if (!isSignedOut(error)) models = { state: 'failed' };
-			}
-		);
-	}
 	$effect(() => {
-		if (importDialog.open && models.state === 'idle') untrack(loadModels);
+		if (importDialog.open) untrack(() => models.want());
 	});
 	// Whether a scan would start is known before any page goes up: read on
 	// opening, and again whenever the list is (a scan of the member's that
@@ -117,13 +104,9 @@
 	$effect(() => {
 		if (importDialog.open) untrack(() => void scanJobs.refresh());
 	});
-	const room = $derived(
-		models.state === 'ready' && mode ? (scanJobs.room?.[mode] ?? 'free') : 'free'
-	);
+	const room = $derived(models.ai && mode ? (scanJobs.room?.[mode] ?? 'free') : 'free');
 	const blocked = $derived(room === 'own' || room === 'full');
-	const ownScan = $derived(
-		room === 'own' ? (scanJobs.jobs.find((j) => j.state === 'running') ?? null) : null
-	);
+	const ownScan = $derived(room === 'own' && mode ? ownRunning(scanJobs.jobs, mode) : null);
 	onDestroy(() => scan.clear());
 
 	// The picker, a removed tile or a full tray takes the focused control
@@ -153,14 +136,13 @@
 
 	async function addFiles(files: File[]) {
 		photoError = null;
-		const room = MAX_PAGES - scan.pages.length - scan.pending;
 		const adding = scan.add(files);
 		void keepFocus();
-		const { refused } = await adding;
+		const { refused, leftOut } = await adding;
 		void keepFocus();
 		const messages = [
 			refused === 1 ? m.scan_refused_one() : refused ? m.scan_refused({ count: refused }) : '',
-			files.length > room ? m.scan_too_many({ count: MAX_PAGES }) : ''
+			leftOut ? m.scan_too_many({ count: MAX_PAGES }) : ''
 		].filter(Boolean);
 		photoError = messages.length ? messages.join(' ') : null;
 	}
@@ -201,8 +183,12 @@
 	let raw = $state('');
 	let reading = $state(false);
 	let failure = $state<DraftFailure | null>(null);
-	/** Set when a page had no recipe: the text pasted next keeps it as source. */
-	let fallback = $state<{ url: string; host: string } | null>(null);
+	/**
+	 * Set when a page had no recipe: the text imported next keeps it as
+	 * source. `page` when that text is the page's own, as the service read
+	 * it, put into the field.
+	 */
+	let fallback = $state<{ url: string; host: string; page: boolean } | null>(null);
 	let duplicate = $state<RecipeDraft | null>(null);
 	// A link or text the server refused by its schema (too long, say), on
 	// the field until the field changes.
@@ -212,16 +198,23 @@
 	const input = $derived(detectInput(raw));
 	// The model the member's own text goes to: the text model, else the image
 	// model, as in a scan's text mode. Without one the text side is as before.
-	const writer = $derived(models.state === 'ready' ? modelFor(models.ai, 'text') : null);
+	const writer = $derived(models.ai ? modelFor(models.ai, 'text') : null);
 	// One submit, two ways: the switch in the field's foot sends the text to
 	// the AI instead of the instant parse (`AiText`). A link always imports.
 	const ai = new AiText({
 		model: () => writer,
 		text: () => (input.kind === 'link' ? null : input.kind === 'text' ? input.text : ''),
-		judge: () => !overLimit,
+		judge: () => sentLength(raw) <= (rules.recipeImport.text.maxLength ?? Infinity),
 		check: checkRecipeText
 	});
-	const rule = $derived(input.kind === 'link' ? rules.recipeImport.url : rules.recipeImport.text);
+	// The rule of the endpoint the text goes to: the import's, or the AI's scan.
+	const rule = $derived(
+		input.kind === 'link'
+			? rules.recipeImport.url
+			: ai.on
+				? rules.recipeImport.aiText
+				: rules.recipeImport.text
+	);
 	const overLimit = $derived(sentLength(raw) > (rule.maxLength ?? Infinity));
 	// The example shows whole in the empty field, as the list import's does,
 	// and text keeps that height; a link needs three lines.
@@ -254,8 +247,6 @@
 	onDestroy(() => {
 		reads.abort();
 		run?.stop();
-		importDialog.scanning = false;
-		importDialog.collecting = false;
 	});
 
 	async function focusField() {
@@ -298,6 +289,8 @@
 	/** A failed background scan's pages are on their way to the tray. */
 	let taking = $state(false);
 	let attached = $state<File[] | null>(null);
+	/** The job behind the scan's draft, discarded by whoever takes or refuses the draft. */
+	let scanJob: string | null = null;
 	let scanBanner = $state<string | null>(null);
 	/** The duplicate panel came from a scan: back returns to its pages. */
 	let scanDuplicate = $state(false);
@@ -306,18 +299,20 @@
 	function newRun(): ScanRun {
 		run?.stop();
 		run = new ScanRun({ ondraft: scanned, onfallback: fellBack });
-		importDialog.scanning = true;
 		return run;
 	}
 
 	function startScan(pages: ScanPage[], chosen: ScanMode | null) {
-		if (models.state !== 'ready') return;
+		if (!models.ai) return;
 		newRun().start([...pages], chosen, models.ai);
 	}
 
 	// A background scan from the capsule or a push. A failed one gives its
 	// pages back as tiles, to try again or in the other mode; a running or
-	// done one opens on the scan screen once the models are known.
+	// done one opens on the scan screen once the models are known, for a
+	// later try in the other mode. A failed read of them holds nothing
+	// back: the job names its own model, and its result must not wait
+	// behind a settings read.
 	$effect(() => {
 		const job = importDialog.resume;
 		if (job?.state === 'failed') {
@@ -327,13 +322,13 @@
 			});
 			return;
 		}
-		if (!job || models.state !== 'ready') return;
-		const ai = models.ai;
+		if (!job || (!models.ai && models.state !== 'failed')) return;
+		const ai = models.ai ?? undefined;
 		untrack(() => {
 			importDialog.resume = null;
-			// A finished recipe on the screen is not replaced: its job is gone,
-			// so it would only open in the editor unasked. The other job stays
-			// in the capsule.
+			// A finished recipe on the screen is not replaced: closing it
+			// would open it in the editor unasked. The other job stays in the
+			// capsule.
 			if (run?.phase === 'done') return;
 			duplicate = null;
 			void newRun().resume(job, ai);
@@ -346,6 +341,8 @@
 	 */
 	async function takeOver(job: ScanJob) {
 		if (job.text) {
+			// Not what the field held: a source left there is not this text's.
+			fallback = null;
 			fellBack(job.text, job.reason, []);
 			scanJobs.discard(job.id);
 			return;
@@ -375,17 +372,17 @@
 	function endScan() {
 		run?.stop();
 		run = null;
-		importDialog.scanning = false;
 	}
 
-	async function scanned(draft: RecipeDraft, photos: File[]) {
+	async function scanned(draft: RecipeDraft, photos: File[], job: string | null) {
 		endScan();
-		// Closed while the recipe was on the screen: its job is gone, so the
-		// editor takes it rather than nothing, and a duplicate reopens the
-		// dialog on its question.
+		// No photos: the AI wrote it from the field's text, a page's perhaps.
+		if (!photos.length) keepSource(draft);
+		// Closed while the recipe was on the screen: the editor takes it,
+		// and a duplicate reopens the dialog on its question.
 		if (!importDialog.open) {
 			if (!draft.duplicate) {
-				putDraft({ draft, photos, photoFailed: false });
+				putDraft({ draft, photos, photoFailed: false, scan: job ?? undefined });
 				await goto(resolve('/recipes/new'));
 				return;
 			}
@@ -395,16 +392,25 @@
 		if (draft.duplicate) {
 			importDialog.side = 'text';
 			scanDuplicate = true;
+			scanJob = job;
 			duplicate = draft;
 			return;
 		}
-		await open(draft, startRead());
+		await open(draft, startRead(), job);
+	}
+
+	/** The member turned the scan's duplicate down: its job is done with. */
+	function refuseScan() {
+		if (scanJob) scanJobs.discard(scanJob);
+		scanJob = null;
 	}
 
 	const FALLBACK: Partial<Record<ScanFailure, () => string>> = {
 		refused: m.scan_fallback_refused,
 		'no-recipe-in-text': m.scan_fallback_no_recipe,
-		gone: m.scan_fallback_gone
+		gone: m.scan_fallback_gone,
+		'no-ai': m.scan_fallback_no_ai,
+		'bad-input': m.scan_fallback_bad_input
 	};
 
 	function fellBack(text: string, reason: ScanFailure | null, photos: File[]) {
@@ -416,8 +422,9 @@
 		// Recognized text the AI just failed on imports as it is.
 		if (!typed) ai.hand = false;
 		failure = null;
-		fallback = null;
-		// The member's own text comes back as it was: no recognized text to check.
+		// The member's own text comes back as it was, the link it came with
+		// still its source: no recognized text to check.
+		if (!typed) fallback = null;
 		scanBanner = !reason
 			? null
 			: typed
@@ -443,7 +450,7 @@
 
 	/** "Recipe with AI": the field's text runs as a scan of text alone. */
 	function writeWithAi() {
-		if (models.state !== 'ready' || input.kind !== 'text' || overLimit || reading) return;
+		if (!models.ai || input.kind !== 'text' || overLimit || reading) return;
 		failure = null;
 		scanBanner = null;
 		attached = null;
@@ -478,14 +485,7 @@
 				input.kind === 'link' ? { url: input.url } : { text: input.text },
 				signal
 			);
-			// The service drops a source over its limit; so does the import.
-			if (
-				input.kind === 'text' &&
-				fallback &&
-				codePoints(fallback.url) <= (rules.recipe.sourceUrl.maxLength ?? Infinity)
-			) {
-				draft.recipe.sourceUrl = fallback.url;
-			}
+			if (input.kind === 'text') keepSource(draft);
 			if (draft.duplicate) {
 				duplicate = draft;
 				return;
@@ -504,15 +504,31 @@
 			} else {
 				failure = reason;
 				if (reason === 'no_recipe' && input.kind === 'link') {
-					fallback = { url: input.url, host: input.host };
-					raw = '';
+					// The service read the page: its text goes into the field,
+					// to trim or to send to the AI. A service that sends none
+					// leaves the field empty for a paste.
+					const detail: Record<string, unknown> | undefined =
+						error instanceof ApiError ? error.body.errors?.[0] : undefined;
+					const text = typeof detail?.pageText === 'string' ? detail.pageText : '';
+					// Before the field changes: `input` follows it.
+					fallback = { url: input.url, host: input.host, page: !!text };
+					raw = text;
 				}
 			}
 		} finally {
 			// Not when a newer read (a share into the open dialog) took over.
 			if (reads.signal === signal) reading = false;
 		}
-		await focusField();
+		// A page's text starts at its top, under the line that says what it is.
+		if (fallback?.page && failure === 'no_recipe') await showFallback();
+		else await focusField();
+	}
+
+	/** A text that came with a link (`fallback`) keeps the link as its source. */
+	function keepSource(draft: RecipeDraft) {
+		// The service drops a source over its limit; so does the import.
+		if (fallback && codePoints(fallback.url) <= (rules.recipe.sourceUrl.maxLength ?? Infinity))
+			draft.recipe.sourceUrl = fallback.url;
 	}
 
 	/** A 422 by the schema on what was sent: the length of the link or the text. */
@@ -529,7 +545,7 @@
 		);
 	}
 
-	async function open(draft: RecipeDraft, signal: AbortSignal) {
+	async function open(draft: RecipeDraft, signal: AbortSignal, job: string | null = null) {
 		let photos: File[] = attached ?? [];
 		let photoFailed = false;
 		if (!attached && draft.photo) {
@@ -542,8 +558,9 @@
 		if (signal.aborted || !importDialog.open) return;
 		// Also from /recipes/new itself: the navigation lets an editor with
 		// unsaved changes ask first (RecipeForm's leave guard), and its
-		// "Keep editing" drops the draft again.
-		putDraft({ draft, photos, photoFailed });
+		// "Keep editing" drops the draft again. A scan's job goes only once
+		// the editor has the draft, so that one stays in the capsule.
+		putDraft({ draft, photos, photoFailed, scan: job ?? undefined });
 		ondone();
 		await goto(resolve('/recipes/new'));
 	}
@@ -553,7 +570,7 @@
 		reading = true;
 		const signal = startRead();
 		try {
-			await open(duplicate, signal);
+			await open(duplicate, signal, scanDuplicate ? scanJob : null);
 		} finally {
 			// A share may have started a newer read meanwhile; it owns the flag.
 			if (reads.signal === signal) reading = false;
@@ -564,6 +581,7 @@
 		duplicate = null;
 		if (scanDuplicate) {
 			scanDuplicate = false;
+			refuseScan();
 			attached = null;
 			importDialog.side = 'photo';
 			return;
@@ -574,7 +592,11 @@
 	const DURATION = $derived(prefersReducedMotion.current ? 0 : 180);
 	const failureText = $derived(
 		failure === 'no_recipe'
-			? m.import_failed_no_recipe({ host: fallback?.host ?? '' })
+			? fallback?.page
+				? (writer ? m.import_failed_no_recipe_page_ai : m.import_failed_no_recipe_page)({
+						host: fallback.host
+					})
+				: m.import_failed_no_recipe({ host: fallback?.host ?? '' })
 			: failure === 'unreachable'
 				? m.import_failed_unreachable()
 				: failure
@@ -583,6 +605,7 @@
 	);
 
 	const chip = 'rounded-pill bg-accent px-2.5 py-0.5 font-semibold text-accent-foreground';
+	const NO_AI: Settings['ai'] = { text: null, image: null };
 </script>
 
 {#snippet readingLine()}
@@ -600,7 +623,7 @@
 		class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-muted"
 	>
 		{m.scan_models_failed()}
-		<Button variant="secondary" size="sm" onclick={loadModels}>
+		<Button variant="secondary" size="sm" onclick={() => models.load()}>
 			{m.common_retry()}
 		</Button>
 	</p>
@@ -608,10 +631,11 @@
 
 <svelte:window onpaste={paste} ondragover={dragOver} ondrop={drop} />
 
-{#if run && models.state === 'ready'}
-	<!-- A new run is a new screen: nothing of the last one's state carries over. -->
+{#if run}
+	<!-- A new run is a new screen: nothing of the last one's state carries over.
+	     Only a resumed job runs without the models known (their read failed). -->
 	{#key run}
-		<ScanRunScreen {run} ai={models.ai} oncancel={cancelScan} onnewphoto={newPhoto} />
+		<ScanScreen {run} ai={models.ai ?? NO_AI} oncancel={cancelScan} onnewphoto={newPhoto} />
 	{/key}
 {:else}
 	<PasteForm
@@ -635,11 +659,11 @@
 			? m.import_submit()
 			: !collecting
 				? undefined
-				: models.state === 'ready' && !mode
+				: models.ai && !mode
 					? m.scan_submit_no_ai()
 					: m.scan_submit()}
 		canSubmit={photo
-			? scan.pages.length > 0 && !scan.pending && models.state === 'ready' && !blocked
+			? scan.pages.length > 0 && !scan.pending && !!models.ai && !blocked
 			: ai.on
 				? input.kind === 'text' && !overLimit && !reading
 				: input.kind !== 'empty' && !reading}
@@ -699,7 +723,7 @@
 								onfiles={addFiles}
 							/>
 							<div class="flex flex-col">
-								{#if models.state === 'ready' && mode}
+								{#if models.ai && mode}
 									<div class="mt-5 md:mt-4">
 										<ScanModeChoice
 											ai={models.ai}
@@ -707,7 +731,7 @@
 											bind:mode={() => mode ?? 'photo', (next) => (mode = next)}
 										/>
 									</div>
-								{:else if models.state === 'ready'}
+								{:else if models.ai}
 									<!-- No AI: what the scan does instead, and what an AI adds;
 									     its cards end on the cover's bottom line. -->
 									<div class="mt-5 flex flex-1 flex-col md:mt-4">
@@ -721,9 +745,6 @@
 						</div>
 					{:else if importDialog.resume || taking}
 						<!-- A background scan waits for the models or its pages. -->
-						{#if models.state === 'failed'}
-							{@render modelsFailed()}
-						{/if}
 					{:else}
 						<PhotoPicker onfiles={addFiles} />
 					{/if}
@@ -758,7 +779,10 @@
 						<Button
 							variant="secondary"
 							href={resolve('/recipes/[slug]', { slug: found.slug })}
-							onclick={ondone}
+							onclick={() => {
+								if (scanDuplicate) refuseScan();
+								ondone();
+							}}
 							class="max-md:h-12 max-md:w-full"
 						>
 							{m.import_duplicate_view()}
@@ -794,7 +818,7 @@
 								aria-expanded={exampleOpen}
 								aria-controls="import-example"
 								onclick={() => (exampleOpen = !exampleOpen)}
-								class="-mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
+								class="relative -mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold before:absolute before:inset-x-0 before:-inset-y-3 hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
 							>
 								{m.import_example_toggle()}
 								<ChevronDown
@@ -829,6 +853,8 @@
 						</div>
 					{/if}
 					<div class="mt-2">{@render help()}</div>
+					<!-- Without the models the AI switch is missing: say why, with another try. -->
+					{#if models.state === 'failed'}{@render modelsFailed()}{/if}
 					{@render row()}
 				</div>
 			{/if}

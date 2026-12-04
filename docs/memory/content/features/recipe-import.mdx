@@ -30,7 +30,7 @@ Every member can turn a recipe on a website, or recipe text copied out of a mail
 
 | Reason (`422`, `errors[0].code`) | The dialog |
 |---|---|
-| `no_recipe` | "We found no recipe on …"; the field empties for the page's text and the link stays as "Source:", becoming the draft's `sourceUrl` when the text is imported |
+| `no_recipe` | The page's visible text, which the service sends along as `errors[0].pageText`, goes into the field under a line that says so: to trim and import, or for the AI to write the recipe from where a model is set up. Without `pageText` the field empties for a paste ("We found no recipe on …"). Either way the link stays as "Source:" and becomes the draft's `sourceUrl`, also when the AI writes it |
 | `unreachable` | "We couldn't open this page."; the field keeps the link |
 | `no_recipe_in_text` | "We couldn't find a recipe in this text." |
 | a schema refusal (`422` at `body.url` or `body.text`, too long) | on the field, like a typed length: `serverProblems` makes it the field's bubble (`PasteForm`'s `problem`), and the field's `rules.recipeImport` rule shows its length live; a value over it is never sent |
@@ -44,12 +44,12 @@ Admins also see a row linking to the zip import at `/settings/transfer#import`.
 
 ### The hand-over
 
-**The hand-over.** The dialog redeems the draft's photo link while it still shows "Reading …" (a scan hands over its pages instead, [Photo scan](/features/photo-scan)), puts `{draft, photos, photoFailed}` into `frontend/src/lib/recipe/draft.ts` and navigates to `/recipes/new`, which takes it out once (`takeDraft`) and prefills the editor. A reload of `/recipes/new` finds nothing and shows an empty editor.
+**The hand-over.** The dialog redeems the draft's photo link while it still shows "Reading …" (a scan hands over its pages instead, [Photo scan](/features/photo-scan)), puts `{draft, photos, photoFailed}` into `frontend/src/lib/recipe/draft.ts` and navigates to `/recipes/new`, which takes it out once (`takeDraft`) and prefills the editor. A scan's draft carries its job (`scan`), which the page discards on the service only then. A reload of `/recipes/new` finds nothing and shows an empty editor.
 
 - From `/recipes/new` itself it navigates too: the page stays, takes the draft in `afterNavigate` and restarts its editor (`{#key}`).
-- An editor with unsaved changes, there or on any other recipe, holds the navigation with its "Discard changes?" dialog while the draft waits. "Discard" carries on into the import; closing that dialog any other way keeps the typed recipe and drops the draft (`RecipeForm` calls `takeDraft` and throws it away), so it never surfaces in a later "New recipe".
+- An editor with unsaved changes, there or on any other recipe, holds the navigation with its "Discard changes?" dialog while the draft waits. "Discard" carries on into the import; closing that dialog any other way keeps the typed recipe and drops the draft (`RecipeForm` calls `takeDraft` and throws it away), so it never surfaces in a later "New recipe". A scan dropped this way is not lost: its job was never discarded, so it stays in the capsule.
 - Closing the import dialog while it reads aborts both requests the moment `importDialog.open` turns false, not when the form unmounts after the fade-out, and a draft that still arrives is not handed over: no draft, no navigation, no error toast.
-- A new link clears the "no recipe" fallback source, so a later text never inherits an older page, and a fallback link over 500 characters (the service's limit for a source) is not kept.
+- A new link clears the "no recipe" fallback source, and so does a scan's recognized text or a background job's text coming into the field, so a later text never inherits an older page, and a fallback link over 500 characters (the service's limit for a source) is not kept.
 - The photos are queued files, uploaded in order after the create like any photo picked before the first save; the first is the cover. A failed photo, a truncated draft and a `cut` draft (a fenced block that never closes: an AI answer that stopped early, whose last line is a fragment) each raise one toast.
 
 **Editor-only state.** An ingredient the parser was unsure about carries `source`, its original line, on `FormIngredient` (`applyReview` in `frontend/src/lib/recipe/form.ts` sets it from `review`); its row asks for a check and shows the original, and editing or dismissing the row clears it. `toInput` drops it, so it is never stored and never blocks saving. Keywords that would be new tags are suggestions under the tag field (`TagSuggestions.svelte`, styled with the step links through `frontend/src/lib/components/editor/link-list.ts`); whatever is left open is not saved.

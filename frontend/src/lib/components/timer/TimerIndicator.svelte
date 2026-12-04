@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick } from 'svelte';
 	import { backOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import Bell from '@lucide/svelte/icons/bell';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -9,7 +8,7 @@
 	import TimerBanner from './TimerBanner.svelte';
 	import TimerRow from './TimerRow.svelte';
 	import TimerSummary from './TimerSummary.svelte';
-	import { bottomNav, playerPlace } from '#lib/shell.svelte.js';
+	import { bottomNav, Player } from '#lib/shell.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { byEnding } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
@@ -32,22 +31,10 @@
 	// just above it, floating (the bar at 95%, lifted) or docked, and moving
 	// with its morph. Without a nav it floats as the bar does at the top of a
 	// page, and never docks: on the edge it read as a bar docked there.
-	const place = $derived(playerPlace(aboveNav));
 	// The player rises in when the first timer starts and fades when the last
 	// one ends; a page that loads with timers running shows it at once, since
 	// the block is there from the first render.
-	const rise = $derived(prefersReducedMotion.current ? 0 : 250);
-	// Its place springs only with the nav's morph on one page. A page that
-	// brings or drops the nav places it at once: it sprang down to the edge
-	// on every way into a recipe. `settled` catches up a frame after the
-	// nav came or went, so the spring is off for exactly that change.
-	let settled = $state(untrack(() => aboveNav));
-	$effect(() => {
-		const now = aboveNav;
-		const frame = requestAnimationFrame(() => (settled = now));
-		return () => cancelAnimationFrame(frame);
-	});
-	const springs = $derived(aboveNav && settled && !bottomNav.still);
+	const player = new Player(() => aboveNav);
 	let root = $state<HTMLElement>();
 	let toggle = $state<HTMLButtonElement>();
 
@@ -89,9 +76,9 @@
 	<div
 		data-timer-indicator
 		bind:this={root}
-		in:fly={{ y: 16, duration: rise, easing: backOut }}
+		in:fly={{ y: 16, duration: player.rise, easing: backOut }}
 		out:fade={{ duration: 150 }}
-		class="fixed z-40 flex flex-col-reverse gap-2 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:timers] motion-reduce:transition-none {place} {springs
+		class="fixed z-40 flex flex-col-reverse gap-2 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:timers] motion-reduce:transition-none {player.place} {player.springs
 			? ''
 			: 'transition-none'} md:inset-x-auto md:right-6 md:bottom-6 md:items-end {bottomNav.typing
 			? 'max-md:hidden'

@@ -1,4 +1,12 @@
-import { discardScan, listScans, scanRoom, type ScanJob, type ScanRoom } from '#lib/api/scan.js';
+import {
+	discardScan,
+	listScans,
+	scanRoom,
+	seeScan,
+	type ScanJob,
+	type ScanMode,
+	type ScanRoom
+} from '#lib/api/scan.js';
 import { onSignIn, session } from '#lib/auth.svelte.js';
 import { importDialog } from '#lib/import.svelte.js';
 
@@ -58,7 +66,12 @@ class ScanJobs {
 		if (!running) this.#stop();
 	}
 
-	/** The job's result reached the member, or they canceled it: gone here and on the service. */
+	/** The job's result is on the member's screen: it stays, but pushes nothing. */
+	see(id: string): void {
+		void seeScan(id).catch(() => {});
+	}
+
+	/** The member took the job's result, or canceled it: gone here and on the service. */
 	discard(id: string): void {
 		this.#gone.push(id);
 		this.jobs = this.jobs.filter((j) => j.id !== id);
@@ -82,6 +95,15 @@ class ScanJobs {
 }
 
 export const scanJobs = new ScanJobs();
+
+/**
+ * The member's running scan that fills a mode's room (`own`): the one in
+ * that mode, else one on the same model, the image model reading text too.
+ */
+export function ownRunning(jobs: ScanJob[], mode: ScanMode): ScanJob | null {
+	const running = jobs.filter((job) => job.state === 'running');
+	return running.find((job) => job.mode === mode) ?? running[0] ?? null;
+}
 
 // Another account's scans are not this one's; the capsule reads anew.
 onSignIn(() => scanJobs.clear());

@@ -79,26 +79,26 @@ WHERE id = 1;
 
 -- The one query that reads the AI keys.
 -- name: GetAISettings :one
-SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model,
-       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model
+SELECT ai_text_name, ai_text_base_url, ai_text_key, ai_text_model, ai_text_scans,
+       ai_image_name, ai_image_base_url, ai_image_key, ai_image_model, ai_image_scans
 FROM instance_settings WHERE id = 1;
 
 -- name: UpdateAITextModel :exec
 UPDATE instance_settings
-SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?
+SET ai_text_name = ?, ai_text_base_url = ?, ai_text_key = ?, ai_text_model = ?, ai_text_scans = ?
 WHERE id = 1;
 
 -- name: UpdateAIImageModel :exec
 UPDATE instance_settings
-SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?
+SET ai_image_name = ?, ai_image_base_url = ?, ai_image_key = ?, ai_image_model = ?, ai_image_scans = ?
 WHERE id = 1;
 
 -- name: ClearAITextModel :exec
 UPDATE instance_settings
-SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = ''
+SET ai_text_name = '', ai_text_base_url = '', ai_text_key = '', ai_text_model = '', ai_text_scans = 0
 WHERE id = 1;
 
 -- name: ClearAIImageModel :exec
 UPDATE instance_settings
-SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = ''
+SET ai_image_name = '', ai_image_base_url = '', ai_image_key = '', ai_image_model = '', ai_image_scans = 0
 WHERE id = 1;

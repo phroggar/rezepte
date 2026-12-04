@@ -1,6 +1,4 @@
 <script lang="ts">
-	import Cloud from '@lucide/svelte/icons/cloud';
-	import House from '@lucide/svelte/icons/house';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { RadioGroup } from 'bits-ui';
@@ -8,6 +6,7 @@
 	import type { Settings } from '#lib/api/settings.js';
 	import { session } from '#lib/auth.svelte.js';
 	import ScanStrip from '#lib/components/import/ScanStrip.svelte';
+	import AiPlace from '#lib/components/scan/AiPlace.svelte';
 	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
@@ -39,7 +38,7 @@
 
 	const modes = $derived(availableModes(ai));
 	// Only the owner can set up a model (Settings → AI is theirs alone).
-	const owner = $derived(session.user?.role === 'superadmin');
+	const isOwner = $derived(session.user?.role === 'superadmin');
 	// The radio is named by its title alone; the hint and the model describe it.
 	const id = $props.id();
 	const copy = {
@@ -71,18 +70,7 @@
 				<AiSparkle class="mt-0.5 size-4" />
 				<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
 					<span class="min-w-0 truncate text-body-sm font-semibold text-text">{served.name}</span>
-					<span
-						class="inline-flex shrink-0 items-center gap-1 rounded-pill px-2 py-0.5 text-micro font-semibold {served.local
-							? 'bg-success-soft text-success-foreground'
-							: 'bg-time text-time-foreground'}"
-					>
-						{#if served.local}
-							<House aria-hidden="true" class="size-3" strokeWidth={2.4} />
-						{:else}
-							<Cloud aria-hidden="true" class="size-3" strokeWidth={2.4} />
-						{/if}
-						{served.local ? m.scan_model_local() : m.scan_model_cloud()}
-					</span>
+					<AiPlace local={served.local} class="text-caption text-text-muted" />
 				</span>
 			</span>
 		{/if}
@@ -148,7 +136,7 @@
 		</div>
 		<p class="px-4 text-caption text-pretty text-text-muted">
 			{m.scan_mode_photo_missing()}
-			{#if owner}
+			{#if isOwner}
 				<a
 					href={resolve('/settings/ai')}
 					onclick={() => (importDialog.open = false)}
