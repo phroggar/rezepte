@@ -3,10 +3,11 @@
  * `servings.svelte.ts` (the rune store) so they can be unit tested without
  * a browser, like `theme.ts` next to `theme.svelte.ts`.
  */
+import { rules } from '#lib/validation/fields.js';
 
-/** The editor's bounds (`form.ts` validates 1-99); the stepper never leaves them. */
-export const SERVINGS_MIN = 1;
-export const SERVINGS_MAX = 99;
+/** The schema's bounds, which the editor validates too; the stepper never leaves them. */
+export const SERVINGS_MIN = rules.recipe.servings.minimum;
+export const SERVINGS_MAX = rules.recipe.servings.maximum;
 
 /** One `localStorage` entry per recipe: `rezepte-servings:<recipeId>` → "6". */
 export const SERVINGS_STORAGE_PREFIX = 'rezepte-servings:';
@@ -25,7 +26,7 @@ export function clampServings(value: number): number {
 
 /** A stored value is only trusted when it is a whole number inside the range. */
 export function parseServings(raw: string | null): number | null {
-	if (raw === null || !/^\d{1,2}$/.test(raw)) {
+	if (raw === null || !/^\d{1,4}$/.test(raw)) {
 		return null;
 	}
 	const value = Number(raw);

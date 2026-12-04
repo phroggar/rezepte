@@ -21,6 +21,9 @@ describe('suggestTimes', () => {
 		['simmer for 1.5 hours', { phrase: '1.5 hours', seconds: 5400 }],
 		['½ Stunde ziehen lassen', { phrase: '½ Stunde', seconds: 1800 }],
 		['1 ½ Stunden backen', { phrase: '1 ½ Stunden', seconds: 5400 }],
+		['simmer for 1 1/2 hours', { phrase: '1 1/2 hours', seconds: 5400 }],
+		['rest for 1/2 hour', { phrase: '1/2 hour', seconds: 1800 }],
+		['bake 1/2-1 hour', { phrase: '1/2-1 hour', seconds: 1800, maxSeconds: 3600 }],
 		['30 Sekunden mixen', { phrase: '30 Sekunden', seconds: 30 }],
 		['ca. 10 Min. backen', { phrase: '10 Min.', seconds: 600 }],
 		// A dot that ends the sentence is not the abbreviation's: it stays out of the phrase.

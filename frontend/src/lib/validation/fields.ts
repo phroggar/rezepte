@@ -29,7 +29,8 @@ export const rules = {
 		steps: recipe.steps,
 		stepText: recipe['steps[].text'],
 		referenceWord: recipe['steps[].references[].word'],
-		stepTime: recipe['steps[].times[].phrase']
+		stepTime: recipe['steps[].times[].phrase'],
+		stepSeconds: recipe['steps[].times[].seconds']
 	},
 	shopping: {
 		quantity: item.quantity,

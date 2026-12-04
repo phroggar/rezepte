@@ -5,7 +5,7 @@ import { rules } from '#lib/validation/fields.js';
 import { formatMinutes } from './format';
 import { wordPattern } from './references';
 
-export const MAX_TIME_SECONDS = 7 * 24 * 60 * 60;
+export const MAX_TIME_SECONDS = rules.recipe.stepSeconds.maximum;
 /** In code points, the service's `maxLength` on a time's phrase. */
 export const MAX_PHRASE_LENGTH = rules.recipe.stepTime.maxLength;
 
@@ -29,7 +29,7 @@ export function catalogUnits(): TimeUnits {
 }
 
 /** The detector's rules are listed in docs/memory/content/features/step-times.mdx. */
-const NUM = String.raw`(?:\d+(?:[.,]\d+)?(?:\s?[½¼¾])?|[½¼¾])`;
+const NUM = String.raw`(?:(?:\d+\s)?\d+/[1-9]\d*|\d+(?:[.,]\d+)?(?:\s?[½¼¾])?|[½¼¾])`;
 
 const esc = (words: string[]) =>
 	[...words]
@@ -46,6 +46,11 @@ function parseNum(raw: string): number {
 	if (frac) {
 		total += FRACTIONS[frac[1]];
 		rest = rest.slice(0, frac.index).trim();
+	}
+	const slash = rest.match(/(?:^|\s)(\d+)\/(\d+)$/);
+	if (slash) {
+		total += Number(slash[1]) / Number(slash[2]);
+		rest = rest.slice(0, slash.index).trim();
 	}
 	if (rest) total += parseFloat(rest.replace(',', '.'));
 	return total;
@@ -78,7 +83,7 @@ export function suggestTimes(text: string, units: TimeUnits = catalogUnits()): S
 	const unit = `(${esc([...units.seconds, ...units.minutes, ...units.hours])})(?![\\p{L}\\p{N}])`;
 	const hour = `(${esc(units.hours)})(?![\\p{L}\\p{N}])`;
 	const min = `(${esc(units.minutes)})(?![\\p{L}\\p{N}])`;
-	const lead = String.raw`(?<![\p{L}\p{N}])`;
+	const lead = String.raw`(?<![\p{L}\p{N}/])`;
 	const mult = (u: string) => factor.get(u.toLowerCase()) ?? 0;
 
 	const found: { start: number; len: number; time: StepTime }[] = [];
