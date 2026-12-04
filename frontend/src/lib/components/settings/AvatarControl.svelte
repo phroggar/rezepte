@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Camera from '@lucide/svelte/icons/camera';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
@@ -29,9 +31,6 @@
 	let cropOpen = $state(false);
 	let busy = $state(false);
 	let badge = $state<HTMLSpanElement>();
-
-	const item =
-		'flex h-10 items-center rounded-sm px-3 text-body-sm text-text outline-none data-highlighted:bg-popover-highlight';
 
 	function picked(event: Event) {
 		const target = event.currentTarget as HTMLInputElement;
@@ -125,22 +124,19 @@
 				>
 					<Camera class="size-4" aria-hidden="true" />
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content
-						preventScroll={false}
-						sideOffset={8}
-						collisionPadding={16}
-						align="start"
-						class="w-48 max-w-[calc(100vw-2rem)] rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-					>
-						<DropdownMenu.Item onSelect={() => !busy && input?.click()} class={item}>
-							{m.avatar_change()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={clear} class={item}>
-							{m.avatar_remove()}
-						</DropdownMenu.Item>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
+				<MenuContent
+					sideOffset={8}
+					collisionPadding={16}
+					align="start"
+					class="w-48 max-w-[calc(100vw-2rem)]"
+				>
+					<MenuItem onSelect={() => !busy && input?.click()}>
+						{m.avatar_change()}
+					</MenuItem>
+					<MenuItem onSelect={clear}>
+						{m.avatar_remove()}
+					</MenuItem>
+				</MenuContent>
 			</DropdownMenu.Root>
 		{:else}
 			<button

@@ -6,6 +6,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Users from '@lucide/svelte/icons/users';
 	import { Dialog, DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import { goto } from '$app/navigation';
 	import type { PlanEntry } from '#lib/api/mealplan.js';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
@@ -52,12 +54,6 @@
 
 	// A press on the ⋯ is the menu's, never the start of a drag of its card.
 	const keep = (event: Event) => event.stopPropagation();
-
-	const item =
-		'flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition outline-none data-highlighted:bg-popover-highlight';
-	// A list's name may be long: it wraps, so its "öffnen" is never cut.
-	const listItem =
-		'flex min-h-10 items-center gap-2 rounded-sm px-3 py-2 text-body-sm text-text transition outline-none data-highlighted:bg-popover-highlight';
 </script>
 
 <DropdownMenu.Root>
@@ -70,75 +66,72 @@
 	>
 		<Ellipsis class="size-4" aria-hidden="true" />
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		<DropdownMenu.Content
-			preventScroll={false}
-			onCloseAutoFocus={(event) => {
-				// Removed, the ⋯ is gone with its card: the week hands the focus on.
-				if (removing) event.preventDefault();
-				removing = false;
-			}}
-			sideOffset={4}
-			align="end"
-			collisionPadding={12}
-			class="z-50 w-64 max-w-[calc(100vw-24px)] rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-		>
-			{#if entry.recipeSlug}
-				{@const href = recipeHref(entry)}
-				<DropdownMenu.Item onSelect={() => href && goto(href)} class={item}>
-					<BookOpen class="size-4" aria-hidden="true" />
-					{m.plan_entry_open()}
-				</DropdownMenu.Item>
-			{/if}
-			<DropdownMenu.Item onSelect={onmove} class={item}>
-				<CalendarDays class="size-4" aria-hidden="true" />
-				{m.plan_entry_move()}
-			</DropdownMenu.Item>
-			{#if entry.servings !== null}
-				<DropdownMenu.Item onSelect={openServings} class={item}>
-					<Users class="size-4" aria-hidden="true" />
-					{m.plan_entry_servings()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if toList && entry.recipeId !== null && entry.servings !== null}
-				<DropdownMenu.Item onSelect={() => toList(entry)} class={item}>
-					<ShoppingBasket class="size-4" aria-hidden="true" />
-					{entry.lists.length > 0 ? m.plan_entry_to_another_list() : m.plan_entry_to_list()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if entry.lists.length > 0}
-				<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-				<DropdownMenu.Group>
-					<DropdownMenu.GroupHeading class="px-3 pt-1 pb-1 text-caption text-text-muted"
-						>{m.plan_entry_on_lists()}</DropdownMenu.GroupHeading
-					>
-					{#each lists as list (list.id)}
-						<!-- A long name wraps: cut, it would lose the "öffnen" that says what the item does. -->
-						<DropdownMenu.Item
-							onSelect={() => goto(listEntryHref(list.id, entry.id))}
-							class={listItem}
-						>
-							<ShoppingBasket class="size-4 shrink-0 text-success-foreground" aria-hidden="true" />
-							<span class="min-w-0 flex-1 break-words"
-								>{m.plan_entry_open_list({ name: list.name })}</span
-							>
-						</DropdownMenu.Item>
-					{/each}
-				</DropdownMenu.Group>
-			{/if}
+	<MenuContent
+		onCloseAutoFocus={(event) => {
+			// Removed, the ⋯ is gone with its card: the week hands the focus on.
+			if (removing) event.preventDefault();
+			removing = false;
+		}}
+		sideOffset={4}
+		align="end"
+		collisionPadding={12}
+		class="w-64 max-w-[calc(100vw-24px)]"
+	>
+		{#if entry.recipeSlug}
+			{@const href = recipeHref(entry)}
+			<MenuItem onSelect={() => href && goto(href)}>
+				<BookOpen class="size-4" aria-hidden="true" />
+				{m.plan_entry_open()}
+			</MenuItem>
+		{/if}
+		<MenuItem onSelect={onmove}>
+			<CalendarDays class="size-4" aria-hidden="true" />
+			{m.plan_entry_move()}
+		</MenuItem>
+		{#if entry.servings !== null}
+			<MenuItem onSelect={openServings}>
+				<Users class="size-4" aria-hidden="true" />
+				{m.plan_entry_servings()}
+			</MenuItem>
+		{/if}
+		{#if toList && entry.recipeId !== null && entry.servings !== null}
+			<MenuItem onSelect={() => toList(entry)}>
+				<ShoppingBasket class="size-4" aria-hidden="true" />
+				{entry.lists.length > 0 ? m.plan_entry_to_another_list() : m.plan_entry_to_list()}
+			</MenuItem>
+		{/if}
+		{#if entry.lists.length > 0}
 			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-			<DropdownMenu.Item
-				onSelect={() => {
-					removing = true;
-					onremove();
-				}}
-				class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition outline-none data-highlighted:bg-destructive-soft"
-			>
-				<Trash2 class="size-4" aria-hidden="true" />
-				{m.plan_entry_remove()}
-			</DropdownMenu.Item>
-		</DropdownMenu.Content>
-	</DropdownMenu.Portal>
+			<DropdownMenu.Group>
+				<DropdownMenu.GroupHeading class="px-3 pt-1 pb-1 text-caption text-text-muted"
+					>{m.plan_entry_on_lists()}</DropdownMenu.GroupHeading
+				>
+				{#each lists as list (list.id)}
+					<!-- A long name wraps: cut, it would lose the "öffnen" that says what the item does. -->
+					<MenuItem
+						onSelect={() => goto(listEntryHref(list.id, entry.id))}
+						class="min-h-10 gap-2 py-2"
+					>
+						<ShoppingBasket class="size-4 shrink-0 text-success-foreground" aria-hidden="true" />
+						<span class="min-w-0 flex-1 break-words"
+							>{m.plan_entry_open_list({ name: list.name })}</span
+						>
+					</MenuItem>
+				{/each}
+			</DropdownMenu.Group>
+		{/if}
+		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuItem
+			onSelect={() => {
+				removing = true;
+				onremove();
+			}}
+			variant="destructive"
+		>
+			<Trash2 class="size-4" aria-hidden="true" />
+			{m.plan_entry_remove()}
+		</MenuItem>
+	</MenuContent>
 </DropdownMenu.Root>
 
 <BaseDialog bind:open={servingsOpen}>

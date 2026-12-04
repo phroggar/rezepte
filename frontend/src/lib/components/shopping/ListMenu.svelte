@@ -9,6 +9,8 @@
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { Dialog, DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
@@ -81,9 +83,6 @@
 			saving = false;
 		}
 	}
-
-	const item =
-		'flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background';
 </script>
 
 <DropdownMenu.Root>
@@ -93,46 +92,39 @@
 	>
 		<Ellipsis class="size-5" aria-hidden="true" />
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		<DropdownMenu.Content
-			preventScroll={false}
-			sideOffset={8}
-			align="end"
-			class="z-50 w-60 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
+	<MenuContent sideOffset={8} align="end" class="w-60">
+		<MenuItem onSelect={openRename}>
+			<Pencil class="size-4" aria-hidden="true" />
+			{m.list_rename()}
+		</MenuItem>
+		{#if owner}
+			<MenuItem onSelect={onshare}>
+				<Share2 class="size-4" aria-hidden="true" />
+				{m.list_share()}
+			</MenuItem>
+		{/if}
+		<MenuItem onSelect={onaddtext}>
+			<ListPlus class="size-4" aria-hidden="true" />
+			{m.list_add_text()}
+		</MenuItem>
+		<MenuItem onSelect={oncopy}>
+			<Copy class="size-4" aria-hidden="true" />
+			{m.list_copy_text()}
+		</MenuItem>
+		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuItem
+			onSelect={() => (owner ? (deleteOpen = true) : (leaveOpen = true))}
+			variant="destructive"
 		>
-			<DropdownMenu.Item onSelect={openRename} class={item}>
-				<Pencil class="size-4" aria-hidden="true" />
-				{m.list_rename()}
-			</DropdownMenu.Item>
 			{#if owner}
-				<DropdownMenu.Item onSelect={onshare} class={item}>
-					<Share2 class="size-4" aria-hidden="true" />
-					{m.list_share()}
-				</DropdownMenu.Item>
+				<Trash2 class="size-4" aria-hidden="true" />
+				{m.list_delete()}
+			{:else}
+				<LogOut class="size-4" aria-hidden="true" />
+				{m.list_leave()}
 			{/if}
-			<DropdownMenu.Item onSelect={onaddtext} class={item}>
-				<ListPlus class="size-4" aria-hidden="true" />
-				{m.list_add_text()}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={oncopy} class={item}>
-				<Copy class="size-4" aria-hidden="true" />
-				{m.list_copy_text()}
-			</DropdownMenu.Item>
-			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-			<DropdownMenu.Item
-				onSelect={() => (owner ? (deleteOpen = true) : (leaveOpen = true))}
-				class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition hover:bg-destructive-soft"
-			>
-				{#if owner}
-					<Trash2 class="size-4" aria-hidden="true" />
-					{m.list_delete()}
-				{:else}
-					<LogOut class="size-4" aria-hidden="true" />
-					{m.list_leave()}
-				{/if}
-			</DropdownMenu.Item>
-		</DropdownMenu.Content>
-	</DropdownMenu.Portal>
+		</MenuItem>
+	</MenuContent>
 </DropdownMenu.Root>
 
 <BaseDialog bind:open={renameOpen}>

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { refusedWith } from '#lib/validation/server-errors.js';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Activity from '@lucide/svelte/icons/activity';
@@ -522,9 +524,6 @@
 		}, 300);
 		return () => clearTimeout(timer);
 	});
-
-	const menuItemClass =
-		'flex h-10 items-center rounded-sm px-3 text-body-sm text-text outline-none data-highlighted:bg-popover-highlight';
 </script>
 
 <svelte:head>
@@ -685,22 +684,19 @@
 													</Button>
 												{/snippet}
 											</DropdownMenu.Trigger>
-											<DropdownMenu.Portal>
-												<DropdownMenu.Content
-													preventScroll={false}
-													sideOffset={8}
-													collisionPadding={16}
-													align="end"
-													class="w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-												>
-													<DropdownMenu.Item onSelect={() => askSetupLink()} class={menuItemClass}>
-														{m.person_setup_link_new()}
-													</DropdownMenu.Item>
-													<DropdownMenu.Item onSelect={() => revokeLink()} class={menuItemClass}>
-														{m.person_setup_link_revoke()}
-													</DropdownMenu.Item>
-												</DropdownMenu.Content>
-											</DropdownMenu.Portal>
+											<MenuContent
+												sideOffset={8}
+												collisionPadding={16}
+												align="end"
+												class="w-56 max-w-[calc(100vw-2rem)]"
+											>
+												<MenuItem onSelect={() => askSetupLink()}>
+													{m.person_setup_link_new()}
+												</MenuItem>
+												<MenuItem onSelect={() => revokeLink()}>
+													{m.person_setup_link_revoke()}
+												</MenuItem>
+											</MenuContent>
 										</DropdownMenu.Root>
 									{:else}
 										<Button

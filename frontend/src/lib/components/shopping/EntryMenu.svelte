@@ -6,6 +6,8 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Users from '@lucide/svelte/icons/users';
 	import { Dialog, DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ShoppingEntry } from '#lib/api/shopping.js';
@@ -36,9 +38,6 @@
 		servingsOpen = false;
 		if (servings !== entry.servings) onservings(servings);
 	}
-
-	const item =
-		'flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background';
 </script>
 
 <DropdownMenu.Root>
@@ -49,34 +48,24 @@
 	>
 		<Ellipsis class="size-5" aria-hidden="true" />
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		<DropdownMenu.Content
-			preventScroll={false}
-			sideOffset={4}
-			align="end"
-			class="z-50 w-56 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-		>
-			{#if entry.recipeSlug}
-				{@const slug = entry.recipeSlug}
-				<DropdownMenu.Item onSelect={() => goto(resolve('/recipes/[slug]', { slug }))} class={item}>
-					<BookOpen class="size-4" aria-hidden="true" />
-					{m.list_entry_open()}
-				</DropdownMenu.Item>
-			{/if}
-			<DropdownMenu.Item onSelect={openServings} class={item}>
-				<Users class="size-4" aria-hidden="true" />
-				{m.list_entry_servings()}
-			</DropdownMenu.Item>
-			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-			<DropdownMenu.Item
-				onSelect={onremove}
-				class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition hover:bg-destructive-soft"
-			>
-				<Trash2 class="size-4" aria-hidden="true" />
-				{m.list_entry_remove()}
-			</DropdownMenu.Item>
-		</DropdownMenu.Content>
-	</DropdownMenu.Portal>
+	<MenuContent sideOffset={4} align="end" class="w-56">
+		{#if entry.recipeSlug}
+			{@const slug = entry.recipeSlug}
+			<MenuItem onSelect={() => goto(resolve('/recipes/[slug]', { slug }))}>
+				<BookOpen class="size-4" aria-hidden="true" />
+				{m.list_entry_open()}
+			</MenuItem>
+		{/if}
+		<MenuItem onSelect={openServings}>
+			<Users class="size-4" aria-hidden="true" />
+			{m.list_entry_servings()}
+		</MenuItem>
+		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuItem onSelect={onremove} variant="destructive">
+			<Trash2 class="size-4" aria-hidden="true" />
+			{m.list_entry_remove()}
+		</MenuItem>
+	</MenuContent>
 </DropdownMenu.Root>
 
 <BaseDialog bind:open={servingsOpen}>

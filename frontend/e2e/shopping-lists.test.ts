@@ -205,7 +205,16 @@ test('a shopping list fills from a recipe and by hand', async ({ page }) => {
 			.dispatchEvent('mousedown');
 		await overview;
 	}
-	await page.getByRole('button', { name: 'More actions' }).click();
+	// Opened from the keyboard, the row the arrows are on is highlighted, not
+	// only outlined by the browser's focus ring (MenuItem).
+	await page.getByRole('button', { name: 'More actions' }).focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('ArrowDown');
+	const highlighted = page.getByRole('menuitem').and(page.locator('[data-highlighted]'));
+	await expect(highlighted).toHaveCount(1);
+	await expect
+		.poll(() => highlighted.evaluate((el) => getComputedStyle(el).backgroundColor))
+		.not.toBe('rgba(0, 0, 0, 0)');
 	await page.getByRole('menuitem', { name: 'Delete list' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page).toHaveURL('/lists');

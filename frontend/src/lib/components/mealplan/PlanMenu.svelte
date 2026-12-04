@@ -7,6 +7,8 @@
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { Dialog, DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
@@ -87,9 +89,6 @@
 			saving = false;
 		}
 	}
-
-	const item =
-		'flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background';
 </script>
 
 <DropdownMenu.Root>
@@ -99,50 +98,40 @@
 	>
 		<Ellipsis class="size-5" aria-hidden="true" />
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		<DropdownMenu.Content
-			preventScroll={false}
-			sideOffset={8}
-			align="end"
-			class="z-50 w-60 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-		>
-			{#if !personal}
-				<DropdownMenu.Item onSelect={openRename} class={item}>
-					<Pencil class="size-4" aria-hidden="true" />
-					{m.plan_rename()}
-				</DropdownMenu.Item>
+	<MenuContent sideOffset={8} align="end" class="w-60">
+		{#if !personal}
+			<MenuItem onSelect={openRename}>
+				<Pencil class="size-4" aria-hidden="true" />
+				{m.plan_rename()}
+			</MenuItem>
+			{#if owner}
+				<MenuItem onSelect={onshare}>
+					<Share2 class="size-4" aria-hidden="true" />
+					{m.plan_share()}
+				</MenuItem>
+			{/if}
+		{/if}
+		<MenuItem onSelect={() => (staplesOpen = true)}>
+			<House class="size-4" aria-hidden="true" />
+			{m.plan_staple()}
+		</MenuItem>
+		<MenuItem onSelect={() => (calendarOpen = true)}>
+			<CalendarSync class="size-4" aria-hidden="true" />
+			{m.plan_calendar()}
+		</MenuItem>
+		{#if !personal}
+			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+			<MenuItem onSelect={() => (confirmOpen = true)} variant="destructive">
 				{#if owner}
-					<DropdownMenu.Item onSelect={onshare} class={item}>
-						<Share2 class="size-4" aria-hidden="true" />
-						{m.plan_share()}
-					</DropdownMenu.Item>
+					<Trash2 class="size-4" aria-hidden="true" />
+					{m.plan_delete()}
+				{:else}
+					<LogOut class="size-4" aria-hidden="true" />
+					{m.plan_leave()}
 				{/if}
-			{/if}
-			<DropdownMenu.Item onSelect={() => (staplesOpen = true)} class={item}>
-				<House class="size-4" aria-hidden="true" />
-				{m.plan_staple()}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={() => (calendarOpen = true)} class={item}>
-				<CalendarSync class="size-4" aria-hidden="true" />
-				{m.plan_calendar()}
-			</DropdownMenu.Item>
-			{#if !personal}
-				<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-				<DropdownMenu.Item
-					onSelect={() => (confirmOpen = true)}
-					class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition hover:bg-destructive-soft"
-				>
-					{#if owner}
-						<Trash2 class="size-4" aria-hidden="true" />
-						{m.plan_delete()}
-					{:else}
-						<LogOut class="size-4" aria-hidden="true" />
-						{m.plan_leave()}
-					{/if}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Portal>
+			</MenuItem>
+		{/if}
+	</MenuContent>
 </DropdownMenu.Root>
 
 <StaplesDialog bind:open={staplesOpen} {planId} />

@@ -6,6 +6,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChefHat from '@lucide/svelte/icons/chef-hat';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -378,35 +380,22 @@
 
 {#snippet menuItems()}
 	{#if recipe?.canEdit}
-		<DropdownMenu.Item
-			onSelect={() => goto(editHref)}
-			class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background"
-		>
+		<MenuItem onSelect={() => goto(editHref)}>
 			<Pencil class="size-4" aria-hidden="true" />
 			{m.detail_edit()}
-		</DropdownMenu.Item>
+		</MenuItem>
 	{/if}
-	<DropdownMenu.Item
-		onSelect={copyRecipeLink}
-		class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background"
-	>
+	<MenuItem onSelect={copyRecipeLink}>
 		<Link class="size-4" aria-hidden="true" />
 		{m.detail_copy_link()}
-	</DropdownMenu.Item>
-	<DropdownMenu.Item
-		onSelect={passOn}
-		class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background"
-	>
+	</MenuItem>
+	<MenuItem onSelect={passOn}>
 		<Share2 class="size-4" aria-hidden="true" />
 		{m.share_pass_on()}
-	</DropdownMenu.Item>
+	</MenuItem>
 	{#if pdfAvailable}
 		<!-- Straight to printing the PDF with the remembered options, as Ctrl+P. -->
-		<DropdownMenu.Item
-			onSelect={print}
-			aria-keyshortcuts={apple ? 'Meta+P' : 'Control+P'}
-			class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text transition hover:bg-background"
-		>
+		<MenuItem onSelect={print} aria-keyshortcuts={apple ? 'Meta+P' : 'Control+P'}>
 			<Printer class="size-4" aria-hidden="true" />
 			{m.detail_print()}
 			<kbd
@@ -418,18 +407,15 @@
 						aria-hidden="true"
 					/>P{:else}{m.detail_print_shortcut()}{/if}</kbd
 			>
-		</DropdownMenu.Item>
+		</MenuItem>
 	{/if}
 	{#if recipe?.canDelete}
 		<!-- The one destructive item sits apart from the rest. -->
 		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
-		<DropdownMenu.Item
-			onSelect={() => (deleteOpen = true)}
-			class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition hover:bg-destructive-soft"
-		>
+		<MenuItem onSelect={() => (deleteOpen = true)} variant="destructive">
 			<Trash2 class="size-4" aria-hidden="true" />
 			{m.common_delete()}
-		</DropdownMenu.Item>
+		</MenuItem>
 	{/if}
 {/snippet}
 
@@ -455,16 +441,9 @@
 		>
 			{@render menuIcon()}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Portal>
-			<DropdownMenu.Content
-				preventScroll={false}
-				sideOffset={8}
-				align="end"
-				class="w-52 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-			>
-				{@render menuItems()}
-			</DropdownMenu.Content>
-		</DropdownMenu.Portal>
+		<MenuContent sideOffset={8} align="end" class="w-52">
+			{@render menuItems()}
+		</MenuContent>
 	</DropdownMenu.Root>
 {/snippet}
 
@@ -540,25 +519,15 @@
 			>
 				{@render menuIcon()}
 			</DropdownMenu.Trigger>
-			<DropdownMenu.Portal>
-				<!--
-				`sideOffset` is measured from the 40px trigger, but once the bar
-				has filled in, the menu has to clear the whole 64px bar: 20 puts
-				it 8px below the bar's edge instead of 4px inside it. `z-50`
-				(the same layer as dialogs and the lightbox) then keeps it above
-				the `z-40` bar - Bits UI copies the content's computed z-index
-				onto its floating wrapper, which is otherwise `auto` and loses,
-				leaving the bar's backdrop blur to smear the menu's top edge.
+			<!--
+			`sideOffset` is measured from the 40px trigger, but once the bar
+			has filled in, the menu has to clear the whole 64px bar: 20 puts
+			it 8px below the bar's edge instead of 4px inside it; `MenuContent`'s
+			`z-50` keeps it above the `z-40` bar and its backdrop blur.
 			-->
-				<DropdownMenu.Content
-					preventScroll={false}
-					sideOffset={scrolled ? 20 : 8}
-					align="end"
-					class="z-50 w-52 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-				>
-					{@render menuItems()}
-				</DropdownMenu.Content>
-			</DropdownMenu.Portal>
+			<MenuContent sideOffset={scrolled ? 20 : 8} align="end" class="w-52">
+				{@render menuItems()}
+			</MenuContent>
 		</DropdownMenu.Root>
 	</div>
 

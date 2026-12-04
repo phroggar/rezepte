@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import { toast } from 'svelte-sonner';
 	import { commentImageUrl, type Comment } from '#lib/api/comments.js';
@@ -178,32 +180,18 @@
 						>
 							<Ellipsis class="size-4" aria-hidden="true" />
 						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content
-								preventScroll={false}
-								sideOffset={4}
-								align="end"
-								onCloseAutoFocus={closeMenu}
-								class="z-50 w-44 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
-							>
-								{#if entry.canEdit}
-									<DropdownMenu.Item
-										onSelect={startEdit}
-										class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-text outline-none data-highlighted:bg-popover-highlight"
-									>
-										{m.diary_edit()}
-									</DropdownMenu.Item>
-								{/if}
-								{#if entry.canDelete}
-									<DropdownMenu.Item
-										onSelect={ondelete}
-										class="flex h-10 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive outline-none data-highlighted:bg-destructive-soft"
-									>
-										{m.common_delete()}
-									</DropdownMenu.Item>
-								{/if}
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
+						<MenuContent sideOffset={4} align="end" onCloseAutoFocus={closeMenu} class="w-44">
+							{#if entry.canEdit}
+								<MenuItem onSelect={startEdit}>
+									{m.diary_edit()}
+								</MenuItem>
+							{/if}
+							{#if entry.canDelete}
+								<MenuItem onSelect={ondelete} variant="destructive">
+									{m.common_delete()}
+								</MenuItem>
+							{/if}
+						</MenuContent>
 					</DropdownMenu.Root>
 				{/if}
 			</div>

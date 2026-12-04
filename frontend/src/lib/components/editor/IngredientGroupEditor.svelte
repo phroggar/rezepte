@@ -8,6 +8,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import { dragHandleZone, type DndEvent } from 'svelte-dnd-action';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import LimitEdge from '#lib/components/ui/LimitEdge.svelte';
@@ -360,24 +362,22 @@
 								<Ellipsis class="size-5 md:size-4" aria-hidden="true" />
 							</span>
 						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content
-								preventScroll={false}
-								sideOffset={4.5}
-								align="end"
-								alignOffset={6}
-								collisionPadding={16}
-								class="z-50 w-56 rounded-2xl border border-popover-border bg-popover p-2 shadow-dialog"
+						<MenuContent
+							sideOffset={4.5}
+							align="end"
+							alignOffset={6}
+							collisionPadding={16}
+							class="w-56"
+						>
+							<MenuItem
+								onSelect={() => removeGroup(groupIndex)}
+								variant="destructive"
+								class="h-11 gap-2 md:h-10"
 							>
-								<DropdownMenu.Item
-									onSelect={() => removeGroup(groupIndex)}
-									class="flex h-11 items-center gap-2 rounded-sm px-3 text-body-sm text-destructive transition outline-none data-highlighted:bg-destructive-soft md:h-10"
-								>
-									<Trash2 class="size-4" aria-hidden="true" />
-									{m.editor_group_remove()}
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
+								<Trash2 class="size-4" aria-hidden="true" />
+								{m.editor_group_remove()}
+							</MenuItem>
+						</MenuContent>
 					</DropdownMenu.Root>
 				{/if}
 			</div>
