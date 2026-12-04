@@ -163,6 +163,25 @@ test('an ingredient tick takes a 44px tap on a phone', async ({ page }) => {
 	await expect(tick).toBeChecked();
 });
 
+test("a tap on an ingredient's name or amount ticks it", async ({ page, isMobile }) => {
+	const recipe = await createRecipe(page, scalingRecipe(`Row ${uniqueToken()}`));
+	const press = (target: Locator) => (isMobile ? target.tap() : target.click());
+	await page.goto(`/recipes/${recipe.slug}`);
+	const row = ingredient(page, 'Flour');
+	const tick = page.getByRole('checkbox', { name: 'Flour' });
+	await press(row.getByText('Flour'));
+	await expect(tick).toBeChecked();
+	await press(row.getByText('200'));
+	await expect(tick).not.toBeChecked();
+
+	// The cook-mode sheet renders the same list.
+	await page.goto(`/recipes/${recipe.slug}/cook`);
+	await page.getByRole('button', { name: 'Ingredients · 2' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Ingredients' });
+	await press(ingredient(sheet, 'Salt').getByText('Salt'));
+	await expect(sheet.getByRole('checkbox', { name: 'Salt' })).toBeChecked();
+});
+
 test('rounds scaled quantities to kitchen fractions', async ({ page }) => {
 	const recipe = await createRecipe(page, {
 		...scalingRecipe(`Fractions ${uniqueToken()}`),
@@ -510,7 +529,11 @@ test('keeps long units and wide numbers inside the ingredient list on a narrow p
 		.filter({ has: page.getByRole('checkbox') })
 		.evaluateAll((items) =>
 			items.map((li) => {
-				const box = li.children[0].getBoundingClientRect();
+				// The checkbox, then the label whose two cells (number, text) sit
+				// on the row's grid through `display: contents`.
+				const [tick, label] = li.children;
+				const [numberCell, textCell] = label.children;
+				const box = tick.getBoundingClientRect();
 				// Text extents, not cell boxes: a cell keeps a clean box while its
 				// text spills out of it, into the name or past the card.
 				const extent = (node: Element) => {
@@ -518,13 +541,13 @@ test('keeps long units and wide numbers inside the ingredient list on a narrow p
 					range.selectNodeContents(node);
 					return range.getBoundingClientRect();
 				};
-				const number = extent(li.children[1]);
-				const text = extent(li.children[2]);
-				const firstLine = li.children[2].firstElementChild!.getClientRects()[0];
+				const number = extent(numberCell);
+				const text = extent(textCell);
+				const firstLine = textCell.firstElementChild!.getClientRects()[0];
 				const card = li.closest('ul')!.getBoundingClientRect();
 				return {
 					// A row without a number ("Prise Salz") has no edge to line up.
-					numberRight: li.children[1].textContent!.trim() ? Math.round(number.right) : null,
+					numberRight: numberCell.textContent!.trim() ? Math.round(number.right) : null,
 					clear: number.right <= text.left,
 					inside: text.right <= card.right + 0.5,
 					// The checkbox sits on the first line, not mid-row.

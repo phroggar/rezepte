@@ -141,6 +141,7 @@
 						<!-- On the first line, beside the amount, however far the name wraps.
 						     The `::after` takes the tap to 44px; the border is outside it. -->
 						<Checkbox.Root
+							id="{uid}-tick-{groupIndex}-{ingredientIndex}"
 							checked={rowChecked}
 							onCheckedChange={() => toggle(key)}
 							aria-label={ingredient.name}
@@ -154,33 +155,38 @@
 								{/if}
 							{/snippet}
 						</Checkbox.Root>
-						<!-- Keyed on the text, so only an amount the servings changed answers;
+						<!-- Cooks tap the word, not the circle: amount and name label the
+						     checkbox, so the whole row ticks and the box stays the one control.
+						     `contents` keeps both cells on the row's subgrid. -->
+						<label for="{uid}-tick-{groupIndex}-{ingredientIndex}" class="contents cursor-pointer">
+							<!-- Keyed on the text, so only an amount the servings changed answers;
 							 it starts at 60% ink, as an empty frame would read as a flicker. -->
-						{#key amount}
-							<span
-								class="origin-right text-right text-body font-semibold tabular-nums {amountInk}"
-								in:scale={{ start: 0.9, opacity: 0.6, duration: grow }}
-							>
-								<span class="strike" data-struck={rowChecked || undefined}>{amount}</span>
-							</span>
-						{/key}
-						<!-- German compounds ("Rinderhackfleischbällchen") outrun a 320px row, so
+							{#key amount}
+								<span
+									class="origin-right text-right text-body font-semibold tabular-nums {amountInk}"
+									in:scale={{ start: 0.9, opacity: 0.6, duration: grow }}
+								>
+									<span class="strike" data-struck={rowChecked || undefined}>{amount}</span>
+								</span>
+							{/key}
+							<!-- German compounds ("Rinderhackfleischbällchen") outrun a 320px row, so
 						     they hyphenate; the limit keeps "Muskatnuss" whole on the next line. -->
-						<span class="text-body break-words hyphens-auto [hyphenate-limit-chars:12_6_6]">
-							<!-- One struck run, so the space between unit and name is struck too. -->
-							<span
-								class="strike {rowChecked ? 'text-text-muted' : 'text-text'}"
-								data-struck={rowChecked || undefined}
-							>
-								{#if ingredient.unit}
-									<span class="font-semibold {amountInk}">{ingredient.unit}</span>
+							<span class="text-body break-words hyphens-auto [hyphenate-limit-chars:12_6_6]">
+								<!-- One struck run, so the space between unit and name is struck too. -->
+								<span
+									class="strike {rowChecked ? 'text-text-muted' : 'text-text'}"
+									data-struck={rowChecked || undefined}
+								>
+									{#if ingredient.unit}
+										<span class="font-semibold {amountInk}">{ingredient.unit}</span>
+									{/if}
+									{ingredient.name}
+								</span>
+								{#if ingredient.note}
+									<span class="text-caption text-text-muted">({ingredient.note})</span>
 								{/if}
-								{ingredient.name}
 							</span>
-							{#if ingredient.note}
-								<span class="text-caption text-text-muted">({ingredient.note})</span>
-							{/if}
-						</span>
+						</label>
 					</li>
 				{/each}
 			</ul>
