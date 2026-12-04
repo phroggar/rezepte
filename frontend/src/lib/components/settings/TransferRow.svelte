@@ -41,7 +41,9 @@
 	leader, the number at the end. The label spans everything but the link,
 	so a click anywhere on the row ticks it.
 -->
-<li class="flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-dashed [&+&]:border-border">
+<li
+	class="@container flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-dashed [&+&]:border-border"
+>
 	<label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
 		<Checkbox bind:checked {disabled} label={title} />
 		<!-- A cover a file carries may not decode; the plain tile stands in
@@ -58,38 +60,40 @@
 		{:else}
 			<span class="size-9 shrink-0 rounded-sm bg-accent md:size-11" aria-hidden="true"></span>
 		{/if}
-		<!-- From md up, two lines at any title length: title, leader, count,
-		     then the tags - a grid rather than a wrapping flex row, so a long
+		<!-- On a row of 32rem and up, two lines at any title length: title,
+		     leader, count, then the tags. A container query, not `md:`: at 768
+		     the settings sidebar leaves the card too narrow for a leader.
+		     A grid rather than a wrapping flex row, so a long
 		     title shrinks and ends in an ellipsis instead of pushing the count
-		     onto a line of its own. On a phone the title takes up to two
+		     onto a line of its own. Narrower, the title takes up to two
 		     lines, and the tags and the count share the next one until the
 		     count - a pill, a state - needs the room; then it wraps below
 		     rather than squeezing the tags to a letter. A note - why an import
 		     failed - replaces the tags, since it must be read whole. -->
 		<span
-			class="min-w-0 flex-1 md:grid md:grid-cols-[minmax(0,max-content)_minmax(1.25rem,1fr)_auto] md:items-baseline md:gap-x-2 md:[grid-template-areas:'title_leader_trail'_'tags_tags_tags']"
+			class="min-w-0 flex-1 @lg:grid @lg:grid-cols-[minmax(0,max-content)_minmax(1.25rem,1fr)_auto] @lg:items-baseline @lg:gap-x-2 @lg:[grid-template-areas:'title_leader_trail'_'tags_tags_tags']"
 		>
 			<span
-				class="line-clamp-2 font-display text-body break-words md:block md:truncate md:[grid-area:title]"
+				class="line-clamp-2 font-display text-body break-words @lg:block @lg:truncate @lg:[grid-area:title]"
 				{title}>{title}</span
 			>
 			<span
-				class="hidden -translate-y-1 border-b-[1.5px] border-dotted border-border md:block md:[grid-area:leader]"
+				class="hidden -translate-y-1 border-b-[1.5px] border-dotted border-border @lg:block @lg:[grid-area:leader]"
 				aria-hidden="true"
 			></span>
-			<span class="flex flex-wrap items-baseline gap-x-2 md:contents">
+			<span class="flex flex-wrap items-baseline gap-x-2 @lg:contents">
 				{#if note}
 					<span
-						class="line-clamp-2 min-w-16 flex-1 text-micro break-words text-destructive md:[grid-area:tags]"
+						class="line-clamp-2 min-w-16 flex-1 text-micro break-words text-destructive @lg:[grid-area:tags]"
 						>{note}</span
 					>
 				{:else}
-					<span class="min-w-16 flex-1 truncate text-micro text-text-muted md:[grid-area:tags]"
+					<span class="min-w-16 flex-1 truncate text-micro text-text-muted @lg:[grid-area:tags]"
 						>{tags.join(' · ')}</span
 					>
 				{/if}
 				<span
-					class="ml-auto max-w-full truncate text-right tabular-nums md:ml-0 md:max-w-56 md:[grid-area:trail]"
+					class="ml-auto max-w-full truncate text-right tabular-nums @lg:ml-0 @lg:max-w-56 @lg:[grid-area:trail]"
 					>{@render trailing()}</span
 				>
 			</span>
