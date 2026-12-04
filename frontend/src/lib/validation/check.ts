@@ -35,15 +35,48 @@ const error = (kind: ProblemKind, limit?: number, actual?: number): Problem => (
 	actual
 });
 
+// The glyphs the recipe import reads (`fractions` in
+// service/internal/recipeimport/ingredient.go).
+const glyphs: Record<string, number> = {
+	'½': 1 / 2,
+	'⅓': 1 / 3,
+	'⅔': 2 / 3,
+	'¼': 1 / 4,
+	'¾': 3 / 4,
+	'⅕': 1 / 5,
+	'⅛': 1 / 8,
+	'⅜': 3 / 8,
+	'⅝': 5 / 8,
+	'⅞': 7 / 8
+};
+const slashFraction = /^(?:(\d+)\s+)?(\d+)\/(\d+)$/;
+const glyphFraction = /^(\d+)?\s*([½⅓⅔¼¾⅕⅛⅜⅝⅞])$/;
+
+/** `1/2`, `1 1/2`, `½` or `1½` as a number; null for anything else or a zero denominator. */
+function parseFraction(t: string): number | null {
+	const slash = slashFraction.exec(t);
+	if (slash) {
+		const den = Number(slash[3]);
+		return den === 0 ? null : Number(slash[1] ?? 0) + Number(slash[2]) / den;
+	}
+	const glyph = glyphFraction.exec(t);
+	return glyph ? Number(glyph[1] ?? 0) + glyphs[glyph[2]] : null;
+}
+
 /**
- * A number as people type it: `2`, `0.5` or `0,5`. A comma is a decimal
- * separator in every locale, except where the locale writes a dot and the
- * whole value is validly grouped (`1,000`, `12,345.5`): there it groups
- * thousands. `0,500` stays a half.
+ * A number as people type it: `2`, `0.5` or `0,5`, and unless `integer` a
+ * kitchen fraction as the recipe import reads one (`1/2`, `1 1/2`, `½`,
+ * `1½`; service/internal/recipeimport/testdata/quantities.json holds both
+ * to the same table). A comma is a decimal separator in every locale,
+ * except where the locale writes a dot and the whole value is validly
+ * grouped (`1,000`, `12,345.5`): there it groups thousands. `0,500` stays a
+ * half.
  */
 export function parseNumber(value: string, integer = false): number | null {
 	const decimalComma = (0.5).toLocaleString(getLocale()).includes(',');
 	const trimmed = value.trim();
+	const fraction = integer ? null : parseFraction(trimmed);
+	if (fraction !== null) return fraction;
 	const grouped = !decimalComma && /^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(trimmed);
 	const t = grouped ? trimmed.replaceAll(',', '') : trimmed.replace(',', '.');
 	return (integer ? /^-?\d+$/ : /^-?(\d+\.?\d*|\.\d+)$/).test(t) ? Number(t) : null;

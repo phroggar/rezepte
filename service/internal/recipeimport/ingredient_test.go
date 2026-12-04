@@ -1,6 +1,9 @@
 package recipeimport_test
 
 import (
+	"encoding/json"
+	"math"
+	"os"
 	"strings"
 	"testing"
 
@@ -74,4 +77,36 @@ func TestSplitItem(t *testing.T) {
 
 func parseAny(line string) (recipe.Ingredient, bool) {
 	return recipeimport.ParseLineWith(line, recipeimport.AnyLanguage)
+}
+
+// TestReadAmountVectors holds the import's amount reading to
+// testdata/quantities.json, which the editor's check.test.ts reads too, so
+// a fraction the import understands is one a cook can type.
+func TestReadAmountVectors(t *testing.T) {
+	b, err := os.ReadFile("testdata/quantities.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Amounts []struct {
+			Text string   `json:"text"`
+			Want *float64 `json:"want"`
+		} `json:"amounts"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Amounts) == 0 {
+		t.Fatal("testdata/quantities.json has no amounts")
+	}
+	en := recipeimport.LanguageByTag("en")
+	for _, r := range v.Amounts {
+		got, ok := recipeimport.ReadAmount(r.Text, en)
+		switch {
+		case r.Want == nil && ok:
+			t.Errorf("ReadAmount(%q) = %v, want refused", r.Text, got)
+		case r.Want != nil && (!ok || math.Abs(got-*r.Want) > 1e-9):
+			t.Errorf("ReadAmount(%q) = %v, %v; want %v", r.Text, got, ok, *r.Want)
+		}
+	}
 }

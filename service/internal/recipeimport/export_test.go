@@ -35,3 +35,13 @@ var (
 	ClampInput      = clampInput
 	ClampIngredient = clampIngredient
 )
+
+// ReadAmount reads a whole field as an amount the way an ingredient line's
+// quantity is read, or false: the match must cover s and be no range.
+func ReadAmount(s string, lang *language) (float64, bool) {
+	m := lang.patterns().quantity.FindStringSubmatchIndex(s)
+	if m == nil || m[1] != len(s) || m[4] >= 0 {
+		return 0, false
+	}
+	return readQuantity(s, lang)
+}

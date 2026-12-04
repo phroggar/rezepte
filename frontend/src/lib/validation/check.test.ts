@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, test, vi } from 'vitest';
 
 // The decimal separator follows the locale, so this file sets it itself.
@@ -12,6 +13,7 @@ import {
 	sentLength,
 	shownProblem
 } from './check';
+import { rules } from './fields';
 
 describe('parseNumber by locale', () => {
 	afterAll(() => (locale.current = 'en'));
@@ -42,6 +44,30 @@ describe('parseNumber by locale', () => {
 		expect(parseNumber('1,000')).toBe(1);
 		expect(parseNumber('0.5')).toBe(0.5);
 		expect(check('1,5', { maximum: 1 })).toMatchObject({ kind: 'aboveMax', actual: 1.5 });
+	});
+});
+
+// The rows the recipe import's amount reading is tested against too
+// (TestReadAmountVectors in service/internal/recipeimport), so a fraction
+// the import understands is one the editor takes.
+const amounts: { text: string; want: number | null }[] = JSON.parse(
+	readFileSync(
+		new URL('../../../../service/internal/recipeimport/testdata/quantities.json', import.meta.url),
+		'utf8'
+	)
+).amounts;
+
+describe('an ingredient amount reads as the import reads it', () => {
+	test.each(amounts)('$text -> $want', ({ text, want }) => {
+		locale.current = 'en';
+		const got = check(text, rules.recipe.quantity) === null ? parseNumber(text) : null;
+		if (want === null) expect(got).toBeNull();
+		else expect(got).toBeCloseTo(want, 9);
+	});
+
+	test('a whole number field takes no fraction', () => {
+		expect(parseNumber('1/2', true)).toBeNull();
+		expect(parseNumber('½', true)).toBeNull();
 	});
 });
 

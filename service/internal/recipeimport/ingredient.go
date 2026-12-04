@@ -1,6 +1,7 @@
 package recipeimport
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -180,8 +181,9 @@ var maxQuantity = float64(limit[recipe.Ingredient]("Quantity", "maximum"))
 
 // readQuantity reads the matched amount with lang's separators ("1.000,5" is
 // 1000.5) and refuses one that is not above 0 and at most maxQuantity: a
-// zero means none, and hundreds of digits parse to +Inf, which no JSON
-// answer can carry.
+// zero means none, hundreds of digits parse to +Inf, which no JSON answer
+// can carry, and a zero denominator ("1/0") is NaN. The editor's amount
+// field reads the same forms (testdata/quantities.json holds both to them).
 func readQuantity(num string, lang *language) (float64, bool) {
 	if lang.patterns().thousands.MatchString(num) {
 		for _, s := range lang.thousandsSeparators {
@@ -195,6 +197,7 @@ func readQuantity(num string, lang *language) (float64, bool) {
 	return q, q > 0 && q <= maxQuantity
 }
 
+// parseNumber reads one matched amount; a zero denominator makes it NaN.
 func parseNumber(s string) float64 {
 	s = strings.ReplaceAll(s, ",", ".")
 	if whole, frac, ok := strings.Cut(s, " "); ok { // "1 1/2"
@@ -204,7 +207,7 @@ func parseNumber(s string) float64 {
 		n, _ := strconv.ParseFloat(num, 64)
 		d, _ := strconv.ParseFloat(den, 64)
 		if d == 0 {
-			return n
+			return math.NaN()
 		}
 		return n / d
 	}
