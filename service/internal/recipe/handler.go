@@ -202,9 +202,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{422},
 	}, func(ctx context.Context, in *createRecipeInput) (*recipeOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		r, err := svc.CreateAnnounced(ctx, u.ID, in.Body)
 		if herr := inputError(err); herr != nil {
@@ -228,9 +228,9 @@ func Register(api huma.API, svc *Service) {
 		Security:    auth.Protected(auth.ScopeRecipesWrite),
 		Errors:      []int{403, 404, 422},
 	}, func(ctx context.Context, in *updateRecipeInput) (*recipeOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		r, err := svc.Update(ctx, in.ID, u, in.Body)
 		if errors.Is(err, ErrNotFound) {
@@ -261,9 +261,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{403, 404},
 	}, func(ctx context.Context, in *deleteRecipeInput) (*deleteRecipeOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.Delete(ctx, in.ID, u); err != nil {
 			if errors.Is(err, ErrNotFound) {
@@ -287,9 +287,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{404},
 	}, func(ctx context.Context, in *favoriteInput) (*favoriteOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.SetFavorite(ctx, u.ID, in.ID, true); err != nil {
 			if errors.Is(err, ErrNotFound) {
@@ -309,9 +309,9 @@ func Register(api huma.API, svc *Service) {
 		Security:      auth.Protected(auth.ScopeRecipesWrite),
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *favoriteInput) (*favoriteOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.SetFavorite(ctx, u.ID, in.ID, false); err != nil {
 			return nil, err
@@ -330,9 +330,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{403, 404},
 	}, func(ctx context.Context, in *favoriteInput) (*favoriteOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.SetTasty(ctx, u.ID, in.ID, true); err != nil {
 			switch {
@@ -355,9 +355,9 @@ func Register(api huma.API, svc *Service) {
 		Security:      auth.Protected(auth.ScopeRecipesWrite),
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *favoriteInput) (*favoriteOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.SetTasty(ctx, u.ID, in.ID, false); err != nil {
 			return nil, err

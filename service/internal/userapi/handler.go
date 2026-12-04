@@ -337,8 +337,8 @@ func Register(api huma.API, users *user.Service, sessions *auth.Service, avatars
 		Security:    auth.Protected(auth.ScopeUsersRead),
 		Errors:      []int{401},
 	}, func(ctx context.Context, _ *struct{}) (*peopleOutput, error) {
-		if _, ok := auth.UserFrom(ctx); !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		if _, err := auth.CurrentUser(ctx); err != nil {
+			return nil, err
 		}
 		list, err := users.List(ctx)
 		if err != nil {

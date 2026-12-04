@@ -68,9 +68,9 @@ func Register(api huma.API, l *Login) {
 		Security:    auth.SessionSecurity,
 		Errors:      []int{401, 404},
 	}, func(ctx context.Context, _ *struct{}) (*identityOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		cfg, ok := l.settings.active(ctx)
 		if !ok {
@@ -99,15 +99,15 @@ func Register(api huma.API, l *Login) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401, 404, 409},
 	}, func(ctx context.Context, in *sessionInput) (*struct{}, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		cfg, ok := l.settings.active(ctx)
 		if !ok {
 			return nil, huma.Error404NotFound("no identity connected")
 		}
-		err := l.users.UnlinkIdentity(ctx, u.ID, cfg.Issuer)
+		err = l.users.UnlinkIdentity(ctx, u.ID, cfg.Issuer)
 		switch {
 		case errors.Is(err, user.ErrLastCredential):
 			return nil, problem.Coded(http.StatusConflict, problem.NeedsPassword, "set a password before disconnecting")
@@ -134,18 +134,15 @@ func Register(api huma.API, l *Login) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401, 403, 404, 409},
 	}, func(ctx context.Context, in *userInput) (*struct{}, error) {
-		actor, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
-		}
-		if !actor.Role.IsAdmin() {
-			return nil, problem.Coded(http.StatusForbidden, problem.RoleRequired, "admin role required")
+		actor, err := auth.RequireRole(ctx, user.RoleAdmin)
+		if err != nil {
+			return nil, err
 		}
 		cfg, ok := l.settings.active(ctx)
 		if !ok {
 			return nil, huma.Error404NotFound("no identity connected")
 		}
-		err := l.users.RemoveIdentity(ctx, actor, in.ID, cfg.Issuer)
+		err = l.users.RemoveIdentity(ctx, actor, in.ID, cfg.Issuer)
 		switch {
 		case errors.Is(err, user.ErrSuperadminProtected):
 			return nil, problem.Coded(http.StatusConflict, problem.OwnerProtected, "the superadmin cannot be modified")

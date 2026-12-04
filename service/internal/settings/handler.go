@@ -120,9 +120,9 @@ func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool
 		Security:    auth.SessionSecurity,
 		Errors:      []int{403},
 	}, func(ctx context.Context, in *updateSettingsInput) (*settingsOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		b := in.Body
 		s, err := svc.Update(ctx, u, Patch{

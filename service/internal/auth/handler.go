@@ -254,9 +254,9 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		Security:    SessionSecurity,
 		Errors:      []int{401},
 	}, func(ctx context.Context, _ *struct{}) (*meOutput, error) {
-		u, ok := UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		return &meOutput{Body: respond(ctx, svc, u)}, nil
 	})
@@ -272,11 +272,11 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401, 422, 429, 503},
 	}, func(ctx context.Context, in *changePasswordInput) (*changePasswordOutput, error) {
-		u, ok := UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
-		err := svc.ChangePassword(ctx, u, in.Body.CurrentPassword, in.Body.Password)
+		err = svc.ChangePassword(ctx, u, in.Body.CurrentPassword, in.Body.Password)
 		if errors.Is(err, user.ErrWrongPassword) {
 			return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.currentPassword", problem.WrongPassword, "current password is wrong"))
 		}
@@ -309,9 +309,9 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		Security:    SessionSecurity,
 		Errors:      []int{401, 422},
 	}, func(ctx context.Context, in *updateProfileInput) (*updateProfileOutput, error) {
-		u, ok := UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if in.Body.DisplayName == nil && in.Body.Color == nil && in.Body.Locale == nil && in.Body.Email == nil && in.Body.ShowPlanDates == nil {
 			return nil, problem.Refuse(problem.NothingToChange, "nothing to change")
@@ -459,9 +459,9 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401, 409, 429, 502},
 	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-		u, ok := UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		return nil, ResendError(svc.ResendConfirmation(ctx, u, ""))
 	})

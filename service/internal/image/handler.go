@@ -101,9 +101,9 @@ func Register(api huma.API, svc *Service) {
 		Middlewares:   huma.Middlewares{LimitUpload(api)},
 		Errors:        []int{403, 404, 413, 415, 422},
 	}, func(ctx context.Context, in *uploadInput) (*imageOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		file := in.RawBody.Data().File
 		defer file.Close()
@@ -124,9 +124,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{403, 404},
 	}, func(ctx context.Context, in *deleteImageInput) (*deleteImageOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.Delete(ctx, in.ID, in.ImageID, u); err != nil {
 			return nil, imageErr(err)
@@ -144,9 +144,9 @@ func Register(api huma.API, svc *Service) {
 		Security:    auth.Protected(auth.ScopeRecipesWrite),
 		Errors:      []int{403, 404, 422},
 	}, func(ctx context.Context, in *focusInput) (*imageOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		img, err := svc.SetFocus(ctx, in.ID, in.ImageID, u, in.Body.Focus)
 		if err != nil {
@@ -165,9 +165,9 @@ func Register(api huma.API, svc *Service) {
 		Security:    auth.Protected(auth.ScopeRecipesWrite),
 		Errors:      []int{403, 404, 422},
 	}, func(ctx context.Context, in *orderInput) (*orderOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		items, err := svc.Reorder(ctx, in.ID, u, in.Body.ImageIDs)
 		if err != nil {
@@ -190,9 +190,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{403, 404},
 	}, func(ctx context.Context, in *coverInput) (*coverOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.SetCover(ctx, in.ID, in.Body.ImageID, u); err != nil {
 			return nil, imageErr(err)

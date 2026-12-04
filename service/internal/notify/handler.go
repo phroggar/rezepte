@@ -92,9 +92,9 @@ func Register(api huma.API, s *Service) {
 		Security:    auth.SessionSecurity,
 		Errors:      []int{401},
 	}, func(ctx context.Context, _ *struct{}) (*preferencesOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		prefs, err := s.Preferences(ctx, u)
 		if err != nil {
@@ -113,9 +113,9 @@ func Register(api huma.API, s *Service) {
 		Security:    auth.SessionSecurity,
 		Errors:      []int{401, 422},
 	}, func(ctx context.Context, in *setPreferencesInput) (*preferencesOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		prefs, err := s.SetPreferences(ctx, u, Prefs(in.Body))
 		if errors.Is(err, ErrUnknownKind) {

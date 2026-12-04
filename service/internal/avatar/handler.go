@@ -11,7 +11,6 @@ import (
 
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/image"
-	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -86,9 +85,9 @@ func Register(api huma.API, svc *Service) {
 		Middlewares:  huma.Middlewares{image.LimitUpload(api)},
 		Errors:       []int{401, 413, 415, 422},
 	}, func(ctx context.Context, in *ownUploadInput) (*uploadOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		return upload(ctx, u.ID, in.Crop, in.RawBody.Data().File)
 	})
@@ -103,9 +102,9 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401},
 	}, func(ctx context.Context, _ *struct{}) (*noContent, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		if err := svc.Remove(ctx, u.ID); err != nil {
 			return nil, avatarErr(err)
@@ -125,7 +124,7 @@ func Register(api huma.API, svc *Service) {
 		Middlewares:  huma.Middlewares{image.LimitUpload(api)},
 		Errors:       []int{401, 403, 404, 413, 415, 422},
 	}, func(ctx context.Context, in *userUploadInput) (*uploadOutput, error) {
-		if err := requireOwner(ctx); err != nil {
+		if _, err := auth.RequireRole(ctx, user.RoleSuperadmin); err != nil {
 			return nil, err
 		}
 		return upload(ctx, in.ID, in.Crop, in.RawBody.Data().File)
@@ -141,7 +140,7 @@ func Register(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{401, 403, 404},
 	}, func(ctx context.Context, in *userInput) (*noContent, error) {
-		if err := requireOwner(ctx); err != nil {
+		if _, err := auth.RequireRole(ctx, user.RoleSuperadmin); err != nil {
 			return nil, err
 		}
 		if err := svc.Remove(ctx, in.ID); err != nil {
@@ -170,19 +169,6 @@ func Register(api huma.API, svc *Service) {
 		}
 		return image.JPEG(f, immutableCache), nil
 	})
-}
-
-// requireOwner is user.GuardProfileEdit at the edge: only the instance owner
-// writes another account's profile, picture included.
-func requireOwner(ctx context.Context) error {
-	actor, ok := auth.UserFrom(ctx)
-	if !ok {
-		return huma.Error401Unauthorized("authentication required")
-	}
-	if err := user.GuardProfileEdit(actor.Role); err != nil {
-		return problem.Coded(http.StatusForbidden, problem.RoleRequired, "superadmin role required")
-	}
-	return nil
 }
 
 // avatarErr maps domain errors to their status; anything else is a 500.

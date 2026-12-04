@@ -265,9 +265,9 @@ func registerCommentImages(api huma.API, svc *Service) {
 		Middlewares:   huma.Middlewares{LimitUpload(api)},
 		Errors:        []int{403, 404, 413, 415, 422},
 	}, func(ctx context.Context, in *uploadInput) (*commentImageOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		file := in.RawBody.Data().File
 		defer file.Close()
@@ -288,9 +288,9 @@ func registerCommentImages(api huma.API, svc *Service) {
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{403, 404, 409, 422},
 	}, func(ctx context.Context, in *fromCommentInput) (*imageOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("authentication required")
+		u, err := auth.CurrentUser(ctx)
+		if err != nil {
+			return nil, err
 		}
 		img, err := svc.AddCommentImageToRecipe(ctx, in.ID, in.Body.CommentImageID, u)
 		if err != nil {
