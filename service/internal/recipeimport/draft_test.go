@@ -2,13 +2,16 @@ package recipeimport_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/humatest"
 
+	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
 	"github.com/s-frei/rezepte/service/internal/transfer"
 )
@@ -165,5 +168,67 @@ func TestBuildReviewsPerGroup(t *testing.T) {
 	}
 	if g := d.Recipe.IngredientGroups[1]; g.Name == nil || *g.Name != "Guss" {
 		t.Fatalf("group 1 = %+v", g)
+	}
+}
+
+// TestClampKeepsInputAtEveryMaximum builds an Input exactly at every limit
+// the huma schema declares: the clamp may cut above a limit, never at it.
+func TestClampKeepsInputAtEveryMaximum(t *testing.T) {
+	reg := huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
+	deref := func(s *huma.Schema) *huma.Schema {
+		if s.Ref != "" {
+			return reg.SchemaFromRef(s.Ref)
+		}
+		return s
+	}
+	in := reg.Schema(reflect.TypeFor[recipe.Input](), true, "")
+	in = deref(in)
+	group := deref(in.Properties["ingredientGroups"].Items)
+	ing := deref(group.Properties["ingredients"].Items)
+	step := deref(in.Properties["steps"].Items)
+	n := func(p *int) int { return *p }
+	f := func(p *float64) int { return int(*p) }
+	text := func(s *huma.Schema) string { return strings.Repeat("a", n(s.MaxLength)) }
+	str := func(s *huma.Schema) *string { v := text(s); return &v }
+
+	ingredient := recipe.Ingredient{
+		Name: text(ing.Properties["name"]), Unit: str(ing.Properties["unit"]), Note: str(ing.Properties["note"]),
+	}
+	if got, cut := recipeimport.ClampIngredient(ingredient); cut || !reflect.DeepEqual(got, ingredient) {
+		t.Fatalf("clampIngredient changed an ingredient at the maxima: %+v", got)
+	}
+	var ingredients []recipe.Ingredient
+	for range n(group.Properties["ingredients"].MaxItems) {
+		ingredients = append(ingredients, ingredient)
+	}
+	var groups []recipe.IngredientGroup
+	for range n(in.Properties["ingredientGroups"].MaxItems) {
+		groups = append(groups, recipe.IngredientGroup{Name: str(group.Properties["name"]), Ingredients: ingredients})
+	}
+	var tags []string
+	for range n(in.Properties["tags"].MaxItems) {
+		tags = append(tags, text(in.Properties["tags"].Items))
+	}
+	var steps []recipe.Step
+	for range n(in.Properties["steps"].MaxItems) {
+		steps = append(steps, recipe.Step{Text: text(step.Properties["text"])})
+	}
+	minutes := f(in.Properties["prepMinutes"].Maximum)
+	url := "https://" + strings.Repeat("a", n(in.Properties["sourceUrl"].MaxLength)-len("https://"))
+	full := recipe.Input{
+		Title:            text(in.Properties["title"]),
+		Description:      text(in.Properties["description"]),
+		Servings:         f(in.Properties["servings"].Maximum),
+		PrepMinutes:      &minutes,
+		CookMinutes:      &minutes,
+		SourceURL:        &url,
+		SourceName:       str(in.Properties["sourceName"]),
+		Tags:             tags,
+		IngredientGroups: groups,
+		Steps:            steps,
+	}
+	got, cut := recipeimport.ClampInput(full)
+	if cut || !reflect.DeepEqual(got, full) {
+		t.Fatalf("clampInput changed an input at the maxima (cut = %v)", cut)
 	}
 }

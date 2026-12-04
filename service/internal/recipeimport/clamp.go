@@ -1,6 +1,8 @@
 package recipeimport
 
 import (
+	"reflect"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -28,27 +30,53 @@ func cutPtr(p *string, n int) (*string, bool) {
 	return &s, did
 }
 
-// MaxName is the longest recipe.Ingredient name, in runes.
-const MaxName = 120
+// limit reads the number in a validation tag of a recipe struct field, so
+// the clamp follows the schema instead of copying it:
+// limit[recipe.Input]("Title", "maxLength") = 200.
+func limit[T any](field, key string) int {
+	f, _ := reflect.TypeFor[T]().FieldByName(field)
+	n, err := strconv.Atoi(f.Tag.Get(key))
+	if err != nil {
+		panic("recipeimport: no " + key + " on " + field)
+	}
+	return n
+}
+
+// The recipe.Input maxima the clamp cuts to, read from the schema's tags.
+var (
+	// MaxName is the longest recipe.Ingredient name, in runes.
+	MaxName        = limit[recipe.Ingredient]("Name", "maxLength")
+	maxUnit        = limit[recipe.Ingredient]("Unit", "maxLength")
+	maxNote        = limit[recipe.Ingredient]("Note", "maxLength")
+	maxTitle       = limit[recipe.Input]("Title", "maxLength")
+	maxDescription = limit[recipe.Input]("Description", "maxLength")
+	minServings    = limit[recipe.Input]("Servings", "minimum")
+	maxServings    = limit[recipe.Input]("Servings", "maximum")
+	maxMinutes     = limit[recipe.Input]("PrepMinutes", "maximum")
+	maxSourceURL   = limit[recipe.Input]("SourceURL", "maxLength")
+	maxSourceName  = limit[recipe.Input]("SourceName", "maxLength")
+	maxTags        = limit[recipe.Input]("Tags", "maxItems")
+	maxTag         = limit[recipe.Input]("Tags", "maxLength")
+	maxGroups      = limit[recipe.Input]("IngredientGroups", "maxItems")
+	maxGroupName   = limit[recipe.IngredientGroup]("Name", "maxLength")
+	maxIngredients = limit[recipe.IngredientGroup]("Ingredients", "maxItems")
+	maxSteps       = limit[recipe.Input]("Steps", "maxItems")
+	maxStep        = limit[recipe.Step]("Text", "maxLength")
+)
 
 // clampIngredient cuts name, unit and note to the recipe.Ingredient maxima
 // and reports whether it cut any of them.
 func clampIngredient(i recipe.Ingredient) (recipe.Ingredient, bool) {
 	var name, unit, note bool
 	i.Name, name = Cut(i.Name, MaxName)
-	i.Unit, unit = cutPtr(i.Unit, 20)
-	i.Note, note = cutPtr(i.Note, 200)
+	i.Unit, unit = cutPtr(i.Unit, maxUnit)
+	i.Note, note = cutPtr(i.Note, maxNote)
 	return i, name || unit || note
 }
 
-// maxTag is recipe.Input's longest tag, in runes.
-const maxTag = 40
-
-// maxGroups is recipe.Input's most ingredient groups.
-const maxGroups = 20
-
 // clampInput cuts every field and list of in to the recipe.Input maxima and
-// reports whether anything was cut. Groups beyond the 20th merge into it.
+// reports whether anything was cut. Groups beyond the last allowed merge
+// into it.
 func clampInput(in recipe.Input) (recipe.Input, bool) {
 	cutAny := false
 	c := func(s string, n int) string {
@@ -56,24 +84,24 @@ func clampInput(in recipe.Input) (recipe.Input, bool) {
 		cutAny = cutAny || did
 		return out
 	}
-	in.Title = c(in.Title, 200)
-	in.Description = c(in.Description, 2000)
-	in.Servings = min(max(in.Servings, 1), 99)
+	in.Title = c(in.Title, maxTitle)
+	in.Description = c(in.Description, maxDescription)
+	in.Servings = min(max(in.Servings, minServings), maxServings)
 	for _, p := range []**int{&in.PrepMinutes, &in.CookMinutes} {
-		if *p != nil && **p > 1440 {
-			v := 1440
+		if *p != nil && **p > maxMinutes {
+			v := maxMinutes
 			*p, cutAny = &v, true
 		}
 	}
-	if in.SourceURL != nil && len(*in.SourceURL) > 500 {
+	if in.SourceURL != nil && len(*in.SourceURL) > maxSourceURL {
 		in.SourceURL, cutAny = nil, true
 	}
 	if in.SourceName != nil {
-		s := c(*in.SourceName, 200)
+		s := c(*in.SourceName, maxSourceName)
 		in.SourceName = &s
 	}
-	if len(in.Tags) > 20 {
-		in.Tags, cutAny = in.Tags[:20], true
+	if len(in.Tags) > maxTags {
+		in.Tags, cutAny = in.Tags[:maxTags], true
 	}
 	if gs := in.IngredientGroups; len(gs) > maxGroups {
 		last := &gs[maxGroups-1]
@@ -84,16 +112,16 @@ func clampInput(in recipe.Input) (recipe.Input, bool) {
 	}
 	for i := range in.IngredientGroups {
 		g := &in.IngredientGroups[i]
-		g.Name, _ = cutPtr(g.Name, 60)
-		if len(g.Ingredients) > 100 {
-			g.Ingredients, cutAny = g.Ingredients[:100], true
+		g.Name, _ = cutPtr(g.Name, maxGroupName)
+		if len(g.Ingredients) > maxIngredients {
+			g.Ingredients, cutAny = g.Ingredients[:maxIngredients], true
 		}
 	}
-	if len(in.Steps) > 50 {
-		in.Steps, cutAny = in.Steps[:50], true
+	if len(in.Steps) > maxSteps {
+		in.Steps, cutAny = in.Steps[:maxSteps], true
 	}
 	for i := range in.Steps {
-		in.Steps[i].Text = c(in.Steps[i].Text, 2000)
+		in.Steps[i].Text = c(in.Steps[i].Text, maxStep)
 	}
 	return in, cutAny
 }

@@ -78,8 +78,8 @@ func Build(p Page, known []string) Draft {
 	if len(in.IngredientGroups) == 0 {
 		in.IngredientGroups = []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{}}} // the schema wants one
 	}
-	// clampInput merges the groups beyond the 20th into it; their reviews
-	// move with them.
+	// clampInput merges the groups beyond the last allowed into it; their
+	// reviews move with them.
 	for i := range d.Review {
 		for r := &d.Review[i]; r.Group > maxGroups-1; {
 			r.Group--
@@ -128,10 +128,10 @@ func Build(p Page, known []string) Draft {
 	d.Recipe, cut = clampInput(in)
 	d.Truncated = d.Truncated || cut
 	d.Review = keepReviews(d.Review, d.Recipe)
-	// Dropping suggestions (over maxTag runes, beyond 20) loses no recipe
-	// content, so it does not count as truncated.
-	if len(d.SuggestedTags) > 20 {
-		d.SuggestedTags = d.SuggestedTags[:20]
+	// Dropping suggestions (over maxTag runes, beyond maxTags) loses no
+	// recipe content, so it does not count as truncated.
+	if len(d.SuggestedTags) > maxTags {
+		d.SuggestedTags = d.SuggestedTags[:maxTags]
 	}
 	d.PhotoURL = p.PhotoURL
 	return d

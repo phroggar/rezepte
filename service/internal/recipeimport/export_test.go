@@ -29,3 +29,9 @@ func (l *language) StructureWords() map[string][]string {
 	}
 	return words
 }
+
+// ClampInput and ClampIngredient are the clamps, for the boundary test.
+var (
+	ClampInput      = clampInput
+	ClampIngredient = clampIngredient
+)
