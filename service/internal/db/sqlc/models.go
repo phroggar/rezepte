@@ -4,6 +4,22 @@
 
 package sqlc
 
+type AiScan struct {
+	ID         string
+	UserID     string
+	Job        string
+	Draft      string
+	Seen       int64
+	FinishedAt string
+}
+
+type AiScanPhoto struct {
+	ScanID string
+	N      int64
+	Mime   string
+	Data   []byte
+}
+
 type ApiToken struct {
 	ID          string
 	UserID      string

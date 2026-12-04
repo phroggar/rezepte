@@ -60,6 +60,8 @@ erDiagram
   users |o--o{ meal_plan_entries : "added"
   meal_plan_entries |o--o{ shopping_list_entries : "put on a list as"
   users ||--o| calendar_feeds : subscribes
+  users ||--o{ ai_scans : "finished scans"
+  ai_scans ||--o{ ai_scan_photos : pages
   users {
     text id PK
     text username UK "COLLATE NOCASE"
@@ -308,6 +310,17 @@ erDiagram
     text user_id PK "also FK to users.id"
     text token_hash UK "SHA-256 of the feed secret"
   }
+  ai_scans {
+    text id PK "the scan job's id"
+    text user_id FK "CASCADE"
+    text job "the ScanJob as JSON"
+    text finished_at "pruned after 7 days"
+  }
+  ai_scan_photos {
+    text scan_id PK "also FK to ai_scans.id, CASCADE"
+    int n PK "page, from 0"
+    blob data "the page as uploaded"
+  }
 ```
 
 ## Conventions
@@ -389,6 +402,10 @@ erDiagram
 - `shopping_list_entries.added_by` is who put a recipe on the list, by hand or from a plan; rows from before migration 0032 have none. `ListShoppingEntries` and `ListShoppingEntryTitlesForUser` join `meal_plans` with the reader's plan predicate in the `ON` clause, so the plan's name comes back only for a reader in the plan and `added_by`'s name stands in for everyone else ([Shopping lists](/features/shopping-lists#planned-entries)).
 - `meal_plan_staples` is keyed per plan by `ingredient.Key`; `calendar_feeds` holds one feed secret per person as a SHA-256 digest, `UNIQUE` for the lookup, replaced by an upsert.
 - sqlc drops the parameters of `BETWEEN sqlc.arg(a) AND sqlc.arg(b)` from the generated function; write a range as `>=` and `<=` (`ListMealPlanEntries`).
+
+### Scans
+
+- `ai_scans` and `ai_scan_photos` keep finished [photo scans](/features/photo-scan#scan-jobs) for 7 days, the pages as `BLOB`s: only `ai.Jobs` reads them, once at start, and the database is the one place a backup already covers. A running scan has no row.
 
 ### Settings and shares
 

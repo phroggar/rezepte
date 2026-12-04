@@ -281,6 +281,10 @@ func run() error {
 	aiSettings := ai.NewSettings(sqlc.New(conn))
 	// Scans run on ctx, never on a request's: a member may leave the page.
 	scans := ai.NewJobs(ctx, ai.NewRun(aiClient, imports))
+	// Finished scans outlive a restart; running ones do not.
+	if err := scans.Persist(ctx, conn); err != nil {
+		logger.Warn("ai: load kept scans failed", "err", err)
+	}
 	// Each model's scans at once, as the owner set them, read at every start.
 	scans.SetLimits(aiSettings.Limits(ctx))
 	// A scan its member has not taken 10 s after it ended pushes them.

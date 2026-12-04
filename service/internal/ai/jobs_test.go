@@ -8,7 +8,10 @@ import (
 	"time"
 
 	"github.com/s-frei/rezepte/service/internal/ai"
+	"github.com/s-frei/rezepte/service/internal/db/dbtest"
+	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
+	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 // script drives one fake run step by step.
@@ -222,14 +225,14 @@ func TestJobsSweepDropsOldFinished(t *testing.T) {
 	s.end(ai.Outcome{Draft: []byte(`{}`)})
 	<-e.dones
 	running, _ := e.start(t, "ann")
-	e.Sweep(time.Now().Add(23 * time.Hour))
+	e.Sweep(time.Now().Add(7*24*time.Hour - time.Hour))
 	if n := len(e.List("ann")); n != 2 {
-		t.Fatalf("%d jobs after 23 h, want 2", n)
+		t.Fatalf("%d jobs after 7 days less an hour, want 2", n)
 	}
-	e.Sweep(time.Now().Add(25 * time.Hour))
+	e.Sweep(time.Now().Add(7*24*time.Hour + time.Hour))
 	got := e.List("ann")
 	if len(got) != 1 || got[0].ID != running {
-		t.Fatalf("after 25 h %v, want only the running %s (old %s)", got, running, old)
+		t.Fatalf("after 7 days %v, want only the running %s (old %s)", got, running, old)
 	}
 }
 
@@ -420,5 +423,70 @@ func TestJobsFinishedKeepNoCropOrKey(t *testing.T) {
 	js.Wait()
 	if p, ok := js.Photo("ann", id, 0); !ok || p.Data == nil || p.Crop != nil || js.ModelKey(id) != "" {
 		t.Fatalf("photo %+v, key %q", p, js.ModelKey(id))
+	}
+}
+
+// Finished jobs outlive a restart: a new Jobs on the same database lists
+// them with their pages, regions and draft, until they are taken or a week
+// has passed. Running ones are simply gone.
+func TestJobsPersistFinishedAcrossARestart(t *testing.T) {
+	ctx := t.Context()
+	conn := dbtest.Open(t)
+	ann, err := user.NewService(conn, "").Create(ctx, user.CreateParams{Username: "ann", Password: "pw", Role: user.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restart := func(run ai.RunFunc) *ai.Jobs {
+		js := ai.NewJobs(ctx, run)
+		if err := js.Persist(ctx, conn); err != nil {
+			t.Fatal(err)
+		}
+		return js
+	}
+	done := func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
+		return ai.Outcome{Draft: []byte(`{"recipe":{"title":"Kuchen"}}`), Title: "Kuchen"}
+	}
+	js := restart(done)
+	region := &image.Region{X: 0, Y: 0.5, W: 1, H: 0.5}
+	in := ai.Input{Mode: ai.ModePhoto, Photos: []ai.Photo{{Data: []byte("page"), MIME: "image/png", Region: region}}}
+	kept, err := js.Start(ann.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js.Wait()
+	taken, _ := js.Start(ann.ID, in)
+	js.Wait()
+	js.Delete(ann.ID, taken)
+	js.SetLimits(func(ai.Mode) (ai.Kind, int, int) { return ai.KindImage, 2, 2 })
+	release := make(chan struct{})
+	defer close(release)
+	js2 := restart(func(ctx context.Context, _ ai.Input, _ func(recipeimport.PreviewAnswer)) ai.Outcome {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return ai.Outcome{}
+	})
+	if _, err := js2.Start(ann.ID, in); err != nil { // running: never kept
+		t.Fatal(err)
+	}
+
+	js3 := restart(done)
+	got := js3.List(ann.ID)
+	if len(got) != 1 || got[0].ID != kept || got[0].State != ai.StateDone || got[0].Title != "Kuchen" || got[0].Regions[0].V == nil {
+		t.Fatalf("after a restart %+v, want only %s done", got, kept)
+	}
+	if p, ok := js3.Photo(ann.ID, kept, 0); !ok || string(p.Data) != "page" || p.MIME != "image/png" || *p.Region != *region {
+		t.Fatalf("photo %+v", p)
+	}
+	var frames []string
+	js3.Watch(ctx, ann.ID, kept, func(s string) bool { frames = append(frames, s); return true })
+	if len(frames) != 1 || frames[0] != "event: draft\ndata: {\"recipe\":{\"title\":\"Kuchen\"}}\n\n" {
+		t.Fatalf("watch %q", frames)
+	}
+
+	js3.Sweep(time.Now().Add(8 * 24 * time.Hour))
+	if got := restart(done).List(ann.ID); len(got) != 0 {
+		t.Fatalf("after a week %+v, want none", got)
 	}
 }

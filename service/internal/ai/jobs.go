@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/s-frei/rezepte/service/internal/db"
+	"github.com/s-frei/rezepte/service/internal/db/sqlc"
 	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
@@ -23,7 +26,7 @@ var ErrBusy = errors.New("busy")
 
 const (
 	maxFinishedPerUser = 4
-	jobLifetime        = 24 * time.Hour
+	jobLifetime        = 7 * 24 * time.Hour
 )
 
 // Limits says which model a new scan in mode goes to and how many scans
@@ -126,10 +129,13 @@ type job struct {
 	changed chan struct{} // closed and replaced on every change, closed for good once gone
 }
 
-// Jobs keeps scans in memory: one mutex over one map.
-// ponytail: worst case per person four finished jobs for 24 h plus their
-// running ones (up to the model's scans at once), each four 4 MiB pages;
-// move the pages into a table if that ever matters.
+// Jobs keeps scans in memory: one mutex over one map. With Persist, the
+// finished ones are also kept in the database, so a restart loses only
+// running scans.
+// ponytail: worst case per person four finished jobs for 7 days plus their
+// running ones (up to the model's scans at once), each four 4 MiB pages, in
+// memory beside the database; serve finished pages from the database if
+// that ever matters.
 type Jobs struct {
 	ctx    context.Context
 	run    RunFunc
@@ -142,6 +148,7 @@ type Jobs struct {
 	open   context.Context    // done once Close was called or ctx ended
 	shut   context.CancelFunc // Close
 	wg     sync.WaitGroup     // the runs, so tests can wait for them
+	conn   *sql.DB            // where finished jobs are kept; nil keeps none
 }
 
 // NewJobs runs every job on its own child of ctx, never on a request's.
@@ -305,6 +312,7 @@ func (js *Jobs) finish(j *job, out Outcome) {
 	}
 	snap := j.ScanJob
 	j.notify()
+	js.keep(j)
 	js.dropOverflow(j)
 	onDone := js.onDone
 	js.mu.Unlock()
@@ -354,6 +362,9 @@ func (js *Jobs) remove(j *job) {
 	delete(js.jobs, j.ID)
 	j.cancel()
 	close(j.changed)
+	if j.State != StateRunning {
+		js.store("forget", func(ctx context.Context, q *sqlc.Queries) error { return q.DeleteAIScan(ctx, j.ID) })
+	}
 }
 
 func (js *Jobs) get(userID, id string) *job {
@@ -409,6 +420,9 @@ func (js *Jobs) Seen(userID, id string) bool {
 	j := js.get(userID, id)
 	if j != nil {
 		j.seen = true
+		if j.State != StateRunning {
+			js.store("mark seen", func(ctx context.Context, q *sqlc.Queries) error { return q.SetAIScanSeen(ctx, id) })
+		}
 	}
 	return j != nil
 }
@@ -424,7 +438,8 @@ func (js *Jobs) Delete(userID, id string) bool {
 	return j != nil
 }
 
-// Sweep drops jobs finished before now minus a day.
+// Sweep drops jobs finished before now minus jobLifetime, in memory and
+// in the database.
 func (js *Jobs) Sweep(now time.Time) {
 	js.mu.Lock()
 	defer js.mu.Unlock()
@@ -432,6 +447,94 @@ func (js *Jobs) Sweep(now time.Time) {
 		if j.FinishedAt.V != nil && now.Sub(*j.FinishedAt.V) > jobLifetime {
 			js.remove(j)
 		}
+	}
+	js.store("prune", func(ctx context.Context, q *sqlc.Queries) error {
+		return q.DeleteAIScansFinishedBefore(ctx, db.FormatTime(now.Add(-jobLifetime)))
+	})
+}
+
+// Persist keeps every job that finishes from now on in conn, and loads the
+// ones kept there that finished within jobLifetime: a restart loses only
+// running scans. Call it before the first Start.
+func (js *Jobs) Persist(ctx context.Context, conn *sql.DB) error {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	js.conn = conn
+	q := sqlc.New(conn)
+	if err := q.DeleteAIScansFinishedBefore(ctx, db.FormatTime(time.Now().Add(-jobLifetime))); err != nil {
+		return fmt.Errorf("prune kept scans: %w", err)
+	}
+	rows, err := q.ListAIScans(ctx)
+	if err != nil {
+		return fmt.Errorf("list kept scans: %w", err)
+	}
+	pages, err := q.ListAIScanPhotos(ctx)
+	if err != nil {
+		return fmt.Errorf("list kept scan photos: %w", err)
+	}
+	photos := map[string][]Photo{}
+	for _, p := range pages {
+		photos[p.ScanID] = append(photos[p.ScanID], Photo{Data: p.Data, MIME: p.Mime})
+	}
+	for _, r := range rows {
+		j := &job{user: r.UserID, seen: r.Seen != 0, cancel: func() {}, changed: make(chan struct{})}
+		if err := json.Unmarshal([]byte(r.Job), &j.ScanJob); err != nil || j.FinishedAt.V == nil {
+			slog.Warn("ai: kept scan unreadable", "id", r.ID, "err", err)
+			continue
+		}
+		if r.Draft != "" {
+			j.draft = json.RawMessage(r.Draft)
+		}
+		j.in = Input{Mode: j.Mode, Photos: photos[r.ID]}
+		for i := range j.in.Photos {
+			if i < len(j.Regions) {
+				j.in.Photos[i].Region = j.Regions[i].V
+			}
+		}
+		js.jobs[j.ID] = j
+	}
+	return nil
+}
+
+// keep writes finished job j to the database; the caller holds the lock.
+func (js *Jobs) keep(j *job) {
+	data, err := json.Marshal(j.ScanJob)
+	if err != nil {
+		panic(fmt.Errorf("encode scan job: %w", err)) // a ScanJob always encodes
+	}
+	seen := int64(0)
+	if j.seen {
+		seen = 1
+	}
+	js.store("keep", func(ctx context.Context, q *sqlc.Queries) error {
+		if err := q.InsertAIScan(ctx, sqlc.InsertAIScanParams{
+			ID: j.ID, UserID: j.user, Job: string(data), Draft: string(j.draft), Seen: seen, FinishedAt: db.FormatTime(*j.FinishedAt.V),
+		}); err != nil {
+			return err
+		}
+		for n, p := range j.in.Photos {
+			if err := q.InsertAIScanPhoto(ctx, sqlc.InsertAIScanPhotoParams{ScanID: j.ID, N: int64(n), Mime: p.MIME, Data: p.Data}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// store runs fn in a transaction when Persist set a database; a failure is
+// logged and the job stays in memory. The caller holds the lock, so the
+// database follows the map's order of events.
+// ponytail: writes up to four pages under the jobs' lock; take them out of
+// it if a busy database ever stalls the watch streams.
+func (js *Jobs) store(what string, fn func(ctx context.Context, q *sqlc.Queries) error) {
+	if js.conn == nil {
+		return
+	}
+	// A job ends on shutdown too: the write must not end with it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(js.ctx), 30*time.Second)
+	defer cancel()
+	if err := db.Tx(ctx, js.conn, func(q *sqlc.Queries) error { return fn(ctx, q) }); err != nil {
+		slog.Warn("ai: store scan failed", "op", what, "err", err)
 	}
 }
 

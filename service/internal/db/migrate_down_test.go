@@ -108,6 +108,8 @@ func fillWhatTheDemoLeavesEmpty(t *testing.T, conn *sql.DB) {
 		`INSERT INTO favorites (user_id, recipe_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
 		`INSERT INTO shopping_department_overrides (name_key, department, updated_by, updated_at) VALUES ('salt', 'spices', $1, $3)`,
 		`INSERT INTO calendar_feeds (user_id, token_hash, created_at) VALUES ($1, 'hash', $3)`,
+		`INSERT INTO ai_scans (id, user_id, job, finished_at) VALUES ('sc1', $1, '{}', $3)`,
+		`INSERT INTO ai_scan_photos (scan_id, n, mime, data) VALUES ('sc1', 0, 'image/png', x'00')`,
 	} {
 		if _, err := conn.ExecContext(t.Context(), q, userID, recipeID, now); err != nil {
 			t.Fatalf("%s: %v", q, err)
