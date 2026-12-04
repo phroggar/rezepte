@@ -10,7 +10,8 @@ export type PrintOptions = {
 
 const PRINT_STORAGE_KEY = 'rezepte-print';
 
-function read(): PrintOptions {
+/** The stored options, each one checked; a bad or missing value falls back to its default. */
+export function readPrintOptions(): PrintOptions {
 	let raw: Record<string, unknown> = {};
 	try {
 		const parsed = JSON.parse(load(PRINT_STORAGE_KEY) ?? '');
@@ -30,7 +31,7 @@ function read(): PrintOptions {
 	};
 }
 
-export const printOptions: PrintOptions = $state(read());
+export const printOptions: PrintOptions = $state(readPrintOptions());
 
 export function setPrintOption<K extends keyof PrintOptions>(key: K, value: PrintOptions[K]): void {
 	printOptions[key] = value;
