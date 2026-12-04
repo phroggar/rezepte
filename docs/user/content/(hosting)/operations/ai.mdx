@@ -1,52 +1,59 @@
 ---
 title: Connect an AI
-description: Let Rezepte turn photographed recipe pages into drafts with a model in the cloud or on your own network
+description: Let Rezepte read recipe photos and write recipes and shopping lists with a model in the cloud or on your own network
 ---
 
-Rezepte reads photographed recipe pages with an AI model you choose, so members can [scan a recipe](/guide/scanning). Any service with an OpenAI-compatible Chat Completions endpoint works: OpenAI, Anthropic's Claude, Gemini, Mistral, OpenRouter, or Ollama and LM Studio on your own network.
+Connect an AI model, and members can [scan a recipe](/guide/scanning) from a photo, have [a recipe written](/guide/importing#let-your-ai-write-it) from their own words, and have [a shopping list written](/guide/shopping-lists#let-your-ai-write-it). Any service with an OpenAI-compatible Chat Completions endpoint works, in the cloud or on your own network. [AI providers](/operations/ai-providers) lists the address and the key for each one.
 
 ## The two models
 
-| Model           | What it does                                                                                             |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| **Image model** | Recommended. Reads the photos themselves, handwriting too; without a text model it also handles the text |
-| **Text model**  | Turns the text recognized on the photos, or a member's own words, into a recipe draft or a shopping list |
+| Model | What it does |
+| --- | --- |
+| **Image model** | Recommended. Reads the photos themselves, handwriting too; without a text model it also handles all text |
+| **Text model** | Writes a recipe from the text recognized on a photo or from a member's own words, and writes shopping lists |
 
-Set up one or both. A text model alone is a full setup too: Rezepte then recognizes the text in the browser, and a small local model is enough. What members can choose follows from them:
+Set up one or both. A text model alone is a full setup too: Rezepte then recognizes the text on a photo in the browser, and a small local model is enough. What members get follows from them:
 
-| You set up          | Members can send                                            |
-| ------------------- | ----------------------------------------------------------- |
-| Both                | The photo to the image model, or the text to the text model |
-| Only an image model | The photo or the text, both to the image model              |
-| Only a text model   | Only the text                                               |
-| Neither             | Nothing: a scan only recognizes the text, to import by hand |
+| You set up | Members get |
+| --- | --- |
+| Both | Photo scans on the image model; text scans, recipes and lists from text on the text model |
+| Only an image model | All of it, on the image model |
+| Only a text model | Text scans, recipes and lists from text; no photo goes to the AI |
+| Neither | A scan only recognizes the text, to import by hand |
 
 One model that reads images can be both. A model that reads only text belongs on the text card.
 
 ## Set it up
 
 1. Open **Settings → AI** as the owner and press **Set up** on a model's card.
-2. Fill in the fields below.
+2. Fill in the fields below. [AI providers](/operations/ai-providers) has the base URL for your service.
 3. Press **Test connection**, then **Save**.
 
-| Field             | What to enter                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Model ID**      | The model as the service names it, such as `qwen3:4b`                                                                                                                   |
-| **Name**          | Optional: what members see; empty shows the model ID                                                                                                                    |
-| **Base URL**      | The service's address, usually ending in `/v1`                                                                                                                          |
-| **API key**       | Optional: only if the service needs one                                                                                                                                 |
-| **Scans at once** | How many scans may run on this model at the same time, counted across all members: Auto or 1 to 5. Auto is 1 for a model on your own network and 3 for one in the cloud |
+| Field | What to enter |
+| --- | --- |
+| **Model ID** | The model exactly as the service names it, copied from its model list |
+| **Name** | Optional: what members see; empty shows the model ID |
+| **Base URL** | The service's address without `/chat/completions`, usually ending in `/v1` |
+| **API key** | Optional: only if the service needs one |
+| **AI tasks at once** | Auto or 1 to 5, counted across all members. Auto is 1 on your own network and 3 in the cloud |
 
-One service for both models, such as Claude, needs only the image model. For a different model on the same service as the text model, **From the image model** fills in the connection, base URL and key; the key is copied on the server.
+**AI tasks at once** counts every request to the model: photo and text scans, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "Is reading another recipe right now" until one ends.
 
-The text model's test asks for a cooking joke; without a text model, the text card asks the image model, which then handles the text. The image model's test asks it to read a word from a small picture. A working test says **Connected**, how long it took, and whether the address is local or in the cloud. A failed one names the reason and what to check:
+One service for both models, such as Claude, needs only the image model. For a different model on the same service as the text model, **From the image model** fills in the base URL and the key; the key is copied on the server.
 
-| Test result                       | What to do                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------- |
-| "This model does not read images" | Pick a model with vision, or move this one to the text card.                                      |
-| "Nothing answers at this address" | Check the base URL; it usually ends in `/v1`. Inside Docker, `localhost` is the container itself. |
-| "The service refused (401)"       | The key is wrong or missing. A `404` means the service does not know the model ID.                |
-| "No answer within a minute"       | A local model may still be loading. Test again shortly.                                           |
+## Test the connection
+
+The text model's test asks for a cooking joke; without a text model, the text card asks the image model. The image model's test asks it to read a word from a small picture. A working test says **Connected**, how long it took, and whether the address is local or in the cloud.
+
+| Test result | What to do |
+| --- | --- |
+| "This model does not read images" | Pick a model with vision, or move this one to the text card. |
+| "Nothing answers at this address" | Check the base URL. Inside Docker, `localhost` is Rezepte's own container. See [below](#what-rezepte-reaches) for addresses it never reaches. |
+| "The service refused (401)" or "(403)" | The key is wrong or missing, or may not use this model. |
+| "The service refused (404)" | The service does not know the model ID, or the base URL has the wrong path. |
+| "The service refused (429)" | The provider's rate limit or credit is used up. Check your account there. |
+| "The service refused (400)" | The service's message under the result names the reason. |
+| "No answer within a minute" | A local model may still be loading. Test again shortly. |
 
 <Callout type="warn" title="Protect the key">
   Rezepte stores the key in its database like the mail password, so it is in
@@ -55,42 +62,42 @@ The text model's test asks for a cooking joke; without a text model, the text ca
   it was saved for: change the address, and Rezepte asks for the key again.
 </Callout>
 
-## Cloud services
+<Callout type="warn" title="Cloud models see what members send">
+  With a model in the cloud, the photos or the text leave your network, and
+  members see the model marked **cloud**. Read your provider's terms on how
+  long it keeps requests and whether it trains on them.
+</Callout>
 
-As of December 2026. Every one of these needs a key from the provider's console.
+## What Rezepte reaches
 
-| Service          | Base URL                                                  | Image model                | Text model            |
-| ---------------- | --------------------------------------------------------- | -------------------------- | --------------------- |
-| OpenAI           | `https://api.openai.com/v1`                               | `gpt-6-luna`               | `gpt-6-luna`          |
-| Anthropic Claude | `https://api.anthropic.com/v1`                            | `claude-haiku-5-5`         | `claude-haiku-5-5`    |
-| Google Gemini    | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-4-hydrogen`        | `gemini-4-hydrogen`   |
-| Mistral          | `https://api.mistral.ai/v1`                               | `mistral-small-latest`     | `ministral-8b-latest` |
-| OpenRouter       | `https://openrouter.ai/api/v1`                            | `google/gemini-4-hydrogen` | `openai/gpt-6-luna`   |
+Rezepte posts to the base URL with `/chat/completions` added, and sends the key as `Authorization: Bearer`. A service that wants the key in another header does not work. It also:
 
-The photos or the text then leave your network, and members see the model marked **cloud**. Some cloud models cannot switch off thinking; Rezepte then lets them think, which only costs time.
+- **follows no redirect.** Enter the final address, `https://` included where the service wants it.
+- **uses no proxy.** `HTTPS_PROXY` and `HTTP_PROXY` are ignored; Rezepte needs a direct route to the service.
+- **refuses link-local addresses**, such as `169.254.x.x`. Loopback and private addresses work.
 
 <Accordions type="single">
   <Accordion title="When a service refuses a setting">
     Rezepte asks for a low temperature, so the model copies the page instead of
     inventing, and asks it not to think. Some services refuse one of these
-    settings: Claude, for one, refuses the temperature. When the refusal names
-    the setting, Rezepte sends the request again without it and leaves it out
-    for that model until Rezepte restarts. Any other refusal shows up in the
-    test with the service's own message.
+    settings. When the refusal names the setting, Rezepte sends the request
+    again without it and leaves it out for that model until Rezepte restarts.
+    A model that cannot stop thinking then thinks, which costs time and, in
+    the cloud, money.
   </Accordion>
 </Accordions>
 
 ## A model on your own network
 
-With Ollama, the base URL is `http://<host>:11434/v1` and no key is needed. If Rezepte runs in Docker, `localhost` is Rezepte's own container: use the Ollama service's name or the host's address.
+A local model keeps the photos and the text in your house and costs nothing per scan. [AI providers](/operations/ai-providers#on-your-own-network) has the address for Ollama, LM Studio, llama.cpp and vLLM. If Rezepte runs in Docker, use the model server's service name or the host's address, not `localhost`.
 
 As of December 2026, measured with Ollama on an Intel N150 with 16 GB of memory and no GPU, Ollama limited to 3 cores and 10 GiB:
 
-| Model        | Card                          | One page, sent as a photo                          |
-| ------------ | ----------------------------- | -------------------------------------------------- |
+| Model | Card | One page, sent as a photo |
+| --- | --- | --- |
 | `gemma4:e4b` | Image model, also serves text | About 5 minutes, the first 3½ without visible text |
 
-Slow is normal on small hardware. Members can leave the page while a scan runs, and get a push when it is done. Each model runs only as many scans at once as its **Scans at once** allows, counted across all members and both kinds of scan.
+A local model can take longer, on small machines up to a few minutes. Members can leave the page while a scan runs, and get a push when it is done. On such a machine, pick the smallest model of a family that reads images, and leave **AI tasks at once** on Auto.
 
-- **The first scan after a pause takes longer.** Ollama unloads an idle model after a few minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
-- **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and the OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192`, more for scans of several pages; otherwise Ollama cuts the prompt and the model reads only part of it.
+- **The first scan after a pause takes longer.** Ollama unloads an idle model after 5 minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
+- **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and its OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192`, more for scans of several pages. Otherwise Ollama cuts the prompt without an error, and the model reads only part of it.
