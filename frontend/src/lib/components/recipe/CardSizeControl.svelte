@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 	import type { LucideProps } from '@lucide/svelte';
 	import { Tooltip } from 'bits-ui';
+	import { rovingRadio } from '#lib/ui/roving-radio.js';
 
 	type Option = { value: T; label: string; icon: Component<LucideProps> };
 
@@ -24,23 +25,13 @@
 	let buttons: HTMLButtonElement[] = $state([]);
 	const index = $derived(options.findIndex((option) => option.value === value));
 
-	// Roving tabindex, as the WAI-ARIA radio group pattern expects (see
-	// SegmentedControl): only the checked option is in the tab order, the
-	// arrows move and check.
+	// Roving tabindex, as the WAI-ARIA radio group pattern expects: only the
+	// checked option is in the tab order, the keys move and check.
 	function handleKey(event: KeyboardEvent, index: number) {
-		const delta =
-			event.key === 'ArrowRight' || event.key === 'ArrowDown'
-				? 1
-				: event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-					? -1
-					: 0;
-		if (delta === 0) {
-			return;
-		}
-		event.preventDefault();
-		const next = (index + delta + options.length) % options.length;
-		onchange(options[next].value);
-		buttons[next]?.focus();
+		rovingRadio(event, index, options.length, (next) => {
+			onchange(options[next].value);
+			buttons[next]?.focus();
+		});
 	}
 </script>
 

@@ -297,7 +297,7 @@ Every component wraps a Bits UI primitive where one exists and is styled by hand
 - **`TickMark`** - the round tick of a shopping row and of the search's tick row: a muted ring that turns into a primary disc with a check, or an `accent` disc for a pill another tick covers. The button around it carries the state; only the check is `aria-hidden`, since `e2e/shopping-lists.test.ts` counts a row's faces as its `.rounded-full[aria-hidden]` circles.
 - **`Slider`** - `value` is a **position** on a fixed scale; the caller maps it. `role="slider"` sits on the thumb, so `aria-label`/`aria-valuetext` go there. A filter refetches from `oncommit`.
 - **`SegmentedControl`** (Bits UI `RadioGroup`) - a choice of a few; `track="surface"` is the bolder track for a choice a whole sheet hangs on. `disabled` is `aria-disabled` and Bits UI's `readonly`, so the checked segment stays focusable. Labels never truncate: the track wraps, and the checked pill is measured from the checked button, gliding only on a pick. `size="sm"` is every `SettingsRow` control's height. An option's `dot` puts the nav's waiting dot on its segment, with the text a screen reader says instead.
-- **`AccessLadder`** (own radiogroup) - levels where each includes the ones below (a token's access); a sentence under it says what the chosen step allows.
+- **`AccessLadder`** (own radiogroup) - levels where each includes the ones below (a token's access); a sentence under it says what the chosen step allows. Its keys, like those of the other hand-made radio groups (`CardSizeControl`, `ViewSwitch`), are `rovingRadio` (`#lib/ui/roving-radio.ts`): the arrows step in their direction and wrap, Home and End jump to the ends.
 
 **Dialogs and sheets**
 

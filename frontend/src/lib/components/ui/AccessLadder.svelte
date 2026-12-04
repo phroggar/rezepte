@@ -1,4 +1,6 @@
 <script lang="ts" generics="T extends string">
+	import { rovingRadio } from '#lib/ui/roving-radio.js';
+
 	let {
 		value = $bindable(),
 		options,
@@ -20,22 +22,12 @@
 	const depth = $derived(options.findIndex((option) => option.value === value));
 
 	// Roving tabindex, as the WAI-ARIA radio group pattern expects: only the
-	// checked step is in the tab order, arrows move and check. The same
-	// handling as SegmentedControl.
+	// checked step is in the tab order, the keys move and check.
 	function handleKey(event: KeyboardEvent, index: number) {
-		const delta =
-			event.key === 'ArrowRight' || event.key === 'ArrowDown'
-				? 1
-				: event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-					? -1
-					: 0;
-		if (delta === 0) {
-			return;
-		}
-		event.preventDefault();
-		const next = (index + delta + options.length) % options.length;
-		value = options[next].value;
-		buttons[next]?.focus();
+		rovingRadio(event, index, options.length, (next) => {
+			value = options[next].value;
+			buttons[next]?.focus();
+		});
 	}
 </script>
 

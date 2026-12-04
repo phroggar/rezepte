@@ -3,6 +3,7 @@
 	import Carrot from '@lucide/svelte/icons/carrot';
 	import { setListView, listView, type ListView } from '#lib/shopping/view.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { rovingRadio } from '#lib/ui/roving-radio.js';
 
 	let {
 		class: className = '',
@@ -23,13 +24,12 @@
 
 	let buttons: HTMLButtonElement[] = $state([]);
 
-	// Roving tabindex like CardSizeControl: the arrows move and check.
+	// Roving tabindex like CardSizeControl: the keys move and check.
 	function handleKey(event: KeyboardEvent, index: number) {
-		if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-		event.preventDefault();
-		const next = (index + 1) % options.length;
-		setListView(options[next].value as ListView);
-		buttons[next]?.focus();
+		rovingRadio(event, index, options.length, (next) => {
+			setListView(options[next].value as ListView);
+			buttons[next]?.focus();
+		});
 	}
 </script>
 
