@@ -493,7 +493,7 @@ test('a member creates, shares, re-times and revokes a public link', async ({ pa
 			'true'
 		);
 		const until = shortDate(retimed.expiresAt!);
-		await expect(sheet.getByText(`Accessible without signing in · until ${until}`)).toBeVisible();
+		await expect(sheet.getByText(`Public until ${until}`)).toBeVisible();
 		await expect(sheet.getByText(`Opens without an account, until ${until}`)).toBeVisible();
 
 		await page.keyboard.press('Escape');

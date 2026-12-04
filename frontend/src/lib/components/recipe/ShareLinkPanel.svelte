@@ -356,7 +356,7 @@
 			</span>
 		{:else if link.status === 'active'}
 			<span
-				class="inline-flex h-6.5 items-center gap-1.5 rounded-pill bg-success-soft px-2.5 text-micro font-semibold text-success-foreground"
+				class="inline-flex min-h-6.5 items-center gap-1.5 rounded-2xl bg-success-soft px-2.5 py-1 text-micro font-semibold text-success-foreground"
 			>
 				<Globe class="size-3.5" aria-hidden="true" />
 				{link.expiresAt
