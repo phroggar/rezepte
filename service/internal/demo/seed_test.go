@@ -790,7 +790,7 @@ func TestSeedMembersWriteShoppingLists(t *testing.T) {
 	if free != 3 || len(checked) != 3 {
 		t.Errorf("%d free items, checked names %v; want 3 and 3", free, checked)
 	}
-	if len(weekly.Members) != 1 || weekly.Members[0].DisplayName != "Mila Majoran" || mine[0].UpdatedBy == nil || mine[0].UpdatedBy.DisplayName != "Mila Majoran" {
+	if len(weekly.Members) != 1 || weekly.Members[0].DisplayName != "Mila Majoran" || mine[0].UpdatedBy.V == nil || mine[0].UpdatedBy.V.DisplayName != "Mila Majoran" {
 		t.Errorf("Wocheneinkauf members %+v, updated by %+v; want Mila, who added Haferflocken", weekly.Members, mine[0].UpdatedBy)
 	}
 	invites, err := lists.Invitations(ctx, admin.ID)
@@ -984,7 +984,7 @@ func TestSeedPlans(t *testing.T) {
 	foreign := 0
 	for _, e := range read("Sonntagsessen").Entries {
 		if e.PlanID != nil && !e.PlanMember {
-			if e.PlanName != nil || e.PlanPersonal || e.PlanAddedBy == nil || e.PlanAddedBy.DisplayName != "Mila Majoran" {
+			if e.PlanName != nil || e.PlanPersonal || e.PlanAddedBy.V == nil || e.PlanAddedBy.V.DisplayName != "Mila Majoran" {
 				t.Errorf("foreign block %+v, want added by Mila", e)
 			}
 			foreign++

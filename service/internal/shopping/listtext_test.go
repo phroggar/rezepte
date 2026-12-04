@@ -180,7 +180,7 @@ func TestImportListNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if l.Name != r.want || len(l.Items) != 1 || l.Items[0].Name != "Ei" || l.Items[0].AddedBy == nil {
+		if l.Name != r.want || len(l.Items) != 1 || l.Items[0].Name != "Ei" || l.Items[0].AddedBy.V == nil {
 			t.Errorf("%q: %+v", r.text, l)
 		}
 	}

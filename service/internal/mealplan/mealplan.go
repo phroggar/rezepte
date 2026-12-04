@@ -85,7 +85,7 @@ type PlanEntry struct {
 	PhotoHeight *int                             `json:"photoHeight" nullable:"true"`
 	PhotoFocus  recipe.OrNull[recipe.ImageFocus] `json:"photoFocus"`
 	// CreatedBy is nil once the account of whoever added it is gone.
-	CreatedBy *Person `json:"createdBy"`
+	CreatedBy recipe.OrNull[Person] `json:"createdBy"`
 	// Lists are the lists the caller can access that the entry is on.
 	Lists []LinkedList `json:"lists"`
 }

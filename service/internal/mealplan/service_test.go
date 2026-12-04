@@ -251,7 +251,7 @@ func TestAddRecipeCopiesTitleAndServings(t *testing.T) {
 	en := p.Entries[0]
 	if en.Title != "Curry" || en.Servings == nil || *en.Servings != 4 || en.RecipeID == nil || *en.RecipeID != r.ID ||
 		en.RecipeSlug == nil || *en.RecipeSlug != r.Slug || en.Day == nil || *en.Day != "2026-11-18" ||
-		en.CreatedBy == nil || en.CreatedBy.ID != e.a.ID {
+		en.CreatedBy.V == nil || en.CreatedBy.V.ID != e.a.ID {
 		t.Fatalf("entry = %+v", en)
 	}
 	p, err = e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{RecipeID: &r.ID, Servings: ptr(2)})
@@ -757,7 +757,7 @@ func TestAccountDeletionDropsOwnPlans(t *testing.T) {
 		t.Fatalf("ben's plans left = %d, %v", n, err)
 	}
 	p, err := e.svc.Get(ctx, e.a.ID, annas, mon, sun)
-	if err != nil || len(p.Entries) != 1 || p.Entries[0].CreatedBy != nil || len(p.Members) != 0 {
+	if err != nil || len(p.Entries) != 1 || p.Entries[0].CreatedBy.V != nil || len(p.Members) != 0 {
 		t.Fatalf("anna's plan = %+v, %v; want ben's entry kept with no author and no members", p, err)
 	}
 }

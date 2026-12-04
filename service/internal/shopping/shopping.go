@@ -80,7 +80,7 @@ type PlanRef struct {
 	// PlanAddedBy is who put the entry on the list from the plan, a list
 	// member at the time; nil once that account is gone or for a row from
 	// before it was recorded.
-	PlanAddedBy *ListPerson `json:"planAddedBy"`
+	PlanAddedBy recipe.OrNull[ListPerson] `json:"planAddedBy"`
 }
 
 // planRow is what a list entry read gives planRef; readerPlanID is set only
@@ -97,7 +97,7 @@ func planRef(r planRow) PlanRef {
 	}
 	ref := PlanRef{PlanID: r.planID, PlanEntryID: r.planEntryID}
 	if r.adderID != nil && r.adderName != nil && r.adderColor != nil {
-		ref.PlanAddedBy = &ListPerson{ID: *r.adderID, DisplayName: *r.adderName, Color: *r.adderColor, AvatarID: r.adderAvatar}
+		ref.PlanAddedBy.V = &ListPerson{ID: *r.adderID, DisplayName: *r.adderName, Color: *r.adderColor, AvatarID: r.adderAvatar}
 	}
 	if r.readerPlanID != nil {
 		ref.PlanMember = true
@@ -110,19 +110,19 @@ func planRef(r planRow) PlanRef {
 // Item is one line of a list. Quantity is already scaled to the entry's
 // servings and rounded; AddedBy is set for free items only.
 type Item struct {
-	ID         string      `json:"id"`
-	EntryID    *string     `json:"entryId" nullable:"true"`
-	Name       string      `json:"name"`
-	NameKey    string      `json:"nameKey"`
-	Quantity   *float64    `json:"quantity" nullable:"true"`
-	Unit       *string     `json:"unit" nullable:"true"`
-	Note       *string     `json:"note" nullable:"true"`
-	Group      *string     `json:"group" nullable:"true"`
-	Department Department  `json:"department" enum:"produce,bakery,chilled,meat,pantry,frozen,drinks,household,other"`
-	AddedBy    *ListPerson `json:"addedBy"`
-	Checked    bool        `json:"checked"`
+	ID         string                    `json:"id"`
+	EntryID    *string                   `json:"entryId" nullable:"true"`
+	Name       string                    `json:"name"`
+	NameKey    string                    `json:"nameKey"`
+	Quantity   *float64                  `json:"quantity" nullable:"true"`
+	Unit       *string                   `json:"unit" nullable:"true"`
+	Note       *string                   `json:"note" nullable:"true"`
+	Group      *string                   `json:"group" nullable:"true"`
+	Department Department                `json:"department" enum:"produce,bakery,chilled,meat,pantry,frozen,drinks,household,other"`
+	AddedBy    recipe.OrNull[ListPerson] `json:"addedBy"`
+	Checked    bool                      `json:"checked"`
 	// CheckedBy is who ticked it; nil while open, or once that account is gone.
-	CheckedBy *ListPerson `json:"checkedBy"`
+	CheckedBy recipe.OrNull[ListPerson] `json:"checkedBy"`
 }
 
 // ListPerson is a person shown on a list: its creator, a member, an invitee,
@@ -145,7 +145,7 @@ type Summary struct {
 	Owner     ListPerson      `json:"owner"`
 	Members   []ListPerson    `json:"members"`
 	// UpdatedBy is nil once the account of whoever changed the list last is gone.
-	UpdatedBy *ListPerson `json:"updatedBy"`
+	UpdatedBy recipe.OrNull[ListPerson] `json:"updatedBy"`
 }
 
 // Invitation is a list the caller was invited to and has not accepted yet; it

@@ -257,7 +257,7 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id, from, to, today strin
 		}
 		if r.CreatedBy != nil && r.CreatorName != nil {
 			c := person(*r.CreatedBy, *r.CreatorName, *r.CreatorColor, r.CreatorAvatarID)
-			e.CreatedBy = &c
+			e.CreatedBy.V = &c
 		}
 		if unlisted(e.Day, e.RecipeID, len(e.Lists), today) {
 			p.Unlisted++

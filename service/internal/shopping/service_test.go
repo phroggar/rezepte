@@ -88,7 +88,7 @@ func TestAddRecipeCopiesSelectedIngredientsAtServings(t *testing.T) {
 	}
 	it := l.Items[0]
 	wantQty(t, it, 750)
-	if it.Unit == nil || *it.Unit != "g" || it.Group == nil || *it.Group != "Sauce" || it.AddedBy != nil {
+	if it.Unit == nil || *it.Unit != "g" || it.Group == nil || *it.Group != "Sauce" || it.AddedBy.V != nil {
 		t.Fatalf("item = %+v", it)
 	}
 	if l.Entries[0].BaseServings != 4 || l.Entries[0].Servings != 6 || l.Entries[0].RecipeSlug == nil || l.OpenCount != 1 {
@@ -318,7 +318,7 @@ func TestFreeItemsAndChecked(t *testing.T) {
 	}
 	m := l.Items[0]
 	wantQty(t, m, 2)
-	if m.Unit == nil || *m.Unit != "l" || m.Name != "Milch" || m.AddedBy == nil || m.AddedBy.ID != e.a.ID {
+	if m.Unit == nil || *m.Unit != "l" || m.Name != "Milch" || m.AddedBy.V == nil || m.AddedBy.V.ID != e.a.ID {
 		t.Fatalf("milk = %+v", m)
 	}
 	if l.Items[1].Name != "Brot" || l.Items[2].Name != "Eier" || l.OpenCount != 3 {
@@ -527,7 +527,7 @@ func TestMemberCanReadAndChange(t *testing.T) {
 	if err != nil || len(sums) != 1 {
 		t.Fatalf("lists = %v, %v", sums, err)
 	}
-	if sums[0].UpdatedBy == nil || sums[0].UpdatedBy.ID != m {
+	if sums[0].UpdatedBy.V == nil || sums[0].UpdatedBy.V.ID != m {
 		t.Fatalf("updatedBy = %+v, want member", sums[0].UpdatedBy)
 	}
 }
@@ -630,10 +630,10 @@ func TestDeletedAccountLeavesFreeItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := e.svc.Get(ctx, e.a.ID, l.ID)
-	if err != nil || len(got.Items) != 1 || got.Items[0].AddedBy != nil {
+	if err != nil || len(got.Items) != 1 || got.Items[0].AddedBy.V != nil {
 		t.Fatalf("after account delete = %+v, %v", got, err)
 	}
-	if sums, _ := e.svc.Lists(ctx, e.a.ID); len(sums) != 1 || sums[0].UpdatedBy != nil {
+	if sums, _ := e.svc.Lists(ctx, e.a.ID); len(sums) != 1 || sums[0].UpdatedBy.V != nil {
 		t.Fatalf("summary = %+v", sums)
 	}
 	e.share(t, l.ID, e.a.ID, true) // a row that must vanish with the list
@@ -934,20 +934,20 @@ func TestCheckedBy(t *testing.T) {
 	if l, err = e.svc.SetChecked(ctx, e.b.ID, l.ID, ids, true); err != nil {
 		t.Fatal(err)
 	}
-	if by := l.Items[0].CheckedBy; by == nil || by.ID != e.b.ID {
+	if by := l.Items[0].CheckedBy.V; by == nil || by.ID != e.b.ID {
 		t.Fatalf("checkedBy = %+v", by)
 	}
 	// Ticking a merged row again ticks what is open and keeps who ticked the rest.
 	if l, err = e.svc.SetChecked(ctx, e.a.ID, l.ID, ids, true); err != nil {
 		t.Fatal(err)
 	}
-	if by := l.Items[0].CheckedBy; by == nil || by.ID != e.b.ID {
+	if by := l.Items[0].CheckedBy.V; by == nil || by.ID != e.b.ID {
 		t.Fatalf("ticked again, checkedBy = %+v", by)
 	}
 	if l, err = e.svc.SetChecked(ctx, e.a.ID, l.ID, ids, false); err != nil {
 		t.Fatal(err)
 	}
-	if l.Items[0].CheckedBy != nil {
+	if l.Items[0].CheckedBy.V != nil {
 		t.Fatalf("unticked, checkedBy = %+v", l.Items[0].CheckedBy)
 	}
 }

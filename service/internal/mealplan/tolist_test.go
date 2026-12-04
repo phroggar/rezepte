@@ -435,8 +435,8 @@ func TestListEntriesNameThePlanOnlyToItsMembers(t *testing.T) {
 	}
 	of := func(r shopping.PlanRef) ref {
 		adder := ""
-		if r.PlanAddedBy != nil {
-			adder = r.PlanAddedBy.ID
+		if r.PlanAddedBy.V != nil {
+			adder = r.PlanAddedBy.V.ID
 		}
 		return ref{str(r.PlanID), str(r.PlanName), adder, r.PlanMember, r.PlanPersonal}
 	}

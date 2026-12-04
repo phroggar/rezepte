@@ -162,7 +162,7 @@ func (s *Service) Lists(ctx context.Context, userID string) ([]Summary, error) {
 			Members: members[r.ID],
 		}
 		if r.UpdatedBy != nil && r.UpdaterName != nil {
-			sum.UpdatedBy = &ListPerson{ID: *r.UpdatedBy, DisplayName: *r.UpdaterName, Color: deref(r.UpdaterColor), AvatarID: r.UpdaterAvatarID}
+			sum.UpdatedBy.V = &ListPerson{ID: *r.UpdatedBy, DisplayName: *r.UpdaterName, Color: deref(r.UpdaterColor), AvatarID: r.UpdaterAvatarID}
 		}
 		out = append(out, sum)
 	}
@@ -257,10 +257,10 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id string) (List, error) 
 			it.Department = DefaultDepartment(r.NameKey)
 		}
 		if r.EntryID == nil && r.AddedBy != nil && r.AdderName != nil {
-			it.AddedBy = &ListPerson{ID: *r.AddedBy, DisplayName: *r.AdderName, Color: deref(r.AdderColor), AvatarID: r.AdderAvatarID}
+			it.AddedBy.V = &ListPerson{ID: *r.AddedBy, DisplayName: *r.AdderName, Color: deref(r.AdderColor), AvatarID: r.AdderAvatarID}
 		}
 		if it.Checked && r.CheckedBy != nil && r.CheckerName != nil {
-			it.CheckedBy = &ListPerson{ID: *r.CheckedBy, DisplayName: *r.CheckerName, Color: deref(r.CheckerColor), AvatarID: r.CheckerAvatarID}
+			it.CheckedBy.V = &ListPerson{ID: *r.CheckedBy, DisplayName: *r.CheckerName, Color: deref(r.CheckerColor), AvatarID: r.CheckerAvatarID}
 		}
 		open[r.NameKey] = open[r.NameKey] || !it.Checked
 		l.Items = append(l.Items, it)
