@@ -119,7 +119,7 @@
 				<button
 					type="button"
 					onclick={onshare}
-					class="inline-flex h-8 items-center gap-1.5 rounded-pill text-body-sm font-semibold text-primary transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					class="-mr-3 inline-flex h-8 items-center gap-1.5 rounded-pill px-3 text-body-sm font-semibold text-primary transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					<Share2 class="size-4" aria-hidden="true" />
 					{m.list_share()}

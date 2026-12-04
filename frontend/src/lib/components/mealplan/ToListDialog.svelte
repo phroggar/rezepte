@@ -35,7 +35,7 @@
 	import { formatQuantity } from '#lib/recipe/format.js';
 	import { pickKey } from '#lib/shopping/add.js';
 	import { refusalAt } from '#lib/shopping/fail.js';
-	import { listHref } from '#lib/shopping/href.js';
+	import { LAST_LIST, listHref } from '#lib/shopping/href.js';
 	import { byListName, quotedList } from '#lib/shopping/plan-ref.js';
 	import { load, save } from '#lib/storage.js';
 	import { check } from '#lib/validation/check.js';
@@ -73,7 +73,6 @@
 	} = $props();
 
 	const LAST_PLAN_LIST = 'rezepte:last-plan-list';
-	const LAST_LIST = 'rezepte:last-list';
 	const uid = $props.id();
 	const locale = getLocale();
 	const plan = $derived(week.plan);

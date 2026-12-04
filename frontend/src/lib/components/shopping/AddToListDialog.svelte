@@ -18,7 +18,7 @@
 	import { clampServings } from '#lib/recipe/servings.js';
 	import { pickKey, pickedRefs, preselected } from '#lib/shopping/add.js';
 	import { refusalAt } from '#lib/shopping/fail.js';
-	import { listHref } from '#lib/shopping/href.js';
+	import { LAST_LIST, listHref } from '#lib/shopping/href.js';
 	import { load, save } from '#lib/storage.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { check } from '#lib/validation/check.js';
@@ -42,8 +42,6 @@
 		/** The recipe's title, shown under the dialog's own. */
 		title?: string;
 	} = $props();
-
-	const LAST_LIST = 'rezepte:last-list';
 
 	let lists = $state<ShoppingSummary[]>([]);
 	let loadFailed = $state(false);
