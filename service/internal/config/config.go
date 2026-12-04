@@ -27,6 +27,11 @@ type Config struct {
 	SecureCookies bool       // REZEPTE_SECURE_COOKIES, default false
 	UpdateCheck   bool       // REZEPTE_UPDATE_CHECK, default true
 
+	// FrameAncestors is the source list of a frame-ancestors policy sent
+	// with every response, such as "'self'"; empty sends none, so any page
+	// may frame Rezepte (a Home Assistant panel does).
+	FrameAncestors string // REZEPTE_FRAME_ANCESTORS, optional, trimmed
+
 	PDFTemplateDir string // REZEPTE_PDF_TEMPLATE_DIR, optional directory with recipe.typ and/or book.typ
 
 	PublicURL        string // REZEPTE_PUBLIC_URL, no default; stored without a trailing slash
@@ -52,7 +57,8 @@ func LoadFrom(environment map[string]string) (Config, error) {
 }
 
 // load reads every variable through getenv. A variable set to "" counts as
-// unset and gets its default; values are used verbatim, never trimmed.
+// unset and gets its default; values are used verbatim, never trimmed,
+// except REZEPTE_FRAME_ANCESTORS, whose blank value means off.
 func load(getenv func(string) string) (Config, error) {
 	get := func(key, fallback string) string { return cmp.Or(getenv(key), fallback) }
 	cfg := Config{
@@ -69,6 +75,8 @@ func load(getenv func(string) string) (Config, error) {
 		OIDCClientID:     getenv("REZEPTE_OIDC_CLIENT_ID"),
 		OIDCClientSecret: getenv("REZEPTE_OIDC_CLIENT_SECRET"),
 		OIDCName:         get("REZEPTE_OIDC_NAME", "single sign-on"),
+
+		FrameAncestors: strings.TrimSpace(getenv("REZEPTE_FRAME_ANCESTORS")),
 	}
 	// The messages keep the wording of the env library this replaced, which
 	// names the Config field rather than the variable.
@@ -97,6 +105,13 @@ func load(getenv func(string) string) (Config, error) {
 	}
 	if _, err := user.ParseLocale(cfg.Locale); err != nil {
 		return Config{}, fmt.Errorf("REZEPTE_LOCALE must be one of %v, got %q", user.Locales, cfg.Locale)
+	}
+	// A bare keyword is a host of that name to the browser, which then
+	// lets no page frame Rezepte, silently: the keywords take quotes.
+	for src := range strings.FieldsSeq(cfg.FrameAncestors) {
+		if k := strings.ToLower(src); k == "self" || k == "none" {
+			return Config{}, fmt.Errorf("REZEPTE_FRAME_ANCESTORS: %q is a host name to the browser; write the keyword quoted, '%s'", src, k)
+		}
 	}
 	if cfg.PDFTemplateDir != "" {
 		if info, err := os.Stat(cfg.PDFTemplateDir); err != nil {

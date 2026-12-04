@@ -338,3 +338,29 @@ func TestEveryResponseIsNoSniff(t *testing.T) {
 		}
 	}
 }
+
+func TestFrameAncestorsOnlyWhenConfigured(t *testing.T) {
+	static := fstest.MapFS{"index.html": {Data: []byte("app")}, "app.js": {Data: []byte("x")}}
+	paths := []string{"/", "/recipes/1", "/app.js", "/healthz", "/api/v1/openapi.json", "/api/v1/nope"}
+	for _, tc := range []struct{ env, want string }{
+		{"", ""},
+		{"'self'", "frame-ancestors 'self'"},
+		{" 'self' https://ha.example.org ", "frame-ancestors 'self' https://ha.example.org"},
+	} {
+		cfg, err := config.LoadFrom(map[string]string{"REZEPTE_FRAME_ANCESTORS": tc.env})
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler := New(cfg, slog.New(slog.DiscardHandler), static, Options{}).Handler()
+		for _, path := range paths {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if got := rec.Header().Values("Content-Security-Policy"); strings.Join(got, "|") != tc.want {
+				t.Errorf("%q %s: Content-Security-Policy = %q, want %q", tc.env, path, got, tc.want)
+			}
+			if got := rec.Header().Get("X-Frame-Options"); got != "" {
+				t.Errorf("%q %s: X-Frame-Options = %q, want none", tc.env, path, got)
+			}
+		}
+	}
+}

@@ -16,6 +16,17 @@ Rezepte reads its settings from environment variables, set under `environment:` 
 | `REZEPTE_LOCALE` | `en` | The language, such as `en` or `de`, of the owner account, of accounts created through the API without one, and of the demo recipes. Each member picks their own in Settings |
 | `REZEPTE_SECURE_COOKIES` | `false` | `true` marks the session cookie `Secure`; set it once Rezepte is served over HTTPS ([Reverse proxy](/operations/reverse-proxy)). The log warns at start when `REZEPTE_PUBLIC_URL` is `https` and this is off |
 | `REZEPTE_UPDATE_CHECK` | `true` | `false` stops the daily question to GitHub for a new version ([Updates](/operations/updates#how-you-learn-about-a-new-version)) |
+| `REZEPTE_FRAME_ANCESTORS` | unset | Which pages may show Rezepte inside a frame, such as `'self'` or `'self' https://ha.example.org`. Unset, any page may |
+
+Set `REZEPTE_FRAME_ANCESTORS` to `'self'` if you do not embed Rezepte in another page, such as a Home Assistant panel: it stops other sites from framing it to trick a click (clickjacking). The single quotes belong to the value, so wrap it in double quotes; Rezepte refuses to start on a bare `self` or `none`.
+
+```yaml title="compose.yaml"
+REZEPTE_FRAME_ANCESTORS: "'self' https://ha.example.org"
+```
+
+```ini title="rezepte.service"
+Environment="REZEPTE_FRAME_ANCESTORS='self' https://ha.example.org"
+```
 
 ### Public address
 

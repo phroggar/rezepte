@@ -100,7 +100,7 @@ func TestLoadFromEmptyMeansDefault(t *testing.T) {
 	for _, name := range []string{
 		"REZEPTE_ADDR", "REZEPTE_DATA_DIR", "REZEPTE_ADMIN_USER", "REZEPTE_ADMIN_PASSWORD",
 		"REZEPTE_LOG_LEVEL", "REZEPTE_LOG_FORMAT", "REZEPTE_LOCALE", "REZEPTE_SECURE_COOKIES",
-		"REZEPTE_UPDATE_CHECK", "REZEPTE_OIDC_NAME",
+		"REZEPTE_UPDATE_CHECK", "REZEPTE_OIDC_NAME", "REZEPTE_FRAME_ANCESTORS",
 	} {
 		got, err := LoadFrom(map[string]string{name: ""})
 		if err != nil || got != want {
@@ -113,7 +113,8 @@ func TestLoadFromEmptyMeansDefault(t *testing.T) {
 }
 
 // TestLoadFromParsesValuesVerbatim pins how values are read: strconv.ParseBool
-// for booleans, slog.Level's own text form for the level, nothing trimmed.
+// for booleans, slog.Level's own text form for the level, nothing trimmed
+// but the frame-ancestors sources.
 func TestLoadFromParsesValuesVerbatim(t *testing.T) {
 	for _, tc := range []struct {
 		env   map[string]string
@@ -128,6 +129,11 @@ func TestLoadFromParsesValuesVerbatim(t *testing.T) {
 		{map[string]string{"REZEPTE_LOG_LEVEL": "info+2"}, func(c Config) bool { return c.LogLevel == slog.LevelInfo+2 }},
 		{map[string]string{"REZEPTE_LOG_LEVEL": "error"}, func(c Config) bool { return c.LogLevel == slog.LevelError }},
 		{map[string]string{"REZEPTE_ADDR": " :9000 "}, func(c Config) bool { return c.Addr == " :9000 " }},
+		{map[string]string{"REZEPTE_FRAME_ANCESTORS": " 'self' https://ha.example.org\n"}, func(c Config) bool {
+			return c.FrameAncestors == "'self' https://ha.example.org"
+		}},
+		{map[string]string{"REZEPTE_FRAME_ANCESTORS": "  "}, func(c Config) bool { return c.FrameAncestors == "" }},
+		{map[string]string{"REZEPTE_FRAME_ANCESTORS": "'self'"}, func(c Config) bool { return c.FrameAncestors == "'self'" }},
 	} {
 		cfg, err := LoadFrom(tc.env)
 		if err != nil || !tc.check(cfg) {
@@ -155,6 +161,10 @@ func TestLoadFromErrors(t *testing.T) {
 			`parse environment: env: parse error on field "LogLevel" of type "slog.Level": slog: level string "bogus": unknown name; parse error on field "SecureCookies" of type "bool": strconv.ParseBool: parsing "yes": invalid syntax`},
 		{map[string]string{"REZEPTE_LOG_FORMAT": "JSON"}, `REZEPTE_LOG_FORMAT must be text or json, got "JSON"`},
 		{map[string]string{"REZEPTE_LOCALE": "DE"}, `REZEPTE_LOCALE must be one of [en de], got "DE"`},
+		{map[string]string{"REZEPTE_FRAME_ANCESTORS": "self"},
+			`REZEPTE_FRAME_ANCESTORS: "self" is a host name to the browser; write the keyword quoted, 'self'`},
+		{map[string]string{"REZEPTE_FRAME_ANCESTORS": "https://ha.example.org None"},
+			`REZEPTE_FRAME_ANCESTORS: "None" is a host name to the browser; write the keyword quoted, 'none'`},
 		// A parse error wins over a bad format, as it did when the parser ran first.
 		{map[string]string{"REZEPTE_LOG_FORMAT": "xml", "REZEPTE_SECURE_COOKIES": "yes"},
 			`parse environment: env: parse error on field "SecureCookies" of type "bool": strconv.ParseBool: parsing "yes": invalid syntax`},

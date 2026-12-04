@@ -186,10 +186,26 @@ func PublicError(status int, detail string, errs ...error) error {
 // API exposes the huma API so feature packages can register operations.
 func (s *Server) API() huma.API { return s.api }
 
-// Handler returns the root handler with Origin check, request logging and
-// nosniff on every response.
+// Handler returns the root handler with Origin check, request logging,
+// nosniff and the configured frame-ancestors policy on every response.
 func (s *Server) Handler() http.Handler {
-	return s.logRequests(noSniff(checkOrigin(s.guardSpec(s.mux))))
+	return s.logRequests(noSniff(frameAncestors(s.cfg.FrameAncestors, checkOrigin(s.guardSpec(s.mux)))))
+}
+
+// frameAncestors sends Content-Security-Policy: frame-ancestors with sources
+// on every response, so only those pages may frame Rezepte. Empty sources
+// send nothing: framing stays open by default, since a Home Assistant panel
+// on the same site embeds Rezepte signed in. No X-Frame-Options: it knows no
+// list of origins, and browsers ignore it beside frame-ancestors anyway.
+func frameAncestors(sources string, next http.Handler) http.Handler {
+	if sources == "" {
+		return next
+	}
+	policy := "frame-ancestors " + sources
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", policy)
+		next.ServeHTTP(w, r)
+	})
 }
 
 // noSniff sets X-Content-Type-Options: nosniff on every response, so a
