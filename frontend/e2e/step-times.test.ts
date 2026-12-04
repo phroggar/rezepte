@@ -50,13 +50,13 @@ test('step times: accepts, leaves open and renders them', async ({ page }) => {
 	await expect(page.getByText('3 suggestions open')).toBeVisible();
 
 	// The caret inside a proposed time brings up its card (a tap, on a phone).
-	const card = await openWordCard(page, step1, '15 minutes', '5 minutes', 'Time "15 minutes"');
+	const card = await openWordCard(page, step1, '15 minutes', '5 minutes', 'Time “15 minutes”');
 	await expect(card).toContainText('15 min');
 	await card.getByRole('button', { name: 'Accept' }).click();
 	await expect(fifteen).toHaveClass('time-link');
 	await expect(card).toHaveCount(0);
 	await selectInStep(step1, 'Simmer', 'caret');
-	const stored = await openWordCard(page, step1, '15 minutes', '5 minutes', 'Time "15 minutes"');
+	const stored = await openWordCard(page, step1, '15 minutes', '5 minutes', 'Time “15 minutes”');
 	await expect(stored.getByRole('button', { name: 'Remove' })).toBeVisible();
 
 	// "Dismiss" only closes the card; the time stays proposed.
@@ -70,11 +70,11 @@ test('step times: accepts, leaves open and renders them', async ({ page }) => {
 			step2,
 			'20 to 25 minutes',
 			'0 to 25',
-			'Time "20 to 25 minutes"'
+			'Time “20 to 25 minutes”'
 		);
 		await range.evaluate((sheet) => sheet.setAttribute('data-kept', ''));
 	}
-	const tenCard = await openWordCard(page, step2, '10 min', '0 min', 'Time "10 min"');
+	const tenCard = await openWordCard(page, step2, '10 min', '0 min', 'Time “10 min”');
 	if (await phoneLayout(page)) await expect(tenCard).toHaveAttribute('data-kept', '');
 	await tenCard.getByRole('button', { name: 'Dismiss' }).click();
 	await expect(tenCard).toHaveCount(0);
@@ -121,7 +121,7 @@ test('step times: marks a duration by hand', async ({ page, browserName }) => {
 	const step3 = page.getByRole('textbox', { name: 'Step 3', exact: true });
 	await selectInStep(step3, '2 songs', 'word');
 	await page.getByRole('button', { name: 'Mark as time' }).click();
-	const popover = page.getByRole('dialog', { name: 'Time "2 songs"' });
+	const popover = page.getByRole('dialog', { name: 'Time “2 songs”' });
 	await expect(popover.getByRole('radio', { name: 'Minutes' })).toBeChecked();
 	await expect(popover.getByRole('radio', { name: 'Minutes' })).toBeFocused();
 	// Escape closes it and hands the caret back to the step.

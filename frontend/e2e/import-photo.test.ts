@@ -35,7 +35,7 @@ test('pages become numbered tiles, an unreadable one is refused', async ({ page,
 	const d = dialog(page);
 	await expect(d.getByRole('heading', { name: 'Scan recipe' })).toBeVisible();
 	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(2);
-	await expect(d.getByRole('alert')).toHaveText("We couldn't read one photo. Try another one.");
+	await expect(d.getByRole('alert')).toHaveText('We couldn’t read one photo. Try another one.');
 	await expect(d.getByText('Cover')).toBeVisible();
 
 	// Photo mode is the default, naming its model and where the photos go.
@@ -168,12 +168,12 @@ test('models that fail to load offer a retry, not the no-AI path', async ({ page
 	await openPhotoSide(page);
 	await pick(page, [page1]);
 	const d = dialog(page);
-	await expect(d.getByText("We couldn't load the AI models.")).toBeVisible();
+	await expect(d.getByText('We couldn’t load the AI models.')).toBeVisible();
 	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
 	// The text side says so too: its AI switch is missing for the same reason.
 	await d.getByRole('button', { name: 'Back to the photo choice' }).click();
 	await d.getByRole('radio', { name: 'Link or text' }).click();
-	await expect(d.getByText("We couldn't load the AI models.")).toBeVisible();
+	await expect(d.getByText('We couldn’t load the AI models.')).toBeVisible();
 	await d.getByRole('radio', { name: 'Photo' }).click();
 	await pick(page, [page1]);
 	await page.unroute('**/api/v1/settings');

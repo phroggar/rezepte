@@ -118,7 +118,7 @@ test('searches recipes and reaches the no-results state', async ({ page }) => {
 	// across a full run's recipes, now and then hold "zzz" themselves.
 	await search(page, 'qxjvw');
 	await expect(page.getByRole('heading', { name: 'Nothing found' })).toBeVisible();
-	await expect(page.getByText('No recipes found for "qxjvw".')).toBeVisible();
+	await expect(page.getByText('No recipes found for “qxjvw”.')).toBeVisible();
 });
 
 // German on purpose: the search spells every term both ways, with umlauts
@@ -651,7 +651,7 @@ test('deletes a recipe through the menu and the confirmation', async ({ page }) 
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 
 	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByText(`Really delete "Out it goes ${token}"?`)).toBeVisible();
+	await expect(dialog.getByText(`Really delete “Out it goes ${token}”?`)).toBeVisible();
 	await dialog.getByRole('button', { name: 'Delete' }).click();
 
 	await expect(page).toHaveURL('/');
@@ -1465,7 +1465,7 @@ test('accepts the matcher’s ingredient links and leaves the text as written', 
 	await expect(banner).toHaveCount(0);
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' })
+		page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' })
 	).toBeVisible();
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1513,7 +1513,7 @@ test('links the right one of two same-named ingredients with the @ picker', asyn
 	await expect(step).toHaveText('Alles verrühren. Saft dazugeben. Zucker', { useInnerText: true });
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Zucker · 50 g · Vanillesoße"' })
+		page.getByRole('button', { name: 'Remove link “Zucker · 50 g · Vanillesoße”' })
 	).toBeVisible();
 
 	// The pick is one undo step: the word and its link go together, and come back together.
@@ -1523,7 +1523,7 @@ test('links the right one of two same-named ingredients with the @ picker', asyn
 	await page.keyboard.press('ControlOrMeta+Shift+z');
 	await expect(step).toHaveText('Alles verrühren. Saft dazugeben. Zucker', { useInnerText: true });
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Zucker · 50 g · Vanillesoße"' })
+		page.getByRole('button', { name: 'Remove link “Zucker · 50 g · Vanillesoße”' })
 	).toBeVisible();
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1643,7 +1643,7 @@ test('points out a repeated name once its field is left, and stops a save over t
 	await expect(groupError).toHaveCount(0);
 
 	// The same name twice in one group is pointed out at both rows, and saves.
-	const hint = page.getByText("Duplicate – can't be linked");
+	const hint = page.getByText('Duplicate – can’t be linked');
 	await page.locator('input[id^="ingredient-name-"]').nth(1).fill('Zucker');
 	await expect(hint).toHaveCount(0);
 	await page.getByRole('textbox', { name: 'Title' }).click();
@@ -1705,7 +1705,7 @@ test('shows a link in a card at its word, and folds the list away', async ({ pag
 	const summary = page.getByRole('button', { name: '1 linked' });
 	await expect(summary).toHaveAttribute('aria-expanded', 'false');
 	const remove = page.getByRole('button', {
-		name: 'Remove link "Saft · 400 ml · Grütze"'
+		name: 'Remove link “Saft · 400 ml · Grütze”'
 	});
 	await expect(remove).toHaveCount(0);
 
@@ -1713,7 +1713,7 @@ test('shows a link in a card at its word, and folds the list away', async ({ pag
 	// what the word points at, and without the group - "Saft" is in one group
 	// only, so it would say nothing.
 	const step = page.getByRole('textbox', { name: 'Step 1', exact: true });
-	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	await expect(card).toContainText('Saft');
 	await expect(card).toContainText('400 ml');
 	await expect(card).not.toContainText('Grütze');
@@ -1749,7 +1749,7 @@ test('takes a proposal from the card at its word', async ({ page }) => {
 	await expect(page.getByRole('button', { name: '1 suggestion', exact: true })).toBeVisible();
 
 	const step = page.getByRole('textbox', { name: 'Step 1', exact: true });
-	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	// A phone's tap takes the keyboard away: the sheet needs the room.
 	if (await phoneLayout(page)) await expect(step).not.toBeFocused();
 	await card.getByRole('button', { name: 'Accept' }).click();
@@ -1758,7 +1758,7 @@ test('takes a proposal from the card at its word', async ({ page }) => {
 	await expect(marked).toHaveClass('ref-confirmed');
 	await expect(card).toHaveCount(0);
 	await selectInStep(step, 'aufkochen', 'caret');
-	const again = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const again = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	await expect(again.getByRole('button', { name: 'Change' })).toBeVisible();
 
 	const caretAt = () =>
@@ -1775,10 +1775,10 @@ test('takes a proposal from the card at its word', async ({ page }) => {
 		// A caret in the word opens nothing on a phone: only a tap does.
 		await selectInStep(step, 'aft', 'caret');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await expect(page.getByRole('group', { name: 'Link for "Saft"' })).toHaveCount(0);
+		await expect(page.getByRole('group', { name: 'Link for “Saft”' })).toHaveCount(0);
 		// The step stays bright under the dim and takes a tap, which closes the
 		// sheet and writes where it landed.
-		const third = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+		const third = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 		// The sheet scrolls the word into the room above it: a tap aimed
 		// before the scroll ends lands on the dim instead.
 		await expect
@@ -1841,9 +1841,9 @@ test('offers every group of a name that occurs in two, guessing from the sentenc
 	// Step 1's other ingredient comes from the sauce, so that is the guess and
 	// "Accept all" would take it; step 2 gives nothing away and waits.
 	await expect(page.getByText('2 suggestions open')).toBeVisible();
-	await expect(page.getByText('"Salz" in step 2 is waiting for your choice')).toBeVisible();
+	await expect(page.getByText('“Salz” in step 2 is waiting for your choice')).toBeVisible();
 
-	const card = await openWordCard(page, first, 'Salz', 'al', 'Link for "Salz"');
+	const card = await openWordCard(page, first, 'Salz', 'al', 'Link for “Salz”');
 	const options = card.getByRole('radio');
 	await expect(options).toHaveText([/Kapernsauce.*goes with Sahne/, /Klopse/]);
 	// The guess is picked already; a tap only picks, "Accept" links.
@@ -1895,7 +1895,7 @@ test('names ingredient and group in the choice, and explains a repeated word', a
 		page.getByRole('textbox', { name: 'Step 1', exact: true }),
 		'Salz',
 		'al',
-		'Link for "Salz"'
+		'Link for “Salz”'
 	);
 	await expect(card.getByText('2 options')).toBeVisible();
 	// They share the group, so the ingredient is what each row is titled by,
@@ -1907,13 +1907,13 @@ test('names ingredient and group in the choice, and explains a repeated word', a
 	const second = page.getByRole('textbox', { name: 'Step 2', exact: true });
 	await expect(second.locator('[data-ref-word="Quark"]')).toHaveClass('ref-suggestion');
 	await expect(second.locator('.ref-repeat')).toHaveText('Quark');
-	const repeat = 'Only the first "Quark" in a step is linked; the quantity shows there.';
+	const repeat = 'Only the first “Quark” in a step is linked; the quantity shows there.';
 	if (await phoneLayout(page)) {
 		// On a phone a tap on it opens the same note as a sheet, once the
 		// choice's sheet is closed by its handle.
 		await card.getByRole('button', { name: 'Close' }).click();
 		await second.locator('.ref-repeat').tap();
-		await expect(page.getByRole('dialog', { name: 'Link for "Quark"' })).toContainText(repeat);
+		await expect(page.getByRole('dialog', { name: 'Link for “Quark”' })).toContainText(repeat);
 		return;
 	}
 	await second.evaluate((field) => {
@@ -1929,7 +1929,7 @@ test('names ingredient and group in the choice, and explains a repeated word', a
 			.setTextSelection(at + 1)
 			.run();
 	});
-	await expect(page.getByRole('group', { name: 'Link for "Quark"' })).toContainText(repeat);
+	await expect(page.getByRole('group', { name: 'Link for “Quark”' })).toContainText(repeat);
 	// "Link word" there would quietly re-link the first one, so it says so instead.
 	await page.getByRole('button', { name: 'Link word' }).click();
 	await expect(page.getByRole('listbox', { name: 'Link ingredient' })).toHaveCount(0);
@@ -1961,14 +1961,14 @@ test('lists a choice with an accept per group, and says what a list button did',
 	await expect(list.getByRole('button', { name: /^Dismiss/ })).toHaveCount(0);
 	await expect(list.getByRole('button', { name: /^Accept/ })).toHaveCount(2);
 
-	await list.getByRole('button', { name: 'Accept "Salz · 1 Prise · Guss"' }).click();
+	await list.getByRole('button', { name: 'Accept “Salz · 1 Prise · Guss”' }).click();
 	await expect(
 		page.getByRole('status').filter({ hasText: 'Accepted: Salz · 1 Prise · Guss' })
 	).toHaveCount(1);
 	// The row went; focus did not fall to the page but stayed in the list,
 	// on the button now in its place - here the new link's.
 	await expect(
-		list.getByRole('button', { name: 'Remove link "Salz · 1 Prise · Guss"' })
+		list.getByRole('button', { name: 'Remove link “Salz · 1 Prise · Guss”' })
 	).toBeFocused();
 });
 
@@ -1988,7 +1988,7 @@ test('brings a link back when the edit that removed its word is undone', async (
 
 	await page.goto(`/recipes/${recipe.slug}/edit`);
 	const step = page.getByRole('textbox', { name: 'Step 1', exact: true });
-	const chip = page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' });
+	const chip = page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' });
 	await showLinks(page);
 	await expect(chip).toBeVisible();
 
@@ -2037,7 +2037,7 @@ test('ends a link with its word, and undoes link actions', async ({ page }) => {
 	// Accepting is an undo step of its own. The caret is put in the word
 	// rather than clicked there: clicks this quick on one spot would add up
 	// to a triple click, which selects the whole step.
-	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const card = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	await card.getByRole('button', { name: 'Accept', exact: true }).click();
 	await expect(saft).toHaveClass('ref-confirmed');
 	// Undo is the step's: back in it first, which a phone's sheet left.
@@ -2048,12 +2048,12 @@ test('ends a link with its word, and undoes link actions', async ({ page }) => {
 
 	// "Dismiss" only closes the card: the word stays proposed, as if the
 	// recipe were opened again, and the card is back once the caret returns.
-	const dismissed = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const dismissed = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	await dismissed.getByRole('button', { name: 'Dismiss', exact: true }).click();
 	await expect(dismissed).toHaveCount(0);
 	await expect(saft).toHaveClass('ref-suggestion');
 	await selectInStep(step, 'aufkochen', 'caret');
-	const back = await openWordCard(page, step, 'Saft', 'aft', 'Link for "Saft"');
+	const back = await openWordCard(page, step, 'Saft', 'aft', 'Link for “Saft”');
 	await expect(back.getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
 });
 
@@ -2108,7 +2108,7 @@ test('shows a link as broken once its ingredient is deleted', async ({ page }) =
 	await expect(marked).toHaveClass('ref-confirmed');
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Traubensaft · 400 ml · Grütze"' })
+		page.getByRole('button', { name: 'Remove link “Traubensaft · 400 ml · Grütze”' })
 	).toBeVisible();
 
 	// Deleting it is: there is no row left to read a name off, and the API
@@ -2167,7 +2167,7 @@ test('keeps the links when the unnamed group is finally given a name', async ({ 
 	await expect(marked).toHaveClass('ref-confirmed');
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' })
+		page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' })
 	).toBeVisible();
 
 	// The save has to go through - it used to come back a 422 saying the
@@ -2183,7 +2183,7 @@ test('keeps the links when the unnamed group is finally given a name', async ({ 
 	await expect(page.locator('[data-ref-word="Saft"]')).toHaveClass('ref-confirmed');
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' })
+		page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' })
 	).toBeVisible();
 });
 
@@ -2210,7 +2210,7 @@ test('links a word whose text differs from the ingredient’s name', async ({ pa
 	await page.getByRole('button', { name: 'Link word' }).click();
 	// The popup names the word it will link, so a selection that grew further
 	// than the author meant is visible before anything happens.
-	await expect(page.getByText('Ingredient for "Flüssigkeit"').first()).toBeVisible();
+	await expect(page.getByText('Ingredient for “Flüssigkeit”').first()).toBeVisible();
 
 	// The query field has the focus, so the whole link is one typed word and
 	// Enter - no pointer needed past opening it.
@@ -2221,7 +2221,7 @@ test('links a word whose text differs from the ingredient’s name', async ({ pa
 
 	await showLinks(page);
 	await expect(
-		page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' })
+		page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' })
 	).toBeVisible();
 	// The word is underlined as a confirmed link although the text says
 	// something else entirely, and the step's text is untouched.
@@ -2291,10 +2291,10 @@ test('keeps both step editors and their links after a drag', async ({ page }) =>
 	await expect(second.getByRole('textbox')).toHaveText('Saft aufkochen.');
 	await showLinks(page);
 	await expect(
-		first.getByRole('button', { name: 'Remove link "Zucker · 50 g · Vanillesoße"' })
+		first.getByRole('button', { name: 'Remove link “Zucker · 50 g · Vanillesoße”' })
 	).toBeVisible();
 	await expect(
-		second.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' })
+		second.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' })
 	).toBeVisible();
 
 	// Still a live editor rather than the corpse of one: typing has to reach
@@ -2330,7 +2330,7 @@ test('a dragged ingredient stays among the ingredients', async ({ page }) => {
 	await page.keyboard.press('Enter');
 
 	await expect(alert).toHaveText(
-		'Moving "Lemon". Use the arrow keys to move it within the list Ingredients.'
+		'Moving “Lemon”. Use the arrow keys to move it within the list Ingredients.'
 	);
 	// A zone the item may enter is made focusable for the drag.
 	await expect(steps).toHaveAttribute('tabindex', '-1');
@@ -3763,7 +3763,7 @@ test('removing a link clears the refusal it drew', async ({ page }) => {
 	const refusal = page.getByText('A link, time or photo in this step no longer matches its text');
 	await expect(refusal).toBeVisible();
 	await page.getByRole('button', { name: '1 linked' }).click();
-	await page.getByRole('button', { name: 'Remove link "Saft · 400 ml · Grütze"' }).click();
+	await page.getByRole('button', { name: 'Remove link “Saft · 400 ml · Grütze”' }).click();
 	await expect(refusal).toHaveCount(0);
 });
 

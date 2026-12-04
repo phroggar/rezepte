@@ -53,7 +53,7 @@ test('an admin creates, sees once and revokes an API token', async ({ page }) =>
 	await expect(row).toBeVisible();
 	await expect(page.getByText(raw, { exact: true })).toBeHidden();
 
-	await row.getByRole('button', { name: `Revoke the token "${name}"` }).click();
+	await row.getByRole('button', { name: `Revoke the token “${name}”` }).click();
 	// exact:true, scoped to the confirm dialog: the icon button just clicked
 	// carries an aria-label ('Revoke the token "..."') that also substring-
 	// matches a bare "Revoke" query.
@@ -156,7 +156,7 @@ test("an admin sees another admin's token only in the everyone view", async ({ p
 	// Own tokens by default: theirs is not in the list.
 	await expect(list.getByRole('heading', { name: theirs })).toHaveCount(0);
 
-	await list.getByRole('switch', { name: "Everyone's tokens" }).click();
+	await list.getByRole('switch', { name: 'Everyone’s tokens' }).click();
 	await expect(page).toHaveURL(/all=1/);
 	const tag = list
 		.getByRole('listitem')

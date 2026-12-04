@@ -178,7 +178,7 @@ test('a role change on the person page is undone from its toast', async ({ page 
 	await page.goto(`/settings/users/${username}`);
 
 	const head = card(page, username);
-	await head.getByRole('button', { name: `${username}'s role` }).click();
+	await head.getByRole('button', { name: `${username}’s role` }).click();
 	await page.getByRole('option', { name: 'Admin' }).click();
 	await expect(page.getByText(`${username} is now Admin`)).toBeVisible();
 	await expect(head.getByText(`Admin, signs in as ${username}`)).toBeVisible();
@@ -208,7 +208,7 @@ test('a role answer overtaken by a newer pick is dropped', async ({ page }) => {
 	await delayFirstPatch(page, user.id);
 
 	const head = card(page, username);
-	const role = head.getByRole('button', { name: `${username}'s role` });
+	const role = head.getByRole('button', { name: `${username}’s role` });
 	await role.click();
 	await page.getByRole('option', { name: 'Admin' }).click();
 	await role.click();
@@ -293,9 +293,9 @@ test('the owner resets a password from the person page', async ({ page }) => {
 
 	await expect(card(page, username).getByText(`Signs ${username} out everywhere`)).toBeVisible();
 	await card(page, username)
-		.getByRole('button', { name: `Reset ${username}'s password` })
+		.getByRole('button', { name: `Reset ${username}’s password` })
 		.click();
-	await expect(page.getByRole('dialog', { name: `Reset ${username}'s password` })).toBeVisible();
+	await expect(page.getByRole('dialog', { name: `Reset ${username}’s password` })).toBeVisible();
 });
 
 test('a reset gives an account without a password one on the person page', async ({ page }) => {
@@ -312,8 +312,8 @@ test('a reset gives an account without a password one on the person page', async
 	await expect(head.getByText('Not set up yet')).toBeVisible();
 	const dialog = await openDialog(
 		page,
-		head.getByRole('button', { name: `Reset ${username}'s password` }),
-		`Reset ${username}'s password`
+		head.getByRole('button', { name: `Reset ${username}’s password` }),
+		`Reset ${username}’s password`
 	);
 	await dialog.getByLabel('New password', { exact: true }).fill(devPassword(username));
 	await dialog.getByLabel('Repeat the new password').fill(devPassword(username));
@@ -357,10 +357,10 @@ test('a plain admin sees a member read-only in the head but manages the account'
 	await expect(head.getByRole('radiogroup')).toHaveCount(0);
 	await expect(head.getByText('Sage', { exact: true })).toBeVisible();
 	// The role is the owner's to change; this admin reads it.
-	await expect(head.getByRole('button', { name: `${member}'s role` })).toHaveCount(0);
+	await expect(head.getByRole('button', { name: `${member}’s role` })).toHaveCount(0);
 
-	await expect(head.getByRole('button', { name: `Change ${member}'s email` })).toBeVisible();
-	await expect(head.getByRole('button', { name: `Reset ${member}'s password` })).toBeVisible();
+	await expect(head.getByRole('button', { name: `Change ${member}’s email` })).toBeVisible();
+	await expect(head.getByRole('button', { name: `Reset ${member}’s password` })).toBeVisible();
 	await expect(head.getByRole('button', { name: `Create link for ${member}` })).toBeVisible();
 	await expect(head.getByRole('switch', { name: 'May share publicly' })).toBeVisible();
 	await expect(head.getByRole('button', { name: 'Delete account', exact: true })).toBeVisible();
@@ -393,7 +393,7 @@ test('the e-mail row on the person page shows no address and an unconfirmed one'
 
 	const head = card(page, username);
 	await expect(head.getByText('No address')).toBeVisible();
-	await head.getByRole('button', { name: `Change ${username}'s email` }).click();
+	await head.getByRole('button', { name: `Change ${username}’s email` }).click();
 	const dialog = page.getByRole('dialog', { name: 'Email address' });
 	await dialog.getByLabel('Email').fill(`${username}@example.com`);
 	// Mail is on or off on the shared instance, depending on which file ran first.

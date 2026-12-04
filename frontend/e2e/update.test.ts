@@ -32,7 +32,7 @@ test('owner sees the note and the band, × keeps the band', async ({ page, isMob
 	await expect(note(page)).toBeVisible();
 	await expect(note(page)).toContainText('1.5.0');
 	await expect(note(page)).toContainText('1.6.0');
-	await expect(page.getByRole('link', { name: "What's new" })).toHaveAttribute('href', CHANGELOG);
+	await expect(page.getByRole('link', { name: 'What’s new' })).toHaveAttribute('href', CHANGELOG);
 	await expect(page.getByRole('link', { name: 'Instructions' })).toHaveAttribute('href', GUIDE);
 
 	await page.getByRole('button', { name: 'Hide' }).click();

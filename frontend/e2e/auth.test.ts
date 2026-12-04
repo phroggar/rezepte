@@ -40,7 +40,7 @@ test('a sign-in towards a page that does not exist lands on its 404', async ({ p
 		await page.waitForTimeout(250 * (attempt + 1));
 	}
 	await expect(page).toHaveURL('/nope');
-	await expect(page.getByRole('heading', { name: "This page isn't in the book" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'This page isn’t in the book' })).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -57,7 +57,7 @@ test('an unreachable server shows the error page, and trying again recovers', as
 	}
 	await page.unroute('**/api/v1/auth/me');
 	await page.getByRole('button', { name: 'Try again' }).click();
-	await expect(page.getByRole('heading', { name: "This page isn't in the book" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'This page isn’t in the book' })).toBeVisible();
 	await page.getByRole('link', { name: 'Back to recipes' }).click();
 	await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0);
 	await expect(page).toHaveURL('/');

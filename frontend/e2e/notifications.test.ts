@@ -46,7 +46,7 @@ test('without an address the page says so and keeps the switches', async ({ page
 	// only the owner can set mail up.
 	mailEnabled = false;
 	await page.reload();
-	await expect(mail.getByText("Mail isn't set up on this instance")).toBeVisible();
+	await expect(mail.getByText('Mail isn’t set up on this instance')).toBeVisible();
 	await expect(mail.getByRole('link')).toHaveCount(0);
 });
 
@@ -90,12 +90,12 @@ test('the owner sets the daily new recipes hour, with mail and without', async (
 	}
 
 	// Without mail the digest still pushes, so the hour is there.
-	await expect(page.getByText("Mail isn't set up on this instance")).toBeVisible();
+	await expect(page.getByText('Mail isn’t set up on this instance')).toBeVisible();
 	await move('5:00 PM', '7:00 AM');
 	// With mail, the same hour; back to the default for the tests after this one.
 	mailEnabled = true;
 	await page.reload();
-	await expect(page.getByText("Mail isn't set up on this instance")).toHaveCount(0);
+	await expect(page.getByText('Mail isn’t set up on this instance')).toHaveCount(0);
 	await move('7:00 AM', '5:00 PM');
 
 	// A failed write snaps back.

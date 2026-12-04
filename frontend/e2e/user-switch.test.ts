@@ -29,10 +29,10 @@ async function expectCooking(page: Page, info: TestInfo, name: string) {
 async function openSwitch(page: Page, info: TestInfo) {
 	const menu = await openAccountMenu(page, isPhone(info));
 	const row = isPhone(info)
-		? menu.getByRole('link', { name: /Who's cooking\?/ })
-		: menu.getByRole('menuitem', { name: /Who's cooking\?/ });
+		? menu.getByRole('link', { name: /Who’s cooking\?/ })
+		: menu.getByRole('menuitem', { name: /Who’s cooking\?/ });
 	await row.click();
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 }
 
 const card = (page: Page, name: string) => page.getByTitle(name, { exact: true });
@@ -100,7 +100,7 @@ test('people on one device: add, switch, sign out, remove', async ({ page }, inf
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(card(page, mila)).toBeHidden();
 	await page.reload();
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 	await expect(card(page, mila)).toHaveCount(0);
 });
 

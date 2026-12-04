@@ -87,7 +87,7 @@ async function twoPeople(page: Page, testInfo: TestInfo) {
 	});
 	expect(res.ok()).toBe(true);
 	await page.goto('/switch');
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 	await expect(page.getByText('Cooking now')).toBeVisible();
 	// The cards fan out of a pile; the shot waits for the last one.
 	await expect(page.getByRole('link', { name: 'Add a person' })).toBeVisible();

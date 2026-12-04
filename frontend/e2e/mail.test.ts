@@ -249,7 +249,7 @@ test("an admin changes a member's address, sees the mail go out and sends it aga
 	await createUser(page, { username: admin, role: 'admin' });
 	await switchTo(page, admin);
 	await page.goto(`/settings/users/${member}`);
-	await page.getByRole('button', { name: `Change ${member}'s email` }).click();
+	await page.getByRole('button', { name: `Change ${member}’s email` }).click();
 	const dialog = page.getByRole('dialog', { name: 'Email address' });
 	const address = `${member}@example.com`;
 	await dialog.getByLabel('Email').fill(address);
@@ -390,7 +390,7 @@ test('the forgot page says when resetting by mail is not set up', async ({ page 
 		route.fulfill({ json: { available: false } })
 	);
 	await page.goto('/forgot-password');
-	await expect(page.getByText("Resetting by mail isn't set up here")).toBeVisible();
+	await expect(page.getByText('Resetting by mail isn’t set up here')).toBeVisible();
 	await expect(page.getByLabel('Username or email')).toHaveCount(0);
 });
 
@@ -473,7 +473,7 @@ test('an admin cannot save an address the service refuses', async ({ page }) => 
 	const member = `badaddr${uniqueToken()}`;
 	await createUser(page, { username: member, role: 'user' });
 	await page.goto(`/settings/users/${member}`);
-	await page.getByRole('button', { name: `Change ${member}'s email` }).click();
+	await page.getByRole('button', { name: `Change ${member}’s email` }).click();
 	const dialog = page.getByRole('dialog', { name: 'Email address' });
 	// The browser lets the double dot through; the service does not.
 	await dialog.getByLabel('Email').fill(`a..b@example.com`);

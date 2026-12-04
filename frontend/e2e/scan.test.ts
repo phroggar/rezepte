@@ -1206,7 +1206,7 @@ test('large and turned photos are scaled and set upright; a broken one is refuse
 		broken
 	]);
 	await expect(dialog(page).getByRole('alert')).toHaveText(
-		"We couldn't read one photo. Try another one."
+		'We couldn’t read one photo. Try another one.'
 	);
 	await dialog(page).getByRole('button', { name: 'Scan', exact: true }).click();
 	// Both pages are blank: text mode stops before the AI, so start in photo mode's stead.

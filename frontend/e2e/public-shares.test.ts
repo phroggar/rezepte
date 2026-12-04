@@ -1171,7 +1171,7 @@ test("admins see everyone's links and revoke all", async ({ page, browser }) => 
 		const shareToken = share.path.replace('/s/', '');
 
 		await page.goto('/settings/shares');
-		await page.getByRole('switch', { name: "Everyone's links" }).click();
+		await page.getByRole('switch', { name: 'Everyone’s links' }).click();
 
 		const list = page.getByRole('list', { name: 'Shared links' });
 		const row = list.getByRole('listitem').filter({ hasText: title });
@@ -1220,7 +1220,7 @@ test("an admin narrows everyone's links to one person", async ({ page, browser }
 		await page.goto('/settings/shares');
 		// The person filter belongs to the everyone view alone.
 		await expect(page.getByRole('heading', { name: 'Created by' })).toHaveCount(0);
-		await page.getByRole('switch', { name: "Everyone's links" }).click();
+		await page.getByRole('switch', { name: 'Everyone’s links' }).click();
 		await expect(page).toHaveURL('/settings/shares?all=1');
 
 		const list = page.getByRole('list', { name: 'Shared links' });
@@ -1234,7 +1234,7 @@ test("an admin narrows everyone's links to one person", async ({ page, browser }
 
 		// Both filters live in the URL, so a reload keeps them.
 		await page.reload();
-		await expect(page.getByRole('switch', { name: "Everyone's links" })).toBeChecked();
+		await expect(page.getByRole('switch', { name: 'Everyone’s links' })).toBeChecked();
 		await expect(list.getByRole('listitem').filter({ hasText: theirs })).toBeVisible();
 		await expect(list.getByRole('listitem').filter({ hasText: mine })).toHaveCount(0);
 
@@ -1243,7 +1243,7 @@ test("an admin narrows everyone's links to one person", async ({ page, browser }
 		await expect(page).toHaveURL('/settings/shares?all=1');
 		await expect(list.getByRole('listitem').filter({ hasText: mine })).toBeVisible();
 
-		await page.getByRole('switch', { name: "Everyone's links" }).click();
+		await page.getByRole('switch', { name: 'Everyone’s links' }).click();
 		await expect(page).toHaveURL('/settings/shares');
 		await expect(list.getByRole('listitem').filter({ hasText: theirs })).toHaveCount(0);
 	} finally {
@@ -1453,7 +1453,7 @@ test("withdrawing sharing pauses a member's links", async ({ page, browser }) =>
 		await expect(may).not.toBeChecked();
 
 		await page.goto('/settings/shares');
-		await page.getByRole('switch', { name: "Everyone's links" }).click();
+		await page.getByRole('switch', { name: 'Everyone’s links' }).click();
 		const shareRow = page
 			.getByRole('list', { name: 'Shared links' })
 			.getByRole('listitem')

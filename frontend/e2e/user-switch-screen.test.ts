@@ -70,10 +70,10 @@ async function openEntry(page: Page, isMobile: boolean) {
 			.click();
 		return page
 			.getByRole('dialog')
-			.getByRole('link', { name: /Who's cooking\?|Sign in another person/ });
+			.getByRole('link', { name: /Who’s cooking\?|Sign in another person/ });
 	}
 	await page.getByRole('button', { name: 'Account menu' }).click();
-	return page.getByRole('menuitem', { name: /Who's cooking\?|Sign in another person/ });
+	return page.getByRole('menuitem', { name: /Who’s cooking\?|Sign in another person/ });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -84,7 +84,7 @@ test.beforeEach(async ({ page }) => {
 test('lists the active person first, then the device, then "Add a person"', async ({ page }) => {
 	await mockDevice(page);
 	await page.goto('/switch');
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 	await expect(cards(page)).toHaveCount(4);
 	await expect(cards(page).nth(0)).toContainText('Cooking now');
 	await expect(cards(page).nth(1)).toContainText('Jo');
@@ -167,7 +167,7 @@ test('after a remove the focus moves to the next card, then to the heading', asy
 	await expect(page.getByRole('button', { name: `Remove ${LONG}` })).toBeFocused();
 	await page.keyboard.press('Enter');
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeFocused();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeFocused();
 });
 
 test('a session that ran out since the list loaded asks for the password', async ({ page }) => {
@@ -228,8 +228,8 @@ test('the way back from adding a person keeps the × going to the app', async ({
 	await (await openEntry(page, isMobile)).click();
 	await page.getByText('Add a person').click();
 	await expect(page).toHaveURL(/\/login\?add=1/);
-	await page.getByRole('link', { name: /Back to .Who's cooking\?./ }).click();
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await page.getByRole('link', { name: /Back to .Who’s cooking\?./ }).click();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 	await page.getByRole('button', { name: 'Close' }).click();
 	await expect(page).toHaveURL(/\/lists$/);
 });
@@ -249,7 +249,7 @@ test('the close × folds the cards away and goes back once', async ({ page, isMo
 	// A double tap during the exit must not go back twice.
 	await page.getByRole('button', { name: 'Close' }).dblclick();
 	await expect(page).toHaveURL(/\/lists$/);
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeHidden();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeHidden();
 	// Settled half a second after the first back, with that one only.
 	await expect
 		.poll(() =>
@@ -266,7 +266,7 @@ test("the × after the add mode's way back still returns to the app", async ({ p
 	await page.goto('/lists');
 	await page.goto('/switch');
 	await page.getByText('Add a person').click();
-	await page.getByRole('link', { name: /Back to .Who's cooking\?./ }).click();
+	await page.getByRole('link', { name: /Back to .Who’s cooking\?./ }).click();
 	await page.getByRole('button', { name: 'Close' }).click();
 	await page.waitForURL((url) => url.pathname === '/lists');
 });
@@ -277,7 +277,7 @@ test('the entry row names the other people, and offers adding when there are non
 }) => {
 	await mockDevice(page);
 	let row = await openEntry(page, isMobile);
-	await expect(row).toContainText("Who's cooking?");
+	await expect(row).toContainText('Who’s cooking?');
 	await expect(row.getByText('J', { exact: true })).toBeVisible();
 
 	await page.reload();
@@ -300,7 +300,7 @@ test('the add mode of the login page prefills the name and goes back to the pick
 	} else {
 		await expect(page.getByLabel('Password')).toBeFocused();
 	}
-	await expect(page.getByRole('link', { name: /Back to .Who's cooking\?./ })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: /Back to .Who’s cooking\?./ })).toHaveAttribute(
 		'href',
 		'/switch'
 	);
@@ -342,7 +342,7 @@ test('a 401 mid-use goes to the picker and back to the page after the switch', a
 	await expect(page).not.toHaveURL(/\/switch/);
 	await link.click();
 	await expect(page).toHaveURL(/\/switch\?next=%2Flists$/);
-	await expect(page.getByRole('heading', { name: "Who's cooking?" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Who’s cooking?' })).toBeVisible();
 	// Nobody is active here, so there is no × that would bounce straight back.
 	await expect(page.getByRole('button', { name: 'Close' })).toHaveCount(0);
 

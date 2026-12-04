@@ -151,7 +151,7 @@ func TestResetMessage(t *testing.T) {
 	if got, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); got != "A new password for Rezepte" {
 		t.Errorf("Subject = %q", got)
 	}
-	for _, want := range []string{"mila", "https://r.example.org/welcome#tok", "valid for 1 hour", "Wasn't you?"} {
+	for _, want := range []string{"mila", "https://r.example.org/welcome#tok", "valid for 1 hour", "Wasn’t you?"} {
 		if !strings.Contains(p["text/plain"], want) {
 			t.Errorf("plain lacks %q: %q", want, p["text/plain"])
 		}

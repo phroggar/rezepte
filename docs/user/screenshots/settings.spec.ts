@@ -157,7 +157,7 @@ test('users', async ({ page }, testInfo) => {
 test('person', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
 	await page.goto('/settings/users/jonas');
-	await expect(page.getByRole('button', { name: "jonas's role" })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'jonas’s role' })).toBeVisible();
 	await shot(page, 'person');
 });
 
