@@ -8,7 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
-	"github.com/s-frei/rezepte/service/internal/problem"
+	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 const changelogBase = "https://getrezepte.app/changelog/v"
@@ -38,11 +38,10 @@ func Register(api huma.API, svc *Service) {
 		Summary:     "Get whether a newer Rezepte release exists",
 		Tags:        []string{"settings"},
 		Security:    auth.SessionSecurity,
-		Errors:      []int{403},
+		Errors:      []int{401, 403},
 	}, func(ctx context.Context, _ *struct{}) (*statusOutput, error) {
-		u, ok := auth.UserFrom(ctx)
-		if !ok || !u.Role.IsSuperadmin() {
-			return nil, problem.Coded(http.StatusForbidden, problem.RoleRequired, "superadmin role required")
+		if _, err := auth.RequireRole(ctx, user.RoleSuperadmin); err != nil {
+			return nil, err
 		}
 		st := svc.Status()
 		out := &statusOutput{Body: statusBody{Current: st.Current, State: st.State}}

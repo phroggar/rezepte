@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -67,6 +68,30 @@ func TestUpdateStatusOwnerOnly(t *testing.T) {
 	want := `"latest":{"version":"1.6.0","publishedAt":"2026-11-01T10:00:00Z","changelogUrl":"https://getrezepte.app/changelog/v1.6.0/"}`
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"available"`) || !strings.Contains(rec.Body.String(), `"current":"1.5.0"`) || !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("owner: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Without a session the answer is 401, as for every operation, and the
+// contract says so; only a signed-in member who is not the owner gets 403.
+func TestUpdateStatusWithoutSessionIs401(t *testing.T) {
+	h := newHandler(t, release("v1.6.0", false, false))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/settings/update", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil))
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]any `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.Paths["/api/v1/settings/update"]["get"].Responses["401"]; !ok {
+		t.Fatal("get-update-status does not declare 401")
 	}
 }
 
