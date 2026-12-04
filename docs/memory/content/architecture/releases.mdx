@@ -25,7 +25,7 @@ A `workflow_dispatch` run has no git tag to translate, so the `type=semver` patt
 
 ### The image build
 
-The image is built twice, and only the first time for real. `image-build` runs `docker/metadata-action`, rejects a dispatch from a tag, and builds both platforms with `push: false` into the `gha` build cache; `image` then runs the same build with `push: true` and the tags, labels and version `image-build` passed on as job outputs, and every layer comes from the cache. The build arguments of both runs must match — `REZEPTE_VERSION` is one of them — or the Go stage misses the cache and the push waits for a full build.
+The image is built twice, and only the first time for real. `image-build` runs `docker/metadata-action`, rejects a dispatch from a tag, and builds both platforms with `push: false` into the `gha` build cache; `image` then runs the same build with `push: true` and the tags, labels and version `image-build` passed on as job outputs, and every layer comes from the cache. The build arguments of both runs must match — `REZEPTE_VERSION` is one of them — or the Go stage misses the cache and the push waits for a full build. Both use the cache scope `release`, apart from the default scope of `ci.yml`'s `docker` job, so a push to `main` during a release cannot overwrite the cache between the build and the push.
 
 The build covers `linux/amd64` and `linux/arm64` from one Dockerfile without emulation. The two build stages pin to `$BUILDPLATFORM` and the Go build takes its target from `ARG TARGETARCH`, which works because `modernc.org/sqlite` is pure Go and the build is already `CGO_ENABLED=0`. The frontend stage is platform independent and BuildKit runs it once for both.
 

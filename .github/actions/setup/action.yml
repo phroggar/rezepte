@@ -1,5 +1,5 @@
 name: "Set up the toolchain"
-description: "Install the mise tools, restore the Go and Bun caches and run mise run setup. Runs after actions/checkout, which brings this action along."
+description: "Install the mise tools, restore the Go and Bun caches and run mise run setup:deps: no gate opens a browser, and the e2e job's container image carries the browsers. Runs after actions/checkout, which brings this action along."
 
 inputs:
   cache-key:
@@ -27,4 +27,4 @@ runs:
 
     - name: "Install dependencies"
       shell: bash
-      run: mise run setup
+      run: mise run setup:deps

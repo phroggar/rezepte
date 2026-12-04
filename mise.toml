@@ -54,8 +54,13 @@ RZP_AI_MODEL = "gemma4:e4b"
 RZP_AI_NAME  = "Gemma"
 
 [tasks.setup]
-description = "Install all dependencies"
-depends = ["//frontend:install", "//docs/memory:install", "//docs/user:install"]
+description = "Install all dependencies and the Playwright browsers"
+depends = ["setup:deps", "//frontend:install"]
+
+# CI's jobs: no gate opens a browser, and the e2e job's container carries them.
+[tasks."setup:deps"]
+description = "Install all dependencies without the Playwright browsers"
+depends = ["//frontend:install:deps", "//docs/memory:install", "//docs/user:install"]
 run = ["git lfs install --local", "cd service && go mod download"]
 
 [tasks.dev]

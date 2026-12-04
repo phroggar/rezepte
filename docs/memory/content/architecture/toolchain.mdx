@@ -11,7 +11,7 @@ The root `mise.toml` is the monorepo root (`monorepo_root = true`) and names its
 
 | Task | What it pulls in |
 |---|---|
-| `mise run setup` | installs every package's dependencies plus the Playwright browser, installs the Git LFS hooks, then `go mod download` |
+| `mise run setup` | `setup:deps` plus the Playwright browsers; `setup:deps` installs every package's dependencies and the Git LFS hooks, then runs `go mod download`, and is what CI runs |
 | `mise run dev` | `//service:dev` (watchexec restarts the API on `.go` changes) and `//frontend:dev` |
 | `mise run check` | the gate before every commit: `test:release` (`bun test` over the release tooling and the two guards in `mise/lib/guards`), `playwright:image:check` (the e2e job's Playwright container matches the installed `@playwright/test`), `docker:compose:check` (validates `docker-compose.yaml` and `docker-compose.test.yaml`; skipped out loud where `docker compose` is missing) and the four package `check` tasks: `//service:check`, `//frontend:check`, `//docs/memory:check`, `//docs/user:check`; plus `commits:check` (every commit from `develop` to `HEAD` against [Commits](/conventions/commits): type, title length, no tool trailers, `!` with a `Breaking:` line; merges, reverts, `fixup!`, `squash!` and `amend!` skipped; a no-op on `develop`, without a `develop` ref and in a shallow clone, so in CI) and `spelling:check` (American spelling over the tracked files, [Language](/conventions/language)) |
 | `mise run build` | `//service:build`, which depends on `//frontend:build` — the SPA lands in `service/internal/web/dist` and is embedded |
@@ -51,7 +51,7 @@ Git LFS holds the generated originals: the demo photos under `assets/demo-photos
 
 **Node is deliberately not pinned.** Every JavaScript tool here - Next, Vite, svelte-check, ESLint, Prettier, Playwright - ships a `#!/usr/bin/env node` shebang, but Bun puts its own `node` shim in front of them, so the whole build, lint, test and docs-export chain runs on Bun alone and a pinned Node would only be a download CI repeats per job. The Svelte MCP server in `.mcp.json` runs through `bunx` for the same reason. Re-add Node only for a tool that actually breaks under the shim, and say in this paragraph which one.
 
-CI installs the same pinned tools through `jdx/mise-action`, runs `mise run setup` in every job and splits the gate across runners ([GitHub Actions](/conventions/github-actions)). A green `mise run check` locally does not guarantee a green CI gate: CI also regenerates the API reference and fails on any uncommitted diff ([Documentation sites](/architecture/docs)), and runs `mise run e2e`, neither of which `check` does. [Releases](/architecture/releases) owns the workflow a version tag runs.
+CI installs the same pinned tools through `jdx/mise-action`, runs `mise run setup:deps` in every job (no gate opens a browser, and the e2e job's image carries them) and splits the gate across runners ([GitHub Actions](/conventions/github-actions)). A green `mise run check` locally does not guarantee a green CI gate: CI also regenerates the API reference and fails on any uncommitted diff ([Documentation sites](/architecture/docs)), and runs `mise run e2e`, neither of which `check` does. [Releases](/architecture/releases) owns the workflow a version tag runs.
 
 ## Typst inside the binary
 

@@ -90,8 +90,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             REZEPTE_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=release
+          cache-to: type=gha,mode=max,scope=release
 
   image:
     runs-on: ubuntu-26.04
@@ -125,7 +125,7 @@ jobs:
           annotations: ${{ needs.image-build.outputs.annotations }}
           build-args: |
             REZEPTE_VERSION=${{ needs.image-build.outputs.version }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=release
           # Attached to the index as attestations, where Trivy, Grype and
           # `docker buildx imagetools inspect` look for them. The image SBOM
           # sees the Go modules in the binary; the frontend packages are in
