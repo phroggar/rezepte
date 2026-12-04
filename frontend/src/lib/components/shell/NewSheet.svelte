@@ -60,7 +60,7 @@
 
 <!-- The phone's "+": the ways to something new where you are: writing,
      importing or scanning a recipe, or a list. -->
-<BottomSheet bind:open closeLabel={m.common_close()} onCloseAutoFocus={closeFocus}>
+<BottomSheet bind:open onCloseAutoFocus={closeFocus}>
 	<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
 		<Dialog.Title class="font-display text-heading font-medium"
 			>{lists ? m.lists_new() : m.new_sheet_title()}</Dialog.Title

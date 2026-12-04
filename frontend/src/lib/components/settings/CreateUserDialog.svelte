@@ -1,5 +1,4 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { untrack } from 'svelte';
 	import { Dialog, RadioGroup } from 'bits-ui';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -14,7 +13,7 @@
 		type AssignableRole
 	} from '#lib/api/users.js';
 	import { session } from '#lib/auth.svelte.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import MailNotice from '#lib/components/settings/MailNotice.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
@@ -182,12 +181,12 @@
      profile has - and what they may do and how they get in on the right,
      where the password fields grow when that mode is picked. On a phone
      the two stack in that order. -->
-<BaseDialog bind:open wide>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{m.users_create_title()}
 	</Dialog.Title>
 	<Dialog.Description class="sr-only">{m.users_create_description()}</Dialog.Description>
-	<form onsubmit={submit} class="mt-5 space-y-4">
+	<div class="mt-5 space-y-4">
 		<div class="grid gap-x-6 gap-y-8 md:grid-cols-2">
 			<div class="space-y-4">
 				{@render section(m.users_create_section_person())}
@@ -327,18 +326,26 @@
 				address={email.trim()}
 			/>
 		{/if}
-		<DialogActions
-			class="pt-2"
-			problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
-		>
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving} aria-describedby={mails ? 'new-user-notice' : undefined}>
-				{!mails
-					? m.users_create_submit()
-					: mode === 'link'
-						? m.users_create_submit_and_send()
-						: m.users_create_submit_and_mail()}
-			</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving} aria-describedby={mails ? 'new-user-notice' : undefined}>
+		{!mails
+			? m.users_create_submit()
+			: mode === 'link'
+				? m.users_create_submit_and_send()
+				: m.users_create_submit_and_mail()}
+	</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open
+	onsubmit={submit}
+	wide
+	actions="mt-4 pt-2"
+	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
+	{body}
+	{footer}
+/>

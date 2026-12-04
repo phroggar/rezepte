@@ -1,10 +1,9 @@
 <script lang="ts">
-	import DialogActions from './DialogActions.svelte';
 	import { Dialog } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import BaseDialog from './BaseDialog.svelte';
 	import Button from './Button.svelte';
+	import ResponsiveDialog from './ResponsiveDialog.svelte';
 
 	let {
 		open = $bindable(false),
@@ -33,14 +32,18 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{title}</Dialog.Title>
 	<Dialog.Description class="mt-2 text-body text-text-muted">{text}</Dialog.Description>
 	{@render children?.()}
-	<DialogActions class="mt-6">
-		<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
-		<Button variant={destructive ? 'destructive' : 'primary'} onclick={confirm}>
-			{confirmLabel}
-		</Button>
-	</DialogActions>
-</BaseDialog>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
+	<Button variant={destructive ? 'destructive' : 'primary'} onclick={confirm}>
+		{confirmLabel}
+	</Button>
+{/snippet}
+
+<!-- A sheet on the phone, the small centered dialog from `md`. -->
+<ResponsiveDialog bind:open actions="mt-6" {body} {footer} />

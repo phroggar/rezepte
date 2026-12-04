@@ -1,10 +1,9 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import { updateUser, type PersonEntry } from '#lib/api/users.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -78,14 +77,14 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{m.users_reset_title({ username: user?.username ?? '' })}
 	</Dialog.Title>
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.users_reset_description()}
 	</Dialog.Description>
-	<form onsubmit={submit} class="mt-5 space-y-4">
+	<div class="mt-5 space-y-4">
 		<NewPasswordFields
 			id="reset-password"
 			bind:password
@@ -93,9 +92,12 @@
 			form={v}
 			userInputs={[user?.username ?? '', user?.displayName ?? '']}
 		/>
-		<DialogActions class="pt-2">
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving}>{m.users_reset_submit()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving}>{m.users_reset_submit()}</Button>
+{/snippet}
+
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />

@@ -726,7 +726,7 @@
 
 {#if narrow.current}
 	<!-- As tall as a sheet goes: the stage takes what the rest leaves. -->
-	<BottomSheet bind:open={guarded.get, guarded.set} closeLabel={m.common_close()} fill>
+	<BottomSheet bind:open={guarded.get, guarded.set} fill>
 		<div data-sheet-body class="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-4">
 			{@render head()}
 			<div class="mt-3.5 flex max-h-[380px] min-h-[190px] flex-1 basis-0">

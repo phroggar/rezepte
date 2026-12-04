@@ -148,4 +148,4 @@
 	</Button>
 {/snippet}
 
-<ResponsiveDialog bind:open closeLabel={m.common_close()} {body} {footer} />
+<ResponsiveDialog bind:open {body} {footer} />

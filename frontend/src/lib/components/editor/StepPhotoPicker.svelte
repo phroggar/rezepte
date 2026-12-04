@@ -189,7 +189,6 @@
 {#if phone}
 	<BottomSheet
 		bind:open
-		closeLabel={m.common_close()}
 		{spotlight}
 		onOpenAutoFocus={(event) => {
 			focusChosen(event);

@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import Copy from '@lucide/svelte/icons/copy';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import { saveAiModel, type AiKind, type AiModel, type AiModelInput } from '#lib/api/ai.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
@@ -195,12 +194,12 @@
 	{/if}
 {/snippet}
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{title}</Dialog.Title>
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.settings_ai_dialog_hint()}
 	</Dialog.Description>
-	<form onsubmit={save} class="mt-5 space-y-6">
+	<div class="mt-5 space-y-6">
 		<!-- What, then how: the model and the name members see, then the
 		     connection it is reached by. Headed like the settings groups. -->
 		<div role="group" aria-labelledby="{uid}-model" class="space-y-4">
@@ -322,12 +321,19 @@
 				bind:result
 			/>
 		</div>
-		<DialogActions
-			class="border-t border-border pt-4"
-			problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
-		>
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving}>{m.common_save()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open
+	onsubmit={save}
+	actions="mt-6 border-t border-border pt-4"
+	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
+	{body}
+	{footer}
+/>

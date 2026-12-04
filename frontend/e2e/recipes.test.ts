@@ -642,7 +642,7 @@ test('edits a recipe from the detail page', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: renamed })).toBeVisible();
 });
 
-test('deletes a recipe through the menu and the confirmation', async ({ page }) => {
+test('deletes a recipe through the menu and the confirmation', async ({ page, isMobile }) => {
 	const token = uniqueToken();
 	const recipe = await createRecipe(page, { ...loadFixture(5), title: `Out it goes ${token}` });
 
@@ -652,7 +652,25 @@ test('deletes a recipe through the menu and the confirmation', async ({ page }) 
 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText(`Really delete “Out it goes ${token}”?`)).toBeVisible();
-	await dialog.getByRole('button', { name: 'Delete' }).click();
+	const confirm = dialog.getByRole('button', { name: 'Delete' });
+	if (isMobile) {
+		// A confirm is a bottom sheet on the phone, as every other dialog,
+		// and the sheet itself holds the focus.
+		await expect(dialog.locator('[data-sheet-body]')).toBeVisible();
+		// Polled: the sheet flies in from below.
+		await expect
+			.poll(async () => {
+				const box = await dialog.boundingBox();
+				return Math.round(box!.y + box!.height);
+			})
+			.toBe(page.viewportSize()!.height);
+		await expect(dialog).toBeFocused();
+	} else {
+		await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	}
+	// Enter never confirms unasked: the confirm button is not where focus starts.
+	await expect(confirm).not.toBeFocused();
+	await confirm.click();
 
 	await expect(page).toHaveURL('/');
 	await search(page, token);

@@ -9,10 +9,9 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { iconCircle } from '#lib/components/ui/IconButton.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import CalendarFeedDialog from './CalendarFeedDialog.svelte';
@@ -89,6 +88,13 @@
 			saving = false;
 		}
 	}
+
+	// The name is what the dialog is for: its field takes the focus on the
+	// phone's sheet too, which would otherwise focus itself.
+	function focusName(event: Event) {
+		event.preventDefault();
+		document.getElementById('rename-plan-name')?.focus();
+	}
 </script>
 
 <DropdownMenu.Root>
@@ -138,9 +144,9 @@
 
 <CalendarFeedDialog bind:open={calendarOpen} />
 
-<BaseDialog bind:open={renameOpen}>
+{#snippet renameBody()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.plan_rename()}</Dialog.Title>
-	<form onsubmit={rename} class="mt-4 space-y-5">
+	<div class="mt-4">
 		<Input
 			id="rename-plan-name"
 			label={m.plan_name_label()}
@@ -150,12 +156,22 @@
 			oninput={() => v.input('name')}
 			bind:value={draft}
 		/>
-		<DialogActions>
-			<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving} disabled={!draft.trim()}>{m.common_save()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet renameFooter()}
+	<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving} disabled={!draft.trim()}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open={renameOpen}
+	onsubmit={rename}
+	onOpenAutoFocus={focusName}
+	actions="mt-5"
+	body={renameBody}
+	footer={renameFooter}
+/>
 
 <ConfirmDialog
 	bind:open={confirmOpen}

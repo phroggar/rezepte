@@ -48,7 +48,7 @@
 	`bg-background` track needs to show.
 -->
 {#if user}
-	<BottomSheet bind:open closeLabel={m.common_close()}>
+	<BottomSheet bind:open>
 		<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-5 pb-8">
 			<div class="-mx-1 rounded-xl bg-surface p-4">
 				<div class="flex items-center gap-4">

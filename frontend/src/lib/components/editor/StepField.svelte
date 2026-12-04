@@ -1776,7 +1776,6 @@
 	{#if phone.value}
 		<BottomSheet
 			bind:open={() => sheet !== null, (open) => !open && closeSheet()}
-			closeLabel={m.common_close()}
 			spotlight={editor?.view.dom ?? null}
 			onOpenAutoFocus={(event) => {
 				// The sheet itself, so its title is read and no ring lights up on the handle.

@@ -46,4 +46,4 @@
 	<Button onclick={() => (open = false)} class="grow md:grow-0">{m.item_sheet_done()}</Button>
 {/snippet}
 
-<ResponsiveDialog bind:open closeLabel={m.item_sheet_done()} {body} {footer} />
+<ResponsiveDialog bind:open {body} {footer} />

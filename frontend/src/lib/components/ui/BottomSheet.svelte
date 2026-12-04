@@ -91,6 +91,7 @@
 <script lang="ts">
 	import { closeOnBack } from '#lib/ui/close-on-back.svelte.js';
 	import { countWhileOpen, keepForToasts } from '#lib/ui/open-dialogs.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import { Dialog } from 'bits-ui';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
@@ -105,7 +106,7 @@
 	// The caller renders the title and the scrolling body inside it.
 	let {
 		open = $bindable(false),
-		closeLabel,
+		closeLabel = m.common_close(),
 		onOpenAutoFocus,
 		onCloseAutoFocus,
 		onInteractOutside,
@@ -115,8 +116,12 @@
 		children
 	}: {
 		open?: boolean;
-		/** Accessible name of the handle, which closes the sheet. */
-		closeLabel: string;
+		/**
+		 * Accessible name of the handle, which closes the sheet: Close unless
+		 * a more specific Close fits. Never the footer's Cancel or Done, or two
+		 * buttons share a name.
+		 */
+		closeLabel?: string;
 		/** Where focus goes once the sheet has opened; the sheet itself unless prevented and moved. */
 		onOpenAutoFocus?: (event: Event) => void;
 		/** Forwarded to Bits UI: where focus goes once the sheet has closed. */

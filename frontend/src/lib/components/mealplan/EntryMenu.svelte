@@ -11,9 +11,8 @@
 	import { goto } from '$app/navigation';
 	import type { PlanEntry } from '#lib/api/mealplan.js';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { recipeHref } from '#lib/mealplan/entries.js';
 	import { getToList } from '#lib/mealplan/to-list.js';
 	import { listEntryHref } from '#lib/shopping/href.js';
@@ -134,7 +133,7 @@
 	</MenuContent>
 </DropdownMenu.Root>
 
-<BaseDialog bind:open={servingsOpen}>
+{#snippet servingsBody()}
 	<Dialog.Title class="font-display text-heading font-medium"
 		>{m.plan_entry_servings()}</Dialog.Title
 	>
@@ -142,8 +141,16 @@
 	<div class="mt-5 flex justify-center">
 		<ServingsStepper value={servings} onchange={(next) => (servings = next)} />
 	</div>
-	<DialogActions class="mt-6">
-		<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
-		<Button onclick={save}>{m.common_save()}</Button>
-	</DialogActions>
-</BaseDialog>
+{/snippet}
+
+{#snippet servingsFooter()}
+	<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
+	<Button onclick={save}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open={servingsOpen}
+	actions="mt-6"
+	body={servingsBody}
+	footer={servingsFooter}
+/>

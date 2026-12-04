@@ -112,10 +112,4 @@
 	</ul>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	closeLabel={m.common_cancel()}
-	bodyClass="pb-6"
-	{onCloseAutoFocus}
-	{body}
-/>
+<ResponsiveDialog bind:open bodyClass="pb-6" {onCloseAutoFocus} {body} />

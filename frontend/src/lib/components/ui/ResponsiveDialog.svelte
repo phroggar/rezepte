@@ -11,9 +11,11 @@
 	// the computer the footer is the `DialogActions` row under a hairline.
 	// Given `children` instead, the caller lays out both itself and reads
 	// `narrow` to tell which it is in.
+	// Given `actions`, the footer is a `DialogActions` row on both: buttons
+	// that share the sheet's row, and on the computer placed by `actions`
+	// instead of the hairline, so a form's buttons follow its fields.
 	let {
 		open = $bindable(false),
-		closeLabel,
 		onsubmit,
 		onOpenAutoFocus,
 		onCloseAutoFocus,
@@ -23,13 +25,13 @@
 		tall = false,
 		top = false,
 		wide = false,
+		actions,
+		problems,
 		body,
 		footer,
 		children
 	}: {
 		open?: boolean;
-		/** Accessible name of the sheet's handle. */
-		closeLabel: string;
 		/** Makes body and footer one form. */
 		onsubmit?: (event: SubmitEvent) => void;
 		/** Where focus goes once it has opened. */
@@ -47,6 +49,10 @@
 		top?: boolean;
 		/** The computer's dialog 720px wide, or 960px for `'stage'` (`BaseDialog`'s `wide`). */
 		wide?: boolean | 'stage';
+		/** The footer as `DialogActions` on both layouts, with this class on the computer. */
+		actions?: string;
+		/** `DialogActions`' problem bar, with `actions`. */
+		problems?: { count: number; onnext: () => void };
 		body?: Snippet;
 		footer?: Snippet;
 		children?: Snippet;
@@ -57,7 +63,11 @@
 	<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-5 {bodyClass}">
 		{@render body?.()}
 	</div>
-	{#if footer}
+	{#if footer && actions !== undefined}
+		<DialogActions class="border-t border-border px-5 pt-3.5 pb-5" {problems}>
+			{@render footer()}
+		</DialogActions>
+	{:else if footer}
 		<div class="border-t border-border pb-5 {footerClass}">{@render footer()}</div>
 	{/if}
 {/snippet}
@@ -65,7 +75,9 @@
 {#snippet dialog()}
 	{@render body?.()}
 	{#if footer}
-		<DialogActions class="mt-6 border-t border-border pt-4">{@render footer()}</DialogActions>
+		<DialogActions class={actions ?? 'mt-6 border-t border-border pt-4'} {problems}>
+			{@render footer()}
+		</DialogActions>
 	{/if}
 {/snippet}
 
@@ -80,7 +92,7 @@
 {/snippet}
 
 {#if narrow.current}
-	<BottomSheet bind:open {closeLabel} {onOpenAutoFocus} {onCloseAutoFocus} {fill} {tall}>
+	<BottomSheet bind:open {onOpenAutoFocus} {onCloseAutoFocus} {fill} {tall}>
 		{@render laidOut(sheet, 'flex min-h-0 flex-1 flex-col')}
 	</BottomSheet>
 {:else}

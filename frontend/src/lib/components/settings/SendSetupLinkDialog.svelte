@@ -1,9 +1,8 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import MailQuestionMark from '@lucide/svelte/icons/mail-question-mark';
 	import { Dialog, RadioGroup } from 'bits-ui';
 	import { ApiError } from '#lib/api/client.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -77,14 +76,14 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{m.setup_link_dialog_title({ name: displayName })}
 	</Dialog.Title>
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.setup_link_send_hint()}
 	</Dialog.Description>
-	<form class="mt-5" onsubmit={submit}>
+	<div class="mt-5">
 		<!-- Add account's sign-in group, with the address inside the mail
 		     option while it is picked: a field cannot sit in the radio button
 		     itself, so it follows it on the same tint. -->
@@ -119,16 +118,25 @@
 			{/if}
 			{@render option('self', m.setup_link_choice_self())}
 		</RadioGroup.Root>
-		<DialogActions class="mt-6 border-t border-border pt-4">
-			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
-				{m.common_cancel()}
-			</Button>
-			<Button type="submit" {busy} disabled={mode === 'mail' && !address.trim()}>
-				{mode === 'mail' ? m.setup_link_send() : m.setup_link_show()}
-			</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+		{m.common_cancel()}
+	</Button>
+	<Button type="submit" {busy} disabled={mode === 'mail' && !address.trim()}>
+		{mode === 'mail' ? m.setup_link_send() : m.setup_link_show()}
+	</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open
+	onsubmit={submit}
+	actions="mt-6 border-t border-border pt-4"
+	{body}
+	{footer}
+/>
 
 {#snippet option(value: 'mail' | 'self', label: string)}
 	<RadioGroup.Item

@@ -60,10 +60,4 @@
 	</DialogActions>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	closeLabel={m.common_cancel()}
-	onCloseAutoFocus={closeFocus}
-	bodyClass="pb-8"
-	{body}
-/>
+<ResponsiveDialog bind:open onCloseAutoFocus={closeFocus} bodyClass="pb-8" {body} />

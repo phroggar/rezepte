@@ -518,7 +518,7 @@
 {#if narrow.current}
 	<!-- As tall as the page needs, never taller: the sheet holds no dead
 	     space under a landscape page. The grip and a tap outside cancel. -->
-	<BottomSheet bind:open closeLabel={m.common_close()} tall>
+	<BottomSheet bind:open tall>
 		<div data-sheet-body class="flex min-h-0 flex-1 flex-col px-5 pb-4">
 			{@render head()}
 			{@render stageBox(

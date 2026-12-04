@@ -1,11 +1,10 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog } from 'bits-ui';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import type { MailWindow } from '#lib/api/auth.js';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import MailNotice from '#lib/components/settings/MailNotice.svelte';
@@ -104,14 +103,14 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium"
 		>{m.profile_email_title()}</Dialog.Title
 	>
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.settings_profile_email_hint()}
 	</Dialog.Description>
-	<form onsubmit={submit} class="mt-5 space-y-4">
+	<div class="mt-5 space-y-4">
 		<div class="space-y-1.5">
 			<Input
 				id="{uid}-email"
@@ -135,11 +134,14 @@
 		{:else if notice === 'mail-off'}
 			<MailNotice id="{uid}-notice" text={m.email_notice_mail_off()} />
 		{/if}
-		<DialogActions class="pt-2">
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving} aria-describedby={notice ? `${uid}-notice` : undefined}>
-				{notice === 'send' ? m.email_save_and_send() : m.common_save()}
-			</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving} aria-describedby={notice ? `${uid}-notice` : undefined}>
+		{notice === 'send' ? m.email_save_and_send() : m.common_save()}
+	</Button>
+{/snippet}
+
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />

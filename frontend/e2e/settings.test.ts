@@ -977,9 +977,14 @@ test('the add-account dialog fits a short phone screen and scrolls', async ({ pa
 			return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
 		});
 	await expect.poll(() => shown(dialog.getByRole('heading', { name: 'Add account' }))).toBe(true);
-	const box = await dialog.boundingBox();
-	expect(box!.y).toBeGreaterThanOrEqual(0);
-	expect(box!.y + box!.height).toBeLessThanOrEqual(560);
+	// Polled: at this width it is a bottom sheet, flying in from below.
+	await expect.poll(async () => (await dialog.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+	await expect
+		.poll(async () => {
+			const box = (await dialog.boundingBox())!;
+			return box.y + box.height;
+		})
+		.toBeLessThanOrEqual(560);
 
 	const submit = dialog.getByRole('button', { name: 'Add', exact: true });
 	await submit.scrollIntoViewIfNeeded();

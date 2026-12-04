@@ -1,10 +1,9 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import { saveSignInSettings, type SignInConfig, type SignInSettings } from '#lib/api/oidc.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
@@ -158,14 +157,14 @@
 
 <!-- The provider on the left, the client Rezepte is registered as on the
      right; on a phone the two sections stack in that order. -->
-<BaseDialog bind:open wide>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium"
 		>{m.settings_sign_in_dialog_title()}</Dialog.Title
 	>
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.settings_sign_in_dialog_hint()}
 	</Dialog.Description>
-	<form onsubmit={submit} class="mt-5 space-y-4">
+	<div class="mt-5 space-y-4">
 		<div class="grid gap-x-6 gap-y-8 md:grid-cols-2">
 			<div class="space-y-4">
 				{@render section(m.settings_sign_in_section_provider())}
@@ -219,15 +218,23 @@
 				/>
 			</div>
 		</div>
-		<DialogActions
-			class="border-t border-border pt-4"
-			problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
-		>
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving}>{m.common_save()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open
+	onsubmit={submit}
+	wide
+	actions="mt-4 border-t border-border pt-4"
+	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
+	{body}
+	{footer}
+/>
 
 <ConfirmDialog
 	bind:open={switchOpen}

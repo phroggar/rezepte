@@ -212,11 +212,7 @@
 	}
 </script>
 
-<ResponsiveDialog
-	bind:open
-	closeLabel={m.common_cancel()}
-	onOpenAutoFocus={focusField('list-import-field')}
->
+<ResponsiveDialog bind:open onOpenAutoFocus={focusField('list-import-field')}>
 	<PasteForm
 		bind:value={text}
 		onsubmit={submit}

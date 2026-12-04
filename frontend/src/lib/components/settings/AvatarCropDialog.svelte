@@ -1,8 +1,7 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog, Slider } from 'bits-ui';
 	import { SvelteMap } from 'svelte/reactivity';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -132,7 +131,7 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.avatar_crop_title()}</Dialog.Title>
 	<Dialog.Description id="{uid}-help" class="mt-1 text-caption text-text-muted">
 		{m.avatar_crop_description()}
@@ -192,8 +191,11 @@
 			/>
 		</span>
 	</Slider.Root>
-	<DialogActions class="pt-5">
-		<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-		<Button onclick={confirm} {busy} disabled={!natural}>{m.common_save()}</Button>
-	</DialogActions>
-</BaseDialog>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button onclick={confirm} {busy} disabled={!natural}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog bind:open actions="pt-5" {body} {footer} />

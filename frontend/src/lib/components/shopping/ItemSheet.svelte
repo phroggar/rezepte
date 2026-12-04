@@ -204,4 +204,4 @@
 	>
 {/snippet}
 
-<ResponsiveDialog bind:open closeLabel={m.item_sheet_done()} {body} {footer} />
+<ResponsiveDialog bind:open {body} {footer} />

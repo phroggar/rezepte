@@ -1961,6 +1961,8 @@ test('the owner renames and deletes a plan', async ({ page }) => {
 	]);
 	await page.getByRole('menuitem', { name: 'Rename' }).click();
 	const rename = page.getByRole('dialog', { name: 'Rename' });
+	// The field takes the focus, on the phone's sheet as on the computer.
+	await expect(rename.getByLabel('Name')).toBeFocused();
 	await rename.getByLabel('Name').fill(`${name} 2`);
 	await rename.getByRole('button', { name: 'Save' }).click();
 	await expect(planTitle(page)).toHaveText(`${name} 2`);
@@ -2801,6 +2803,17 @@ test('creates and replaces the calendar link', async ({ page }) => {
 	await expect(dialog.getByRole('textbox')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Make a new link' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Make a new link?' });
+	await expect(confirm).toBeVisible();
+	// The confirmation's dim covers the dialog below it: its buttons take no
+	// tap, the sheet's on the phone included.
+	const covered = () =>
+		dialog.getByRole('button', { name: 'End subscription' }).evaluate((button) => {
+			const box = button.getBoundingClientRect();
+			return !button.contains(
+				document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+			);
+		});
+	await expect.poll(covered).toBe(true);
 	await confirm.getByRole('button', { name: 'Make a new link' }).click();
 	const second = await dialog.getByRole('textbox', { name: 'Your calendar link' }).inputValue();
 	expect(second).not.toBe(first);

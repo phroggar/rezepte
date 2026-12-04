@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { iconCircle } from '#lib/components/ui/IconButton.svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import ListPlus from '@lucide/svelte/icons/list-plus';
@@ -11,10 +10,10 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { refuseOn, type Refuse } from '#lib/shopping/fail.js';
 	import { check } from '#lib/validation/check.js';
@@ -83,6 +82,13 @@
 			saving = false;
 		}
 	}
+
+	// The name is what the dialog is for: its field takes the focus on the
+	// phone's sheet too, which would otherwise focus itself.
+	function focusName(event: Event) {
+		event.preventDefault();
+		document.getElementById('rename-list-name')?.focus();
+	}
 </script>
 
 <DropdownMenu.Root>
@@ -127,9 +133,9 @@
 	</MenuContent>
 </DropdownMenu.Root>
 
-<BaseDialog bind:open={renameOpen}>
+{#snippet renameBody()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.list_rename()}</Dialog.Title>
-	<form onsubmit={rename} class="mt-4 space-y-5">
+	<div class="mt-4">
 		<Input
 			id="rename-list-name"
 			label={m.lists_new_name_label()}
@@ -139,12 +145,22 @@
 			oninput={() => v.input('name')}
 			bind:value={draft}
 		/>
-		<DialogActions>
-			<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving} disabled={!draft.trim()}>{m.common_save()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet renameFooter()}
+	<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving} disabled={!draft.trim()}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open={renameOpen}
+	onsubmit={rename}
+	onOpenAutoFocus={focusName}
+	actions="mt-5"
+	body={renameBody}
+	footer={renameFooter}
+/>
 
 <ConfirmDialog
 	bind:open={deleteOpen}

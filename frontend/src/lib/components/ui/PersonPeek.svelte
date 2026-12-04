@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
-	import { m } from '#lib/paraglide/messages.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import BottomSheet from './BottomSheet.svelte';
 
@@ -48,7 +47,7 @@
 	<button type="button" aria-label={label} onclick={() => (open = true)} class={className}>
 		{@render trigger()}
 	</button>
-	<BottomSheet bind:open closeLabel={m.common_close()}>
+	<BottomSheet bind:open>
 		<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-5 pb-8">{@render card(true)}</div>
 	</BottomSheet>
 {:else}

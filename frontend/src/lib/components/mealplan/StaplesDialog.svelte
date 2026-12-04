@@ -488,7 +488,6 @@
 
 <ResponsiveDialog
 	bind:open
-	closeLabel={m.common_close()}
 	fill={held}
 	top
 	{body}

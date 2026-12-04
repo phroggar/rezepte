@@ -256,10 +256,4 @@
 	<Button onclick={primary} busy={sending} class={narrow.current ? 'grow' : ''}>{action}</Button>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	closeLabel={m.list_share_done()}
-	footerClass="flex justify-end px-5 pt-3.5"
-	{body}
-	{footer}
-/>
+<ResponsiveDialog bind:open footerClass="flex justify-end px-5 pt-3.5" {body} {footer} />

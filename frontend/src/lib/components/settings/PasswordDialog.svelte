@@ -4,9 +4,8 @@
 	import { changePassword } from '#lib/api/auth.js';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import { session } from '#lib/auth.svelte.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -92,54 +91,59 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{hadPassword ? m.settings_password_title() : m.settings_password_set_title()}
 	</Dialog.Title>
 	<Dialog.Description class="sr-only">
 		{hadPassword ? m.settings_password_title() : m.settings_password_set_hint()}
 	</Dialog.Description>
-	<div class="mt-5">
-		<form onsubmit={submit} class="space-y-4">
-			<!-- Tells a password manager which account the new password belongs to;
+	<div class="mt-5 space-y-4">
+		<!-- Tells a password manager which account the new password belongs to;
 			     without it the change is saved as a second, nameless entry. -->
-			<input
-				type="text"
-				name="username"
-				autocomplete="username"
-				value={session.user?.username ?? ''}
-				readonly
-				hidden
+		<input
+			type="text"
+			name="username"
+			autocomplete="username"
+			value={session.user?.username ?? ''}
+			readonly
+			hidden
+		/>
+		{#if hasPassword}
+			<Input
+				id="current-password"
+				label={m.settings_password_current()}
+				type="password"
+				autocomplete="current-password"
+				bind:value={current}
+				oninput={() => v.input('current')}
+				problem={v.problem('current')}
 			/>
-			{#if hasPassword}
-				<Input
-					id="current-password"
-					label={m.settings_password_current()}
-					type="password"
-					autocomplete="current-password"
-					bind:value={current}
-					oninput={() => v.input('current')}
-					problem={v.problem('current')}
-				/>
-			{:else}
-				<p class="text-caption text-text-muted">{m.settings_password_set_hint()}</p>
-			{/if}
-			<NewPasswordFields
-				id="new-password"
-				bind:password={next}
-				bind:repeat
-				form={v}
-				userInputs={[session.user?.username ?? '', session.user?.displayName ?? '']}
-			/>
-			<!-- The dialog's title already names the password, and a longer label
-			     would wrap beside the cancel button on a phone. -->
-			<DialogActions
-				class="pt-2"
-				problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
-			>
-				<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-				<Button type="submit" busy={saving}>{m.common_save()}</Button>
-			</DialogActions>
-		</form>
+		{:else}
+			<p class="text-caption text-text-muted">{m.settings_password_set_hint()}</p>
+		{/if}
+		<NewPasswordFields
+			id="new-password"
+			bind:password={next}
+			bind:repeat
+			form={v}
+			userInputs={[session.user?.username ?? '', session.user?.displayName ?? '']}
+		/>
 	</div>
-</BaseDialog>
+{/snippet}
+
+{#snippet footer()}
+	<!-- The dialog's title already names the password, and a longer label
+	     would wrap beside the cancel button on a phone. -->
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open
+	onsubmit={submit}
+	actions="mt-4 pt-2"
+	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
+	{body}
+	{footer}
+/>

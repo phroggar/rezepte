@@ -256,7 +256,7 @@
 {/snippet}
 
 {#if phone.current}
-	<BottomSheet bind:open tall closeLabel={m.share_sheet_close()}>
+	<BottomSheet bind:open tall>
 		<Dialog.Title class="sr-only">{m.share_sheet_title()}</Dialog.Title>
 		<div class="px-5 pb-1">{@render switcher()}</div>
 		<!-- Both tabs are laid out in one cell, the other one invisible, so the

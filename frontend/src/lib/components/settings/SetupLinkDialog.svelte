@@ -5,7 +5,7 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import { copyText } from '#lib/clipboard.js';
 	import { setupLinkUrl, type SetupLinkInfo } from '#lib/api/users.js';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/recipe/format.js';
@@ -38,7 +38,7 @@
      block with its own copy button. Unlike that dialog the link is not shown
      once only - it stays valid until used, revoked or replaced - so this
      stays dismissible (Escape, outside click), where the token reveal is not. -->
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{m.setup_link_dialog_title({ name: displayName })}
 	</Dialog.Title>
@@ -107,4 +107,6 @@
 			{m.setup_link_dialog_expiry({ date: expiry })}
 		</p>
 	{/if}
-</BaseDialog>
+{/snippet}
+
+<ResponsiveDialog bind:open bodyClass="pb-8" {body} />

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { iconCircle } from '#lib/components/ui/IconButton.svelte';
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -12,7 +11,7 @@
 	import { resolve } from '$app/paths';
 	import type { ShoppingEntry } from '#lib/api/shopping.js';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -68,7 +67,7 @@
 	</MenuContent>
 </DropdownMenu.Root>
 
-<BaseDialog bind:open={servingsOpen}>
+{#snippet servingsBody()}
 	<Dialog.Title class="font-display text-heading font-medium"
 		>{m.list_entry_servings()}</Dialog.Title
 	>
@@ -76,8 +75,16 @@
 	<div class="mt-5 flex justify-center">
 		<ServingsStepper value={servings} onchange={(next) => (servings = next)} />
 	</div>
-	<DialogActions class="mt-6">
-		<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
-		<Button onclick={save}>{m.common_save()}</Button>
-	</DialogActions>
-</BaseDialog>
+{/snippet}
+
+{#snippet servingsFooter()}
+	<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
+	<Button onclick={save}>{m.common_save()}</Button>
+{/snippet}
+
+<ResponsiveDialog
+	bind:open={servingsOpen}
+	actions="mt-6"
+	body={servingsBody}
+	footer={servingsFooter}
+/>

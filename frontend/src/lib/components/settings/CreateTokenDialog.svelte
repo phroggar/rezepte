@@ -1,5 +1,4 @@
 <script lang="ts">
-	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
@@ -10,7 +9,7 @@
 		type TokenScope
 	} from '#lib/api/tokens.js';
 	import AccessLadder from '#lib/components/ui/AccessLadder.svelte';
-	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
+	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
@@ -151,12 +150,12 @@
 	}
 </script>
 
-<BaseDialog bind:open>
+{#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">
 		{m.tokens_create_title()}
 	</Dialog.Title>
 	<Dialog.Description class="sr-only">{m.tokens_create_description()}</Dialog.Description>
-	<form onsubmit={submit} class="mt-5 space-y-4">
+	<div class="mt-5 space-y-4">
 		<Input
 			id="new-token-name"
 			label={m.tokens_field_name()}
@@ -229,9 +228,12 @@
 				class="w-full bg-surface-elevated"
 			/>
 		</div>
-		<DialogActions class="pt-2">
-			<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-			<Button type="submit" busy={saving}>{m.tokens_create_submit()}</Button>
-		</DialogActions>
-	</form>
-</BaseDialog>
+	</div>
+{/snippet}
+
+{#snippet footer()}
+	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button type="submit" busy={saving}>{m.tokens_create_submit()}</Button>
+{/snippet}
+
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />

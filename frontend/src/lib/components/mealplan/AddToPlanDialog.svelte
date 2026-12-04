@@ -645,7 +645,6 @@
 <ResponsiveDialog
 	bind:open
 	{wide}
-	closeLabel={m.common_cancel()}
 	onsubmit={submit}
 	footerClass="flex gap-2 px-4 pt-3.5 min-[340px]:px-5"
 	{body}

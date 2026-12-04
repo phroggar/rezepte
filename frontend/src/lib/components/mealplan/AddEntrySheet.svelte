@@ -353,12 +353,4 @@
 	</div>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	closeLabel={m.common_cancel()}
-	onOpenAutoFocus={focusField}
-	bodyClass="pb-6"
-	fill={held}
-	top
-	{body}
-/>
+<ResponsiveDialog bind:open onOpenAutoFocus={focusField} bodyClass="pb-6" fill={held} top {body} />
