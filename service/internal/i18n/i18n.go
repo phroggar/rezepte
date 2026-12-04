@@ -106,3 +106,30 @@ func Catalogs(fsys fs.FS) map[string]map[string]string {
 	}
 	return out
 }
+
+// Filter keeps the string entries of a frontend catalog whose key keep
+// accepts: the copy a service package embeds out of messages/<locale>.json.
+func Filter(raw []byte, keep func(key string) bool) (map[string]string, error) {
+	var all map[string]any
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, fmt.Errorf("parse catalog: %w", err)
+	}
+	out := map[string]string{}
+	for k, v := range all {
+		if s, ok := v.(string); ok && keep(k) {
+			out[k] = s
+		}
+	}
+	return out, nil
+}
+
+// Lookup returns key in locale from catalogs (as Catalogs reads them),
+// falling back to the base locale for a locale or key the catalog lacks;
+// ok is false when the base catalog lacks it too.
+func Lookup(catalogs map[string]map[string]string, locale, key string) (string, bool) {
+	if s, ok := catalogs[locale][key]; ok {
+		return s, true
+	}
+	s, ok := catalogs[BaseLocale()][key]
+	return s, ok
+}

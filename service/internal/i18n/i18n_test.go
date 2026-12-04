@@ -59,3 +59,27 @@ func TestEveryLocaleHasACatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterKeepsAcceptedStrings(t *testing.T) {
+	got, err := Filter([]byte(`{"$schema":"x","mail_a":"A","mail_b":{"n":1},"ui":"U"}`), func(k string) bool { return k != "ui" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["mail_a"] != "A" || got["$schema"] != "x" {
+		t.Fatalf("Filter = %v", got)
+	}
+}
+
+func TestLookupFallsBackToTheBaseLocale(t *testing.T) {
+	catalogs := map[string]map[string]string{BaseLocale(): {"k": "base", "only": "base only"}, "de": {"k": "de"}}
+	for _, tc := range []struct{ locale, key, want string }{
+		{"de", "k", "de"}, {"de", "only", "base only"}, {"xx", "k", "base"},
+	} {
+		if got, ok := Lookup(catalogs, tc.locale, tc.key); !ok || got != tc.want {
+			t.Errorf("Lookup(%s, %s) = %q, %v; want %q", tc.locale, tc.key, got, ok, tc.want)
+		}
+	}
+	if _, ok := Lookup(catalogs, "de", "missing"); ok {
+		t.Error("Lookup found a key no catalog has")
+	}
+}

@@ -104,7 +104,7 @@ Rezepte sends mail through an SMTP server the owner names, in the environment or
 
 ### The copy
 
-**The copy is generated.** Mail strings are `mail_*` keys in `frontend/messages/en.json` and `de.json`, because UI copy lives only there; the prefix is reserved for what the templates read, and the settings page's own copy about mail is `settings_mail_*`. `go:embed` cannot reach outside the Go module, so `mise run //service:generate` copies those keys to `service/internal/mail/messages` with `service/internal/mail/copymessages`, and the copies are committed. Both the generator and `TestMessagesMatchFrontend` pick the keys with `mail.FilterCatalog`; the test compares them with the catalogs, so a stale copy fails `mise run check`; the copies are never edited by hand.
+**The copy is generated.** Mail strings are `mail_*` keys in `frontend/messages/en.json` and `de.json`, because UI copy lives only there; the prefix is reserved for what the templates read, and the settings page's own copy about mail is `settings_mail_*`. `go:embed` cannot reach outside the Go module, so `mise run //service:generate` copies those keys to `service/internal/mail/messages` with `service/internal/mail/copymessages`, and the copies are committed. Both the generator and `TestMessagesMatchFrontend` pick the keys with `mail.FilterCatalog`, the prefix test over `i18n.Filter`; the test compares them with the catalogs, so a stale copy fails `mise run check`; the copies are never edited by hand. `mail.Text` reads a key through `i18n.Lookup`, which falls back to the base locale.
 
 ### Setup links
 

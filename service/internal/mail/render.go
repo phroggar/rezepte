@@ -7,7 +7,6 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	htmltemplate "html/template"
@@ -118,17 +117,7 @@ func command(s string) htmltemplate.HTML {
 // FilterCatalog keeps the mail_* keys of a frontend catalog: the copy the
 // templates read. UI copy about mail is named settings_mail_* to stay out.
 func FilterCatalog(raw []byte) (map[string]string, error) {
-	var all map[string]any
-	if err := json.Unmarshal(raw, &all); err != nil {
-		return nil, fmt.Errorf("parse catalog: %w", err)
-	}
-	out := map[string]string{}
-	for k, v := range all {
-		if s, ok := v.(string); ok && strings.HasPrefix(k, "mail_") {
-			out[k] = s
-		}
-	}
-	return out, nil
+	return i18n.Filter(raw, func(k string) bool { return strings.HasPrefix(k, "mail_") })
 }
 
 // Text returns key in locale with {placeholders} filled, falling back to the
@@ -136,11 +125,9 @@ func FilterCatalog(raw []byte) (map[string]string, error) {
 // lacks too is an error, never an empty line in a mail. The placeholders are
 // filled in one pass, so a value holding "{title}" stays as typed.
 func Text(locale user.Locale, key string, args map[string]string) (string, error) {
-	s, ok := catalogs[string(locale)][key]
+	s, ok := i18n.Lookup(catalogs, string(locale), key)
 	if !ok {
-		if s, ok = catalogs[string(user.BaseLocale)][key]; !ok {
-			return "", fmt.Errorf("mail copy %q missing", key)
-		}
+		return "", fmt.Errorf("mail copy %q missing", key)
 	}
 	pairs := make([]string, 0, 2*len(args))
 	for k, v := range args {
