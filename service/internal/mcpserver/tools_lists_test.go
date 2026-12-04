@@ -121,8 +121,11 @@ func TestAddShoppingItemsParses(t *testing.T) {
 		}
 	}
 	res := call(t, cs, "add_shopping_items", map[string]any{"listId": l.ID, "items": []string{"Eier", " "}})
-	if !res.IsError || !strings.Contains(text(res), "1 of 2") {
+	if !res.IsError || !strings.Contains(text(res), "line 2") || !strings.Contains(text(res), "nothing was added") {
 		t.Fatalf("blank line: %q", text(res))
+	}
+	if after, _ := e.lists.Get(t.Context(), e.owner.ID, l.ID); len(after.Items) != 2 {
+		t.Fatalf("a failed call added items: %+v", after.Items)
 	}
 }
 

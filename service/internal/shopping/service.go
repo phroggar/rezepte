@@ -630,9 +630,24 @@ func (s *Service) RemoveEntry(ctx context.Context, userID, listID, entryID strin
 	})
 }
 
-// AddFree adds one item typed as text such as "2 l Milch".
-func (s *Service) AddFree(ctx context.Context, userID, listID, text string) (List, error) {
-	return s.AddItem(ctx, userID, listID, text, nil, nil)
+// AddFree adds items typed as text such as "2 l Milch", one per line, in
+// one transaction: a line that fails adds none of them.
+func (s *Service) AddFree(ctx context.Context, userID, listID string, lines ...string) (List, error) {
+	items := make([]recipe.Ingredient, len(lines))
+	for i, text := range lines {
+		text, err := Clean("text", text, 200)
+		if err != nil {
+			return List{}, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		items[i] = ParseFree(text)
+	}
+	return s.mutate(ctx, userID, listID, func(q *sqlc.Queries) error {
+		pos, err := q.MaxShoppingItemPosition(ctx, listID)
+		if err != nil {
+			return fmt.Errorf("max item position: %w", err)
+		}
+		return insertFree(ctx, q, listID, userID, pos, s.stamp(), items)
+	})
 }
 
 // AddItem adds one item from text parsed as AddFree does; a given quantity or

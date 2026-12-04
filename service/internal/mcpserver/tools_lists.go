@@ -146,18 +146,15 @@ func addRecipeToShoppingList(s *mcp.Server, c caller) {
 func addShoppingItems(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_shopping_items",
-		Description: "Add free items to a shopping list, one line each as typed in the app, e.g. \"2 l Milch\" or \"Brot\". 1 to 50 lines, checked up front; a line that fails midway leaves the earlier ones added, and the error says how many. Items with the same nameKey merge into one row in the app.",
+		Description: "Add free items to a shopping list, one line each as typed in the app, e.g. \"2 l Milch\" or \"Brot\". 1 to 50 lines, all or nothing: a line that fails adds none, and the error names it. Items with the same nameKey merge into one row in the app.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addItemsIn) (*mcp.CallToolResult, any, error) {
 		if n := len(in.Items); n < 1 || n > maxShoppingLines {
 			return nil, nil, fmt.Errorf("pass 1 to %d items, got %d; nothing was added", maxShoppingLines, n)
 		}
-		var l shopping.List
-		for i, text := range in.Items {
-			var err error
-			if l, err = c.lists.AddFree(ctx, c.user.ID, in.ListID, text); err != nil {
-				return nil, nil, fmt.Errorf("item %d: %w; %d of %d lines were added", i+1, shoppingError(ctx, err), i, len(in.Items))
-			}
+		l, err := c.lists.AddFree(ctx, c.user.ID, in.ListID, in.Items...)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%w; nothing was added", shoppingError(ctx, err))
 		}
 		return nil, l, nil
 	})

@@ -24,7 +24,7 @@ An AI assistant reaches the recipe collection over the Model Context Protocol: s
 | `get_shopping_list` | `lists:read` | items scaled, departments set |
 | `create_shopping_list` | `lists:write` | |
 | `add_recipe_to_shopping_list` | `lists:write` | `servings` defaults to the recipe's own, `ingredients` to all |
-| `add_shopping_items` | `lists:write` | only the line count is checked up front; a line failing midway leaves the earlier ones added, and the error names how many went in |
+| `add_shopping_items` | `lists:write` | all or nothing in one transaction (`shopping.Service.AddFree`): a bad line adds none, and the error names it |
 | `check_shopping_items` | `lists:write` | item ids from `get_shopping_list` |
 | `remove_shopping_items` | `lists:write` | |
 | `delete_shopping_list` | `lists:write` | `Service.Delete`: only the list's creator, anyone else gets "shopping list not found" ([why no delete scope](/features/api-tokens#scopes-and-the-raw-value)) |
