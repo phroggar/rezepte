@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { formatQuantityFor, formatScaled, roundScaled, scaleQuantity } from './scale';
 
@@ -10,69 +11,45 @@ vi.mock('#lib/paraglide/runtime.js', () => ({
 	experimentalStaticLocale: undefined
 }));
 
+// The rows the service's Go port (service/internal/shopping/scale.go) is
+// tested against too, so the two cannot drift apart.
+const vectors: {
+	round: { quantity: number; want: number }[];
+	scale: { quantity: number; from: number; to: number; want: number }[];
+	scaled: { quantity: number; from: number; to: number; want: number }[];
+} = JSON.parse(
+	readFileSync(
+		new URL('../../../../service/internal/shopping/testdata/scale.json', import.meta.url),
+		'utf8'
+	)
+);
+
 describe('scaleQuantity', () => {
-	it.each([
-		[200, 4, 8, 400],
-		[200, 4, 6, 300],
-		[3, 4, 1, 0.75],
-		[0.5, 4, 2, 0.25],
-		[150, 4, 3, 112.5]
-	])('scales %d from %d to %d servings', (quantity, from, to, expected) => {
-		expect(scaleQuantity(quantity, from, to)).toBeCloseTo(expected, 10);
-	});
+	it.each(vectors.scale)(
+		'scales $quantity from $from to $to servings',
+		({ quantity, from, to, want }) => {
+			expect(scaleQuantity(quantity, from, to)).toBeCloseTo(want, 10);
+		}
+	);
+});
 
-	it('returns the stored value untouched when nothing changes', () => {
-		// No multiplication at all, so no floating-point drift on the baseline.
-		expect(scaleQuantity(1.33, 3, 3)).toBe(1.33);
-	});
-
-	it('returns the stored value for a non-positive base or target', () => {
-		expect(scaleQuantity(200, 0, 8)).toBe(200);
-		expect(scaleQuantity(200, 4, 0)).toBe(200);
-	});
+describe('scaled, as a list reads an item', () => {
+	// The stored value as typed at the base servings, rounded once they change.
+	it.each(vectors.scaled)(
+		'$quantity from $from to $to servings is $want',
+		({ quantity, from, to, want }) => {
+			const got = from === to ? quantity : roundScaled(scaleQuantity(quantity, from, to));
+			expect(got).toBeCloseTo(want, 10);
+		}
+	);
 });
 
 describe('roundScaled', () => {
-	it.each([
-		// below 1: snap within 0.04 to 0, ¼, ⅓, ½, ⅔, ¾, 1 - else one decimal
-		[0.24, 0.25],
-		// Exactly 0.04 away from ¼ - binary error must not push it out of the window.
-		[0.29, 0.25],
-		[0.3, 1 / 3],
-		[0.5, 0.5],
-		[0.66, 2 / 3],
-		[0.74, 0.75],
-		[0.97, 1],
-		[0.4, 0.4],
-		[0.17, 0.2],
-		[0.12, 0.1],
-		[0.04, 0],
-		// 1 to 10: thirds within 0.04 snap first, everything else to the nearest quarter
-		[1.1, 1],
-		[1.15, 1.25],
-		[1.33, 1 + 1 / 3],
-		[1.66, 1 + 2 / 3],
-		[2.6, 2.5],
-		[2.9, 3],
-		[7.375, 7.5],
-		[9.99, 10],
-		// from 10: whole numbers, no separators
-		[10.4, 10],
-		[12.5, 13],
-		[333.33, 333],
-		[1250, 1250],
-		[1333.4, 1333],
-		// exact values pass through
-		[0, 0],
-		[2, 2],
-		[400, 400]
-	])('rounds %f to %f', (input, expected) => {
-		expect(roundScaled(input)).toBeCloseTo(expected, 10);
-	});
-
-	it('keeps the sign', () => {
-		expect(roundScaled(-1.5)).toBe(-1.5);
-		expect(roundScaled(-12.4)).toBe(-12);
+	// The rules: below 1 snap within 0.04 to 0, ¼, ⅓, ½, ⅔, ¾, 1, else one
+	// decimal; 1 to 10 thirds within 0.04 first, else the nearest quarter;
+	// from 10 whole numbers.
+	it.each(vectors.round)('rounds $quantity to $want', ({ quantity, want }) => {
+		expect(roundScaled(quantity)).toBeCloseTo(want, 10);
 	});
 });
 
