@@ -497,3 +497,24 @@ func TestPreviewKeepsTypedQuantitiesAtBaseline(t *testing.T) {
 	}
 }
 
+// Servings and a move in one PATCH are one change: the plan and every list
+// the entry is on count one revision, not two.
+func TestUpdateIsOneChange(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	id := e.plan(t).ID
+	entry := e.planned(t, e.a.ID, id, e.dal(t), 4)
+	p, listID := e.toList(t, e.a.ID, id, "", entry)
+	before := e.list(t, e.a.ID, listID).Revision
+	p2, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Moved: true, Day: ptr(sun), Servings: ptr(6)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := e.list(t, e.a.ID, listID)
+	if p2.Revision != p.Revision+1 || l.Revision != before+1 {
+		t.Fatalf("revisions: plan %d → %d, list %d → %d", p.Revision, p2.Revision, before, l.Revision)
+	}
+	if l.Entries[0].Servings != 6 || *l.Entries[0].PlanDay != sun {
+		t.Fatalf("list entry = %+v", l.Entries[0])
+	}
+}

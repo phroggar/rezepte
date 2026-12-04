@@ -507,8 +507,10 @@ type EntryChange struct {
 	Servings *int
 }
 
-// Update applies c: servings first, so a refused change leaves the entry
-// where it was, after the move's own checks. Nothing to change reads the plan.
+// Update applies c in one transaction: servings first, so a refused change
+// leaves the entry where it was, after the move's own checks. Nothing to
+// change reads the plan. The lists the entry is on follow its servings and
+// show its day, so they are bumped and told once.
 func (s *Service) Update(ctx context.Context, userID, planID, entryID, from, to string, c EntryChange) (Plan, error) {
 	if err := checkDay(c.Day); err != nil {
 		return Plan{}, err
@@ -516,62 +518,66 @@ func (s *Service) Update(ctx context.Context, userID, planID, entryID, from, to 
 	if c.Position != nil && *c.Position < 0 {
 		return Plan{}, negativePosition()
 	}
-	var p Plan
 	if c.Servings != nil {
-		var err error
-		if p, err = s.SetServings(ctx, userID, planID, entryID, from, to, *c.Servings); err != nil {
+		if err := shopping.CheckServings(*c.Servings); err != nil {
 			return Plan{}, err
 		}
 	}
-	if !c.Moved && c.Position == nil {
-		if p.ID == "" {
-			return s.Get(ctx, userID, planID, from, to)
+	moves := c.Moved || c.Position != nil
+	if c.Servings == nil && !moves {
+		return s.Get(ctx, userID, planID, from, to)
+	}
+	var lists []string
+	p, err := s.mutate(ctx, userID, planID, from, to, func(q *sqlc.Queries) error {
+		if c.Servings != nil {
+			n := int64(*c.Servings)
+			rows, err := q.SetMealPlanEntryServings(ctx, sqlc.SetMealPlanEntryServingsParams{Servings: &n, ID: entryID, PlanID: planID})
+			if err != nil {
+				return fmt.Errorf("set meal plan entry servings: %w", err)
+			}
+			if rows == 0 {
+				return ErrNotFound
+			}
 		}
-		return p, nil
+		if moves {
+			if err := move(ctx, q, planID, entryID, c); err != nil {
+				return err
+			}
+		}
+		var err error
+		lists, err = shopping.FollowPlan(ctx, q, []string{entryID}, c.Servings)
+		return err
+	})
+	return s.followed(p, err, lists)
+}
+
+// move puts an entry on c.Day (nil: the tray; without c.Moved its own day)
+// at c.Position (none: last), clamped to the end of that day, and renumbers
+// the day it leaves and the day it enters.
+func move(ctx context.Context, q *sqlc.Queries, planID, entryID string, c EntryChange) error {
+	e, err := liveEntry(ctx, q, planID, entryID)
+	if err != nil {
+		return err
 	}
 	day := c.Day
 	if !c.Moved {
-		e, err := liveEntry(ctx, s.q, planID, entryID)
-		if err != nil {
-			return Plan{}, err
-		}
 		day = e.Day
 	}
 	position := math.MaxInt32
 	if c.Position != nil {
 		position = *c.Position
 	}
-	return s.Move(ctx, userID, planID, entryID, from, to, day, position)
+	if !sameDay(e.Day, day) {
+		if err := insertAt(ctx, q, planID, e.Day, entryID, -1); err != nil {
+			return err
+		}
+	}
+	return insertAt(ctx, q, planID, day, entryID, position)
 }
 
-// Move puts an entry on day (nil: the tray) at position, clamped to the end
-// of that day, and renumbers the day it leaves and the day it enters. The
-// lists it is on show its day, so they are bumped and told too.
+// Move is Update with only a move to day (nil: the tray) at position.
 func (s *Service) Move(ctx context.Context, userID, planID, entryID, from, to string, day *string, position int) (Plan, error) {
-	if err := checkDay(day); err != nil {
-		return Plan{}, err
-	}
-	if position < 0 {
-		return Plan{}, negativePosition()
-	}
-	var lists []string
-	p, err := s.mutate(ctx, userID, planID, from, to, func(q *sqlc.Queries) error {
-		e, err := liveEntry(ctx, q, planID, entryID)
-		if err != nil {
-			return err
-		}
-		if !sameDay(e.Day, day) {
-			if err := insertAt(ctx, q, planID, e.Day, entryID, -1); err != nil {
-				return err
-			}
-		}
-		if err := insertAt(ctx, q, planID, day, entryID, position); err != nil {
-			return err
-		}
-		lists, err = shopping.FollowPlan(ctx, q, []string{entryID}, nil)
-		return err
-	})
-	return s.followed(p, err, lists)
+	return s.Update(ctx, userID, planID, entryID, from, to, EntryChange{Moved: true, Day: day, Position: &position})
 }
 
 func sameDay(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
@@ -595,26 +601,10 @@ func insertAt(ctx context.Context, q *sqlc.Queries, planID string, day *string, 
 	return nil
 }
 
-// SetServings changes a recipe entry's servings; a free text has none and
+// SetServings is Update with only servings; a free text has none and
 // reports ErrNotFound.
 func (s *Service) SetServings(ctx context.Context, userID, planID, entryID, from, to string, servings int) (Plan, error) {
-	if err := shopping.CheckServings(servings); err != nil {
-		return Plan{}, err
-	}
-	var lists []string
-	p, err := s.mutate(ctx, userID, planID, from, to, func(q *sqlc.Queries) error {
-		n := int64(servings)
-		rows, err := q.SetMealPlanEntryServings(ctx, sqlc.SetMealPlanEntryServingsParams{Servings: &n, ID: entryID, PlanID: planID})
-		if err != nil {
-			return fmt.Errorf("set meal plan entry servings: %w", err)
-		}
-		if rows == 0 {
-			return ErrNotFound
-		}
-		lists, err = shopping.FollowPlan(ctx, q, []string{entryID}, &servings)
-		return err
-	})
-	return s.followed(p, err, lists)
+	return s.Update(ctx, userID, planID, entryID, from, to, EntryChange{Servings: &servings})
 }
 
 // followed tells the open streams of the lists a committed plan change
