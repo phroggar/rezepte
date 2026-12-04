@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { createRecipe, createUser, loadFixture, login, uniqueToken } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { createRecipe, createUser, loadFixture, login, uniqueToken, signedInAs } from './helpers';
 
 // A list is its creator's alone, so each test signs in as a person of its
 // own: the desktop and mobile projects run at the same time on one instance.
@@ -224,13 +224,6 @@ test('a shopping list fills from a recipe and by hand', async ({ page }) => {
 });
 
 /** A second browser, signed in as `name`. */
-async function signedInAs(browser: Browser, name: string) {
-	const context = await browser.newContext();
-	const page = await context.newPage();
-	await login(page, name);
-	return { context, page };
-}
-
 /** Invites `name` from the open share dialog of the list page. */
 async function shareWith(page: Page, name: string) {
 	await page.getByRole('button', { name: 'Share', exact: true }).first().click();

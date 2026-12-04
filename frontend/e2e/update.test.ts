@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, login, pinLocale, uniqueToken } from './helpers';
+import { createUser, login, pinLocale, uniqueToken, openAccountMenu } from './helpers';
 
 const CHANGELOG = 'https://getrezepte.app/changelog/v1.6.0/';
 const GUIDE = 'https://getrezepte.app/operations/updates/';
@@ -24,19 +24,6 @@ async function stub(page: Page, body: object) {
 
 const note = (page: Page) => page.getByRole('group', { name: /^Installed 1\.5\.0, new / });
 
-// Desktop: the dropdown's items; phone: the You sheet's buttons and links.
-async function openMenu(page: Page, isMobile: boolean) {
-	if (isMobile) {
-		await page
-			.getByRole('navigation', { name: 'Main' })
-			.getByRole('button', { name: 'You' })
-			.click();
-		return page.getByRole('dialog');
-	}
-	await page.getByRole('button', { name: 'Account menu' }).click();
-	return page.getByRole('menu');
-}
-
 test('owner sees the note and the band, × keeps the band', async ({ page, isMobile }) => {
 	await stub(page, available());
 	await login(page);
@@ -51,7 +38,7 @@ test('owner sees the note and the band, × keeps the band', async ({ page, isMob
 	await page.getByRole('button', { name: 'Hide' }).click();
 	await expect(note(page)).toBeHidden();
 
-	const menu = await openMenu(page, isMobile);
+	const menu = await openAccountMenu(page, isMobile);
 	const band = menu.getByText('Update available');
 	await expect(band).toBeVisible();
 	if (isMobile) {
@@ -90,7 +77,7 @@ test('up to date shows the chip and no note', async ({ page, isMobile }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await expect(note(page)).toHaveCount(0);
-	const menu = await openMenu(page, isMobile);
+	const menu = await openAccountMenu(page, isMobile);
 	await expect(menu.getByText('Up to date')).toBeVisible();
 	await expect(menu.getByText('Version 1.5.0')).toBeVisible();
 });
@@ -108,7 +95,7 @@ test('a member never asks', async ({ page, isMobile }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await page.waitForLoadState('networkidle');
-	const menu = await openMenu(page, isMobile);
+	const menu = await openAccountMenu(page, isMobile);
 	await expect(menu.getByText(/Up to date|Update available/)).toHaveCount(0);
 	expect(asked).toEqual([]);
 	expect((await page.request.get('/api/v1/settings/update')).status()).toBe(403);

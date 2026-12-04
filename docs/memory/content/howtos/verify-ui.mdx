@@ -33,7 +33,7 @@ description: End-to-end tests and screenshots, no browser extensions
 
     **"Too many failed attempts" on the right password is a race between workers, never a lock worth testing.** The throttle counts an attempt when it begins, so the workers of one run signing `admin` in together lock the name until the first of them succeeds. Both paths of `login` retry a sign-in the throttle refused on the right password (`429`, or the message on the form).
 
-    **A new file runs on both projects; add it to the `mobile` project's `testIgnore` (`frontend/playwright.config.ts`) when it has no phone path.** Files that never ask `isMobile` or `project.name`, or that set their own viewport, would only run the same steps again at 412px, and that second pass was half the suite's time. Take a listed file off the list the moment it grows a phone path, or its phone branch never runs.
+    **A new file runs on both projects; add it to the `mobile` project's `testIgnore` (`frontend/playwright.config.ts`) when it has no phone path.** Files that never ask `isMobile` or `project.name`, or that set their own viewport, would only run the same steps again at 412px, and that second pass was half the suite's time. Take a listed file off the list the moment it grows a phone path, or its phone branch never runs. A listed file needs no `isMobile` skip of its own. Helpers more than one spec needs (`isPhone`, `noShareSheet`, `signedInAs`) live in `e2e/helpers.ts`, not redefined per file.
 
     **To find what is slow, sum durations per test from the JSON reporter:** `PLAYWRIGHT_JSON_OUTPUT_NAME=<file> mise run e2e --reporter=json`, then `.results[].duration` per test, file and project. A test far above the median of about 2s is usually a fake clock ticking through minutes (`page.clock.runFor`, see [Cook timers](/features/cook-timers)) or an `expect` inside a loop: each call carries Playwright's bookkeeping, and one per pair of 300 cards took 40s where one `expect` on the collected failures takes none.
 
@@ -127,7 +127,7 @@ Playwright starts Chromium with `--hide-scrollbars`, so no probe screenshot show
 
 Run a suite the moment you write it. A test that has never executed is not evidence of anything - it asserts against the UI its author imagined, and the first real run is where you find out. When a locator and the app disagree, establish which of the two is wrong before "fixing" either; a green suite bought by loosening a locator tests nothing.
 
-Two locator facts this repo will otherwise cost you twice: the user menu is a Bits UI dropdown of `menuitem`s on desktop and a sheet of real buttons on phones (`signOut` in `e2e/helpers.ts` knows the difference, and returns once the app has reached `/login`), and the select trigger is a plain `<button>` with an aria-label, not a `combobox`. A username filtered with `getByRole('listitem')` also matches a svelte-sonner toast, which renders as an `li` too.
+Two locator facts this repo will otherwise cost you twice: the user menu is a Bits UI dropdown of `menuitem`s on desktop and a sheet of real buttons on phones (`signOut` and `openAccountMenu` in `e2e/helpers.ts` know the difference; `signOut` returns once the app has reached `/login`), and the select trigger is a plain `<button>` with an aria-label, not a `combobox`. A username filtered with `getByRole('listitem')` also matches a svelte-sonner toast, which renders as an `li` too.
 
 ## Check the empty state, not just the seeded one
 

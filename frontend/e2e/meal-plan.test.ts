@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
 	cards,
 	createRecipe,
@@ -12,7 +12,8 @@ import {
 	tinyPng,
 	uniqueToken,
 	uploadImage,
-	type Refusal
+	type Refusal,
+	signedInAs
 } from './helpers';
 
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
@@ -1831,13 +1832,6 @@ async function namedPlan(page: Page, name: string, invite?: string): Promise<str
 		expect(sent.ok(), await sent.text()).toBe(true);
 	}
 	return id;
-}
-
-async function signedInAs(browser: Browser, name: string) {
-	const context = await browser.newContext();
-	const page = await context.newPage();
-	await login(page, name);
-	return { context, page };
 }
 
 test('creates a named plan and invites someone', async ({ page, browser }, testInfo) => {

@@ -1,8 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createRecipe, createUser, loadFixture, login, uniqueToken } from './helpers';
 
-test.skip(({ isMobile }) => isMobile, 'the top bar is desktop-only');
-
 const places = (page: Page) => page.getByRole('banner').getByRole('navigation');
 
 test('the places mark where you are, and give way on a recipe', async ({ page }) => {

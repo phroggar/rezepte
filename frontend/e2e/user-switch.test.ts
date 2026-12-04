@@ -6,7 +6,9 @@ import {
 	devPasswordNext,
 	loadFixture,
 	login,
-	uniqueToken
+	uniqueToken,
+	isPhone,
+	openAccountMenu
 } from './helpers';
 
 // Switching people on one device against the real service, no mocks: add a
@@ -16,32 +18,17 @@ import {
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-const mobile = (info: TestInfo) => info.project.name.startsWith('mobile');
-
-/** Opens the account menu (desktop) or the You sheet (phone); returns its surface. */
-async function openMenu(page: Page, info: TestInfo) {
-	if (mobile(info)) {
-		await page
-			.getByRole('navigation', { name: 'Main' })
-			.getByRole('button', { name: 'You', exact: true })
-			.click();
-		return page.getByRole('dialog');
-	}
-	await page.getByRole('button', { name: 'Account menu' }).click();
-	return page.getByRole('menu');
-}
-
 /** The signed-in person, as the menu's header names them. */
 async function expectCooking(page: Page, info: TestInfo, name: string) {
-	const menu = await openMenu(page, info);
+	const menu = await openAccountMenu(page, isPhone(info));
 	await expect(menu).toContainText(name);
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
 }
 
 async function openSwitch(page: Page, info: TestInfo) {
-	const menu = await openMenu(page, info);
-	const row = mobile(info)
+	const menu = await openAccountMenu(page, isPhone(info));
+	const row = isPhone(info)
 		? menu.getByRole('link', { name: /Who's cooking\?/ })
 		: menu.getByRole('menuitem', { name: /Who's cooking\?/ });
 	await row.click();
@@ -58,9 +45,9 @@ test('people on one device: add, switch, sign out, remove', async ({ page }, inf
 	await createUser(page, { username: mila, role: 'user' });
 
 	// Add mila through the menu row (nobody else is on the device yet).
-	const menu = await openMenu(page, info);
+	const menu = await openAccountMenu(page, isPhone(info));
 	await (
-		mobile(info)
+		isPhone(info)
 			? menu.getByRole('link', { name: 'Sign in another person' })
 			: menu.getByRole('menuitem', { name: 'Sign in another person' })
 	).click();
@@ -93,9 +80,9 @@ test('people on one device: add, switch, sign out, remove', async ({ page }, inf
 	await expectCooking(page, info, mila);
 
 	// Signing out as mila leaves her card to sign in again; admin stays valid.
-	const out = await openMenu(page, info);
+	const out = await openAccountMenu(page, isPhone(info));
 	await (
-		mobile(info)
+		isPhone(info)
 			? out.getByRole('button', { name: 'Sign out' })
 			: out.getByRole('menuitem', { name: 'Sign out' })
 	).click();
@@ -152,9 +139,9 @@ test('a running cook timer survives a switch', async ({ page }, info) => {
 
 /** Signs out through the menu; with the person still known it lands on the picker. */
 async function signOutHere(page: Page, info: TestInfo) {
-	const menu = await openMenu(page, info);
+	const menu = await openAccountMenu(page, isPhone(info));
 	await (
-		mobile(info)
+		isPhone(info)
 			? menu.getByRole('button', { name: 'Sign out' })
 			: menu.getByRole('menuitem', { name: 'Sign out' })
 	).click();

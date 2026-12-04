@@ -1,7 +1,14 @@
 import type { ErrorCode } from '../src/lib/api/limits.gen';
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import {
+	expect,
+	test,
+	type Browser,
+	type Locator,
+	type Page,
+	type TestInfo
+} from '@playwright/test';
 import type { Editor } from '@tiptap/core';
 // Type-only, so the relative hop into `src` is erased at runtime and the e2e
 // suite still speaks the same contract as the app.
@@ -306,6 +313,38 @@ export function requireService(running: boolean, what: string): void {
 	if (process.env.CI)
 		throw new Error(`${what} is not running; the CI e2e job starts it as a service`);
 	test.skip(true, `${what} is not running`);
+}
+
+/** Whether the test runs on a phone project (mobile, or WebKit's iPhone). */
+export const isPhone = (testInfo: TestInfo) => Boolean(testInfo.project.use.isMobile);
+
+/** Opens the account menu (desktop) or the You sheet (phone); returns its surface. */
+export async function openAccountMenu(page: Page, phone: boolean): Promise<Locator> {
+	if (phone) {
+		await page
+			.getByRole('navigation', { name: 'Main' })
+			.getByRole('button', { name: 'You', exact: true })
+			.click();
+		return page.getByRole('dialog');
+	}
+	await page.getByRole('button', { name: 'Account menu' }).click();
+	return page.getByRole('menu');
+}
+
+/** Takes the Web Share API away, so the page falls back to its download path. */
+export async function noShareSheet(page: Page) {
+	await page.addInitScript(() => {
+		Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined });
+		Object.defineProperty(Navigator.prototype, 'share', { value: undefined });
+	});
+}
+
+/** A browser context of its own, signed in as name. */
+export async function signedInAs(browser: Browser, name: string) {
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	await login(page, name);
+	return { context, page };
 }
 
 /** The overview's search field - a combobox, since it suggests tags. */

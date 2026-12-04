@@ -16,22 +16,15 @@ import {
 	openRecipeMenu,
 	tinyPng,
 	uniqueToken,
-	uploadImage
+	uploadImage,
+	isPhone,
+	noShareSheet
 } from './helpers';
 
 // The browsers under test may or may not offer a share sheet for files, and
 // a headless one cannot show it. Each test pins the behavior it needs:
 // `noShareSheet` takes the share sheet away, so the phone's primary turns into
 // what the browser can do instead (Copy image, Copy link) and Save is the download.
-async function noShareSheet(page: Page) {
-	await page.addInitScript(() => {
-		Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined });
-		Object.defineProperty(Navigator.prototype, 'share', { value: undefined });
-	});
-}
-
-const isPhone = (testInfo: TestInfo) => Boolean(testInfo.project.use.isMobile);
-
 /** Opens the pass-on sheet the way each viewport offers it first. */
 async function openSheet(page: Page, testInfo: TestInfo): Promise<Locator> {
 	await page.getByRole('button', { name: isPhone(testInfo) ? 'Share' : 'Pass on' }).click();

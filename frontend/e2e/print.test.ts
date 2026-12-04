@@ -1,6 +1,14 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { RecipeInput } from '../src/lib/api/recipes';
-import { createRecipe, login, observePrints, openRecipeMenu, prints, uniqueToken } from './helpers';
+import {
+	createRecipe,
+	login,
+	observePrints,
+	openRecipeMenu,
+	prints,
+	uniqueToken,
+	isPhone
+} from './helpers';
 
 // Print on the recipe page is the server's PDF: the menu's Print and Ctrl+P
 // render it with the remembered options at the page's servings and print it.
@@ -9,8 +17,6 @@ import { createRecipe, login, observePrints, openRecipeMenu, prints, uniqueToken
 // the tab route of phones with one (iOS, Firefox on Android); Android Chrome
 // has none and downloads, which share-pdf.test.ts checks on the headless
 // shell. The PDF's own layout is tested in service/internal/pdf.
-
-const isPhone = (testInfo: TestInfo) => Boolean(testInfo.project.use.isMobile);
 
 // The full Chromium: the default headless shell has no PDF viewer.
 test.use({ channel: 'chromium' });

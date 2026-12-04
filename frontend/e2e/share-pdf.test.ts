@@ -10,13 +10,13 @@ import {
 	setCover,
 	tinyPng,
 	uniqueToken,
-	uploadImage
+	uploadImage,
+	isPhone,
+	noShareSheet
 } from './helpers';
 
 // The pass-on sheet's PDF tab: page 1 of the PDF as a preview, the options,
 // and Download / Print / Share.
-
-const isPhone = (testInfo: TestInfo) => Boolean(testInfo.project.use.isMobile);
 
 function bread(title: string): RecipeInput {
 	return {
@@ -39,13 +39,6 @@ function bread(title: string): RecipeInput {
 }
 
 /** Takes the share sheet away, so the phone's primary is the download. */
-async function noShareSheet(page: Page) {
-	await page.addInitScript(() => {
-		Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined });
-		Object.defineProperty(Navigator.prototype, 'share', { value: undefined });
-	});
-}
-
 /** Answers the settings with `pdf` changed, for this page only. */
 async function pdfSettings(page: Page, pdf: { available: boolean }) {
 	await page.route('**/api/v1/settings', async (route) => {

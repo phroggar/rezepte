@@ -64,12 +64,12 @@ test('the owner is offered to set up mail', async ({ page }) => {
 	);
 });
 
-// The hour is the instance's: one project moves it, and puts it back.
+// The hour is the instance's: one project moves it, and puts it back
+// (the mobile project ignores this file).
 test('the owner sets the daily new recipes hour, with mail and without', async ({
 	page,
 	browser
 }) => {
-	test.skip(test.info().project.name !== 'desktop', 'instance-wide hour; runs once, on desktop');
 	// Answered, not set: mail settings belong to mail.test.ts.
 	let mailEnabled = false;
 	await page.route('**/api/v1/settings', async (route) => {
