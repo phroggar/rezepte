@@ -68,11 +68,11 @@ description: End-to-end tests and screenshots, no browser extensions
   </Tab>
   <Tab value="Screenshots">
 
-    With `mise run dev` running (frontend on `:9060` by default, `RZP_FRONTEND_PORT` - run `mise run ports` for this worktree's number, see [Work in a worktree](/howtos/work-in-a-worktree)):
+    With `mise run dev` running (the frontend on `RZP_FRONTEND_PORT`, which mise sets for this worktree; `mise run ports` prints it, see [Work in a worktree](/howtos/work-in-a-worktree)). The single quotes leave the port to the shell `mise exec` starts, which has it set:
     ```bash
     cd frontend
-    mise exec -- bunx playwright screenshot --viewport-size=360,780 http://localhost:9060/login test-results/login-mobile.png
-    mise exec -- bunx playwright screenshot --viewport-size=1440,900 http://localhost:9060/ test-results/home-desktop.png
+    mise exec -- sh -c 'bunx playwright screenshot --viewport-size=360,780 "http://localhost:$RZP_FRONTEND_PORT/login" test-results/login-mobile.png'
+    mise exec -- sh -c 'bunx playwright screenshot --viewport-size=1440,900 "http://localhost:$RZP_FRONTEND_PORT/" test-results/home-desktop.png'
     ```
     Then open the PNG (agents: read the image file) and compare against the design system.
 
@@ -84,9 +84,9 @@ description: End-to-end tests and screenshots, no browser extensions
   <Tab value="Against the dev server">
 
     ```bash
-    E2E_BASE_URL=http://localhost:9060 mise run //frontend:e2e
+    mise exec -- sh -c 'E2E_BASE_URL="http://localhost:$RZP_FRONTEND_PORT" mise run //frontend:e2e'
     ```
-    Faster iteration without a production build; the Go API must be running (`mise run dev`). `:9060` is the frontend port at offset 0 (`RZP_FRONTEND_PORT`) - run `mise run ports` for this worktree's number, see [Work in a worktree](/howtos/work-in-a-worktree).
+    Faster iteration without a production build; the Go API must be running (`mise run dev`).
 
   </Tab>
   <Tab value="Docs screenshots">

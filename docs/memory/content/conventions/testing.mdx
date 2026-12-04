@@ -55,7 +55,7 @@ description: What to test and how, per package
 
 ### Which run when
 
-**While working, `check` runs in full before every commit, and only the e2e specs that cover the change run; the full e2e runs once, on a branch's rebased tip before it lands.** `check` takes about a minute with a warm cache, so narrowing it by path would save seconds and could miss a change that crosses folders (an API change reaching `openapi.json`, a catalog change reaching the audits). The e2e suite is the expensive part: about a thousand tests across the projects.
+**While working, `check` runs in full before every commit, and only the e2e specs that cover the change run; the full e2e runs once, on a branch's rebased tip before it lands.** `check` takes about a minute with a warm cache, so narrowing it by path would save seconds and could miss a change that crosses folders (a catalog change reaching the audits). `check` does not regenerate `openapi.json`: only CI's `generated` job fails on a stale one, so a change to the API or a Go limit runs `mise run //docs/user:openapi` and `mise run //frontend:limits` and commits the output ([Regenerate the API reference](/howtos/regenerate-api-reference)). The e2e suite is the expensive part: about a thousand tests across the projects.
 
 | When | `check` | e2e |
 |---|---|---|

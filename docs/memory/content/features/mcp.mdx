@@ -5,6 +5,17 @@ description: Search, read, create, edit, delete, favorite, mark recipes tasty, r
 
 An AI assistant reaches the recipe collection over the Model Context Protocol: stateless Streamable HTTP at `POST /mcp`, served by `service/internal/mcpserver` (`server.go`, `schema.go`, `tools_read.go`, `tools_write.go`, `tools_comments.go`, `tools_photos.go`, `tools_lists.go`, `tools_plan.go`) and authenticated by `auth.TokenOnly` - bearer only, never a session cookie. Thirty tools, each gated by one scope, except `put_meal_plan_on_list`, which needs two:
 
+<Callout type="warn" title="Traps">
+
+- **`mcp.AddTool` panics when a schema does not resolve**, on the first request that registers the tool; `Handler` resolves the explicit schemas at start-up so the fault stops the boot instead ([Input schemas](#input-schemas)).
+- **The SDK's defaults lie about tools**: an unset `openWorldHint` reads as `true`, so every tool sets it; `destructiveHint` defaults to `true`, so each tool that is not read-only states it unless the default is meant (`update_recipe`); read-only tools set `ReadOnlyHint` and `OpenWorldHint` ([Annotations](#annotations-photos-and-errors)).
+- **`recipe.Service` validates none of `Input`'s constraints**: only huma's struct tags do, so a tool schema not taken from the huma registry accepts, say, a `javascript:` `sourceUrl`.
+- **The fetcher refuses no address by itself**: the `allow` func (`recipeimport.PublicOnly`) passed in `main.go` is what keeps `add_photo` off private addresses.
+- **The SDK's own client skips `initialize`**, so tests built on it never cover the handshake real clients send ([Testing](#testing-and-the-settings-page)).
+- **`GET` and `DELETE /mcp` must stay registered** (hidden), or they fall through to the SPA instead of answering `405`.
+
+</Callout>
+
 | Tool | Scope | What a reader of the code would not guess |
 |---|---|---|
 | `search_recipes` | `recipes:read` | `Service.List`; the term is `query`, not REST's `q`; `ingredients` and `have` rank as the [ingredient search](/features/ingredient-search) does and give each card its `pantry` |
@@ -41,17 +52,6 @@ An AI assistant reaches the recipe collection over the Model Context Protocol: s
 The plan tools act as the token owner through `caller.plans`; a plan they cannot see answers "meal plan not found", a list they cannot reach "shopping list not found" (`planError`). Each tool takes an optional `from`/`to` (both or neither) and answers the plan for it, this week by default. `put_meal_plan_on_list` calls `Preview` and `ToList`, the same pair the HTTP route uses. Sharing and renaming plans, accepting invitations and staples stay app-only.
 
 The shopping tools act as the token owner through `caller.lists`; a list of someone else answers "shopping list not found" (`shoppingError`, which falls back to `toolError`). Sharing and renaming lists stay app-only, and a change reaches open lists live because the service publishes to its hub ([Shopping lists](/features/shopping-lists)).
-
-<Callout type="warn" title="Traps">
-
-- **`mcp.AddTool` panics when a schema does not resolve**, on the first request that registers the tool; `Handler` resolves the explicit schemas at start-up so the fault stops the boot instead ([Input schemas](#input-schemas)).
-- **The SDK's defaults lie about tools**: an unset `openWorldHint` reads as `true`, so every tool sets it; `destructiveHint` defaults to `true`, so each tool that is not read-only states it unless the default is meant (`update_recipe`); read-only tools set `ReadOnlyHint` and `OpenWorldHint` ([Annotations](#annotations-photos-and-errors)).
-- **`recipe.Service` validates none of `Input`'s constraints**: only huma's struct tags do, so a tool schema not taken from the huma registry accepts, say, a `javascript:` `sourceUrl`.
-- **The fetcher refuses no address by itself**: the `allow` func (`recipeimport.PublicOnly`) passed in `main.go` is what keeps `add_photo` off private addresses.
-- **The SDK's own client skips `initialize`**, so tests built on it never cover the handshake real clients send ([Testing](#testing-and-the-settings-page)).
-- **`GET` and `DELETE /mcp` must stay registered** (hidden), or they fall through to the SPA instead of answering `405`.
-
-</Callout>
 
 ## How it works
 
