@@ -137,7 +137,7 @@
 <div
 	data-recipe-band
 	class="mb-6 h-[260px] overflow-hidden rounded-3xl shadow-cover {sheet
-		? 'max-md:sticky max-md:top-0 max-md:-mx-5 max-md:-mt-6 max-md:mb-0 max-md:h-[344px] max-md:rounded-none max-md:shadow-none max-md:[--band-inset:--spacing(5)] max-md:[--band-lip:--spacing(6)] max-md:[&_img]:sheet-depth'
+		? 'max-md:sticky max-md:top-0 max-md:-mx-5 max-md:-mt-6 max-md:mb-0 max-md:h-[min(344px,60svh)] max-md:rounded-none max-md:shadow-none max-md:[--band-inset:--spacing(5)] max-md:[--band-lip:--spacing(6)] max-md:[&_img]:sheet-depth'
 		: ''} {recipe.images.length > 0 ? 'lg:hidden' : 'md:hidden'}"
 >
 	{#if recipe.images.length > 0}
