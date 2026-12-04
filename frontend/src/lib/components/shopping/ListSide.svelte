@@ -11,7 +11,7 @@
 	import { plannedDay } from '#lib/shopping/rows.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import EntryCover from './EntryCover.svelte';
+	import RecipeThumb, { coverOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import EntryMenu from './EntryMenu.svelte';
 	import PeopleList from './PeopleList.svelte';
 
@@ -90,7 +90,14 @@
 						<li
 							class="flex items-center gap-3 border-b border-dashed border-border py-2.5 last:border-b-0"
 						>
-							<EntryCover {entry} class="size-11 text-body-lg" />
+							<RecipeThumb
+								recipeId={entry.recipeId}
+								title={entry.title}
+								tint={entry.recipeId ?? entry.id}
+								image={coverOf(entry)}
+								letter="font-medium"
+								class="size-11 shrink-0 rounded-lg text-body-lg"
+							/>
 							<div class="min-w-0 flex-1">
 								<p class="text-body font-semibold text-pretty break-words">
 									{#if day}<span class="font-normal text-text-muted">{day}&nbsp;·</span>{/if}

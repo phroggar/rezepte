@@ -1,11 +1,9 @@
 <script lang="ts">
-	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import type { WeekEntry, WeekPlan } from '#lib/api/mealplan.js';
-	import { imageUrl } from '#lib/api/recipes.js';
-	import { objectFocus } from '#lib/images/focus.js';
 	import { session } from '#lib/auth.svelte.js';
+	import RecipeThumb, { photoOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import PeopleStack from '#lib/components/shopping/PeopleStack.svelte';
 	import StampRow from '#lib/components/shopping/StampRow.svelte';
 	import { byPlanUse } from '#lib/shopping/plan-ref.js';
@@ -14,7 +12,6 @@
 	import { dayNames, mondayOf } from '#lib/mealplan/week.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { initialFor, tintFor } from '#lib/recipe/placeholder.js';
 	import { listHref } from '#lib/shopping/href.js';
 
 	/**
@@ -99,35 +96,21 @@
 	};
 </script>
 
+<!-- A recipe without a photo, or one deleted since: its letter, as on the
+     week. A note: a pencil on a solid frame (planned), never a letter. -->
 {#snippet thumb(entry: WeekEntry)}
-	{@const kind = cellKind(entry)}
-	{#if kind === 'photo'}
-		<img
-			src={imageUrl(entry.recipeId ?? '', entry.photo ?? '', 'thumb')}
-			alt=""
-			{@attach objectFocus(() => ({
-				focus: entry.photoFocus,
-				width: entry.photoWidth,
-				height: entry.photoHeight
-			}))}
-			loading="lazy"
-			class="size-full object-cover"
-		/>
-	{:else if kind === 'letter'}
-		<!-- A recipe without a photo, or one deleted since: its letter, as on the week. -->
-		<span
-			class="flex size-full items-center justify-center font-display text-body-sm font-medium text-primary italic {tintFor(
-				entry.recipeId ?? entry.id
-			)}">{initialFor(entry.title)}</span
-		>
-	{:else}
-		<!-- A note: a pencil on a solid frame (planned), never a letter. -->
-		<span
-			class="flex size-full items-center justify-center rounded-md border border-border bg-surface-elevated text-text-muted"
-		>
-			<NotebookPen class="size-3.5" />
-		</span>
-	{/if}
+	<RecipeThumb
+		recipeId={entry.recipeId}
+		title={entry.title}
+		tint={entry.recipeId ?? entry.id}
+		image={photoOf(entry)}
+		note={cellKind(entry) === 'note'
+			? 'rounded-md border border-border bg-surface-elevated'
+			: undefined}
+		letter="text-body-sm font-medium"
+		loading="lazy"
+		class="size-full"
+	/>
 {/snippet}
 
 <article

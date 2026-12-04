@@ -3,8 +3,8 @@
 	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 	import { Dialog } from 'bits-ui';
 	import { tick } from 'svelte';
-	import { imageUrl, listRecipes, type RecipeCard } from '#lib/api/recipes.js';
-	import { objectFocus } from '#lib/images/focus.js';
+	import { listRecipes, type RecipeCard } from '#lib/api/recipes.js';
+	import RecipeThumb, { coverOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import TypingFold from '#lib/components/ui/TypingFold.svelte';
@@ -16,7 +16,6 @@
 	import { rules } from '#lib/validation/fields.js';
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { initialFor, tintFor } from '#lib/recipe/placeholder.js';
 	import { capQuery } from '#lib/recipe/query.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import { phone } from '#lib/ui/phone.svelte.js';
@@ -326,25 +325,13 @@
 					>
 						{#if option.recipe}
 							{@const recipe = option.recipe}
-							{#if recipe.coverImageId}
-								<img
-									src={imageUrl(recipe.id, recipe.coverImageId, 'thumb')}
-									alt=""
-									{@attach objectFocus(() => ({
-										focus: recipe.coverFocus,
-										width: recipe.coverWidth,
-										height: recipe.coverHeight
-									}))}
-									class="size-10 shrink-0 rounded-md object-cover"
-								/>
-							{:else}
-								<span
-									aria-hidden="true"
-									class="flex size-10 shrink-0 items-center justify-center rounded-md font-display text-card font-medium text-primary italic {tintFor(
-										recipe.id
-									)}">{initialFor(recipe.title)}</span
-								>
-							{/if}
+							<RecipeThumb
+								recipeId={recipe.id}
+								title={recipe.title}
+								image={coverOf(recipe)}
+								letter="text-card font-medium"
+								class="size-10 shrink-0 rounded-md"
+							/>
 							<span class="min-w-0 font-semibold [hyphens:none]">{recipe.title}</span>
 						{:else}
 							<span

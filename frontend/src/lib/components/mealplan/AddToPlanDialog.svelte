@@ -15,9 +15,9 @@
 	} from '#lib/api/mealplan.js';
 	import { imageUrl, type GalleryImage } from '#lib/api/recipes.js';
 	import { objectFocus } from '#lib/images/focus.js';
-	import { initialFor, tintFor } from '#lib/recipe/placeholder.js';
+	import { tintFor } from '#lib/recipe/placeholder.js';
 	import { narrow } from '#lib/ui/narrow.js';
-	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
+	import RecipeThumb, { photoOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
@@ -209,29 +209,16 @@
 {/snippet}
 
 {#snippet thumbOf(entry: PlanEntry, size: string, ring = 'ring-surface-elevated')}
-	{#if entry.recipeId && entry.photo}
-		<img
-			src={imageUrl(entry.recipeId, entry.photo, 'thumb')}
-			alt=""
-			{@attach objectFocus(() => ({
-				focus: entry.photoFocus,
-				width: entry.photoWidth,
-				height: entry.photoHeight
-			}))}
-			class="{size} shrink-0 rounded-md object-cover ring-2 {ring}"
-		/>
-	{:else if entry.recipeId === null && entry.servings === null}
-		<span
-			class="{size} flex shrink-0 items-center justify-center rounded-md bg-background text-text-muted ring-2 {ring}"
-			><NotebookPen class="size-3" /></span
-		>
-	{:else}
-		<span
-			class="{size} flex shrink-0 items-center justify-center rounded-md font-display text-label text-primary italic ring-2 {ring} {tintFor(
-				entry.recipeId ?? entry.id
-			)}">{initialFor(entry.title)}</span
-		>
-	{/if}
+	<RecipeThumb
+		recipeId={entry.recipeId}
+		title={entry.title}
+		tint={entry.recipeId ?? entry.id}
+		image={photoOf(entry)}
+		note={entry.recipeId === null && entry.servings === null ? 'bg-background' : undefined}
+		icon="size-3"
+		letter="text-label"
+		class="{size} shrink-0 rounded-md ring-2 {ring}"
+	/>
 {/snippet}
 
 <!-- What a day or the tray already holds, over it on hover and on keyboard
@@ -320,20 +307,13 @@
 			? 'group-has-checked/pick:-ml-3'
 			: ''}"
 	>
-		{#if cover}
-			<img
-				src={imageUrl(recipeId, cover.id, 'thumb')}
-				alt=""
-				{@attach objectFocus(() => cover)}
-				class="{size} shrink-0 rounded-md object-cover shadow-card ring-2 ring-surface-elevated"
-			/>
-		{:else}
-			<span
-				class="{size} flex shrink-0 items-center justify-center rounded-md font-display text-label text-primary italic shadow-card ring-2 ring-surface-elevated {tintFor(
-					recipeId
-				)}">{initialFor(title)}</span
-			>
-		{/if}
+		<RecipeThumb
+			{recipeId}
+			{title}
+			image={cover}
+			letter="text-label"
+			class="{size} shrink-0 rounded-md shadow-card ring-2 ring-surface-elevated"
+		/>
 	</span>
 {/snippet}
 
@@ -546,21 +526,14 @@
 {/snippet}
 
 {#snippet picture()}
-	{#if cover}
-		<img
-			src={imageUrl(recipeId, cover.id, 'detail')}
-			alt=""
-			{@attach objectFocus(() => cover)}
-			class="size-16 shrink-0 rounded-xl object-cover shadow-card"
-		/>
-	{:else}
-		<span
-			aria-hidden="true"
-			class="flex size-16 shrink-0 items-center justify-center rounded-xl font-display text-heading font-medium text-primary italic shadow-card {tintFor(
-				recipeId
-			)}">{initialFor(title)}</span
-		>
-	{/if}
+	<RecipeThumb
+		{recipeId}
+		{title}
+		image={cover}
+		variant="detail"
+		letter="text-heading font-medium"
+		class="size-16 shrink-0 rounded-xl shadow-card"
+	/>
 {/snippet}
 
 {#snippet wideBody()}

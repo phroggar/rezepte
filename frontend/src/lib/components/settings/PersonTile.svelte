@@ -11,15 +11,13 @@
 	import MailQuestionMark from '@lucide/svelte/icons/mail-question-mark';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import { resolve } from '$app/paths';
-	import { imageUrl } from '#lib/api/recipes.js';
-	import { objectFocus } from '#lib/images/focus.js';
+	import RecipeThumb, { coverOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import type { PersonEntry, UserRole } from '#lib/api/users.js';
 	import PersonCard from '#lib/components/ui/PersonCard.svelte';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import PersonPeek from '#lib/components/ui/PersonPeek.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/recipe/format.js';
-	import { initialFor, tintFor } from '#lib/recipe/placeholder.js';
 	import { isAdminRole, roleLabel } from '#lib/roles.js';
 	import { lastActive } from '#lib/settings/last-active.js';
 	import { narrow } from '#lib/ui/narrow.js';
@@ -232,30 +230,17 @@
 					{#each latest as recipe, i (recipe.id)}
 						{@const size =
 							i === 0 ? 'size-14 @lg:size-15' : 'size-10 @lg:size-11 @max-[15rem]:hidden'}
-						{#if recipe.coverImageId}
-							<img
-								data-thumb
-								src={imageUrl(recipe.id, recipe.coverImageId, 'thumb')}
-								alt=""
-								{@attach objectFocus(() => ({
-									focus: recipe.coverFocus,
-									width: recipe.coverWidth,
-									height: recipe.coverHeight
-								}))}
-								loading="lazy"
-								decoding="async"
-								class="block shrink-0 rounded-md bg-skeleton object-cover {size}"
-							/>
-						{:else}
-							<span
-								data-thumb
-								aria-hidden="true"
-								class="flex shrink-0 items-center justify-center rounded-md font-display font-medium text-primary italic {tintFor(
-									recipe.id
-								)} {size} {i === 0 ? 'text-heading' : 'text-body-lg'}"
-								>{initialFor(recipe.title)}</span
-							>
-						{/if}
+						<RecipeThumb
+							data-thumb
+							recipeId={recipe.id}
+							title={recipe.title}
+							image={coverOf(recipe)}
+							photo="block bg-skeleton"
+							letter="font-medium {i === 0 ? 'text-heading' : 'text-body-lg'}"
+							loading="lazy"
+							decoding="async"
+							class="shrink-0 rounded-md {size}"
+						/>
 					{/each}
 				</span>
 				<span class="block max-w-full min-w-0">

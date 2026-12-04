@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import type { ShoppingEntry } from '#lib/api/shopping.js';
 	import { session } from '#lib/auth.svelte.js';
-	import EntryCover from '#lib/components/shopping/EntryCover.svelte';
+	import RecipeThumb, { coverOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import LinkStamp from '#lib/components/shopping/LinkStamp.svelte';
 	import { mondayOf } from '#lib/mealplan/week.js';
 	import { planStamp } from '#lib/shopping/plan-ref.js';
@@ -107,7 +107,14 @@
 						: 'flex items-center gap-3'} pt-4 pb-1 {shop ? 'mt-2' : ''}"
 				>
 					{#if group.entry}
-						<EntryCover entry={group.entry} class="row-span-2 size-10 text-body-lg" />
+						<RecipeThumb
+							recipeId={group.entry.recipeId}
+							title={group.entry.title}
+							tint={group.entry.recipeId ?? group.entry.id}
+							image={coverOf(group.entry)}
+							letter="font-medium"
+							class="row-span-2 size-10 shrink-0 rounded-lg text-body-lg"
+						/>
 						{@const plan = stamps ? planStamp(group.entry, session.user?.id, thisMonday) : null}
 						<h2
 							tabindex="-1"
