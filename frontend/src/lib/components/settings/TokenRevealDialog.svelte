@@ -2,7 +2,7 @@
 	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { Dialog, Tabs } from 'bits-ui';
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import type { TokenScope } from '#lib/api/tokens.js';
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';

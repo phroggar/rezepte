@@ -356,7 +356,6 @@
 	"setup_link_dialog_hint": "Send this link to them yourself. It works once; a new link replaces this one.",
 	"setup_link_dialog_expiry": "Valid until {date}",
 	"setup_link_copied": "Link copied",
-	"setup_link_copy_error": "Couldn't copy automatically. Select the link above and copy it by hand.",
 
 	"palette_title": "Command palette",
 	"palette_description": "Search for a recipe or pick an action",

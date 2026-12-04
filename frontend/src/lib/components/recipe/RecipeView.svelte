@@ -18,7 +18,7 @@
 	import StepPhotoPreview from './StepPhotoPreview.svelte';
 	import { fullList } from '#lib/recipe/ingredient-text.js';
 	import { createServings } from '#lib/recipe/servings.svelte.js';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 

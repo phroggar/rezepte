@@ -4,7 +4,7 @@
 	import { getAiInstruction } from '#lib/api/ai.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 
 	// The AI instruction for a recipe or a list, as a card that says what it
 	// is: not everyone who imports knows what to do with "an instruction",

@@ -46,7 +46,7 @@
 	import { mondayOf } from '#lib/mealplan/week.js';
 	import { uniquePlans } from '#lib/shopping/plan-ref.js';
 	import { session } from '#lib/auth.svelte.js';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import { departmentLabel } from '#lib/shopping/departments.js';
 	import { listText, listViews, stapleOrigins, type Row } from '#lib/shopping/rows.js';
 	import { failList, type Refuse } from '#lib/shopping/fail.js';

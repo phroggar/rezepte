@@ -11,7 +11,7 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import { formatDate } from '#lib/recipe/format.js';
 	import { m } from '#lib/paraglide/messages.js';
 

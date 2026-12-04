@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
-import { copyText } from './share.svelte';
+import { copyText } from './clipboard';
 import { m } from '#lib/paraglide/messages.js';
 
 vi.mock('svelte-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn() }) }));

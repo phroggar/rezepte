@@ -9,7 +9,7 @@
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import SettingsCard from './SettingsCard.svelte';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import { providerName, turnOffWarning } from '#lib/settings/sign-in.js';
 	import ConnectedAccounts from './ConnectedAccounts.svelte';
 	import Letterhead, { urlSegments, type LetterheadLine } from './Letterhead.svelte';

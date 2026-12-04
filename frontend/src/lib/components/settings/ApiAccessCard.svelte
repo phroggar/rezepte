@@ -6,7 +6,7 @@
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import { MCP_GUIDE_URL } from '#lib/docs.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import { mcpUrl } from '#lib/settings/mcp.js';
 	import type { TokenSupply } from '#lib/settings/token-access.js';
 

@@ -13,7 +13,7 @@
 	import { MIN_ROWS, splitColumns, type ColumnPart } from '#lib/recipe/ingredient-columns.js';
 	import { shoppingList } from '#lib/recipe/ingredient-text.js';
 	import { formatQuantityFor } from '#lib/recipe/scale.js';
-	import { copyText } from '#lib/recipe/share.svelte.js';
+	import { copyText } from '#lib/clipboard.js';
 	import AddToListDialog from '#lib/components/shopping/AddToListDialog.svelte';
 	import AddToPlanDialog from '#lib/components/mealplan/AddToPlanDialog.svelte';
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';

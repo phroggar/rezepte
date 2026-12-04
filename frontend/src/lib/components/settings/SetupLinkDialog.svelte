@@ -3,7 +3,7 @@
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';
 	import CircleCheckIcon from '#lib/components/icons/CircleCheckIcon.svelte';
 	import Mail from '@lucide/svelte/icons/mail';
-	import { toast } from 'svelte-sonner';
+	import { copyText } from '#lib/clipboard.js';
 	import { setupLinkUrl, type SetupLinkInfo } from '#lib/api/users.js';
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -27,18 +27,8 @@
 	// The people row's formatter, so the date reads the same in both places.
 	const expiry = $derived(link ? formatDate(link.expiresAt) : '');
 
-	// navigator.clipboard is absent on plain http (a LAN instance with no
-	// TLS) and writeText can also reject (permission denied); either way the
-	// text is still right there, selected, to copy by hand.
 	async function copy() {
-		try {
-			if (!navigator.clipboard) throw new Error('clipboard API unavailable');
-			await navigator.clipboard.writeText(url);
-			toast.success(m.setup_link_copied());
-			copyIcon?.play();
-		} catch {
-			toast.error(m.setup_link_copy_error());
-		}
+		if (await copyText(url, m.setup_link_copied())) copyIcon?.play();
 	}
 
 	let copyIcon = $state<CopyIcon>();

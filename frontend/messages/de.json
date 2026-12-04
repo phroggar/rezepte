@@ -356,7 +356,6 @@
 	"setup_link_dialog_hint": "Schick diesen Link selbst weiter. Er funktioniert einmal; ein neuer Link ersetzt diesen.",
 	"setup_link_dialog_expiry": "Gültig bis {date}",
 	"setup_link_copied": "Link kopiert",
-	"setup_link_copy_error": "Konnte nicht automatisch kopiert werden. Wähle den Link oben aus und kopiere ihn von Hand.",
 
 	"palette_title": "Befehlspalette",
 	"palette_description": "Rezept suchen oder Aktion wählen",
