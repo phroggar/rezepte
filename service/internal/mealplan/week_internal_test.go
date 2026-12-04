@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/s-frei/rezepte/service/internal/db/dbtest"
 	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/shopping"
 )
@@ -31,5 +32,20 @@ func TestCheckRangeIsCoded(t *testing.T) {
 		if !errors.As(err, &fe) || fe.Code != c.code || (fe.Limit != nil) != c.limit || (c.limit && *fe.Limit != maxSpan) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A recipe deleted between the plan read and the preview's recipe read is
+// left out, not a 500.
+func TestPreviewSkipsDeletedRecipe(t *testing.T) {
+	conn := dbtest.Open(t)
+	s := NewService(conn, shopping.NewService(conn))
+	pv, err := s.previewer(t.Context(), "no-plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, servings := "gone", 2
+	if _, ok, err := pv.entry(t.Context(), PlanEntry{ID: "e", RecipeID: &gone, Servings: &servings}); ok || err != nil {
+		t.Fatalf("entry of a deleted recipe: ok %v, err %v", ok, err)
 	}
 }

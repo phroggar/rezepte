@@ -107,6 +107,38 @@ func TestAddRecipeCopiesSelectedIngredientsAtServings(t *testing.T) {
 	}
 }
 
+// At the recipe's own servings a list shows what the author typed, as the
+// recipe page does; only a change of servings rounds.
+func TestBaselineServingsKeepTypedQuantities(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	kg, g := "kg", "g"
+	flour, yeast := 1.1, 12.5
+	r, err := e.recipes.Create(ctx, e.a.ID, recipe.Input{
+		Title: "Brot", Servings: 4, Tags: []string{},
+		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{
+			{Quantity: &flour, Unit: &kg, Name: "Mehl"}, {Quantity: &yeast, Unit: &g, Name: "Hefe"},
+		}}},
+		Steps: []recipe.Step{{Text: "Backen."}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	both := []shopping.IngredientPick{{Group: 0, Index: 0}, {Group: 0, Index: 1}}
+	l, err := e.svc.AddRecipe(ctx, e.a.ID, e.list(t).ID, r.ID, 4, both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantQty(t, l.Items[0], 1.1)
+	wantQty(t, l.Items[1], 12.5)
+	l, err = e.svc.SetServings(ctx, e.a.ID, l.ID, l.Entries[0].ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantQty(t, l.Items[0], 0.6) // 0.55 to one decimal
+	wantQty(t, l.Items[1], 6.25)
+}
+
 func TestRecipeWithoutQuantityStaysWithout(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)

@@ -2,7 +2,8 @@ package shopping
 
 import "math"
 
-// Mirrors frontend/src/lib/recipe/scale.ts; keep the two in step.
+// Mirrors frontend/src/lib/recipe/scale.ts; testdata/scale.json holds the
+// vectors both test suites read.
 
 const snapTolerance = 0.04
 
@@ -18,6 +19,17 @@ func ScaleQuantity(q, from, to float64) float64 {
 		return q
 	}
 	return q * to / from
+}
+
+// Scaled is q at `to` servings for a recipe written for `from`, as a list
+// shows it: at the baseline the stored value untouched, so a number the
+// author typed never changes (formatQuantityFor in scale.ts); otherwise
+// scaled and rounded.
+func Scaled(q, from, to float64) float64 {
+	if from == to {
+		return q
+	}
+	return RoundScaled(ScaleQuantity(q, from, to))
 }
 
 func snap(fraction float64, targets []float64) (float64, bool) {

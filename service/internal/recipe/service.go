@@ -529,13 +529,9 @@ func (s *Service) favoritesOf(ctx context.Context, userID string, ids []string) 
 
 // load assembles a Recipe from its row plus child tables.
 func (s *Service) load(ctx context.Context, row sqlc.Recipe) (Recipe, error) {
-	groups, err := s.q.ListIngredientGroupsByRecipe(ctx, row.ID)
+	outGroups, err := IngredientGroups(ctx, s.q, row.ID)
 	if err != nil {
-		return Recipe{}, fmt.Errorf("list ingredient groups: %w", err)
-	}
-	ingredients, err := s.q.ListIngredientsByRecipe(ctx, row.ID)
-	if err != nil {
-		return Recipe{}, fmt.Errorf("list ingredients: %w", err)
+		return Recipe{}, err
 	}
 	steps, err := s.q.ListStepsByRecipe(ctx, row.ID)
 	if err != nil {
@@ -576,23 +572,6 @@ func (s *Service) load(ctx context.Context, row sqlc.Recipe) (Recipe, error) {
 	updated, err := db.ParseTime(row.UpdatedAt)
 	if err != nil {
 		return Recipe{}, err
-	}
-
-	byGroup := make(map[string][]Ingredient, len(groups))
-	for _, g := range groups {
-		byGroup[g.ID] = []Ingredient{}
-	}
-	for _, ing := range ingredients {
-		byGroup[ing.GroupID] = append(byGroup[ing.GroupID], Ingredient{
-			Quantity: ing.Quantity,
-			Unit:     ing.Unit,
-			Name:     ing.Name,
-			Note:     ing.Note,
-		})
-	}
-	outGroups := make([]IngredientGroup, len(groups))
-	for i, g := range groups {
-		outGroups[i] = IngredientGroup{Name: g.Name, Ingredients: byGroup[g.ID]}
 	}
 
 	refsByStep := make(map[string][]IngredientRef, len(steps))

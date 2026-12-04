@@ -470,3 +470,30 @@ func TestListEntriesNameThePlanOnlyToItsMembers(t *testing.T) {
 		}
 	}
 }
+
+// The preview shows a recipe at its own servings as typed, scaled and
+// rounded otherwise, as the list it would go on does.
+func TestPreviewKeepsTypedQuantitiesAtBaseline(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	id := e.plan(t).ID
+	kg, flour := "kg", 1.1
+	r, err := e.recipes.Create(ctx, e.a.ID, recipe.Input{
+		Title: "Brot", Servings: 4, Tags: []string{},
+		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{{Quantity: &flour, Unit: &kg, Name: "Mehl"}}}},
+		Steps:            []recipe.Step{{Text: "Backen."}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.planned(t, e.a.ID, id, r, 4)
+	e.planned(t, e.a.ID, id, r, 8)
+	got, err := e.svc.Preview(ctx, e.a.ID, id, mon, sun, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || *got[0].Ingredients[0].Quantity != 1.1 || *got[1].Ingredients[0].Quantity != 2.25 {
+		t.Fatalf("preview = %+v", got)
+	}
+}
+

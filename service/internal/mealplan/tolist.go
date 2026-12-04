@@ -2,11 +2,14 @@ package mealplan
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
 	"github.com/s-frei/rezepte/service/internal/ingredient"
 	"github.com/s-frei/rezepte/service/internal/problem"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/shopping"
 )
 
@@ -119,54 +122,29 @@ type PreviewIngredient struct {
 }
 
 // Preview lists the recipe entries from..to (and the tray when tray is set)
-// with what ToList would put on a list for each.
+// with what ToList would put on a list for each. A recipe planned twice is
+// read once; one deleted meanwhile is left out.
 func (s *Service) Preview(ctx context.Context, userID, planID, from, to string, tray bool) ([]PreviewEntry, error) {
 	p, err := s.Get(ctx, userID, planID, from, to)
 	if err != nil {
 		return nil, err
 	}
-	staples, err := s.staples(ctx, planID)
+	pv, err := s.previewer(ctx, planID)
 	if err != nil {
 		return nil, err
 	}
-	isStaple := map[string]bool{}
-	for _, st := range staples {
-		isStaple[st.NameKey] = true
-	}
 	out := []PreviewEntry{}
 	for _, e := range p.Entries {
-		if e.RecipeID == nil || e.Servings == nil || e.Day == nil && !tray {
+		if e.Day == nil && !tray {
 			continue
 		}
-		rec, err := s.q.GetRecipe(ctx, *e.RecipeID)
+		pe, ok, err := pv.entry(ctx, e)
 		if err != nil {
-			return nil, fmt.Errorf("get recipe: %w", err)
+			return nil, err
 		}
-		groups, err := s.q.ListIngredientGroupsByRecipe(ctx, *e.RecipeID)
-		if err != nil {
-			return nil, fmt.Errorf("list ingredient groups: %w", err)
+		if ok {
+			out = append(out, pe)
 		}
-		ings, err := s.q.ListIngredientsByRecipe(ctx, *e.RecipeID)
-		if err != nil {
-			return nil, fmt.Errorf("list ingredients: %w", err)
-		}
-		pe := PreviewEntry{EntryID: e.ID, Day: e.Day, Title: e.Title, Servings: *e.Servings, AlreadyListed: len(e.Lists) > 0, Ingredients: []PreviewIngredient{}}
-		for g, grp := range groups {
-			i := 0
-			for _, ing := range ings {
-				if ing.GroupID != grp.ID {
-					continue
-				}
-				pi := PreviewIngredient{Group: g, Index: i, Name: ing.Name, Unit: ing.Unit, Staple: isStaple[ingredient.Key(ing.Name)]}
-				if ing.Quantity != nil {
-					v := shopping.RoundScaled(shopping.ScaleQuantity(*ing.Quantity, float64(rec.Servings), float64(*e.Servings)))
-					pi.Quantity = &v
-				}
-				pe.Ingredients = append(pe.Ingredients, pi)
-				i++
-			}
-		}
-		out = append(out, pe)
 	}
 	return out, nil
 }
@@ -178,18 +156,95 @@ func (s *Service) PreviewOne(ctx context.Context, userID, planID, entryID string
 	if err != nil {
 		return PreviewEntry{}, err
 	}
-	from, to := week(s.now())
+	// The plan read proves access and says which lists the entry is on; the
+	// tray comes with any range, so a tray entry reads one day.
+	day := s.today(ctx)
 	if e.Day != nil {
-		from, to = *e.Day, *e.Day
+		day = *e.Day
 	}
-	all, err := s.Preview(ctx, userID, planID, from, to, e.Day == nil)
+	p, err := s.Get(ctx, userID, planID, day, day)
 	if err != nil {
 		return PreviewEntry{}, err
 	}
-	for _, p := range all {
-		if p.EntryID == entryID {
-			return p, nil
+	pv, err := s.previewer(ctx, planID)
+	if err != nil {
+		return PreviewEntry{}, err
+	}
+	for _, en := range p.Entries {
+		if en.ID != entryID {
+			continue
+		}
+		pe, ok, err := pv.entry(ctx, en)
+		if err != nil {
+			return PreviewEntry{}, err
+		}
+		if ok {
+			return pe, nil
 		}
 	}
 	return PreviewEntry{}, invalid(problem.NotAllowed, "only a recipe goes on a list")
+}
+
+// previewer builds preview entries against one plan's staples, reading each
+// recipe once.
+type previewer struct {
+	q        *sqlc.Queries
+	isStaple map[string]bool
+	recipes  map[string]*previewRecipe // nil: deleted
+}
+
+type previewRecipe struct {
+	servings float64
+	groups   []recipe.IngredientGroup
+}
+
+func (s *Service) previewer(ctx context.Context, planID string) (*previewer, error) {
+	staples, err := s.staples(ctx, planID)
+	if err != nil {
+		return nil, err
+	}
+	pv := &previewer{q: s.q, isStaple: map[string]bool{}, recipes: map[string]*previewRecipe{}}
+	for _, st := range staples {
+		pv.isStaple[st.NameKey] = true
+	}
+	return pv, nil
+}
+
+// entry is e's preview; false for a free text or a recipe deleted since the
+// plan was read.
+func (pv *previewer) entry(ctx context.Context, e PlanEntry) (PreviewEntry, bool, error) {
+	if e.RecipeID == nil || e.Servings == nil {
+		return PreviewEntry{}, false, nil
+	}
+	rec, seen := pv.recipes[*e.RecipeID]
+	if !seen {
+		row, err := pv.q.GetRecipe(ctx, *e.RecipeID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return PreviewEntry{}, false, fmt.Errorf("get recipe: %w", err)
+		default:
+			groups, err := recipe.IngredientGroups(ctx, pv.q, row.ID)
+			if err != nil {
+				return PreviewEntry{}, false, err
+			}
+			rec = &previewRecipe{servings: float64(row.Servings), groups: groups}
+		}
+		pv.recipes[*e.RecipeID] = rec
+	}
+	if rec == nil {
+		return PreviewEntry{}, false, nil
+	}
+	pe := PreviewEntry{EntryID: e.ID, Day: e.Day, Title: e.Title, Servings: *e.Servings, AlreadyListed: len(e.Lists) > 0, Ingredients: []PreviewIngredient{}}
+	for g, grp := range rec.groups {
+		for i, ing := range grp.Ingredients {
+			pi := PreviewIngredient{Group: g, Index: i, Name: ing.Name, Unit: ing.Unit, Staple: pv.isStaple[ingredient.Key(ing.Name)]}
+			if ing.Quantity != nil {
+				v := shopping.Scaled(*ing.Quantity, rec.servings, float64(*e.Servings))
+				pi.Quantity = &v
+			}
+			pe.Ingredients = append(pe.Ingredients, pi)
+		}
+	}
+	return pe, true, nil
 }

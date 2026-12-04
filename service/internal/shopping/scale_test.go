@@ -1,47 +1,64 @@
 package shopping_test
 
 import (
+	"encoding/json"
 	"math"
+	"os"
 	"testing"
 
 	"github.com/s-frei/rezepte/service/internal/shopping"
 )
 
-func TestRoundScaledMatchesFrontend(t *testing.T) {
-	// Rows from frontend/src/lib/recipe/scale.test.ts plus the brief's.
-	rows := []struct{ q, want float64 }{
-		{0.24, 0.25}, {0.26, 0.25}, {0.29, 0.25}, {0.3, 1.0 / 3}, {0.34, 1.0 / 3}, {0.5, 0.5}, {0.66, 2.0 / 3}, {0.74, 0.75},
-		{0.97, 1}, {0.4, 0.4}, {0.17, 0.2}, {0.12, 0.1}, {0.04, 0},
-		{1.1, 1}, {1.15, 1.25}, {1.3, 1 + 1.0/3}, {1.33, 1 + 1.0/3}, {1.66, 1 + 2.0/3}, {2.6, 2.5}, {2.9, 3}, {7.375, 7.5}, {9.99, 10},
-		{10.4, 10}, {12.4, 12}, {12.5, 13}, {333.33, 333}, {1250, 1250}, {1333.4, 1333},
-		{0, 0}, {2, 2}, {400, 400}, {-0.5, -0.5}, {-1.5, -1.5}, {-12.4, -12},
+// scaleRow is one vector of testdata/scale.json, which
+// frontend/src/lib/recipe/scale.test.ts reads too, so the Go port and the
+// browser's scale.ts are held to the same table.
+type scaleRow struct {
+	Quantity float64 `json:"quantity"`
+	From     float64 `json:"from"`
+	To       float64 `json:"to"`
+	Want     float64 `json:"want"`
+}
+
+func scaleVectors(t *testing.T) (v struct{ Scale, Round, Scaled []scaleRow }) {
+	t.Helper()
+	b, err := os.ReadFile("testdata/scale.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, r := range rows {
-		if got := shopping.RoundScaled(r.q); math.Abs(got-r.want) > 1e-9 {
-			t.Errorf("%v → %v, want %v", r.q, got, r.want)
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Scale) == 0 || len(v.Round) == 0 || len(v.Scaled) == 0 {
+		t.Fatal("testdata/scale.json lost a table")
+	}
+	return v
+}
+
+func TestScaleVectors(t *testing.T) {
+	v := scaleVectors(t)
+	for _, r := range v.Scale {
+		if got := shopping.ScaleQuantity(r.Quantity, r.From, r.To); math.Abs(got-r.Want) > 1e-9 {
+			t.Errorf("ScaleQuantity(%v, %v→%v) = %v, want %v", r.Quantity, r.From, r.To, got, r.Want)
+		}
+	}
+	for _, r := range v.Round {
+		if got := shopping.RoundScaled(r.Quantity); math.Abs(got-r.Want) > 1e-9 {
+			t.Errorf("RoundScaled(%v) = %v, want %v", r.Quantity, got, r.Want)
+		}
+	}
+	for _, r := range v.Scaled {
+		if got := shopping.Scaled(r.Quantity, r.From, r.To); math.Abs(got-r.Want) > 1e-9 {
+			t.Errorf("Scaled(%v, %v→%v) = %v, want %v", r.Quantity, r.From, r.To, got, r.Want)
 		}
 	}
 }
 
-func TestScaleQuantity(t *testing.T) {
-	rows := []struct{ q, from, to, want float64 }{
-		{200, 4, 8, 400}, {200, 4, 6, 300}, {3, 4, 1, 0.75}, {0.5, 4, 2, 0.25}, {150, 4, 3, 112.5}, {500, 4, 6, 750},
-	}
-	for _, r := range rows {
-		if got := shopping.ScaleQuantity(r.q, r.from, r.to); math.Abs(got-r.want) > 1e-9 {
-			t.Errorf("%v %v→%v: %v, want %v", r.q, r.from, r.to, got, r.want)
+func TestBaselineKeepsTypedQuantity(t *testing.T) {
+	// Exact, not within a tolerance: at the recipe's own servings nothing
+	// may round or multiply what the author typed.
+	for _, q := range []float64{1.1, 12.5, 0.125, 1.33} {
+		if got := shopping.Scaled(q, 4, 4); got != q {
+			t.Errorf("Scaled(%v, 4→4) = %v", q, got)
 		}
-	}
-}
-
-func TestScaleQuantityGuards(t *testing.T) {
-	if shopping.ScaleQuantity(1.33, 3, 3) != 1.33 {
-		t.Error("from == to")
-	}
-	if shopping.ScaleQuantity(200, 0, 8) != 200 || shopping.ScaleQuantity(200, -1, 8) != 200 {
-		t.Error("from <= 0")
-	}
-	if shopping.ScaleQuantity(200, 4, 0) != 200 || shopping.ScaleQuantity(200, 4, -2) != 200 {
-		t.Error("to <= 0")
 	}
 }

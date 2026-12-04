@@ -248,7 +248,7 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id string) (List, error) 
 			Checked: r.CheckedAt != nil,
 		}
 		if sp, ok := spans[deref(r.EntryID)]; ok && r.Quantity != nil {
-			v := RoundScaled(ScaleQuantity(*r.Quantity, sp.base, sp.servings))
+			v := Scaled(*r.Quantity, sp.base, sp.servings)
 			it.Quantity = &v
 		}
 		if d, ok := override[r.NameKey]; ok {
@@ -561,17 +561,9 @@ func (s *Service) addRecipe(ctx context.Context, q *sqlc.Queries, userID, listID
 	if len(include) == 0 {
 		return invalid(problem.Required, "pick at least one ingredient")
 	}
-	groups, err := q.ListIngredientGroupsByRecipe(ctx, recipeID)
+	groups, err := recipe.IngredientGroups(ctx, q, recipeID)
 	if err != nil {
-		return fmt.Errorf("list ingredient groups: %w", err)
-	}
-	ings, err := q.ListIngredientsByRecipe(ctx, recipeID)
-	if err != nil {
-		return fmt.Errorf("list ingredients: %w", err)
-	}
-	byGroup := map[string][]sqlc.Ingredient{}
-	for _, i := range ings {
-		byGroup[i.GroupID] = append(byGroup[i.GroupID], i)
+		return err
 	}
 	pos, err := q.MaxShoppingItemPosition(ctx, listID)
 	if err != nil {
@@ -579,13 +571,13 @@ func (s *Service) addRecipe(ctx context.Context, q *sqlc.Queries, userID, listID
 	}
 	now, entryID := s.stamp(), newID()
 	// Validate every ref before writing anything.
-	picked := make([]sqlc.Ingredient, 0, len(include))
+	picked := make([]recipe.Ingredient, 0, len(include))
 	pickedGroup := make([]*string, 0, len(include))
 	for _, ref := range include {
-		if ref.Group < 0 || ref.Group >= len(groups) || ref.Index < 0 || ref.Index >= len(byGroup[groups[ref.Group].ID]) {
+		if ref.Group < 0 || ref.Group >= len(groups) || ref.Index < 0 || ref.Index >= len(groups[ref.Group].Ingredients) {
 			return invalid(problem.NotFound, fmt.Sprintf("ingredient %d/%d does not exist", ref.Group, ref.Index))
 		}
-		picked = append(picked, byGroup[groups[ref.Group].ID][ref.Index])
+		picked = append(picked, groups[ref.Group].Ingredients[ref.Index])
 		pickedGroup = append(pickedGroup, groups[ref.Group].Name)
 	}
 	if err := q.InsertShoppingEntry(ctx, sqlc.InsertShoppingEntryParams{
