@@ -266,19 +266,23 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		Method:        http.MethodPatch,
 		Path:          "/api/v1/auth/me",
 		Summary:       "Change the current user's password",
-		Description:   "Verifies the current password, stores the new one and ends every other session of the user; the session making the call stays valid. An account without a password sets one without currentPassword.",
+		Description:   "Verifies the current password, stores the new one and ends every other session of the user; the session making the call stays valid. An account without a password sets one without currentPassword. Wrong current passwords count toward the login throttle of the same username, so a lock from either path answers 429 on both.",
 		Tags:          []string{"auth"},
 		Security:      SessionSecurity,
 		DefaultStatus: http.StatusNoContent,
-		Errors:        []int{401, 422, 503},
+		Errors:        []int{401, 422, 429, 503},
 	}, func(ctx context.Context, in *changePasswordInput) (*changePasswordOutput, error) {
 		u, ok := UserFrom(ctx)
 		if !ok {
 			return nil, huma.Error401Unauthorized("authentication required")
 		}
-		err := svc.users.ChangePassword(ctx, u.ID, in.Body.CurrentPassword, in.Body.Password)
+		err := svc.ChangePassword(ctx, u, in.Body.CurrentPassword, in.Body.Password)
 		if errors.Is(err, user.ErrWrongPassword) {
 			return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.currentPassword", problem.WrongPassword, "current password is wrong"))
+		}
+		var throttled *ThrottledError
+		if errors.As(err, &throttled) {
+			return nil, throttledError(throttled)
 		}
 		if mapped := BusyError(err); mapped != nil {
 			return nil, mapped
@@ -293,7 +297,7 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		}
 		return &changePasswordOutput{}, nil
 	})
-	DeclareRetryAfter(api, http.MethodPatch, "/api/v1/auth/me", http.StatusServiceUnavailable)
+	DeclareRetryAfter(api, http.MethodPatch, "/api/v1/auth/me", http.StatusTooManyRequests, http.StatusServiceUnavailable)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "update-own-profile",

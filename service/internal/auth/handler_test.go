@@ -551,6 +551,27 @@ func TestLogoutClearsTheLocaleCookie(t *testing.T) {
 	t.Fatalf("no %s cookie in %v", auth.LocaleCookieName, rec.Header())
 }
 
+// Guessing the current password from someone's open session counts toward
+// the login lock of that name, and a lock from either path holds on both.
+func TestChangeOwnPasswordSharesTheLoginThrottle(t *testing.T) {
+	h := newHandler(t)
+	c := login(t, h)
+	for i := range 5 {
+		rec := do(h, http.MethodPatch, "/api/v1/auth/me", `{"currentPassword":"wrong","password":"brand-new-pw"}`, c)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("attempt %d: status %d: %s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	rec := do(h, http.MethodPatch, "/api/v1/auth/me", `{"currentPassword":"pw","password":"brand-new-pw"}`, c)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("locked change: status %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	rec = do(h, http.MethodPost, "/api/v1/auth/login", `{"username":"sam","password":"pw"}`, nil)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("login while locked: status %d", rec.Code)
+	}
+}
+
 func TestChangePasswordAllowsMissingCurrentInSchema(t *testing.T) {
 	h := newHandler(t)
 	c := login(t, h)

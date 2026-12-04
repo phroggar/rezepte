@@ -94,6 +94,21 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	return s.StartSession(ctx, u)
 }
 
+// ChangePassword checks current against u's password and stores next,
+// through the login throttle: someone holding another person's open session
+// must not guess that person's password at argon2 speed, and a lock on either
+// path holds on both because they share one counter per username.
+func (s *Service) ChangePassword(ctx context.Context, u user.User, current, next string) error {
+	if wait, ok := s.throttle.begin(u.Username, s.now()); !ok {
+		return &ThrottledError{RetryAfter: wait}
+	}
+	if err := s.users.ChangePassword(ctx, u.ID, current, next); err != nil {
+		return err
+	}
+	s.throttle.succeed(u.Username)
+	return nil
+}
+
 // StartSession opens a session for u. Login calls it after the password
 // check; a setup link and an identity provider call it after theirs.
 func (s *Service) StartSession(ctx context.Context, u user.User) (Session, error) {
