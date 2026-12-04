@@ -7,7 +7,7 @@
 	 * same string, so its names stay over the fields.
 	 */
 	export const wideColumns =
-		'@xl:grid-cols-[1.25rem_minmax(0,1fr)_5rem_6.25rem_minmax(10rem,1.25fr)_1.75rem] @xl:gap-x-2';
+		'@xl:grid-cols-[1.25rem_minmax(0,1.5fr)_5rem_6.25rem_minmax(8rem,1fr)_1.75rem] @xl:gap-x-2';
 </script>
 
 <script lang="ts">
