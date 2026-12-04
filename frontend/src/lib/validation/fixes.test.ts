@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { clampFix, httpsFix, minutesFix, trimFix } from './fixes';
+import { clampFix, httpsFix, minutesFix } from './fixes';
 
 function applied(make: (set: (v: string) => void) => { apply: () => void } | undefined) {
 	const set = vi.fn();
@@ -26,9 +26,4 @@ test('clampFix enters the nearest allowed number', () => {
 test('httpsFix adds the scheme only when it is missing', () => {
 	expect(applied((set) => httpsFix('chefkoch.de/x', set))).toBe('https://chefkoch.de/x');
 	expect(httpsFix('https://a', () => {})).toBeUndefined();
-});
-
-test('trimFix removes outer spaces', () => {
-	expect(applied((set) => trimFix(' a ', set))).toBe('a');
-	expect(trimFix('a', () => {})).toBeUndefined();
 });

@@ -35,9 +35,3 @@ export function minutesFix(value: string, set: (v: string) => void): Fix | undef
 	const minutes = Math.round(Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0));
 	return String(minutes) === v ? undefined : setTo(minutes, set);
 }
-
-/** Removes leading and trailing spaces. */
-export function trimFix(value: string, set: (v: string) => void): Fix | undefined {
-	const v = value.trim();
-	return v === value ? undefined : { label: m.validation_fix_trim(), apply: () => set(v) };
-}
