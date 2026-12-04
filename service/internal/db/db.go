@@ -12,7 +12,8 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
+	"modernc.org/sqlite" // also registers the "sqlite" driver
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed migrations/*.sql
@@ -161,4 +162,11 @@ func Conv[To, From int | int64](p *From) *To {
 		return nil
 	}
 	return new(To(*p))
+}
+
+// IsUniqueViolation reports whether err is a SQLite UNIQUE constraint
+// failure, such as an insert of a username or a share that already exists.
+func IsUniqueViolation(err error) bool {
+	var serr *sqlite.Error
+	return errors.As(err, &serr) && serr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }

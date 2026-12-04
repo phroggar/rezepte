@@ -179,7 +179,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (User, error) {
 		UpdatedAt:    now,
 	})
 	if err != nil {
-		if isUniqueViolation(err) {
+		if db.IsUniqueViolation(err) {
 			return User{}, ErrUsernameTaken
 		}
 		return User{}, fmt.Errorf("insert user: %w", err)
@@ -787,11 +787,6 @@ func fromRow(row sqlc.User) (User, error) {
 		LastActiveAt:     active,
 		ShowPlanDates:    row.ShowPlanDates,
 	}, nil
-}
-
-func isUniqueViolation(err error) bool {
-	var serr *sqlite.Error
-	return errors.As(err, &serr) && serr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }
 
 func isPrimaryKeyViolation(err error) bool {

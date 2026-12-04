@@ -12,9 +12,6 @@ import (
 	"time"
 	"uuid"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
-
 	"github.com/s-frei/rezepte/service/internal/db"
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
 	"github.com/s-frei/rezepte/service/internal/settings"
@@ -148,7 +145,7 @@ func (s *Service) Create(ctx context.Context, actor user.User, recipeID string, 
 	}
 	row, err := s.q.CreateShare(ctx, params)
 	if err != nil {
-		if !isUniqueViolation(err) {
+		if !db.IsUniqueViolation(err) {
 			return Share{}, fmt.Errorf("insert share: %w", err)
 		}
 		// Raced with a concurrent Create for the same recipe and actor
@@ -453,12 +450,4 @@ func newToken() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // never fails since Go 1.24
 	return base64.RawURLEncoding.EncodeToString(b)
-}
-
-// isUniqueViolation reports whether err is a SQLite UNIQUE constraint
-// failure, such as the one an insert hits on shares' UNIQUE(recipe_id,
-// created_by) when the actor already has a link for the recipe.
-func isUniqueViolation(err error) bool {
-	var serr *sqlite.Error
-	return errors.As(err, &serr) && serr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE
 }

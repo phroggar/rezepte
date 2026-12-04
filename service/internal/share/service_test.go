@@ -201,7 +201,7 @@ func TestCreateExistingShareWinsOverALoweredMaximum(t *testing.T) {
 
 // A row inserted directly, bypassing the service, is found by
 // liveOwnShare's own SELECT before Create ever reaches an INSERT - so this
-// never exercises isUniqueViolation (service_internal_test.go does, with a
+// never exercises db.IsUniqueViolation (service_internal_test.go does, with a
 // real duplicate insert). It still matters on its own: Create must treat
 // that row exactly like one it created itself, and hand it back as
 // ErrExists.

@@ -47,7 +47,7 @@ func (s *Service) LinkIdentity(ctx context.Context, userID, issuer, subject stri
 	err = s.q.InsertIdentity(ctx, sqlc.InsertIdentityParams{
 		UserID: userID, Issuer: issuer, Subject: subject, CreatedAt: db.FormatTime(s.now()),
 	})
-	if isUniqueViolation(err) || isPrimaryKeyViolation(err) {
+	if db.IsUniqueViolation(err) || isPrimaryKeyViolation(err) {
 		return false, ErrIdentityTaken
 	}
 	if err != nil {

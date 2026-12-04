@@ -14,7 +14,7 @@ import (
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
-// TestIsUniqueViolationOnARealDuplicateInsert inserts two shares for the
+// TestUniqueViolationOnARealDuplicateInsert inserts two shares for the
 // same recipe and creator directly through the sqlc queries, against a real
 // migrated database, so the second insert fails on the UNIQUE(recipe_id,
 // created_by) constraint SQLite enforces - unlike
@@ -23,7 +23,7 @@ import (
 // own SELECT finds it first and Create never reaches an INSERT at all. This
 // is the one test that actually exercises the branch Create's comment
 // describes as a race: the insert itself failing on the constraint.
-func TestIsUniqueViolationOnARealDuplicateInsert(t *testing.T) {
+func TestUniqueViolationOnARealDuplicateInsert(t *testing.T) {
 	ctx := context.Background()
 	conn := dbtest.Open(t)
 
@@ -61,14 +61,14 @@ func TestIsUniqueViolationOnARealDuplicateInsert(t *testing.T) {
 	if err == nil {
 		t.Fatal("second insert for the same recipe and creator: want an error")
 	}
-	if !isUniqueViolation(err) {
-		t.Errorf("isUniqueViolation(%v) = false, want true", err)
+	if !db.IsUniqueViolation(err) {
+		t.Errorf("db.IsUniqueViolation(%v) = false, want true", err)
 	}
 
-	if isUniqueViolation(errors.New("boom")) {
-		t.Error("isUniqueViolation(a plain error) = true, want false")
+	if db.IsUniqueViolation(errors.New("boom")) {
+		t.Error("db.IsUniqueViolation(a plain error) = true, want false")
 	}
-	if isUniqueViolation(nil) {
-		t.Error("isUniqueViolation(nil) = true, want false")
+	if db.IsUniqueViolation(nil) {
+		t.Error("db.IsUniqueViolation(nil) = true, want false")
 	}
 }
