@@ -1,6 +1,5 @@
-import { api, ApiError, BASE, redirectSignedOut } from './client';
+import { api, ApiError, BASE, redirectSignedOut, refusedWith } from './client';
 import type { RecipeDraft } from './drafts';
-import type { ErrorCode } from './limits.gen';
 import type { AiModelName } from './settings';
 import { regionParam, type Region } from '#lib/scan/region.js';
 
@@ -30,7 +29,7 @@ export type ScanEvent =
 	| { kind: 'error'; reason: ScanFailure };
 
 /** A draft still being written, and whether it names its servings yet (else they are the default). */
-export type ScanPreview = RecipeDraft & { servingsRead: boolean };
+type ScanPreview = RecipeDraft & { servingsRead: boolean };
 
 export type ScanJob = {
 	id: string;
@@ -57,10 +56,6 @@ const STALL_MS = 20_000;
 
 const asFailure = (v: unknown): ScanFailure | undefined => FAILURES.find((f) => f === v);
 
-/** Whether the service refused the call with this code: its word, where a status could be a proxy's. */
-const coded = (error: ApiError, code: ErrorCode): boolean =>
-	error.errors.some((e) => e.code === code);
-
 /** Starts a background scan; the service's `rate_limited` means `busy`, a 422 carries the reason. */
 export async function startScan(input: {
 	mode: ScanMode;
@@ -80,10 +75,11 @@ export async function startScan(input: {
 		if (error instanceof ApiError) {
 			// The model's room, by the service's code: a proxy's own 429 says
 			// nothing of it and is thrown, for another try.
-			if (coded(error, 'rate_limited')) return { failure: 'busy' };
+			if (refusedWith(error, 'rate_limited')) return { failure: 'busy' };
 			// Too large, whoever says so: sending the same pages again cannot help.
 			if (error.status === 413) return { failure: 'bad-input' };
-			if (error.status === 422) return { failure: coded(error, 'ai_off') ? 'no-ai' : 'bad-input' };
+			if (error.status === 422)
+				return { failure: refusedWith(error, 'ai_off') ? 'no-ai' : 'bad-input' };
 		}
 		throw error;
 	}

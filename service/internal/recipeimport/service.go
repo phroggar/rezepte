@@ -31,6 +31,15 @@ var (
 	ErrPhotoNotFound  = errors.New("photo not found")
 )
 
+// NoRecipeError is ErrNoRecipe for a page that was read: PageText is its
+// visible text, for the member to import as text instead.
+type NoRecipeError struct{ PageText string }
+
+func (e *NoRecipeError) Error() string { return ErrNoRecipe.Error() }
+
+// Unwrap makes errors.Is(err, ErrNoRecipe) hold.
+func (e *NoRecipeError) Unwrap() error { return ErrNoRecipe }
+
 // Result is a draft and what the service found around it.
 type Result struct {
 	Draft     Draft
@@ -71,7 +80,7 @@ func (s *Service) FromURL(ctx context.Context, raw string) (Result, error) {
 	}
 	page, ok := ReadPage(body, got.URL)
 	if !ok {
-		return Result{}, ErrNoRecipe
+		return Result{}, &NoRecipeError{PageText: PageText(body)}
 	}
 	r, err := s.build(ctx, page)
 	if err != nil {

@@ -74,6 +74,16 @@ describe('api', () => {
 		expect(err.errors).toEqual([{ location: 'body.title', code: 'too_long', limit: 200 }]);
 	});
 
+	it('keeps the page text a refused import read', async () => {
+		mockFetch(
+			422,
+			{ errors: [{ location: 'body.url', code: 'no_recipe', pageText: 'Pancakes\n2 eggs' }] },
+			'application/problem+json'
+		);
+		const err = (await api('/recipe-drafts').catch((e) => e)) as ApiError;
+		expect(err.errors[0]?.pageText).toBe('Pancakes\n2 eggs');
+	});
+
 	it('handles 204 without body', async () => {
 		mockFetch(204, undefined);
 		await expect(api<void>('/recipes/1', { method: 'DELETE' })).resolves.toBeUndefined();

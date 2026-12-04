@@ -276,6 +276,8 @@ for (const [name, link, kept] of [
 		await expect(dialog(page).getByRole('alert')).toContainText(
 			'We found no recipe on blog.example.'
 		);
+		// No text to go on: this one stays an error.
+		await expect(dialog(page).getByRole('alert')).toHaveClass(/\bbg-destructive-soft\b/);
 		await expect(field(page)).toHaveValue('');
 		await expect(dialog(page).getByText('blog.example', { exact: true })).toBeVisible();
 

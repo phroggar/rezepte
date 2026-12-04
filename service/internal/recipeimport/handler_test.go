@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"unicode/utf8"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/config"
@@ -113,6 +114,7 @@ type problem struct {
 	Errors []struct {
 		Location string `json:"location"`
 		Code     string `json:"code"`
+		PageText string `json:"pageText"`
 	} `json:"errors"`
 }
 
@@ -280,7 +282,29 @@ func TestDraftPhoto(t *testing.T) {
 func TestDraftPageWithoutRecipe(t *testing.T) {
 	h := newHandler(t, allowAll)
 	srv, _ := site(t)
-	wantProblem(t, h.post(t, map[string]string{"url": srv.URL + "/article"}), "body.url", "no_recipe")
+	rec := h.post(t, map[string]string{"url": srv.URL + "/article"})
+	wantProblem(t, rec, "body.url", "no_recipe")
+	want := "Pancakes\n\nOur favorite breakfast.\n\nIngredients\n\n2 eggs\n200 g flour\n\nMethod\n\nMix.\nFry."
+	if got := decode[problem](t, rec).Errors[0].PageText; got != want {
+		t.Fatalf("pageText = %q, want %q", got, want)
+	}
+}
+
+// Without <main> or <article> the page text is the body's, never the
+// head's <title>.
+func TestPageTextWithoutMainSkipsTheHead(t *testing.T) {
+	if got := recipeimport.PageText([]byte("<title>T</title><body><p>x</p>")); got != "x" {
+		t.Fatalf("page text %q, want %q", got, "x")
+	}
+}
+
+// The page text falls back to the body and stops at 20000 runes.
+func TestPageTextWithoutMainIsCut(t *testing.T) {
+	body := "<html><body><nav>Menu</nav><div>" + strings.Repeat("Käse ", 5000) + "</div></body></html>"
+	got := recipeimport.PageText([]byte(body))
+	if n := utf8.RuneCountInString(got); n > 20000 || n < 19990 || strings.Contains(got, "Menu") {
+		t.Fatalf("page text has %d runes, starts %q", n, got[:20])
+	}
 }
 
 func TestDraftUnreachable(t *testing.T) {
@@ -456,4 +480,18 @@ func TestDraftSchemaSaysNullable(t *testing.T) {
 func TestDraftRefusesANonHTTPURL(t *testing.T) {
 	h := newHandler(t, allowAll)
 	wantProblem(t, h.post(t, map[string]string{"url": "ftp://x"}), "body.url", "not_url")
+}
+
+// The page text keeps the recipe and drops controls, icons hidden from screen
+// readers, dialogs and comment sections.
+func TestPageTextSkipsNoise(t *testing.T) {
+	body, err := os.ReadFile("testdata/pagetext/noisy.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := recipeimport.PageText(body)
+	want := "Lemon barley soup\n\nIngredients\n\n120 g pearl barley\n1 l vegetable stock\n1 lemon\n\nMethod\n\nSimmer the barley in the stock for 40 minutes.\nStir in the lemon juice and serve."
+	if got != want {
+		t.Fatalf("page text = %q, want %q", got, want)
+	}
 }

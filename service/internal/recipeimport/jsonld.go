@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // ReadPage finds the schema.org Recipe in a page's JSON-LD and reads it,
@@ -576,4 +577,127 @@ func firstNonEmpty(ss ...string) string {
 		}
 	}
 	return ""
+}
+
+// maxPageText caps the page text a no_recipe answer carries, in runes: well
+// under the text import's limit, so the field takes it whole.
+const maxPageText = 20000
+
+// hiddenTags hold nothing a reader takes for the recipe: code, the site's
+// own navigation around it, or controls.
+var hiddenTags = map[atom.Atom]bool{
+	atom.Script: true, atom.Style: true, atom.Noscript: true, atom.Template: true, atom.Svg: true,
+	atom.Nav: true, atom.Header: true, atom.Footer: true, atom.Aside: true,
+	atom.Button: true, atom.Form: true, atom.Select: true, atom.Dialog: true,
+}
+
+// hidden reports an element the page text skips: a hiddenTags element, one
+// hidden from screen readers (icon ligatures such as "heart_border"), a
+// dialog, or a comment section, named so by a token of its id or class.
+func hidden(n *xhtml.Node) bool {
+	if hiddenTags[n.DataAtom] {
+		return true
+	}
+	for _, a := range n.Attr {
+		switch a.Key {
+		case "aria-hidden":
+			if strings.EqualFold(a.Val, "true") {
+				return true
+			}
+		case "role":
+			if strings.EqualFold(a.Val, "dialog") {
+				return true
+			}
+		case "id", "class":
+			for f := range strings.FieldsSeq(a.Val) {
+				if strings.Contains(strings.ToLower(f), "comment") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// paragraphTags end a paragraph, lineTags a line, so the text reader sees
+// headings, lists and steps on lines of their own.
+var (
+	paragraphTags = map[atom.Atom]bool{
+		atom.P: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
+		atom.Ul: true, atom.Ol: true, atom.Table: true, atom.Section: true, atom.Blockquote: true, atom.Pre: true,
+	}
+	lineTags = map[atom.Atom]bool{atom.Br: true, atom.Li: true, atom.Div: true, atom.Tr: true, atom.Dt: true, atom.Dd: true, atom.Figcaption: true}
+)
+
+// PageText is the text a reader sees on a page, for a page without a
+// recipe in its JSON-LD: the first <main>, else the first <article>, else
+// the whole body, without scripts, styles, the site's navigation, header,
+// footer and asides, controls, dialogs, elements hidden from screen readers
+// and comment sections (see hidden). Spaces fold, a block ends a line, a paragraph leaves one
+// blank line, and the text stops at maxPageText runes.
+func PageText(body []byte) string {
+	doc, err := xhtml.Parse(bytes.NewReader(body))
+	if err != nil {
+		return ""
+	}
+	root := first(doc, atom.Main)
+	if root == nil {
+		root = first(doc, atom.Article)
+	}
+	if root == nil {
+		root = first(doc, atom.Body)
+	}
+	if root == nil {
+		root = doc
+	}
+	var b strings.Builder
+	// A line break in the source is a space, as a browser shows it, except
+	// inside <pre>.
+	var walk func(n *xhtml.Node, pre bool)
+	walk = func(n *xhtml.Node, pre bool) {
+		if n.Type == xhtml.TextNode {
+			if !pre {
+				b.WriteString(strings.NewReplacer("\r", " ", "\n", " ").Replace(n.Data))
+				return
+			}
+			b.WriteString(n.Data)
+			return
+		}
+		if n.Type == xhtml.ElementNode && n != root && hidden(n) {
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, pre || n.DataAtom == atom.Pre)
+		}
+		switch {
+		case paragraphTags[n.DataAtom]:
+			b.WriteString("\n\n")
+		case lineTags[n.DataAtom]:
+			b.WriteByte('\n')
+		}
+	}
+	walk(root, false)
+	var lines []string
+	for line := range strings.SplitSeq(b.String(), "\n") {
+		line = clean(line)
+		if line == "" && (len(lines) == 0 || lines[len(lines)-1] == "") {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	text, _ := Cut(strings.TrimSpace(strings.Join(lines, "\n")), maxPageText)
+	return text
+}
+
+// first is the first element below n with the tag a, depth first.
+func first(n *xhtml.Node, a atom.Atom) *xhtml.Node {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == xhtml.ElementNode && c.DataAtom == a {
+			return c
+		}
+		if f := first(c, a); f != nil {
+			return f
+		}
+	}
+	return nil
 }

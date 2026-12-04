@@ -23,7 +23,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import CircleCheckIcon from '#lib/components/icons/CircleCheckIcon.svelte';
 	import AiPlace from '#lib/components/scan/AiPlace.svelte';
-	import { ApiError, isSignedOut } from '#lib/api/client.js';
+	import { isSignedOut, refusedWith } from '#lib/api/client.js';
 	import { testAiModel, type AiKind, type AiModelInput, type AiTestResult } from '#lib/api/ai.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -158,10 +158,7 @@
 		} catch (error) {
 			if (own.signal.aborted || isSignedOut(error)) return;
 			// Only a refused address is the address's fault; the dialog checks the rest first.
-			const badUrl =
-				error instanceof ApiError &&
-				error.status === 422 &&
-				error.errors.some((e) => e.code === 'not_url');
+			const badUrl = refusedWith(error, 'not_url');
 			result = badUrl
 				? {
 						ok: false,

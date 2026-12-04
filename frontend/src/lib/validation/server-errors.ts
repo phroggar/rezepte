@@ -1,4 +1,4 @@
-import { ApiError, type ErrorDetail } from '#lib/api/client.js';
+import { hasCode, type ErrorDetail } from '#lib/api/client.js';
 import type { ErrorCode } from '#lib/api/limits.gen.js';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -205,9 +205,8 @@ export const readings: Record<ErrorCode, Reading> = {
 	active_account: generic
 };
 
-/** Whether a refusal, or the problem made from it, carries the server's `code`. */
-export const hasCode = (x: { code?: string } | null | undefined, code: ErrorCode): boolean =>
-	x?.code === code;
+// Pure and free of the message catalog, so they live with the client; every caller imports them here.
+export { hasCode, refusedWith } from '#lib/api/client.js';
 
 /** The codes a refused upload answers with; each says in one sentence what to do. */
 const uploadCodes: readonly ErrorCode[] = [
@@ -262,10 +261,6 @@ export function refusalSentence(e: ErrorDetail | undefined): string | null {
 /** Whether a code reads as the general "does not fit". */
 export const isGeneric = (code: string): boolean =>
 	Object.hasOwn(readings, code) && readings[code as ErrorCode] === generic;
-
-/** Whether a failed call was refused with one of `codes`. */
-export const refusedWith = (error: unknown, ...codes: ErrorCode[]): boolean =>
-	error instanceof ApiError && error.errors.some((e) => codes.some((code) => hasCode(e, code)));
 
 /**
  * The server's refusals as one problem per form field. A code this build

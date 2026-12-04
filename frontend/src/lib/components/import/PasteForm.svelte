@@ -52,6 +52,7 @@
 		lead,
 		quietLead = false,
 		error,
+		notice = false,
 		rule,
 		problem,
 		copy,
@@ -83,6 +84,11 @@
 		quietLead?: boolean;
 		/** Shown in place of the lead. */
 		error: string | null;
+		/**
+		 * The `error` is a calm notice, not a failure: nothing is lost and the
+		 * field already holds the way on (a page's text in place of its recipe).
+		 */
+		notice?: boolean;
 		/** The field's schema rule: a `maxLength` draws its line and count. */
 		rule?: Rule;
 		/** What the field shows: a refusal of the paste, as a bubble under it. */
@@ -305,10 +311,15 @@
 			<Dialog.Title class="font-display text-heading font-medium">{title}</Dialog.Title>
 		</div>
 		{#if error}
+			<!-- A notice is still an alert: it appears with its text, which a
+			     status region would not announce. It only looks calm, in the
+			     accent's sand like the scan's waiting line. -->
 			<p
 				in:slide={{ duration: DURATION, easing: cubicOut }}
 				role="alert"
-				class="mt-3 rounded-md bg-destructive-soft px-3 py-2.5 text-body-sm text-destructive"
+				class="mt-3 rounded-md px-3 py-2.5 text-body-sm {notice
+					? 'bg-accent text-accent-foreground'
+					: 'bg-destructive-soft text-destructive'}"
 			>
 				{error}
 			</p>

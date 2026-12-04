@@ -3,6 +3,7 @@ import type { Path } from '$app/types';
 import { session } from '#lib/auth.svelte.js';
 import { signedOutTarget } from '#lib/device-accounts.js';
 import { resolvePath } from '#lib/paths.js';
+import type { ErrorCode } from './limits.gen';
 
 export const BASE = '/api/v1';
 const LOGIN_PATH = '/api/v1/auth/login';
@@ -14,8 +15,16 @@ const LOGOUT_PATH = '/api/v1/auth/logout';
  * `code` (an `ErrorCode` of `limits.gen.ts`, or one a newer server knows)
  * with its parameters. The server's English `message` is deliberately not
  * here: the app picks its words by code and never reads server prose.
+ * `pageText` is what a `no_recipe` import read from the page, for the
+ * member to work from.
  */
-export type ErrorDetail = { location: string; code: string; limit?: number; line?: number };
+export type ErrorDetail = {
+	location: string;
+	code: string;
+	limit?: number;
+	line?: number;
+	pageText?: string;
+};
 
 // & Record<string, unknown> rather than a closed shape: a handler can attach
 // an extra field to its problem+json body (create-public-share's 409 carries
@@ -46,11 +55,23 @@ export class ApiError extends Error {
 			location: e.location ?? '',
 			code: e.code ?? '',
 			limit: e.limit,
-			line: e.line
+			line: e.line,
+			pageText: e.pageText
 		}));
 		this.body = problem;
 	}
 }
+
+/** Whether a refusal, or the problem made from it, carries the server's `code`. */
+export const hasCode = (x: { code?: string } | null | undefined, code: ErrorCode): boolean =>
+	x?.code === code;
+
+/**
+ * Whether a failed call was refused with one of `codes`: the server's word,
+ * where a status could be a proxy's.
+ */
+export const refusedWith = (error: unknown, ...codes: ErrorCode[]): boolean =>
+	error instanceof ApiError && error.errors.some((e) => codes.some((code) => hasCode(e, code)));
 
 /**
  * True when a call failed with the 401 that `api()` already turned into a

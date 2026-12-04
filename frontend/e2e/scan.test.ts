@@ -1302,7 +1302,9 @@ test('a page without recipe data leaves its text in the field, the link as its s
 	const d = dialog(page);
 	await field(page).fill('https://example.com/apfelkuchen');
 	await d.getByRole('button', { name: 'Import', exact: true }).click();
-	await expect(d.getByRole('alert')).toHaveText(/Here is the page's text instead: trim it/);
+	await expect(d.getByRole('alert')).toHaveText(/Here is the page.s text instead: trim it/);
+	// Nothing failed for good: the notice is calm, not the red of an error.
+	await expect(d.getByRole('alert')).toHaveClass(/\bbg-accent\b/);
 	await expect(field(page)).toHaveValue(pageText);
 	await expect(d.getByText('example.com', { exact: true })).toBeVisible();
 	// Imported as text, the recipe keeps the link.

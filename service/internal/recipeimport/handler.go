@@ -104,7 +104,11 @@ func Register(api huma.API, svc *Service) {
 			slog.InfoContext(ctx, "recipe import: fetch failed", "err", err)
 			return nil, huma.Error422UnprocessableEntity("import failed", problem.At(loc, problem.Unreachable, ErrUnreachable.Error()))
 		case errors.Is(err, ErrNoRecipe):
-			return nil, huma.Error422UnprocessableEntity("import failed", problem.At(loc, problem.NoRecipe, err.Error()))
+			detail := problem.At(loc, problem.NoRecipe, err.Error())
+			if nr, ok := errors.AsType[*NoRecipeError](err); ok {
+				detail.PageText = nr.PageText
+			}
+			return nil, huma.Error422UnprocessableEntity("import failed", detail)
 		case errors.Is(err, ErrNoRecipeInText):
 			return nil, huma.Error422UnprocessableEntity("import failed", problem.At(loc, problem.NoRecipeInText, err.Error()))
 		case err != nil:

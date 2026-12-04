@@ -645,6 +645,7 @@
 		lead={collecting ? scanLead : m.import_lead()}
 		quietLead={collecting}
 		error={photo ? photoError : (scanBanner ?? failureText)}
+		notice={!photo && !scanBanner && failure === 'no_recipe' && !!fallback?.page}
 		{rule}
 		problem={photo ? null : refused}
 		back={collecting ? { label: m.scan_back(), onclick: backToPicker } : undefined}
