@@ -274,3 +274,15 @@ func TestOnShutdownRunsWhenRunStops(t *testing.T) {
 		t.Fatal("OnShutdown function did not run")
 	}
 }
+
+func TestEveryResponseIsNoSniff(t *testing.T) {
+	cfg, _ := config.LoadFrom(map[string]string{})
+	srv := New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{"index.html": {Data: []byte("app")}}, Options{})
+	for _, path := range []string{"/", "/healthz", "/api/v1/nope", "/.well-known/x"} {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+	}
+}

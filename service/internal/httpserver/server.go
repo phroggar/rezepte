@@ -186,8 +186,21 @@ func PublicError(status int, detail string, errs ...error) error {
 // API exposes the huma API so feature packages can register operations.
 func (s *Server) API() huma.API { return s.api }
 
-// Handler returns the root handler with Origin check and request logging.
-func (s *Server) Handler() http.Handler { return s.logRequests(checkOrigin(s.guardSpec(s.mux))) }
+// Handler returns the root handler with Origin check, request logging and
+// nosniff on every response.
+func (s *Server) Handler() http.Handler {
+	return s.logRequests(noSniff(checkOrigin(s.guardSpec(s.mux))))
+}
+
+// noSniff sets X-Content-Type-Options: nosniff on every response, so a
+// browser takes each one for the type it declares: an uploaded file or an
+// error body is never run as a script or rendered as a page it is not.
+func noSniff(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
+}
 
 // guardSpec routes the contract paths through the middleware Options.SpecGuard
 // installed and lets everything else reach the mux untouched. With no guard

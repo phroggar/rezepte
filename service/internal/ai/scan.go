@@ -371,7 +371,6 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 			_, w := humago.Unwrap(hctx)
 			w.Header().Set("Content-Type", p.MIME)
 			w.Header().Set("Cache-Control", "private, no-store")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(p.Data)
 		}}, nil
 	})

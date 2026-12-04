@@ -156,7 +156,6 @@ func Register(api huma.API, svc *Service) {
 			_, w := humago.Unwrap(hctx)
 			w.Header().Set("Content-Type", ct)
 			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("X-Content-Type-Options", "nosniff")
 			_, _ = w.Write(body)
 		}}, nil
 	})
