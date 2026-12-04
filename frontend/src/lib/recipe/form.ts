@@ -183,10 +183,14 @@ function localeDecimalSeparator(): string {
  * function renders fraction glyphs (`1 ½`) for display, which an editable
  * field must not show back to the person who typed a plain decimal, and it
  * rounds to two decimals, which would silently drop precision the cook
- * actually stored (`1.333` must stay `1.333`, not become `1.33`).
+ * actually stored (`1.333` must stay `1.333`, not become `1.33`). Past
+ * three decimals it rounds: that much is only ever an imported fraction.
  */
 function quantityToText(quantity: number | null): string {
-	return quantity === null ? '' : String(quantity).replace('.', localeDecimalSeparator());
+	if (quantity === null) return '';
+	// Three decimals keep what a cook types and cut an imported third
+	// (stored as 1/3) to 0.333 instead of 0.3333333333333333.
+	return String(Math.round(quantity * 1000) / 1000).replace('.', localeDecimalSeparator());
 }
 
 /** Trims a typed value; an empty one becomes null, the API's "not set". */

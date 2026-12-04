@@ -225,6 +225,15 @@ describe('fromRecipe', () => {
 		expect(fromRecipe(precise).ingredientGroups[0].ingredients[0].quantity).toBe('1,333');
 	});
 
+	it('cuts an imported fraction to three decimals', () => {
+		const third = baseInput({
+			ingredientGroups: [
+				{ name: 'Teig', ingredients: [{ quantity: 1 / 3, unit: 'TL', name: 'Salz', note: null }] }
+			]
+		});
+		expect(fromRecipe(third).ingredientGroups[0].ingredients[0].quantity).toBe('0.333');
+	});
+
 	it('renders null ingredient fields as empty strings', () => {
 		const form = fromRecipe(baseInput());
 		expect(form.ingredientGroups[0].ingredients[1].note).toBe('');
