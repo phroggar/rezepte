@@ -874,3 +874,29 @@ func TestLatestByCreator(t *testing.T) {
 		t.Fatalf("people with recipes = %d, want 1", len(got))
 	}
 }
+
+// An API or MCP client sending padded or blank optional text gets it stored
+// trimmed, and blank as absent, as the editor would send it.
+func TestCreateTrimsOptionalText(t *testing.T) {
+	ctx := context.Background()
+	svc, uid := setup(t)
+	blank, unit, note := "  ", " g ", "\t fein "
+	in := recipe.Input{
+		Title: "Brot", Description: "  Knusprig.  ", Servings: 2,
+		IngredientGroups: []recipe.IngredientGroup{{Name: &blank, Ingredients: []recipe.Ingredient{{Name: "Mehl", Unit: &unit, Note: &note}}}},
+		Steps:            []recipe.Step{{Text: "Backen."}},
+	}
+	created, err := svc.Create(ctx, uid, in)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, err := svc.ByID(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("ByID: %v", err)
+	}
+	g := got.IngredientGroups[0]
+	ing := g.Ingredients[0]
+	if got.Description != "Knusprig." || g.Name != nil || ing.Unit == nil || *ing.Unit != "g" || ing.Note == nil || *ing.Note != "fein" {
+		t.Fatalf("stored description %q, group %v, unit %v, note %v", got.Description, g.Name, ing.Unit, ing.Note)
+	}
+}

@@ -841,21 +841,26 @@ type BlankError struct{ Where string }
 
 func (e *BlankError) Error() string { return strings.TrimPrefix(e.Where, "body.") + " is blank" }
 
-// trimInput trims the title, ingredient names and step text before they are
+// trimInput trims every text field (title, description, group names and
+// each ingredient's name, unit and note, step text) before it is
 // stored, copying the slices so the caller's input stays as it was. A field
 // left empty is a *BlankError.
 func trimInput(in Input) (Input, error) {
 	if in.Title = TrimText(in.Title); in.Title == "" {
 		return in, &BlankError{"body.title"}
 	}
+	in.Description = TrimText(in.Description)
 	in.IngredientGroups = slices.Clone(in.IngredientGroups)
 	for i := range in.IngredientGroups {
 		g := &in.IngredientGroups[i]
+		g.Name = trimmed(g.Name)
 		g.Ingredients = slices.Clone(g.Ingredients)
 		for j := range g.Ingredients {
-			if g.Ingredients[j].Name = TrimText(g.Ingredients[j].Name); g.Ingredients[j].Name == "" {
+			ing := &g.Ingredients[j]
+			if ing.Name = TrimText(ing.Name); ing.Name == "" {
 				return in, &BlankError{fmt.Sprintf("body.ingredientGroups[%d].ingredients[%d].name", i, j)}
 			}
+			ing.Unit, ing.Note = trimmed(ing.Unit), trimmed(ing.Note)
 		}
 	}
 	in.Steps = slices.Clone(in.Steps)
@@ -867,13 +872,13 @@ func trimInput(in Input) (Input, error) {
 	return in, nil
 }
 
-// trimmed trims surrounding whitespace, so a name made of spaces is
-// stored as absent rather than as an invisible credit.
+// trimmed is TrimText for optional text, so a value made of spaces is
+// stored as absent (through nonEmpty) rather than as an invisible one.
 func trimmed(p *string) *string {
 	if p == nil {
 		return nil
 	}
-	s := strings.TrimSpace(*p)
+	s := TrimText(*p)
 	return &s
 }
 
