@@ -1,9 +1,9 @@
 // Cross-checks the places a screenshot name lives:
 //   <Screenshot name="…"/> in content/**/*.mdx, `shot: '…'` in the landing
 //   page (app/page.tsx, components/landing-*.tsx), test('…') in screenshots/*.spec.ts, and PNGs
-//   in public/screenshots. A name used in a page without a test fails the
-//   check; missing or unused PNGs are only reported, because PNGs can only be
-//   produced on a machine where Chromium starts.
+//   in public/screenshots. A name used in a page without a test, or without
+//   its PNGs, fails the check: the page would publish a broken image. PNGs no
+//   page uses, missing or unused, are only reported.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -58,20 +58,22 @@ for (const [name, files] of referenced) {
 		failed = true;
 	}
 }
-let missing = 0;
-let expected = 0;
 for (const [name, variants] of tested) {
-	expected += variants.length;
-	for (const v of variants) if (!pngs.has(`${name}-${v}.png`)) missing++;
-	if (!referenced.has(name)) console.warn(`test('${name}') is not referenced by any page`);
+	const absent = variants.map((v) => `${name}-${v}.png`).filter((png) => !pngs.has(png));
+	if (!referenced.has(name)) {
+		console.warn(`test('${name}') is not referenced by any page`);
+		continue;
+	}
+	if (absent.length > 0) {
+		console.error(
+			`"${name}" is referenced in ${referenced.get(name)!.join(', ')} but ${absent.join(', ')} is missing (run: mise run //docs/user:screenshots -- --grep ${name})`
+		);
+		failed = true;
+	}
 }
 for (const png of pngs) {
 	const name = png.replace(/-(desktop|mobile)-(light|dark)\.png$/, '');
 	if (!tested.has(name)) console.warn(`unused screenshot file: ${png}`);
 }
-if (missing > 0)
-	console.warn(
-		`${missing} of ${expected} screenshot files are missing; pages show placeholder frames (run: mise run //docs/user:screenshots)`
-	);
 if (failed) process.exit(1);
 console.log(`screenshots: ${referenced.size} referenced, ${tested.size} tested, ${pngs.size} files on disk`);

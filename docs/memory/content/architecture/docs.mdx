@@ -67,7 +67,7 @@ Screenshots are Playwright snapshot tests in `docs/user/screenshots/`, one `test
 
 Pages reference a screenshot by name, `<Screenshot name="…" caption="…" />`. `docs/user/components/screenshot.tsx` checks `public/screenshots` for `<name>-<device>-<scheme>.png` at build time and renders a dashed placeholder frame carrying the caption for every variant it does not find, rather than failing the build.
 
-`docs/user/scripts/screenshots-audit.ts` cross-checks the three places a name lives — `<Screenshot name>` in the content, `test('<name>')` in the specs, and the files on disk. It reads the landing page's `shot:` names too ([The landing page](#the-landing-page)), and **fails** when a referenced name has no matching test or is not `a-z0-9-`; it only **warns** about missing PNGs and about files nothing references, because PNGs can only be produced where Chromium starts.
+`docs/user/scripts/screenshots-audit.ts` cross-checks the three places a name lives — `<Screenshot name>` in the content, `test('<name>')` in the specs, and the files on disk. It reads the landing page's `shot:` names too ([The landing page](#the-landing-page)), and **fails** when a referenced name has no matching test, is not `a-z0-9-` or misses one of the PNGs its test writes, since the published page would show a placeholder frame; it only **warns** about a test no page references and about files nothing references.
 
 `mise run //docs/user:screenshots` regenerates every PNG (`--update-snapshots=all`, so a change too small for the diff tolerance cannot leave a stale file behind) and `mise run //docs/user:screenshots:check` reports drift. Neither runs in CI. [Add a screenshot](/howtos/add-screenshot) owns the procedure.
 
@@ -136,7 +136,7 @@ The API reference is rendered by the official integration rather than by a gener
 - **Keeping the screenshot project in `frontend/e2e`.** Reuses one Playwright config, but makes the frontend the owner of documentation assets.
 - **The `fumadocs-openapi` playground.** An interactive request form beside each operation, which cannot work here: a static export has no route handler to proxy through, and the service sends no CORS headers for the browser to go direct. The running app serves a working one at `/api/v1/docs`.
 - **A generator of our own.** Full control over the output, but every new schema shape costs a patch to its type and constraint rendering first, where `fumadocs-openapi` already renders what the document describes.
-- **Failing the build when a screenshot PNG is missing.** It blocks every docs build in an environment without a working Chromium, CI included. A placeholder frame plus an audit warning keeps the build green and the gap visible.
+- **Failing the build when a screenshot PNG is missing.** It would block every docs build, the dev server's included, until the PNGs exist. The build renders a placeholder frame instead, and the audit in `check` fails, so a page never ships one.
 - **The Pages deploy as a job inside `ci.yml`.** The gate is what starts it on `main`, so the job would sit close to its trigger — but a deployment's permissions, environment and concurrency group would then live in the gate, and publishing the docs would only be reachable by running the whole gate.
 - **A branch-based `gh-pages` deploy.** A branch of built output to keep in sync, where the artifact actions upload the export straight from the job that produced it.
 - **Embedding the docs in the Go binary under `/docs`.** It would inherit the app's own auth and TLS, but it ties every documentation change to a service rebuild and deploy, and self-hosted instances would serve docs nobody asked them for.
@@ -145,5 +145,5 @@ The API reference is rendered by the official integration rather than by a gener
 ## Limits
 
 - Screenshot comparison stays local. Font rendering differs between platforms, so a comparison run in CI would fail on rendering rather than on content; `screenshots:check` is the local drift report and CI never runs it.
-- The committed PNGs can only be produced where Chromium starts. Everywhere else the audit warns, the pages show placeholder frames and `mise run //docs/user:check` still passes — so someone with a working browser has to regenerate them before a release.
+- The committed PNGs can only be produced where Chromium starts, and `mise run //docs/user:check` fails while a referenced name lacks its PNGs, so a new `<Screenshot>` is committed from a machine that can render it.
 - `docs/user/source.config.ts` sets `rehypeCodeOptions.themes` to a light/dark Shiki pair, which replaces Fumadocs' defaults wholesale, so `defaultColor: false` has to be repeated alongside it. Omit it and Shiki emits fixed colors instead of the `--shiki-light` / `--shiki-dark` variables dark mode reads, and code blocks stop switching with the theme.
