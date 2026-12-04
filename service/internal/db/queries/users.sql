@@ -60,6 +60,32 @@ SET created_by = CASE WHEN created_by = sqlc.arg(old_owner) THEN sqlc.arg(new_ow
     updated_by = CASE WHEN updated_by = sqlc.arg(old_owner) THEN sqlc.arg(new_owner) ELSE updated_by END
 WHERE created_by = sqlc.arg(old_owner) OR updated_by = sqlc.arg(old_owner);
 
+-- A list or plan whose creator's account goes passes to the accepted member
+-- who joined first (lowest id on a tie) instead of cascading away; the caller
+-- then drops that member's own row, since a creator is not a member. One with
+-- no accepted member is left to the cascade. revision moves so a reconnecting
+-- page refetches the new owner.
+-- name: HandOverShoppingLists :many
+UPDATE shopping_lists
+SET created_by = (SELECT m.user_id FROM shopping_list_members m
+                  WHERE m.list_id = shopping_lists.id AND m.accepted_at IS NOT NULL
+                  ORDER BY m.accepted_at, m.user_id LIMIT 1),
+    revision = revision + 1
+WHERE created_by = sqlc.arg(old_owner)
+  AND EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = shopping_lists.id AND m.accepted_at IS NOT NULL)
+RETURNING id, created_by;
+
+-- The personal plan is never shared, so it always goes with the account.
+-- name: HandOverMealPlans :many
+UPDATE meal_plans
+SET created_by = (SELECT m.user_id FROM meal_plan_members m
+                  WHERE m.plan_id = meal_plans.id AND m.accepted_at IS NOT NULL
+                  ORDER BY m.accepted_at, m.user_id LIMIT 1),
+    revision = revision + 1
+WHERE created_by = sqlc.arg(old_owner) AND personal = 0
+  AND EXISTS (SELECT 1 FROM meal_plan_members m WHERE m.plan_id = meal_plans.id AND m.accepted_at IS NOT NULL)
+RETURNING id, created_by;
+
 -- Colors nobody holds are absent from this result; Go fills them in against
 -- user.Colors, because the database does not know the palette.
 -- name: CountUsersByColor :many

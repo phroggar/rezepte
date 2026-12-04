@@ -760,6 +760,74 @@ func TestAccountDeletionDropsOwnPlans(t *testing.T) {
 	}
 }
 
+func TestAccountDeletionHandsSharedPlansToLongestMember(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	users := user.NewService(e.conn, "")
+	carl, err := users.Create(ctx, user.CreateParams{Username: "carl", Password: "pw", Role: user.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := func(planID, userID, at string) {
+		t.Helper()
+		if _, err := e.conn.ExecContext(ctx, `INSERT INTO meal_plan_members (plan_id, user_id, invited_at, accepted_at) VALUES (?, ?, ?, ?)`,
+			planID, userID, "2026-11-01T09:00:00Z", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Ben's plan: Carl joined before Anna, so it is his and Anna stays.
+	bens, err := e.svc.Create(ctx, e.b.ID, "Bens")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Add(ctx, e.b.ID, bens.ID, mon, sun, mealplan.AddEntry{Day: new(mon), Title: new("Pizza")}); err != nil {
+		t.Fatal(err)
+	}
+	join(bens.ID, e.a.ID, "2026-11-03T10:00:00Z")
+	join(bens.ID, carl.ID, "2026-11-02T10:00:00Z")
+	// A tie goes to the lower id.
+	tied, err := e.svc.Create(ctx, e.b.ID, "Gleichstand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	join(tied.ID, e.a.ID, "2026-11-03T10:00:00Z")
+	join(tied.ID, carl.ID, "2026-11-03T10:00:00Z")
+	lower := min(e.a.ID, carl.ID)
+	if _, _, err := e.svc.Plans(ctx, e.b.ID); err != nil { // makes Ben's personal plan
+		t.Fatal(err)
+	}
+
+	if err := users.Delete(ctx, e.a, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := e.svc.Get(ctx, carl.ID, bens.ID, mon, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Owner.ID != carl.ID || len(p.Members) != 1 || p.Members[0].ID != e.a.ID || len(p.Entries) != 1 {
+		t.Fatalf("handed-over plan = owner %s, members %+v, entries %d; want carl, [anna], 1", p.Owner.ID, p.Members, len(p.Entries))
+	}
+	if p, err := e.svc.Get(ctx, lower, tied.ID, mon, sun); err != nil || p.Owner.ID != lower || len(p.Members) != 1 {
+		t.Fatalf("tied plan = %+v, %v; want owner %s and one member", p, err, lower)
+	}
+	// Ben's personal plan never has members and goes with him.
+	var n int
+	if err := e.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM meal_plans WHERE created_by = ?", e.b.ID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("ben's plans left = %d, %v", n, err)
+	}
+	// The new owner does what only an owner may: rename, remove a member, delete.
+	if _, err := e.svc.Rename(ctx, carl.ID, bens.ID, "Carls"); err != nil {
+		t.Fatalf("Rename by new owner: %v", err)
+	}
+	if _, err := e.svc.RemoveMember(ctx, carl.ID, bens.ID, e.a.ID); err != nil {
+		t.Fatalf("RemoveMember by new owner: %v", err)
+	}
+	if err := e.svc.Delete(ctx, carl.ID, bens.ID); err != nil {
+		t.Fatalf("Delete by new owner: %v", err)
+	}
+}
+
 // cover gives r a 1200x1600 cover focused at 0.5,0.66.
 func (e *env) cover(t *testing.T, r recipe.Recipe) {
 	t.Helper()

@@ -406,6 +406,7 @@ func TestUserDeletionDropsOwnLists(t *testing.T) {
 	if _, err := e.svc.AddFree(ctx, e.b.ID, l.ID, "Brot"); err != nil {
 		t.Fatal(err)
 	}
+	e.share(t, l.ID, e.a.ID, false) // a pending invitation keeps nothing alive
 	if err := e.users.Delete(ctx, e.a, e.b.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -415,6 +416,62 @@ func TestUserDeletionDropsOwnLists(t *testing.T) {
 	var n int
 	if err := e.conn.QueryRow(`SELECT COUNT(*) FROM shopping_list_items`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("items left = %d, %v", n, err)
+	}
+}
+
+func TestUserDeletionHandsSharedListsToLongestMember(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	carl, err := e.users.Create(ctx, user.CreateParams{Username: "carl", Password: "pw", Role: user.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := func(listID, userID, at string) {
+		t.Helper()
+		if _, err := e.conn.Exec(`INSERT INTO shopping_list_members (list_id, user_id, invited_at, accepted_at) VALUES (?, ?, ?, ?)`,
+			listID, userID, "2026-11-01T09:00:00Z", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Carl joined before Anna, so the list is his; Anna stays a member.
+	older, err := e.svc.Create(ctx, e.b.ID, "Grillfest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.AddFree(ctx, e.b.ID, older.ID, "Kohle"); err != nil {
+		t.Fatal(err)
+	}
+	join(older.ID, e.a.ID, "2026-11-03T10:00:00Z")
+	join(older.ID, carl.ID, "2026-11-02T10:00:00Z")
+	// Both joined at the same instant: the lower id wins.
+	tied, err := e.svc.Create(ctx, e.b.ID, "Woche")
+	if err != nil {
+		t.Fatal(err)
+	}
+	join(tied.ID, e.a.ID, "2026-11-03T10:00:00Z")
+	join(tied.ID, carl.ID, "2026-11-03T10:00:00Z")
+	lower := min(e.a.ID, carl.ID)
+
+	if err := e.users.Delete(ctx, e.a, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := e.svc.Get(ctx, carl.ID, older.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Owner.ID != carl.ID || len(got.Members) != 1 || got.Members[0].ID != e.a.ID || len(got.Items) != 1 {
+		t.Fatalf("handed-over list = owner %s, members %+v, items %d; want carl, [anna], 1", got.Owner.ID, got.Members, len(got.Items))
+	}
+	if got, err := e.svc.Get(ctx, lower, tied.ID); err != nil || got.Owner.ID != lower || len(got.Members) != 1 {
+		t.Fatalf("tied list = %+v, %v; want owner %s and one member", got, err, lower)
+	}
+	// The new owner does what only an owner may: remove a member, delete.
+	if _, err := e.svc.RemoveMember(ctx, carl.ID, older.ID, e.a.ID); err != nil {
+		t.Fatalf("RemoveMember by new owner: %v", err)
+	}
+	if err := e.svc.Delete(ctx, carl.ID, older.ID); err != nil {
+		t.Fatalf("Delete by new owner: %v", err)
 	}
 }
 

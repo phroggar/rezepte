@@ -22,7 +22,7 @@ A signed-in person keeps any number of shopping lists, alone or shared with othe
 
 ### Access
 
-**Access is the creator or an accepted member.** Every query is scoped by one predicate: `created_by = me` or an accepted row in `shopping_list_members` for me. Anyone else, a pending invitee included, gets exactly the answer an id that does not exist gets: `shopping.ErrNotFound`, HTTP 404, never 403, on reads and on every change, so a guessed id tells nobody that the list exists (`TestForeignShoppingListAnswers404`, `TestPendingInviteeCannotRead`). Admins have no extra reach. Deleting an account deletes its lists and its memberships. The tables and their delete rules are on [Data model](/architecture/data-model#shopping-lists).
+**Access is the creator or an accepted member.** Every query is scoped by one predicate: `created_by = me` or an accepted row in `shopping_list_members` for me. Anyone else, a pending invitee included, gets exactly the answer an id that does not exist gets: `shopping.ErrNotFound`, HTTP 404, never 403, on reads and on every change, so a guessed id tells nobody that the list exists (`TestForeignShoppingListAnswers404`, `TestPendingInviteeCannotRead`). Admins have no extra reach. Deleting an account ends its memberships and hands each list it created with an accepted member to the one who accepted first; a list without one is deleted ([Users and authentication](/features/users-and-auth)). The tables and their delete rules are on [Data model](/architecture/data-model#shopping-lists).
 
 **Members do everything but share and delete.** Add and remove recipes and items, tick, rename, change servings: all of it runs under the access predicate. Sharing, removing members and deleting the list check `created_by` instead (`ownList`); a member who tries gets 404, as a stranger does.
 
@@ -181,7 +181,7 @@ A signed-in person keeps any number of shopping lists, alone or shared with othe
 
 ## Limits
 
-- Deleting an account publishes nothing on the stream: a list it owned stays on a member's open page until the next change or reconnect brings the 404, and a list it was a member of shows it in "Shared with" until the next refetch.
+- Deleting an account publishes nothing on the stream: a list it owned stays on a member's open page until the next change or reconnect brings the 404 (deleted) or the new owner (handed over, the revision moved), and a list it was a member of shows it in "Shared with" until the next refetch.
 - Irregular plurals beyond `irregularPlurals` stay separate keys, and a changed `ingredient.Key` does not rewrite stored keys.
 - An override is per name key, not per list or person, and nothing lists or resets overrides except moving the item again.
 - Text reads numbers with every language's rules at once, so a stray English "1.250 kg" is 1250 kg by the German thousands rule; "Copy as text" never writes three decimals.

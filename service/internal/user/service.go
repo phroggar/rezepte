@@ -516,7 +516,9 @@ func (s *Service) SetCanSharePublicly(ctx context.Context, actor User, id string
 // edited move to actor.ID (created_by and updated_by are both NOT NULL and
 // have no ON DELETE clause), after actor's own tasty marks on the recipes
 // they are about to author are dropped and every entry already on them is
-// marked seen for actor; sessions go with the row through ON DELETE CASCADE.
+// marked seen for actor. Shopping lists and meal plans they created that have
+// an accepted member pass to the member who joined first (handOver); the rest,
+// and sessions, go with the row through ON DELETE CASCADE.
 func (s *Service) Delete(ctx context.Context, actor User, id string) error {
 	if actor.ID == id {
 		return ErrSelfDelete
@@ -538,11 +540,38 @@ func (s *Service) Delete(ctx context.Context, actor User, id string) error {
 		if err := q.ReassignRecipes(ctx, sqlc.ReassignRecipesParams{NewOwner: actor.ID, OldOwner: id}); err != nil {
 			return fmt.Errorf("reassign recipes of %s: %w", id, err)
 		}
+		if err := handOver(ctx, q, id); err != nil {
+			return err
+		}
 		if _, err := q.DeleteUser(ctx, id); err != nil {
 			return fmt.Errorf("delete user %s: %w", id, err)
 		}
 		return nil
 	})
+}
+
+// handOver gives every shared list and plan of id to its longest member and
+// drops that member's own membership row, since a creator is not a member.
+func handOver(ctx context.Context, q *sqlc.Queries, id string) error {
+	lists, err := q.HandOverShoppingLists(ctx, id)
+	if err != nil {
+		return fmt.Errorf("hand over shopping lists of %s: %w", id, err)
+	}
+	for _, l := range lists {
+		if _, err := q.DeleteShoppingMembership(ctx, sqlc.DeleteShoppingMembershipParams{ListID: l.ID, UserID: l.CreatedBy}); err != nil {
+			return fmt.Errorf("drop membership of new owner of list %s: %w", l.ID, err)
+		}
+	}
+	plans, err := q.HandOverMealPlans(ctx, id)
+	if err != nil {
+		return fmt.Errorf("hand over meal plans of %s: %w", id, err)
+	}
+	for _, p := range plans {
+		if _, err := q.DeleteMealPlanMembership(ctx, sqlc.DeleteMealPlanMembershipParams{PlanID: p.ID, UserID: p.CreatedBy}); err != nil {
+			return fmt.Errorf("drop membership of new owner of plan %s: %w", p.ID, err)
+		}
+	}
+	return nil
 }
 
 // SetPassword replaces a password without checking the old one (admin reset).

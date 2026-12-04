@@ -220,6 +220,90 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 	return i, err
 }
 
+const handOverMealPlans = `-- name: HandOverMealPlans :many
+UPDATE meal_plans
+SET created_by = (SELECT m.user_id FROM meal_plan_members m
+                  WHERE m.plan_id = meal_plans.id AND m.accepted_at IS NOT NULL
+                  ORDER BY m.accepted_at, m.user_id LIMIT 1),
+    revision = revision + 1
+WHERE created_by = ?1 AND personal = 0
+  AND EXISTS (SELECT 1 FROM meal_plan_members m WHERE m.plan_id = meal_plans.id AND m.accepted_at IS NOT NULL)
+RETURNING id, created_by
+`
+
+type HandOverMealPlansRow struct {
+	ID        string
+	CreatedBy string
+}
+
+// The personal plan is never shared, so it always goes with the account.
+func (q *Queries) HandOverMealPlans(ctx context.Context, oldOwner string) ([]HandOverMealPlansRow, error) {
+	rows, err := q.db.QueryContext(ctx, handOverMealPlans, oldOwner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HandOverMealPlansRow{}
+	for rows.Next() {
+		var i HandOverMealPlansRow
+		if err := rows.Scan(&i.ID, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const handOverShoppingLists = `-- name: HandOverShoppingLists :many
+UPDATE shopping_lists
+SET created_by = (SELECT m.user_id FROM shopping_list_members m
+                  WHERE m.list_id = shopping_lists.id AND m.accepted_at IS NOT NULL
+                  ORDER BY m.accepted_at, m.user_id LIMIT 1),
+    revision = revision + 1
+WHERE created_by = ?1
+  AND EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = shopping_lists.id AND m.accepted_at IS NOT NULL)
+RETURNING id, created_by
+`
+
+type HandOverShoppingListsRow struct {
+	ID        string
+	CreatedBy string
+}
+
+// A list or plan whose creator's account goes passes to the accepted member
+// who joined first (lowest id on a tie) instead of cascading away; the caller
+// then drops that member's own row, since a creator is not a member. One with
+// no accepted member is left to the cascade. revision moves so a reconnecting
+// page refetches the new owner.
+func (q *Queries) HandOverShoppingLists(ctx context.Context, oldOwner string) ([]HandOverShoppingListsRow, error) {
+	rows, err := q.db.QueryContext(ctx, handOverShoppingLists, oldOwner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HandOverShoppingListsRow{}
+	for rows.Next() {
+		var i HandOverShoppingListsRow
+		if err := rows.Scan(&i.ID, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, username, display_name, password_hash, role, color, locale, created_at, updated_at, can_share_publicly, avatar_id, email, email_verified, last_active_at, show_plan_dates FROM users ORDER BY username COLLATE unicode
 `
