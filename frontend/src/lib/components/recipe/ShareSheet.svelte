@@ -85,12 +85,7 @@
 				String(recipe.ingredientGroups.reduce((sum, group) => sum + group.ingredients.length, 0))
 			],
 			[m.share_fact_steps(), String(recipe.steps.length)],
-			recipe.prepMinutes || recipe.cookMinutes
-				? [
-						m.share_fact_time(),
-						formatMinutes((recipe.prepMinutes ?? 0) + (recipe.cookMinutes ?? 0))
-					]
-				: null
+			recipe.totalMinutes ? [m.share_fact_time(), formatMinutes(recipe.totalMinutes)] : null
 		].filter((fact) => fact !== null)
 	);
 	const label = 'text-label font-bold tracking-[0.08em] text-text-muted uppercase';

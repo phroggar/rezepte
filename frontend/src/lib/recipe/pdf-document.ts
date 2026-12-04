@@ -167,7 +167,7 @@ export function buildClientRecipe(recipe: Recipe, servings: number): ClientRecip
 		times: {
 			prep: minutes(prep),
 			cook: minutes(cook),
-			total: prep === null && cook === null ? null : minutes((prep ?? 0) + (cook ?? 0))
+			total: minutes(recipe.totalMinutes)
 		},
 		source: source ? { name: recipe.sourceName, url: recipe.sourceUrl, display: source } : null,
 		ingredientGroups,

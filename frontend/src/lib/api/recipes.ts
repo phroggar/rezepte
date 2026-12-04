@@ -163,6 +163,8 @@ export type Recipe = RecipeInput & {
 	createdBy: Person;
 	updatedAt: string;
 	updatedBy: Person;
+	/** Prep plus cook time, as the cards count it; null when neither is set. */
+	totalMinutes: number | null;
 	/** Whether the signed-in user has starred this recipe. */
 	favorite: boolean;
 	/** How many members marked this recipe tasty, and who, in the order they did. */

@@ -280,6 +280,7 @@ describe('fromRecipe', () => {
 			createdBy: sam,
 			updatedAt: '2026-09-17T10:00:00Z',
 			updatedBy: sam,
+			totalMinutes: null,
 			favorite: false,
 			tastyCount: 0,
 			tastyBy: [],
