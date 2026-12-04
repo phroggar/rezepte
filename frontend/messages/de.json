@@ -1115,6 +1115,7 @@
 	"settings_transfer_import_button": "{count} Rezepte importieren",
 	"settings_transfer_import_remaining": "Restliche importieren",
 	"settings_transfer_import_summary": "{ticked} von {total} angehakt",
+	"settings_transfer_too_many": "Höchstens {max} Rezepte auf einmal. Hak weniger an.",
 	"settings_transfer_state_waiting": "Wartet",
 	"settings_transfer_state_uploading": "{percent} % hochgeladen",
 	"settings_transfer_state_processing": "Wird verarbeitet …",

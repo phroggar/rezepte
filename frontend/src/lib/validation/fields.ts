@@ -54,6 +54,8 @@ export const rules = {
 		stapleSearch: limits['list-ingredients']['query.q']
 	},
 	diary: { body: limits['add-comment'].body },
+	/** How many recipes one export or one PDF takes. */
+	transfer: { export: limits['export-recipes'].recipeIds, pdf: limits['create-pdf'].recipes },
 	settings: {
 		displayName: limits['update-own-profile'].displayName,
 		email: limits['update-own-profile'].email,

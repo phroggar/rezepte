@@ -44,6 +44,30 @@ test('an exported recipe comes back with its photos after an import', async ({ p
 	expect(items[0].imageCount).toBe(2);
 });
 
+test('an export of more recipes than the service takes is held back', async ({ page }) => {
+	await login(page);
+	await createRecipe(page, { ...loadFixture(0), title: `Many ${uniqueToken()}` });
+	// One real card, repeated: 501 rows without writing 501 recipes.
+	await page.route('**/api/v1/recipes?*', async (route) => {
+		const real = await (await route.fetch()).json();
+		const card = real.items[0];
+		const items = Array.from({ length: 501 }, (_, i) => ({
+			...card,
+			id: `${card.id}-${i}`,
+			slug: `${card.slug}-${i}`,
+			title: `${card.title} ${i}`
+		}));
+		await route.fulfill({ json: { ...real, items, page: 1, limit: 501, total: 501 } });
+	});
+	await page.goto('/settings/transfer');
+	await page.getByRole('button', { name: 'Tick all shown' }).click();
+	await expect(page.getByText('At most 500 recipes at once. Tick fewer.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Export .zip' })).toBeDisabled();
+	await page.getByRole('checkbox').first().uncheck();
+	await expect(page.getByText('At most 500 recipes at once. Tick fewer.')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Export .zip' })).toBeEnabled();
+});
+
 test('the import waits for the recipe list before it takes a file', async ({ page }) => {
 	await login(page);
 	// Hold the list back: until it arrives, a file would tick every duplicate.

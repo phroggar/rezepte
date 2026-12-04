@@ -22,6 +22,7 @@
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import TransferRow from './TransferRow.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { rules } from '#lib/validation/fields.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/** Every recipe here; bindable so the import card can spot titles already here. */
@@ -99,6 +100,16 @@
 			: b.updatedAt.localeCompare(a.updatedAt);
 	}
 	const selected = $derived(recipes.filter((r) => ticked[r.id]));
+	// The service refuses more in one export or one PDF; said here before it does.
+	const tooManyZip = $derived(selected.length > rules.transfer.export.maxItems);
+	const tooManyPdf = $derived(selected.length > rules.transfer.pdf.maxItems);
+	const tooMany = $derived(
+		tooManyZip
+			? rules.transfer.export.maxItems
+			: tooManyPdf && settings?.pdf.available
+				? rules.transfer.pdf.maxItems
+				: null
+	);
 	const bytes = $derived(selected.reduce((sum, r) => sum + r.imageBytes, 0));
 	// Whole megabytes, and never "~0 MB" for a pick that carries photos.
 	const size = $derived(
@@ -247,12 +258,17 @@
 					{m.settings_transfer_clear()}
 				</button>
 			</span>
+			{#if tooMany !== null}
+				<span role="status" class="w-full text-destructive">
+					{m.settings_transfer_too_many({ max: tooMany })}
+				</span>
+			{/if}
 			<!-- ml-auto: wrapped below the summary, the buttons stay on the right. -->
 			<div class="ml-auto flex flex-wrap justify-end gap-2">
 				{#if settings?.pdf.available}
 					<Button
 						variant="secondary"
-						disabled={selected.length === 0 || progress !== null}
+						disabled={selected.length === 0 || tooManyPdf || progress !== null}
 						onclick={() => (pdfOpen = true)}
 					>
 						<FileText class="size-4" aria-hidden="true" />
@@ -261,7 +277,7 @@
 				{/if}
 				<Button
 					variant="primary"
-					disabled={selected.length === 0 || progress !== null}
+					disabled={selected.length === 0 || tooManyZip || progress !== null}
 					onclick={run}
 				>
 					{@render state('zip', m.settings_transfer_export_button())}

@@ -1115,6 +1115,7 @@
 	"settings_transfer_import_button": "Import {count} recipes",
 	"settings_transfer_import_remaining": "Import remaining",
 	"settings_transfer_import_summary": "{ticked} of {total} ticked",
+	"settings_transfer_too_many": "At most {max} recipes at once. Tick fewer.",
 	"settings_transfer_state_waiting": "Waiting",
 	"settings_transfer_state_uploading": "Uploading {percent}%",
 	"settings_transfer_state_processing": "Processing…",
