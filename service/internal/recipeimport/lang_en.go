@@ -6,9 +6,12 @@ import "regexp"
 var english = &language{
 	tag: "en",
 	units: []string{
-		"g", "kg", "mg", "ml", "l",
+		"g", "gram", "grams", "kg", "kilogram", "kilograms", "mg", "ml", "milliliter", "milliliters",
+		"l", "liter", "liters",
 		"tsp", "tsp.", "tbsp", "tbsp.", "teaspoon", "teaspoons", "tablespoon", "tablespoons",
-		"cup", "cups", "oz", "lb", "lbs", "pinch", "pinches", "clove", "cloves",
+		"cup", "cups", "pint", "pints", "quart", "quarts",
+		"oz", "oz.", "ounce", "ounces", "lb", "lb.", "lbs", "lbs.", "pound", "pounds",
+		"pinch", "pinches", "dash", "dashes", "handful", "handfuls", "clove", "cloves", "stalk", "stalks",
 		"can", "cans", "slice", "slices", "bunch", "bunches", "sprig", "sprigs", "stick", "sticks",
 		"piece", "pieces", "pc", "pcs", "pack", "packs", "bottle", "bottles", "jar", "jars", "fl oz",
 	},

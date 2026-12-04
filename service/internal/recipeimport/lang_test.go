@@ -162,6 +162,17 @@ func TestParseLineEnglish(t *testing.T) {
 		{"2 jars capers", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("jars"), Name: "capers"}, true},
 		// A unit of two words.
 		{"4 fl oz cream", recipe.Ingredient{Quantity: ptr(4.0), Unit: ptr("fl oz"), Name: "cream"}, true},
+		// Spelled-out units and abbreviations with their dot (US sites).
+		{"2 pounds beef", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("pounds"), Name: "beef"}, true},
+		{"8 ounces cream cheese", recipe.Ingredient{Quantity: ptr(8.0), Unit: ptr("ounces"), Name: "cream cheese"}, true},
+		{"500 grams flour", recipe.Ingredient{Quantity: ptr(500.0), Unit: ptr("grams"), Name: "flour"}, true},
+		{"1 liter milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("liter"), Name: "milk"}, true},
+		{"1 lb. butter", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("lb."), Name: "butter"}, true},
+		{"6 oz. spinach", recipe.Ingredient{Quantity: ptr(6.0), Unit: ptr("oz."), Name: "spinach"}, true},
+		{"1 quart stock", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("quart"), Name: "stock"}, true},
+		{"2 stalks celery", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("stalks"), Name: "celery"}, true},
+		{"1 handful basil", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("handful"), Name: "basil"}, true},
+		{"1 dash hot sauce", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("dash"), Name: "hot sauce"}, true},
 	})
 }
 
