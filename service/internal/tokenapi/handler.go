@@ -25,7 +25,7 @@ type APIToken struct {
 	ID               string     `json:"id" doc:"Token id"`
 	Name             string     `json:"name" doc:"Label the admin gave it"`
 	Prefix           string     `json:"prefix" doc:"First characters of the token, for matching it against a client configuration"`
-	Scopes           []string   `json:"scopes" nullable:"false" doc:"What the token may do"`
+	Scopes           []string   `json:"scopes" nullable:"false" enum:"recipes:read,recipes:write,recipes:delete,users:read,users:write,lists:read,lists:write,plan:read,plan:write" doc:"What the token may do"`
 	OwnerID          string     `json:"ownerId" doc:"User the token acts as"`
 	OwnerUsername    string     `json:"ownerUsername" doc:"Login name of that user"`
 	OwnerDisplayName string     `json:"ownerDisplayName" doc:"Display name of that user"`

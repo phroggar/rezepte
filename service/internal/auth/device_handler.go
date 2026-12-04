@@ -29,8 +29,8 @@ type DeviceAccount struct {
 }
 
 type listDeviceAccountsOutput struct {
-	SetCookie []http.Cookie `header:"Set-Cookie"`
-	Body      []DeviceAccount
+	SetCookie []http.Cookie   `header:"Set-Cookie"`
+	Body      []DeviceAccount `nullable:"false"`
 }
 
 type switchAccountInput struct {

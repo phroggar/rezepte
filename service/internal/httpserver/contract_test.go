@@ -3,11 +3,15 @@ package httpserver_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 // schemaRefs collects the component names s reaches, following $ref into
@@ -105,6 +109,68 @@ func TestResponseNullsAreDocumented(t *testing.T) {
 				t.Errorf("%s.%s is a response array the document calls nullable; tag it nullable:\"false\"", name, field)
 			}
 		}
+	}
+}
+
+// servedDocument is the committed docs/user/public/openapi.json, which CI
+// regenerates from the binary and diffs, so it holds every operation main
+// registers; newFullApp leaves several packages out.
+func servedDocument(t *testing.T) (doc struct {
+	Paths map[string]map[string]struct {
+		Responses map[string]struct {
+			Content map[string]struct{ Schema map[string]any }
+		}
+	}
+	Components struct {
+		Schemas map[string]struct{ Properties map[string]map[string]any }
+	}
+}) {
+	t.Helper()
+	b, err := os.ReadFile("../../../docs/user/public/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// TestTopLevelArraysAreNotNull extends the rule above to a body that is
+// itself an array (`Body []T`), which no component schema holds: its field
+// on the output struct carries nullable:"false".
+func TestTopLevelArraysAreNotNull(t *testing.T) {
+	for path, item := range servedDocument(t).Paths {
+		for method, op := range item {
+			for code, r := range op.Responses {
+				typ, _ := r.Content["application/json"].Schema["type"].([]any)
+				if slices.Contains(typ, any("array")) && slices.Contains(typ, any("null")) {
+					t.Errorf("%s %s %s answers an array the document calls nullable; tag the Body field nullable:\"false\"", method, path, code)
+				}
+			}
+		}
+	}
+}
+
+// TestColorsAreThePalette holds every `color` in the document, request or
+// response, to the enum of user.Colors, so a client can rely on a palette
+// token wherever a person is shown.
+func TestColorsAreThePalette(t *testing.T) {
+	want := make([]any, len(user.Colors))
+	for i, c := range user.Colors {
+		want[i] = string(c)
+	}
+	checked := 0
+	for name, s := range servedDocument(t).Components.Schemas {
+		if p := s.Properties["color"]; p != nil {
+			checked++
+			if !reflect.DeepEqual(p["enum"], want) {
+				t.Errorf("%s.color has enum %v, want user.Colors %v", name, p["enum"], want)
+			}
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("found only %d color fields; the walk no longer reaches them", checked)
 	}
 }
 

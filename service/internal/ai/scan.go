@@ -145,7 +145,9 @@ type ScanStarted struct {
 
 type startScanOutput struct{ Body ScanStarted }
 
-type listScansOutput struct{ Body []ScanJob }
+type listScansOutput struct {
+	Body []ScanJob `nullable:"false"`
+}
 
 // ScanRoom says per mode whether a scan could start now.
 type ScanRoom struct {

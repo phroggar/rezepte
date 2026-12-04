@@ -184,6 +184,17 @@
           "scopes": {
             "description": "What the token may do",
             "items": {
+              "enum": [
+                "recipes:read",
+                "recipes:write",
+                "recipes:delete",
+                "users:read",
+                "users:write",
+                "lists:read",
+                "lists:write",
+                "plan:read",
+                "plan:write"
+              ],
               "type": "string"
             },
             "type": "array"
@@ -443,6 +454,16 @@
             ]
           },
           "color": {
+            "enum": [
+              "amber",
+              "clay",
+              "rose",
+              "plum",
+              "sage",
+              "olive",
+              "teal",
+              "slate"
+            ],
             "type": "string"
           },
           "count": {
@@ -1353,6 +1374,17 @@
           "scopes": {
             "description": "What the token may do",
             "items": {
+              "enum": [
+                "recipes:read",
+                "recipes:write",
+                "recipes:delete",
+                "users:read",
+                "users:write",
+                "lists:read",
+                "lists:write",
+                "plan:read",
+                "plan:write"
+              ],
               "type": "string"
             },
             "type": "array"
@@ -1518,6 +1550,16 @@
         "additionalProperties": false,
         "properties": {
           "color": {
+            "enum": [
+              "amber",
+              "clay",
+              "rose",
+              "plum",
+              "sage",
+              "olive",
+              "teal",
+              "slate"
+            ],
             "type": "string"
           },
           "displayName": {
@@ -3520,6 +3562,16 @@
             ]
           },
           "color": {
+            "enum": [
+              "amber",
+              "clay",
+              "rose",
+              "plum",
+              "sage",
+              "olive",
+              "teal",
+              "slate"
+            ],
             "type": "string"
           },
           "displayName": {
@@ -3627,6 +3679,16 @@
             "type": "string"
           },
           "color": {
+            "enum": [
+              "amber",
+              "clay",
+              "rose",
+              "plum",
+              "sage",
+              "olive",
+              "teal",
+              "slate"
+            ],
             "type": "string"
           },
           "displayName": {
@@ -4240,6 +4302,16 @@
             ]
           },
           "color": {
+            "enum": [
+              "amber",
+              "clay",
+              "rose",
+              "plum",
+              "sage",
+              "olive",
+              "teal",
+              "slate"
+            ],
             "type": "string"
           },
           "displayName": {
@@ -7746,10 +7818,7 @@
                   "items": {
                     "$ref": "#/components/schemas/DeviceAccount"
                   },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
+                  "type": "array"
                 }
               }
             },
@@ -12802,10 +12871,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ScanJob"
                   },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
+                  "type": "array"
                 }
               }
             },

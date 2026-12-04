@@ -73,7 +73,7 @@ type MailPerson struct {
 	ID          string  `json:"id"`
 	Username    string  `json:"username"`
 	DisplayName string  `json:"displayName"`
-	Color       string  `json:"color"`
+	Color       string  `json:"color" enum:"amber,clay,rose,plum,sage,olive,teal,slate"`
 	AvatarID    *string `json:"avatarId,omitempty"`
 }
 

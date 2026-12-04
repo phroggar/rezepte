@@ -26,7 +26,7 @@ var Colors = []Color{"amber", "clay", "rose", "plum", "sage", "olive", "teal", "
 
 // ColorCount is one palette entry and how many accounts hold it.
 type ColorCount struct {
-	Color Color `json:"color" doc:"Palette token"`
+	Color Color `json:"color" enum:"amber,clay,rose,plum,sage,olive,teal,slate" doc:"Palette token"`
 	Count int   `json:"count" doc:"How many accounts hold it"`
 }
 

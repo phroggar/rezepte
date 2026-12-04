@@ -63,7 +63,7 @@ type RecipeRef struct {
 type Creator struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
-	Color       string `json:"color"`
+	Color       string `json:"color" enum:"amber,clay,rose,plum,sage,olive,teal,slate"`
 }
 
 // Share is a public, revocable link to a recipe.

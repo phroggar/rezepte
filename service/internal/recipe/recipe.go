@@ -122,7 +122,7 @@ type Person struct {
 	ID          string  `json:"id"`
 	Username    string  `json:"username" doc:"Login name, which ?author= filters by"`
 	DisplayName string  `json:"displayName"`
-	Color       string  `json:"color"`
+	Color       string  `json:"color" enum:"amber,clay,rose,plum,sage,olive,teal,slate"`
 	AvatarID    *string `json:"avatarId" nullable:"true" doc:"The account's picture, served at /avatars/{id}/{avatarId}.jpg; null when it has none"`
 }
 
