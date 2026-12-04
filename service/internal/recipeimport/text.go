@@ -200,7 +200,7 @@ func (p *Page) readDetail(l string) bool {
 		}
 	case "source":
 		var name []string
-		for _, f := range strings.Fields(value) {
+		for f := range strings.FieldsSeq(value) {
 			if p.SourceURL == "" && (strings.HasPrefix(f, "https://") || strings.HasPrefix(f, "http://")) {
 				p.SourceURL = f
 			} else {

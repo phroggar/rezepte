@@ -244,8 +244,8 @@ func (js *Jobs) Start(userID string, in Input) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(js.ctx)
 	j := &job{
-		ScanJob: ScanJob{ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in), Model: in.Model.Named()},
-		user:    userID, in: in, model: model, cancel: cancel, changed: make(chan struct{}),
+		ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in), Model: in.Model.Named(),
+		user: userID, in: in, model: model, cancel: cancel, changed: make(chan struct{}),
 	}
 	js.jobs[j.ID] = j
 	js.wg.Go(func() { js.exec(ctx, j) })

@@ -14,15 +14,13 @@ func groupsFixture() []IngredientGroup {
 	}
 }
 
-func strptr(s string) *string { return &s }
-
 func TestResolveRefsPicksTheNamedGroup(t *testing.T) {
 	steps := []Step{
 		{Text: "Saft mit Zucker aufkochen.", References: []IngredientRef{
-			{Word: "Zucker", GroupName: strptr("Grütze"), IngredientName: "Zucker"},
+			{Word: "Zucker", GroupName: new("Grütze"), IngredientName: "Zucker"},
 		}},
 		{Text: "Eigelb mit Zucker schlagen.", References: []IngredientRef{
-			{Word: "Zucker", GroupName: strptr("Vanillesoße"), IngredientName: "Zucker"},
+			{Word: "Zucker", GroupName: new("Vanillesoße"), IngredientName: "Zucker"},
 		}},
 	}
 	got, err := resolveRefs(groupsFixture(), steps)
@@ -39,7 +37,7 @@ func TestResolveRefsPicksTheNamedGroup(t *testing.T) {
 
 func TestResolveRefsAllowsADifferentWord(t *testing.T) {
 	steps := []Step{{Text: "Saft mit Zucker aufkochen.", References: []IngredientRef{
-		{Word: "Saft", GroupName: strptr("Grütze"), IngredientName: "Traubensaft"},
+		{Word: "Saft", GroupName: new("Grütze"), IngredientName: "Traubensaft"},
 	}}}
 	got, err := resolveRefs(groupsFixture(), steps)
 	if err != nil {
@@ -52,7 +50,7 @@ func TestResolveRefsAllowsADifferentWord(t *testing.T) {
 
 func TestResolveRefsRejectsWordNotInText(t *testing.T) {
 	steps := []Step{{Text: "Alles verrühren.", References: []IngredientRef{
-		{Word: "Zucker", GroupName: strptr("Grütze"), IngredientName: "Zucker"},
+		{Word: "Zucker", GroupName: new("Grütze"), IngredientName: "Zucker"},
 	}}}
 	_, err := resolveRefs(groupsFixture(), steps)
 	var refErr *RefError
@@ -66,7 +64,7 @@ func TestResolveRefsRejectsWordNotInText(t *testing.T) {
 
 func TestResolveRefsRejectsUnknownIngredient(t *testing.T) {
 	steps := []Step{{Text: "Mehl zugeben.", References: []IngredientRef{
-		{Word: "Mehl", GroupName: strptr("Grütze"), IngredientName: "Mehl"},
+		{Word: "Mehl", GroupName: new("Grütze"), IngredientName: "Mehl"},
 	}}}
 	_, err := resolveRefs(groupsFixture(), steps)
 	var refErr *RefError
@@ -77,8 +75,8 @@ func TestResolveRefsRejectsUnknownIngredient(t *testing.T) {
 
 func TestResolveRefsRejectsDuplicateWordInOneStep(t *testing.T) {
 	steps := []Step{{Text: "Zucker und Zucker.", References: []IngredientRef{
-		{Word: "Zucker", GroupName: strptr("Grütze"), IngredientName: "Zucker"},
-		{Word: "Zucker", GroupName: strptr("Vanillesoße"), IngredientName: "Zucker"},
+		{Word: "Zucker", GroupName: new("Grütze"), IngredientName: "Zucker"},
+		{Word: "Zucker", GroupName: new("Vanillesoße"), IngredientName: "Zucker"},
 	}}}
 	_, err := resolveRefs(groupsFixture(), steps)
 	var refErr *RefError

@@ -10,7 +10,7 @@ import (
 func TestEachWordHasOneDepartment(t *testing.T) {
 	seen := map[string]Department{}
 	for dep, list := range words {
-		for _, w := range strings.Split(list, ",") {
+		for w := range strings.SplitSeq(list, ",") {
 			k := ingredient.Key(w)
 			if prev, ok := seen[k]; ok && prev != dep {
 				t.Errorf("%q is in both %s and %s", k, prev, dep)

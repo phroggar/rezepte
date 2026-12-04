@@ -30,14 +30,12 @@ func newSettings(t *testing.T, conn *sql.DB, env Config) *Settings {
 	return s
 }
 
-func secret(v string) *string { return &v }
-
 var stored = Config{Issuer: "https://id.example", ClientID: "rezepte", Name: "Example ID"}
 
 func TestEnvWinsAndNeverSeeds(t *testing.T) {
 	ctx := context.Background()
 	conn := dbtest.Open(t)
-	if err := newSettings(t, conn, Config{PublicURL: testPublicURL}).Save(ctx, owner, stored, secret("s3")); err != nil {
+	if err := newSettings(t, conn, Config{PublicURL: testPublicURL}).Save(ctx, owner, stored, new("s3")); err != nil {
 		t.Fatal(err)
 	}
 	env := Config{PublicURL: testPublicURL, Issuer: "https://env.example", ClientID: "env", Name: "Env ID"}
@@ -112,7 +110,7 @@ func TestSaveDiscoveryFailureStoresNothing(t *testing.T) {
 	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
 	cause := errors.New("connection refused")
 	s.discover = func(context.Context, string) (string, error) { return "", cause }
-	if err := s.Save(ctx, owner, stored, secret("s3")); !errors.Is(err, ErrDiscovery) || !errors.Is(err, cause) {
+	if err := s.Save(ctx, owner, stored, new("s3")); !errors.Is(err, ErrDiscovery) || !errors.Is(err, cause) {
 		t.Fatalf("Save = %v", err)
 	}
 	if _, src, _ := s.Effective(ctx); src != SourceNone {
@@ -137,7 +135,7 @@ func TestSaveStoresIssuerAsDiscovered(t *testing.T) {
 func TestSaveKeepsSecretForSameProvider(t *testing.T) {
 	ctx := context.Background()
 	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
-	if err := s.Save(ctx, owner, stored, secret("s3")); err != nil {
+	if err := s.Save(ctx, owner, stored, new("s3")); err != nil {
 		t.Fatal(err)
 	}
 	c := stored
@@ -154,7 +152,7 @@ func TestSaveKeepsSecretForSameProvider(t *testing.T) {
 func TestKeptSecretStaysWithItsProvider(t *testing.T) {
 	ctx := context.Background()
 	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
-	if err := s.Save(ctx, owner, stored, secret("s3")); err != nil {
+	if err := s.Save(ctx, owner, stored, new("s3")); err != nil {
 		t.Fatal(err)
 	}
 	otherIssuer, otherClient := stored, stored
@@ -173,10 +171,10 @@ func TestKeptSecretStaysWithItsProvider(t *testing.T) {
 func TestEmptySecretClears(t *testing.T) {
 	ctx := context.Background()
 	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
-	if err := s.Save(ctx, owner, stored, secret("s3")); err != nil {
+	if err := s.Save(ctx, owner, stored, new("s3")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(ctx, owner, stored, secret("")); err != nil {
+	if err := s.Save(ctx, owner, stored, new("")); err != nil {
 		t.Fatal(err)
 	}
 	if got, src, _ := s.Effective(ctx); got.ClientSecret != "" || src != SourceSettings {
@@ -217,7 +215,7 @@ func TestClearRemovesEverything(t *testing.T) {
 	ctx := context.Background()
 	conn := dbtest.Open(t)
 	s := newSettings(t, conn, Config{PublicURL: testPublicURL})
-	if err := s.Save(ctx, owner, stored, secret("s3")); err != nil {
+	if err := s.Save(ctx, owner, stored, new("s3")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Clear(ctx, owner); err != nil {

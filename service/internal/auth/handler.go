@@ -190,8 +190,7 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		if errors.Is(err, user.ErrInvalidCredentials) {
 			return nil, problem.Coded(http.StatusUnauthorized, problem.BadCredentials, "invalid username or password")
 		}
-		var throttled *ThrottledError
-		if errors.As(err, &throttled) {
+		if throttled, ok := errors.AsType[*ThrottledError](err); ok {
 			return nil, throttledError(throttled)
 		}
 		if mapped := BusyError(err); mapped != nil {
@@ -280,8 +279,7 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		if errors.Is(err, user.ErrWrongPassword) {
 			return nil, huma.Error422UnprocessableEntity("validation failed", problem.At("body.currentPassword", problem.WrongPassword, "current password is wrong"))
 		}
-		var throttled *ThrottledError
-		if errors.As(err, &throttled) {
+		if throttled, ok := errors.AsType[*ThrottledError](err); ok {
 			return nil, throttledError(throttled)
 		}
 		if mapped := BusyError(err); mapped != nil {

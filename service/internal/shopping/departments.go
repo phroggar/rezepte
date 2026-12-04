@@ -60,7 +60,7 @@ var words = map[Department]string{
 var defaults = func() map[string]Department {
 	m := map[string]Department{}
 	for dep, list := range words {
-		for _, w := range strings.Split(list, ",") {
+		for w := range strings.SplitSeq(list, ",") {
 			m[ingredient.Key(w)] = dep
 		}
 	}

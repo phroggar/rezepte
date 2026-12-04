@@ -383,8 +383,8 @@ func (s *Service) Authors(ctx context.Context) ([]AuthorCount, error) {
 	out := make([]AuthorCount, len(rows))
 	for i, r := range rows {
 		out[i] = AuthorCount{
-			Person: Person{ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Color: r.Color, AvatarID: r.AvatarID},
-			Count:  int(r.RecipeCount),
+			ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Color: r.Color, AvatarID: r.AvatarID,
+			Count: int(r.RecipeCount),
 		}
 	}
 	return out, nil
@@ -627,25 +627,23 @@ func (s *Service) load(ctx context.Context, row sqlc.Recipe) (Recipe, error) {
 	}
 
 	return Recipe{
-		ID:   row.ID,
-		Slug: row.Slug,
-		Input: Input{
-			Title:            row.Title,
-			Description:      row.Description,
-			Servings:         int(row.Servings),
-			PrepMinutes:      db.Conv[int](row.PrepMinutes),
-			CookMinutes:      db.Conv[int](row.CookMinutes),
-			SourceURL:        row.SourceUrl,
-			SourceName:       row.SourceName,
-			Tags:             tagNames,
-			IngredientGroups: outGroups,
-			Steps:            outSteps,
-			EditPolicy:       policyFromDB(row.EditPolicy),
-		},
-		TotalMinutes: totalMinutes(row.PrepMinutes, row.CookMinutes),
-		CoverImageID: row.CoverImageID,
-		Images:       images,
-		CreatedAt:    created,
+		ID:               row.ID,
+		Slug:             row.Slug,
+		Title:            row.Title,
+		Description:      row.Description,
+		Servings:         int(row.Servings),
+		PrepMinutes:      db.Conv[int](row.PrepMinutes),
+		CookMinutes:      db.Conv[int](row.CookMinutes),
+		SourceURL:        row.SourceUrl,
+		SourceName:       row.SourceName,
+		Tags:             tagNames,
+		IngredientGroups: outGroups,
+		Steps:            outSteps,
+		EditPolicy:       policyFromDB(row.EditPolicy),
+		TotalMinutes:     totalMinutes(row.PrepMinutes, row.CookMinutes),
+		CoverImageID:     row.CoverImageID,
+		Images:           images,
+		CreatedAt:        created,
 		CreatedBy: Person{
 			ID:          row.CreatedBy,
 			Username:    authors.CreatedByUsername,

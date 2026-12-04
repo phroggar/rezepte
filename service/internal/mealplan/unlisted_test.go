@@ -22,13 +22,13 @@ func TestUnlistedCountsFromTheReadersToday(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	plan(ptr("2026-11-17")) // yesterday
-	plan(ptr("2026-11-18")) // today
-	plan(ptr("2026-11-21")) // Saturday
+	plan(new("2026-11-17")) // yesterday
+	plan(new("2026-11-18")) // today
+	plan(new("2026-11-21")) // Saturday
 	plan(nil)               // the tray
-	plan(ptr("2026-11-10")) // last week
-	plan(ptr("2026-11-24")) // next week
-	e.add(t, p.ID, ptr("2026-11-19"), "Reste")
+	plan(new("2026-11-10")) // last week
+	plan(new("2026-11-24")) // next week
+	e.add(t, p.ID, new("2026-11-19"), "Reste")
 
 	count := func(ctx context.Context, from, to string) int {
 		t.Helper()

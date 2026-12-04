@@ -129,20 +129,18 @@ func TestLinkPreviewKeyIsStable(t *testing.T) {
 	}
 }
 
-func intPtr(i int) *int { return &i }
-
 func TestShareLifetimes(t *testing.T) {
 	ctx := context.Background()
 	svc := settings.NewService(dbtest.Open(t))
 	admin := user.User{ID: "a", Role: user.RoleAdmin}
 	owner := user.User{ID: "o", Role: user.RoleSuperadmin}
 
-	if err := svc.SetShareLifetimes(ctx, admin, intPtr(30), intPtr(7)); !errors.Is(err, settings.ErrOwnerRequired) {
+	if err := svc.SetShareLifetimes(ctx, admin, new(30), new(7)); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin: err = %v, want ErrOwnerRequired", err)
 	}
 
 	// A default above the new maximum is lowered to the maximum.
-	if err := svc.SetShareLifetimes(ctx, owner, intPtr(30), intPtr(7)); err != nil {
+	if err := svc.SetShareLifetimes(ctx, owner, new(30), new(7)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Get(ctx)
@@ -168,7 +166,7 @@ func TestShareLifetimes(t *testing.T) {
 		t.Errorf("got %+v, want both nil (permanent)", got)
 	}
 
-	if err := svc.SetShareLifetimes(ctx, owner, intPtr(2), nil); !errors.Is(err, settings.ErrUnknownShareLifetime) {
+	if err := svc.SetShareLifetimes(ctx, owner, new(2), nil); !errors.Is(err, settings.ErrUnknownShareLifetime) {
 		t.Errorf("2 days: err = %v, want ErrUnknownShareLifetime", err)
 	}
 }

@@ -34,7 +34,7 @@ var both = []shopping.IngredientPick{{Group: 0, Index: 0}, {Group: 0, Index: 1}}
 // returns the entry id.
 func (e *env) planned(t *testing.T, userID, planID string, r recipe.Recipe, servings int) string {
 	t.Helper()
-	p, err := e.svc.Add(context.Background(), userID, planID, mon, sun, mealplan.AddEntry{Day: ptr("2026-11-18"), RecipeID: &r.ID, Servings: &servings})
+	p, err := e.svc.Add(context.Background(), userID, planID, mon, sun, mealplan.AddEntry{Day: new("2026-11-18"), RecipeID: &r.ID, Servings: &servings})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func (e *env) toList(t *testing.T, userID, planID, listID string, entryIDs ...st
 	t.Helper()
 	in := mealplan.ToList{}
 	if listID == "" {
-		in.NewListName = ptr("Einkauf 16.–22. Nov.")
+		in.NewListName = new("Einkauf 16.–22. Nov.")
 	} else {
 		in.ListID = &listID
 	}
@@ -128,7 +128,7 @@ func TestMoveBumpsLinkedLists(t *testing.T) {
 	before := e.list(t, e.a.ID, listID)
 	events, cancel := e.lists.Hub().Subscribe(listID)
 	defer cancel()
-	if _, err := e.svc.Move(ctx, e.a.ID, id, entry, mon, sun, ptr(sun), 0); err != nil {
+	if _, err := e.svc.Move(ctx, e.a.ID, id, entry, mon, sun, new(sun), 0); err != nil {
 		t.Fatal(err)
 	}
 	signaled(t, events, "move")
@@ -229,7 +229,7 @@ func TestPurgeAndDeleteFollowIntoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.now = e.now.Add(25 * time.Hour)
-	other := e.add(t, id, ptr(mon), "Brot")
+	other := e.add(t, id, new(mon), "Brot")
 
 	before := e.list(t, e.a.ID, listID).Revision
 	events, cancel := e.lists.Hub().Subscribe(listID)
@@ -310,7 +310,7 @@ func TestToListNeedsListAccess(t *testing.T) {
 	if !errors.Is(err, shopping.ErrNotFound) {
 		t.Fatalf("ben onto anna's list = %v, want shopping.ErrNotFound", err)
 	}
-	if _, _, err := e.svc.ToList(ctx, e.b.ID, e.plan(t).ID, mon, sun, mealplan.ToList{NewListName: ptr("x"), Picks: []mealplan.ToListPick{{EntryID: entry, Include: both}}}); !errors.Is(err, mealplan.ErrNotFound) {
+	if _, _, err := e.svc.ToList(ctx, e.b.ID, e.plan(t).ID, mon, sun, mealplan.ToList{NewListName: new("x"), Picks: []mealplan.ToListPick{{EntryID: entry, Include: both}}}); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("ben from anna's unshared plan = %v, want ErrNotFound", err)
 	}
 	if ls, _ := e.lists.Lists(ctx, e.b.ID); len(ls) != 0 {
@@ -340,8 +340,8 @@ func TestFreeTextNeverGoesOnList(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	entry := e.add(t, id, ptr(mon), "Pizza bestellen")
-	_, _, err := e.svc.ToList(ctx, e.a.ID, id, mon, sun, mealplan.ToList{NewListName: ptr("x"), Picks: []mealplan.ToListPick{{EntryID: entry, Include: both}}})
+	entry := e.add(t, id, new(mon), "Pizza bestellen")
+	_, _, err := e.svc.ToList(ctx, e.a.ID, id, mon, sun, mealplan.ToList{NewListName: new("x"), Picks: []mealplan.ToListPick{{EntryID: entry, Include: both}}})
 	if !errors.Is(err, mealplan.ErrInvalid) {
 		t.Fatalf("free text onto list = %v, want ErrInvalid", err)
 	}
@@ -382,7 +382,7 @@ func TestToListAddsToASecondList(t *testing.T) {
 		}
 		return p
 	}
-	p := one(mealplan.ToList{NewListName: ptr("Zweite")})
+	p := one(mealplan.ToList{NewListName: new("Zweite")})
 	if got := p.Entries[0].Lists; len(got) != 2 || got[0].ID != first || got[1].ID == first {
 		t.Fatalf("entry lists = %+v, want %s and the new one", got, first)
 	}
@@ -506,7 +506,7 @@ func TestUpdateIsOneChange(t *testing.T) {
 	entry := e.planned(t, e.a.ID, id, e.dal(t), 4)
 	p, listID := e.toList(t, e.a.ID, id, "", entry)
 	before := e.list(t, e.a.ID, listID).Revision
-	p2, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Moved: true, Day: ptr(sun), Servings: ptr(6)})
+	p2, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Moved: true, Day: new(sun), Servings: new(6)})
 	if err != nil {
 		t.Fatal(err)
 	}

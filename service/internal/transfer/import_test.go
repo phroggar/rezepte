@@ -150,8 +150,7 @@ func TestImportWritesNothingWhenAPhotoIsCorrupt(t *testing.T) {
 
 	dst := newEnv(t)
 	_, err = dst.svc.Import(ctx, dst.admin, bytes.NewReader(archive), int64(len(archive)))
-	var te *transfer.Error
-	if !errors.As(err, &te) {
+	if _, ok := errors.AsType[*transfer.Error](err); !ok {
 		t.Fatalf("err = %v, want *transfer.Error", err)
 	}
 	page, err := dst.recipes.List(ctx, recipe.ListParams{Page: 1, Limit: 10})

@@ -37,14 +37,14 @@ func TestParseListText(t *testing.T) {
 		}
 	}
 	lt, _ := shopping.ParseListText("Liste: Wocheneinkauf\n2 l Milch, 1,5 %")
-	wantItem(t, lt.Items[0], recipe.Ingredient{Quantity: numPtr(2), Unit: strPtr("l"), Name: "Milch", Note: strPtr("1,5 %")})
+	wantItem(t, lt.Items[0], recipe.Ingredient{Quantity: new(float64(2)), Unit: new("l"), Name: "Milch", Note: new("1,5 %")})
 	lt, _ = shopping.ParseListText("```\nListe: Party\n- [x] 2 Flaschen Wasser\n```")
-	wantItem(t, lt.Items[0], recipe.Ingredient{Quantity: numPtr(2), Unit: strPtr("Flaschen"), Name: "Wasser"})
+	wantItem(t, lt.Items[0], recipe.Ingredient{Quantity: new(float64(2)), Unit: new("Flaschen"), Name: "Wasser"})
 	lt, _ = shopping.ParseListText("2 + 200 g + 1 kg Zwiebeln, rot")
 	for i, want := range []recipe.Ingredient{
-		{Quantity: numPtr(2), Name: "Zwiebeln", Note: strPtr("rot")},
-		{Quantity: numPtr(200), Unit: strPtr("g"), Name: "Zwiebeln", Note: strPtr("rot")},
-		{Quantity: numPtr(1), Unit: strPtr("kg"), Name: "Zwiebeln", Note: strPtr("rot")},
+		{Quantity: new(float64(2)), Name: "Zwiebeln", Note: new("rot")},
+		{Quantity: new(float64(200)), Unit: new("g"), Name: "Zwiebeln", Note: new("rot")},
+		{Quantity: new(float64(1)), Unit: new("kg"), Name: "Zwiebeln", Note: new("rot")},
 	} {
 		wantItem(t, lt.Items[i], want)
 	}
@@ -97,10 +97,10 @@ func TestParseFreeKeepsListShapes(t *testing.T) {
 		in   string
 		want recipe.Ingredient
 	}{
-		{"1 l Milch 1,5 %", recipe.Ingredient{Quantity: numPtr(1), Unit: strPtr("l"), Name: "Milch 1,5 %"}},
-		{"Eier (6 Stück)", recipe.Ingredient{Name: "Eier", Note: strPtr("6 Stück")}},
-		{"Milch - fettarm", recipe.Ingredient{Name: "Milch", Note: strPtr("fettarm")}},
-		{"½ Bund Dill", recipe.Ingredient{Quantity: numPtr(0.5), Unit: strPtr("Bund"), Name: "Dill"}},
+		{"1 l Milch 1,5 %", recipe.Ingredient{Quantity: new(float64(1)), Unit: new("l"), Name: "Milch 1,5 %"}},
+		{"Eier (6 Stück)", recipe.Ingredient{Name: "Eier", Note: new("6 Stück")}},
+		{"Milch - fettarm", recipe.Ingredient{Name: "Milch", Note: new("fettarm")}},
+		{"½ Bund Dill", recipe.Ingredient{Quantity: new(0.5), Unit: new("Bund"), Name: "Dill"}},
 		{"2", recipe.Ingredient{Name: "2"}},
 		{"0 g Salz", recipe.Ingredient{Name: "0 g Salz"}}, // zero is no amount
 		{"100001 g Mehl", recipe.Ingredient{Name: "100001 g Mehl"}},
@@ -117,17 +117,17 @@ func TestListTextRoundTrip(t *testing.T) {
 		text  string
 		items []recipe.Ingredient
 	}{
-		{"2 Zwiebeln", []recipe.Ingredient{{Quantity: numPtr(2), Name: "Zwiebeln"}}},
-		{"1 Bund Petersilie, glatt", []recipe.Ingredient{{Quantity: numPtr(1), Unit: strPtr("Bund"), Name: "Petersilie", Note: strPtr("glatt")}}},
-		{"2 l Milch, 1,5 %, fettarm", []recipe.Ingredient{{Quantity: numPtr(2), Unit: strPtr("l"), Name: "Milch", Note: strPtr("1,5 %, fettarm")}}},
+		{"2 Zwiebeln", []recipe.Ingredient{{Quantity: new(float64(2)), Name: "Zwiebeln"}}},
+		{"1 Bund Petersilie, glatt", []recipe.Ingredient{{Quantity: new(float64(1)), Unit: new("Bund"), Name: "Petersilie", Note: new("glatt")}}},
+		{"2 l Milch, 1,5 %, fettarm", []recipe.Ingredient{{Quantity: new(float64(2)), Unit: new("l"), Name: "Milch", Note: new("1,5 %, fettarm")}}},
 		{"2 Stück + 200 g Zwiebeln", []recipe.Ingredient{
-			{Quantity: numPtr(2), Unit: strPtr("Stück"), Name: "Zwiebeln"},
-			{Quantity: numPtr(200), Unit: strPtr("g"), Name: "Zwiebeln"},
+			{Quantity: new(float64(2)), Unit: new("Stück"), Name: "Zwiebeln"},
+			{Quantity: new(float64(200)), Unit: new("g"), Name: "Zwiebeln"},
 		}},
 		// rows.test.ts's English listText test.
 		{"5 pc + 200 g Onion", []recipe.Ingredient{
-			{Quantity: numPtr(5), Unit: strPtr("pc"), Name: "Onion"},
-			{Quantity: numPtr(200), Unit: strPtr("g"), Name: "Onion"},
+			{Quantity: new(float64(5)), Unit: new("pc"), Name: "Onion"},
+			{Quantity: new(float64(200)), Unit: new("g"), Name: "Onion"},
 		}},
 	}
 	for _, r := range rows {

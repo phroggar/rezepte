@@ -231,7 +231,7 @@ func TestTrayMoveWithNullDay(t *testing.T) {
 	ep := path + "/entries/" + entryByTitle(t, p, "Zweite").ID + week
 	// Without a day key the entry stays on its day and only moves up.
 	p = a.call(t, c, http.MethodPatch, ep, `{"position":0}`, http.StatusOK)
-	if got := titles(t, p, ptr(mon)); !equal(got, []string{"Zweite", "Erste"}) {
+	if got := titles(t, p, new(mon)); !equal(got, []string{"Zweite", "Erste"}) {
 		t.Fatalf("monday = %v", got)
 	}
 	p = a.call(t, c, http.MethodPatch, ep, `{"day":null}`, http.StatusOK)

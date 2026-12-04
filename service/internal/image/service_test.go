@@ -69,8 +69,8 @@ func createUser(t *testing.T, e env, username string) string {
 func pngBytes(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := stdimage.NewNRGBA(stdimage.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			img.Set(x, y, color.NRGBA{180, 90, 30, 255})
 		}
 	}
@@ -148,7 +148,7 @@ func TestUploadErrors(t *testing.T) {
 	if _, err := e.images.Upload(ctx, e.recipe.ID, adminOf(e), bytes.NewReader(pngBytes(t, 32, 64))); !errors.Is(err, image.ErrInvalid) {
 		t.Fatalf("too small: %v", err)
 	}
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		upload(t, e, 64, 64)
 	}
 	if _, err := e.images.Upload(ctx, e.recipe.ID, adminOf(e), bytes.NewReader(pngBytes(t, 64, 64))); !errors.Is(err, image.ErrTooMany) {

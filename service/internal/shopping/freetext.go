@@ -31,10 +31,8 @@ func splitFree(text string) (recipe.Ingredient, bool) {
 	}
 	if it.Note == nil {
 		if loc := dashNoteRe.FindStringIndex(it.Name); loc != nil && loc[0] > 0 && strings.TrimSpace(it.Name[loc[1]:]) != "" {
-			it.Name, it.Note = strings.TrimSpace(it.Name[:loc[0]]), ptr(strings.TrimSpace(it.Name[loc[1]:]))
+			it.Name, it.Note = strings.TrimSpace(it.Name[:loc[0]]), new(strings.TrimSpace(it.Name[loc[1]:]))
 		}
 	}
 	return it, cut
 }
-
-func ptr(s string) *string { return &s }

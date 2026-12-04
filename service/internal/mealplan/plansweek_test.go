@@ -31,12 +31,12 @@ func TestPlansWeekSummarizesEachPlansWeek(t *testing.T) {
 		t.Fatal("no planned entry")
 		return ""
 	}
-	e.add(t, house, ptr("2026-11-17"), "Reste")
-	wed := plan(ptr("2026-11-18"), dal.ID)
-	plan(ptr("2026-11-19"), gone.ID)
-	plan(ptr("2026-11-20"), dal.ID) // on no list
+	e.add(t, house, new("2026-11-17"), "Reste")
+	wed := plan(new("2026-11-18"), dal.ID)
+	plan(new("2026-11-19"), gone.ID)
+	plan(new("2026-11-20"), dal.ID) // on no list
 	tray := plan(nil, dal.ID)
-	e.add(t, house, ptr("2026-11-09"), "Letzte Woche")
+	e.add(t, house, new("2026-11-09"), "Letzte Woche")
 	_, annas := e.toList(t, e.a.ID, house, "", wed)
 	_, trayList := e.toList(t, e.a.ID, house, "", tray)
 	if err := e.recipes.Delete(ctx, gone.ID, e.a); err != nil {
@@ -149,10 +149,10 @@ func TestPlansWeekCountsWhatComesLater(t *testing.T) {
 	e := setup(t)
 	house := e.shared(t)
 	dal := e.dal(t)
-	e.add(t, house, ptr("2026-11-09"), "Letzte Woche")
+	e.add(t, house, new("2026-11-09"), "Letzte Woche")
 	e.add(t, house, nil, "Ohne Tag")
-	e.add(t, house, ptr("2026-11-26"), "Pizza")
-	next, err := e.svc.Add(ctx, e.a.ID, house, "2026-11-23", "2026-11-29", mealplan.AddEntry{Day: ptr("2026-11-23"), Title: ptr("Weg")})
+	e.add(t, house, new("2026-11-26"), "Pizza")
+	next, err := e.svc.Add(ctx, e.a.ID, house, "2026-11-23", "2026-11-29", mealplan.AddEntry{Day: new("2026-11-23"), Title: new("Weg")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestPlansWeekCountsWhatComesLater(t *testing.T) {
 			gone = en.ID
 		}
 	}
-	if _, err := e.svc.Add(ctx, e.a.ID, house, mon, sun, mealplan.AddEntry{Day: ptr("2026-11-24"), RecipeID: &dal.ID}); err != nil {
+	if _, err := e.svc.Add(ctx, e.a.ID, house, mon, sun, mealplan.AddEntry{Day: new("2026-11-24"), RecipeID: &dal.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Remove(ctx, e.a.ID, house, gone, "2026-11-23", "2026-11-29"); err != nil {
@@ -229,7 +229,7 @@ func TestPreviewOne(t *testing.T) {
 			t.Fatalf("preview of %s = %+v", c.entry, got)
 		}
 	}
-	text := e.add(t, id, ptr("2026-11-18"), "Reste")
+	text := e.add(t, id, new("2026-11-18"), "Reste")
 	if _, err := e.svc.PreviewOne(ctx, e.a.ID, id, text); !errors.Is(err, mealplan.ErrInvalid) {
 		t.Fatalf("free text preview: %v", err)
 	}

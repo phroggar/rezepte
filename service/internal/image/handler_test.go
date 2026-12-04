@@ -360,7 +360,7 @@ func TestUploadRejections(t *testing.T) {
 		t.Fatalf("chunked 11 MiB: %d %s", rec.Code, rec.Body.String())
 	}
 
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		uploadPNG(t, h, cookie, r.ID, 64, 64)
 	}
 	body, ct = multipartBody(t, png, "image/png")

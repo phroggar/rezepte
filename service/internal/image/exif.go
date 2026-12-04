@@ -78,7 +78,7 @@ func orientationFromAPP1(seg []byte) int {
 		return 1
 	}
 	n := int(order.Uint16(tiff[ifd:]))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		e := ifd + 2 + i*12
 		if e+12 > len(tiff) {
 			return 1
@@ -115,8 +115,8 @@ func applyOrientation(img stdimage.Image, orientation int) stdimage.Image {
 	} else {
 		dst = stdimage.NewNRGBA(stdimage.Rect(0, 0, h, w))
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			var dx, dy int
 			switch orientation {
 			case 2:

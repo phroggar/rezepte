@@ -44,8 +44,7 @@ func InputValidator(api huma.API) Validator {
 		huma.Validate(registry, schema, huma.NewPathBuffer([]byte("body"), len("body")), huma.ModeWriteToServer, raw, res)
 		out := make([]*huma.ErrorDetail, 0, len(res.Errors))
 		for _, e := range res.Errors {
-			var d *huma.ErrorDetail
-			if errors.As(e, &d) {
+			if d, ok := errors.AsType[*huma.ErrorDetail](e); ok {
 				out = append(out, d)
 			}
 		}
@@ -124,8 +123,7 @@ func Register(api huma.API, svc *Service) {
 		created, err := svc.Import(ctx, u, f, info.Size())
 		// errors.As, not a type switch: a failed rollback joins its delete
 		// error to the *Error, and the file is still what was wrong.
-		var te *Error
-		if errors.As(err, &te) {
+		if te, ok := errors.AsType[*Error](err); ok {
 			d := problem.At(te.Location, problem.UnreadableFile, te.Msg)
 			if te.Detail != nil {
 				// A schema error keeps its code and limit; the location
@@ -175,8 +173,7 @@ func spoolBody(api huma.API, dir string) func(ctx huma.Context, next func(huma.C
 		defer os.Remove(f.Name())
 		defer f.Close()
 		_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, maxImportBytes))
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			_ = huma.WriteErr(api, ctx, http.StatusRequestEntityTooLarge, "import larger than 1 GiB", problem.Limited("body", problem.FileTooLarge, maxImportBytes, "import larger than 1 GiB"))
 			return
 		}

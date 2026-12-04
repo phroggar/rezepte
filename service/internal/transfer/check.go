@@ -123,8 +123,7 @@ func (s *Service) readFile(dir string, zf *zip.File) (File, error) {
 	}
 	file.EditPolicy = "" // the target's default applies
 	if err := recipe.ResolveRefs(file.IngredientGroups, file.Steps); err != nil {
-		var re *recipe.RefError
-		if errors.As(err, &re) {
+		if re, ok := errors.AsType[*recipe.RefError](err); ok {
 			return File{}, &Error{Location: loc + ": " + re.Location(), Msg: re.Msg}
 		}
 		return File{}, &Error{Location: loc, Msg: err.Error()}
@@ -135,8 +134,7 @@ func (s *Service) readFile(dir string, zf *zip.File) (File, error) {
 		listed[name] = struct{}{}
 	}
 	if err := recipe.ValidatePhotos(file.Steps, listed); err != nil {
-		var re *recipe.RefError
-		if errors.As(err, &re) {
+		if re, ok := errors.AsType[*recipe.RefError](err); ok {
 			return File{}, &Error{Location: loc + ": " + re.Location(), Msg: re.Msg}
 		}
 		return File{}, &Error{Location: loc, Msg: err.Error()}

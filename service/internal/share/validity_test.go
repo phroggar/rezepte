@@ -77,7 +77,7 @@ func TestEvaluate(t *testing.T) {
 			allowed:    true,
 			maxDays:    &days30,
 			wantStatus: StatusLimited,
-			wantExpiry: ptrTime(createdFortyDaysAgo.AddDate(0, 0, 30)),
+			wantExpiry: new(createdFortyDaysAgo.AddDate(0, 0, 30)),
 			wantServe:  false,
 		},
 		{
@@ -99,7 +99,7 @@ func TestEvaluate(t *testing.T) {
 			allowed:    true,
 			maxDays:    &days30,
 			wantStatus: StatusActive,
-			wantExpiry: ptrTime(startsAt5.AddDate(0, 0, 30)),
+			wantExpiry: new(startsAt5.AddDate(0, 0, 30)),
 			wantServe:  true,
 		},
 		{
@@ -110,7 +110,7 @@ func TestEvaluate(t *testing.T) {
 			allowed:    true,
 			maxDays:    &days30,
 			wantStatus: StatusActive,
-			wantExpiry: ptrTime(earlier(future, createdAt.AddDate(0, 0, 30))),
+			wantExpiry: new(earlier(future, createdAt.AddDate(0, 0, 30))),
 			wantServe:  true,
 		},
 	}
@@ -130,8 +130,6 @@ func TestEvaluate(t *testing.T) {
 		})
 	}
 }
-
-func ptrTime(t time.Time) *time.Time { return &t }
 
 func earlier(a, b time.Time) time.Time {
 	if a.Before(b) {

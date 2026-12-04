@@ -458,12 +458,10 @@ func accessError(err error) error {
 // inputError turns a RefError or BlankError into the 422 that names the
 // exact JSON path; any other error gives nil.
 func inputError(err error) error {
-	var refErr *RefError
-	if errors.As(err, &refErr) {
+	if refErr, ok := errors.AsType[*RefError](err); ok {
 		return huma.Error422UnprocessableEntity("validation failed", problem.At(refErr.Location(), problem.StaleLink, refErr.Msg))
 	}
-	var blank *BlankError
-	if errors.As(err, &blank) {
+	if blank, ok := errors.AsType[*BlankError](err); ok {
 		return huma.Error422UnprocessableEntity("validation failed", problem.At(blank.Where, problem.Blank, blank.Error()))
 	}
 	return nil

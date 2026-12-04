@@ -72,8 +72,6 @@ func (e *env) plan(t *testing.T) mealplan.Plan {
 	return p
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // add puts a free-text entry on day (nil: the tray) and returns its id, or
 // "" for a day outside this week.
 func (e *env) add(t *testing.T, planID string, day *string, title string) string {
@@ -203,7 +201,7 @@ func TestForeignPlanIsNotFound(t *testing.T) {
 	if _, err := e.svc.Get(ctx, e.b.ID, p.ID, mon, sun); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("ben get = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Add(ctx, e.b.ID, p.ID, mon, sun, mealplan.AddEntry{Title: ptr("Pizza")}); !errors.Is(err, mealplan.ErrNotFound) {
+	if _, err := e.svc.Add(ctx, e.b.ID, p.ID, mon, sun, mealplan.AddEntry{Title: new("Pizza")}); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("ben add = %v, want ErrNotFound", err)
 	}
 	if _, err := e.svc.Rename(ctx, e.b.ID, p.ID, "Meins"); !errors.Is(err, mealplan.ErrNotFound) {
@@ -241,7 +239,7 @@ func TestAddRecipeCopiesTitleAndServings(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	r := e.curry(t)
-	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: ptr("2026-11-18"), RecipeID: &r.ID})
+	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: new("2026-11-18"), RecipeID: &r.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,18 +252,18 @@ func TestAddRecipeCopiesTitleAndServings(t *testing.T) {
 		en.CreatedBy.V == nil || en.CreatedBy.V.ID != e.a.ID {
 		t.Fatalf("entry = %+v", en)
 	}
-	p, err = e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{RecipeID: &r.ID, Servings: ptr(2)})
+	p, err = e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{RecipeID: &r.ID, Servings: new(2)})
 	if err != nil || *p.Entries[0].Servings != 2 || p.Entries[0].Day != nil {
 		t.Fatalf("tray entry with servings = %+v, %v", p.Entries, err)
 	}
-	if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{RecipeID: ptr("nope")}); !errors.Is(err, mealplan.ErrRecipeNotFound) {
+	if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{RecipeID: new("nope")}); !errors.Is(err, mealplan.ErrRecipeNotFound) {
 		t.Fatalf("unknown recipe = %v, want ErrRecipeNotFound", err)
 	}
 	for _, bad := range []mealplan.AddEntry{
 		{},
-		{RecipeID: &r.ID, Title: ptr("Curry")},
-		{RecipeID: &r.ID, Servings: ptr(100)},
-		{RecipeID: &r.ID, Day: ptr("2026-11-31")},
+		{RecipeID: &r.ID, Title: new("Curry")},
+		{RecipeID: &r.ID, Servings: new(100)},
+		{RecipeID: &r.ID, Day: new("2026-11-31")},
 	} {
 		if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, bad); !errors.Is(err, mealplan.ErrInvalid) {
 			t.Fatalf("add %+v = %v, want ErrInvalid", bad, err)
@@ -276,7 +274,7 @@ func TestAddRecipeCopiesTitleAndServings(t *testing.T) {
 func TestAddFreeTextHasNoServings(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
-	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: ptr(mon), Title: ptr(" Pizza bestellen ")})
+	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: new(mon), Title: new(" Pizza bestellen ")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,9 +285,9 @@ func TestAddFreeTextHasNoServings(t *testing.T) {
 		t.Fatalf("servings on free text = %v, want ErrNotFound", err)
 	}
 	for _, bad := range []mealplan.AddEntry{
-		{Title: ptr(" ")},
-		{Title: ptr(string(make([]rune, 121)))},
-		{Title: ptr("Pizza"), Servings: ptr(2)},
+		{Title: new(" ")},
+		{Title: new(string(make([]rune, 121)))},
+		{Title: new("Pizza"), Servings: new(2)},
 	} {
 		if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, bad); !errors.Is(err, mealplan.ErrInvalid) {
 			t.Fatalf("add %+v = %v, want ErrInvalid", bad, err)
@@ -318,7 +316,7 @@ func TestMoveRenumbersBothDays(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	tue := ptr("2026-11-17")
+	tue := new("2026-11-17")
 	a1 := e.add(t, id, tue, "A1")
 	e.add(t, id, tue, "A2")
 	e.add(t, id, tue, "A3")
@@ -368,10 +366,10 @@ func TestRangeIncludesBothEnds(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	e.add(t, id, ptr("2026-11-15"), "Before")
-	e.add(t, id, ptr(mon), "Monday")
-	e.add(t, id, ptr(sun), "Sunday")
-	e.add(t, id, ptr("2026-11-23"), "After")
+	e.add(t, id, new("2026-11-15"), "Before")
+	e.add(t, id, new(mon), "Monday")
+	e.add(t, id, new(sun), "Sunday")
+	e.add(t, id, new("2026-11-23"), "After")
 	e.add(t, id, nil, "Tray")
 	p, err := e.svc.Get(ctx, e.a.ID, id, mon, sun)
 	if err != nil {
@@ -405,7 +403,7 @@ func TestHasEntriesLooksBeyondTheRange(t *testing.T) {
 	}
 	has(false)
 	title := "Later"
-	p, err := e.svc.Add(ctx, e.a.ID, id, "2026-12-07", "2026-12-07", mealplan.AddEntry{Day: ptr("2026-12-07"), Title: &title})
+	p, err := e.svc.Add(ctx, e.a.ID, id, "2026-12-07", "2026-12-07", mealplan.AddEntry{Day: new("2026-12-07"), Title: &title})
 	if err != nil || len(p.Entries) != 1 {
 		t.Fatalf("add = %+v, %v", p, err)
 	}
@@ -457,14 +455,14 @@ func TestRemoveAndRestore(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	e.add(t, id, ptr(mon), "A")
-	b := e.add(t, id, ptr(mon), "B")
-	e.add(t, id, ptr(mon), "C")
+	e.add(t, id, new(mon), "A")
+	b := e.add(t, id, new(mon), "B")
+	e.add(t, id, new(mon), "C")
 	p, err := e.svc.Remove(ctx, e.a.ID, id, b, mon, sun)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := titles(t, p, ptr(mon)); !equal(got, []string{"A", "C"}) {
+	if got := titles(t, p, new(mon)); !equal(got, []string{"A", "C"}) {
 		t.Fatalf("monday after remove = %v", got)
 	}
 	if _, err := e.svc.Remove(ctx, e.a.ID, id, b, mon, sun); !errors.Is(err, mealplan.ErrNotFound) {
@@ -474,7 +472,7 @@ func TestRemoveAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := titles(t, p, ptr(mon)); !equal(got, []string{"A", "B", "C"}) {
+	if got := titles(t, p, new(mon)); !equal(got, []string{"A", "B", "C"}) {
 		t.Fatalf("monday after restore = %v", got)
 	}
 	if _, err := e.svc.Restore(ctx, e.a.ID, id, b, mon, sun); !errors.Is(err, mealplan.ErrNotFound) {
@@ -486,8 +484,8 @@ func TestPurgeDropsOldRemovals(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	old := e.add(t, id, ptr(mon), "Old")
-	fresh := e.add(t, id, ptr(mon), "Fresh")
+	old := e.add(t, id, new(mon), "Old")
+	fresh := e.add(t, id, new(mon), "Fresh")
 	if _, err := e.svc.Remove(ctx, e.a.ID, id, old, mon, sun); err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +515,7 @@ func TestDeletedRecipeKeepsEntry(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	r := e.curry(t)
-	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: ptr(mon), RecipeID: &r.ID})
+	p, err := e.svc.Add(ctx, e.a.ID, e.plan(t).ID, mon, sun, mealplan.AddEntry{Day: new(mon), RecipeID: &r.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -548,7 +546,7 @@ func TestChangesPublish(t *testing.T) {
 			t.Fatalf("%s did not signal", what)
 		}
 	}
-	p, err := e.svc.Add(ctx, e.a.ID, id, mon, sun, mealplan.AddEntry{Day: ptr(mon), RecipeID: &r.ID})
+	p, err := e.svc.Add(ctx, e.a.ID, id, mon, sun, mealplan.AddEntry{Day: new(mon), RecipeID: &r.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +569,7 @@ func TestChangesPublish(t *testing.T) {
 		}
 		signaled(s.name)
 	}
-	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Title: ptr("x")}); err == nil {
+	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Title: new("x")}); err == nil {
 		t.Fatal("stranger add on deleted plan succeeded")
 	}
 	select {
@@ -624,7 +622,7 @@ func TestInviteAcceptFlow(t *testing.T) {
 	if err != nil || len(p.Members) != 1 || p.Members[0].ID != e.b.ID {
 		t.Fatalf("accept = %+v, %v; want ben a member", p, err)
 	}
-	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Day: ptr(mon), Title: ptr("Pizza")}); err != nil {
+	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Day: new(mon), Title: new("Pizza")}); err != nil {
 		t.Fatalf("ben add: %v", err)
 	}
 	if _, err := e.svc.Accept(ctx, e.b.ID, id); !errors.Is(err, mealplan.ErrNotFound) {
@@ -676,7 +674,7 @@ func TestPendingInviteeCannotRead(t *testing.T) {
 	if _, err := e.svc.Get(ctx, e.b.ID, id, mon, sun); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("pending get = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Title: ptr("Pizza")}); !errors.Is(err, mealplan.ErrNotFound) {
+	if _, err := e.svc.Add(ctx, e.b.ID, id, mon, sun, mealplan.AddEntry{Title: new("Pizza")}); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("pending add = %v, want ErrNotFound", err)
 	}
 	if err := e.svc.Leave(ctx, e.b.ID, id); err != nil {
@@ -746,7 +744,7 @@ func TestAccountDeletionDropsOwnPlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Add(ctx, e.b.ID, annas, mon, sun, mealplan.AddEntry{Day: ptr(mon), Title: ptr("Pizza")}); err != nil {
+	if _, err := e.svc.Add(ctx, e.b.ID, annas, mon, sun, mealplan.AddEntry{Day: new(mon), Title: new("Pizza")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := user.NewService(e.conn, "").Delete(ctx, e.a, e.b.ID); err != nil {
@@ -785,10 +783,10 @@ func TestEntriesCarryThePhotoShapeAndFocus(t *testing.T) {
 	r := e.curry(t)
 	e.cover(t, r)
 	p := e.plan(t)
-	if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{Day: ptr(mon), RecipeID: &r.ID}); err != nil {
+	if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{Day: new(mon), RecipeID: &r.ID}); err != nil {
 		t.Fatal(err)
 	}
-	e.add(t, p.ID, ptr(mon), "Pizza")
+	e.add(t, p.ID, new(mon), "Pizza")
 	want := recipe.ImageFocus{X: 0.5, Y: 0.66}
 	check := func(what string, w, h *int, f recipe.OrNull[recipe.ImageFocus], photo bool) {
 		t.Helper()

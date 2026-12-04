@@ -42,8 +42,7 @@ type ProviderError struct {
 
 // providerStatus is the provider's HTTP status in err, 0 for none.
 func providerStatus(err error) int {
-	var pe *ProviderError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*ProviderError](err); ok {
 		return pe.Status
 	}
 	return 0
@@ -62,8 +61,7 @@ func cause(err error) string {
 	if (!errors.Is(err, ErrUnreachable) && !errors.Is(err, ErrTimeout)) || errors.As(err, new(*ProviderError)) {
 		return ""
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		err = ue.Err
 	}
 	msg := err.Error()
@@ -338,12 +336,12 @@ func (c *Client) stream(ctx context.Context, m Model, req Request, skip map[stri
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
 			return "", fmt.Errorf("%w: %w", ErrRefused, providerError(0, []byte(data)))
 		}
-		var text string
+		var text strings.Builder
 		for _, ch := range chunk.Choices {
-			text += string(ch.Delta.Content)
+			text.WriteString(string(ch.Delta.Content))
 			cut = cut || ch.FinishReason == "length"
 		}
-		d, err := t.add(text)
+		d, err := t.add(text.String())
 		if err != nil {
 			return "", err
 		}

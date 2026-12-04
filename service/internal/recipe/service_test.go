@@ -534,8 +534,6 @@ func TestCardsCarryTheAuthorsPerson(t *testing.T) {
 	}
 }
 
-func f64(v float64) *float64 { return &v }
-
 func TestCreateAndLoadRoundTripsReferences(t *testing.T) {
 	svc, userID := setup(t)
 	ctx := context.Background()
@@ -545,8 +543,8 @@ func TestCreateAndLoadRoundTripsReferences(t *testing.T) {
 		Title:    "Maultaschen",
 		Servings: 4,
 		IngredientGroups: []recipe.IngredientGroup{
-			{Name: &teig, Ingredients: []recipe.Ingredient{{Name: "Ei", Quantity: f64(3)}}},
-			{Name: &fuellung, Ingredients: []recipe.Ingredient{{Name: "Ei", Quantity: f64(1)}}},
+			{Name: &teig, Ingredients: []recipe.Ingredient{{Name: "Ei", Quantity: new(float64(3))}}},
+			{Name: &fuellung, Ingredients: []recipe.Ingredient{{Name: "Ei", Quantity: new(float64(1))}}},
 		},
 		Steps: []recipe.Step{
 			{Text: "Mehl und Ei verkneten.", References: []recipe.IngredientRef{
@@ -596,8 +594,8 @@ func TestCreateAndLoadRoundTripsReferencesWithinOneGroup(t *testing.T) {
 		Servings: 2,
 		IngredientGroups: []recipe.IngredientGroup{
 			{Ingredients: []recipe.Ingredient{
-				{Name: "Gurke", Quantity: f64(1)},
-				{Name: "Essig", Quantity: f64(2)},
+				{Name: "Gurke", Quantity: new(float64(1))},
+				{Name: "Essig", Quantity: new(float64(2))},
 			}},
 		},
 		Steps: []recipe.Step{
@@ -656,7 +654,7 @@ func TestUpdateRewritesReferences(t *testing.T) {
 	ctx := context.Background()
 	created, err := svc.Create(ctx, userID, recipe.Input{
 		Title: "Suppe", Servings: 2,
-		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{{Name: "Möhre", Quantity: f64(2)}}}},
+		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{{Name: "Möhre", Quantity: new(float64(2))}}}},
 		Steps: []recipe.Step{{Text: "Möhre würfeln.", References: []recipe.IngredientRef{
 			{Word: "Möhre", IngredientName: "Möhre"},
 		}}},
@@ -695,8 +693,8 @@ func TestUpdateDroppingAReferencedIngredientStillLoads(t *testing.T) {
 	created, err := svc.Create(ctx, userID, recipe.Input{
 		Title: "Salat", Servings: 2,
 		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{
-			{Name: "Gurke", Quantity: f64(1)},
-			{Name: "Tomate", Quantity: f64(2)},
+			{Name: "Gurke", Quantity: new(float64(1))},
+			{Name: "Tomate", Quantity: new(float64(2))},
 		}}},
 		Steps: []recipe.Step{{Text: "Gurke und Tomate schneiden.", References: []recipe.IngredientRef{
 			{Word: "Gurke", IngredientName: "Gurke"},

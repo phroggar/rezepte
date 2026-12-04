@@ -32,7 +32,7 @@ func TestHandlerFailsAtBootWithoutRecipeRegister(t *testing.T) {
 // itself refuses must fail at boot, not panic on the first request.
 func TestBootResolveMatchesAddTool(t *testing.T) {
 	s := &jsonschema.Schema{Type: "object", Properties: map[string]*jsonschema.Schema{
-		"limit": {Type: "integer", Minimum: jsonschema.Ptr(1.0), Default: json.RawMessage(`0`)},
+		"limit": {Type: "integer", Minimum: new(1.0), Default: json.RawMessage(`0`)},
 	}}
 	if err := resolveAsAddTool(s); err == nil {
 		t.Fatal("invalid default accepted at boot")

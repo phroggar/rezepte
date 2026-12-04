@@ -74,21 +74,19 @@ func (e *env) admin(t *testing.T) user.User {
 	return a
 }
 
-func intPtr(i int) *int { return &i }
-
 func TestCreateRefusesLifetimeAboveTheMaximum(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(30)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(30)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, nil); !errors.Is(err, share.ErrLifetime) {
 		t.Errorf("permanent above a 30 day maximum: err = %v, want ErrLifetime", err)
 	}
-	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(365)); !errors.Is(err, share.ErrLifetime) {
+	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(365)); !errors.Is(err, share.ErrLifetime) {
 		t.Errorf("365 days above a 30 day maximum: err = %v, want ErrLifetime", err)
 	}
-	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(2)); !errors.Is(err, share.ErrLifetime) {
+	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(2)); !errors.Is(err, share.ErrLifetime) {
 		t.Errorf("2 days (not one of the lifetimes): err = %v, want ErrLifetime", err)
 	}
 }
@@ -107,11 +105,11 @@ func TestCreateSetsStartsAtToCreation(t *testing.T) {
 func TestCreateTwiceReturnsTheExistingShare(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(30))
+	again, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(30))
 	if !errors.Is(err, share.ErrExists) {
 		t.Fatalf("second create: err = %v, want ErrExists", err)
 	}
@@ -126,12 +124,12 @@ func TestCreateTwiceReturnsTheExistingShare(t *testing.T) {
 func TestCreateAfterOwnExpiryIgnoresTheDeadShare(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	dead, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(1))
+	dead, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.clock = e.clock.Add(2 * 24 * time.Hour)
-	fresh, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	fresh, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatalf("create after the old link's own expiry: err = %v, want a fresh share", err)
 	}
@@ -152,7 +150,7 @@ func TestCreateAfterOwnExpiryIgnoresTheDeadShare(t *testing.T) {
 func TestMineAndListTreatOwnExpiryAsGone(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(1)); err != nil {
+	if _, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(1)); err != nil {
 		t.Fatal(err)
 	}
 	e.clock = e.clock.Add(2 * 24 * time.Hour)
@@ -183,14 +181,14 @@ func TestMineAndListTreatOwnExpiryAsGone(t *testing.T) {
 func TestCreateExistingShareWinsOverALoweredMaximum(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(30))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(30))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(7)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(7)); err != nil {
 		t.Fatal(err)
 	}
-	again, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(30))
+	again, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(30))
 	if !errors.Is(err, share.ErrExists) {
 		t.Fatalf("err = %v, want ErrExists (the existing share wins over the lowered maximum)", err)
 	}
@@ -217,7 +215,7 @@ func TestCreateFindsADirectlyInsertedRowAsExisting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	got, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if !errors.Is(err, share.ErrExists) {
 		t.Fatalf("err = %v, want ErrExists", err)
 	}
@@ -376,7 +374,7 @@ func TestResolve(t *testing.T) {
 	}
 
 	e.clock = e.clock.Add(-40 * 24 * time.Hour)
-	expired, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(1))
+	expired, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +385,7 @@ func TestResolve(t *testing.T) {
 	}
 	limitedToken := limited.Path[len("/s/"):]
 	e.clock = e.clock.Add(40 * 24 * time.Hour)
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(30)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(30)); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := e.shares.Resolve(ctx, expiredToken); err != nil || ok {
@@ -403,7 +401,7 @@ func TestSweepDeletesOwnExpiryButKeepsLimited(t *testing.T) {
 	ctx := context.Background()
 
 	e.clock = e.clock.Add(-40 * 24 * time.Hour)
-	expired, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(1))
+	expired, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +410,7 @@ func TestSweepDeletesOwnExpiryButKeepsLimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clock = e.clock.Add(40 * 24 * time.Hour)
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(30)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(30)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -451,12 +449,12 @@ func TestResolveRejectsAnEmptyStartsAt(t *testing.T) {
 func TestRetimeRestartsTheLifetime(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.clock = e.clock.Add(3 * 24 * time.Hour).Truncate(time.Second)
-	got, err := e.shares.Retime(ctx, e.member, first.ID, intPtr(30))
+	got, err := e.shares.Retime(ctx, e.member, first.ID, new(30))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,18 +466,18 @@ func TestRetimeRestartsTheLifetime(t *testing.T) {
 func TestRetimeRevivesALimitedLink(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(365))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(365))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(30)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(30)); err != nil {
 		t.Fatal(err)
 	}
 	e.clock = e.clock.Add(31 * 24 * time.Hour).Truncate(time.Second)
 	if m, err := e.shares.Mine(ctx, e.member, e.recipe.ID); err != nil || m.Status != share.StatusLimited {
 		t.Fatalf("before: %+v, %v, want limited", m, err)
 	}
-	got, err := e.shares.Retime(ctx, e.member, first.ID, intPtr(30))
+	got, err := e.shares.Retime(ctx, e.member, first.ID, new(30))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -491,20 +489,20 @@ func TestRetimeRevivesALimitedLink(t *testing.T) {
 func TestRetimeRefusedWhenPaused(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.users.SetCanSharePublicly(ctx, e.owner, e.member.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.shares.Retime(ctx, e.member, first.ID, intPtr(7)); !errors.Is(err, share.ErrNotAllowed) {
+	if _, err := e.shares.Retime(ctx, e.member, first.ID, new(7)); !errors.Is(err, share.ErrNotAllowed) {
 		t.Errorf("withdrawn right: err = %v, want ErrNotAllowed", err)
 	}
 	if err := e.settings.SetPublicShares(ctx, e.owner, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.shares.Retime(ctx, e.member, first.ID, intPtr(7)); !errors.Is(err, share.ErrSharingOff) {
+	if _, err := e.shares.Retime(ctx, e.member, first.ID, new(7)); !errors.Is(err, share.ErrSharingOff) {
 		t.Errorf("sharing off: err = %v, want ErrSharingOff", err)
 	}
 }
@@ -512,14 +510,14 @@ func TestRetimeRefusedWhenPaused(t *testing.T) {
 func TestRetimeAboveTheMaximum(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	first, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, intPtr(30)); err != nil {
+	if err := e.settings.SetShareLifetimes(ctx, e.owner, nil, new(30)); err != nil {
 		t.Fatal(err)
 	}
-	for _, days := range []*int{intPtr(365), nil, intPtr(2)} {
+	for _, days := range []*int{new(365), nil, new(2)} {
 		if _, err := e.shares.Retime(ctx, e.member, first.ID, days); !errors.Is(err, share.ErrLifetime) {
 			t.Errorf("days %v: err = %v, want ErrLifetime", days, err)
 		}
@@ -529,18 +527,18 @@ func TestRetimeAboveTheMaximum(t *testing.T) {
 func TestRetimeOfAnothersShare(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	theirs, err := e.shares.Create(ctx, e.member, e.recipe.ID, intPtr(7))
+	theirs, err := e.shares.Create(ctx, e.member, e.recipe.ID, new(7))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.shares.Retime(ctx, e.owner, theirs.ID, intPtr(7)); !errors.Is(err, share.ErrNotFound) {
+	if _, err := e.shares.Retime(ctx, e.owner, theirs.ID, new(7)); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("another's share: err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.shares.Retime(ctx, e.member, "nope", intPtr(7)); !errors.Is(err, share.ErrNotFound) {
+	if _, err := e.shares.Retime(ctx, e.member, "nope", new(7)); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("unknown id: err = %v, want ErrNotFound", err)
 	}
 	e.clock = e.clock.Add(8 * 24 * time.Hour)
-	if _, err := e.shares.Retime(ctx, e.member, theirs.ID, intPtr(7)); !errors.Is(err, share.ErrNotFound) {
+	if _, err := e.shares.Retime(ctx, e.member, theirs.ID, new(7)); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("own-expired: err = %v, want ErrNotFound", err)
 	}
 }

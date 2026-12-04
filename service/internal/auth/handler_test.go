@@ -645,7 +645,7 @@ func TestInspectSetupLinkNamesTheInviter(t *testing.T) {
 	h, sessions, users := newHandlerWithSessions(t)
 	ctx := context.Background()
 	sam, _ := users.Authenticate(ctx, "sam", "pw")
-	if _, err := users.SetProfile(ctx, sam.ID, user.ProfileUpdate{DisplayName: ptr("Sam Salbei"), Color: ptr(user.Color("plum"))}); err != nil {
+	if _, err := users.SetProfile(ctx, sam.ID, user.ProfileUpdate{DisplayName: new("Sam Salbei"), Color: new(user.Color("plum"))}); err != nil {
 		t.Fatal(err)
 	}
 	anna, _ := users.Create(ctx, user.CreateParams{Username: "anna", Role: user.RoleUser, Color: "teal"})

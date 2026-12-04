@@ -33,8 +33,6 @@ type thing struct {
 	} `json:"sub,omitempty"`
 }
 
-func limit(v float64) *float64 { return &v }
-
 // TestHumaValidationIsCoded runs huma's own validation once per message it
 // can refuse with here, so a huma that words, builds or sends one
 // differently fails this test rather than a form.
@@ -52,14 +50,14 @@ func TestHumaValidationIsCoded(t *testing.T) {
 		{`{}`, "body.title", Required, nil},
 		{`{"title":"ok","sub":{}}`, "body.sub.name", Required, nil},
 		{`{"title":"ok","nope":1}`, "body.nope", UnknownField, nil},
-		{`{"title":"x"}`, "body.title", TooShort, limit(2)},
-		{`{"title":"toolong"}`, "body.title", TooLong, limit(5)},
-		{`{"title":"ok","count":0}`, "body.count", BelowMin, limit(1)},
-		{`{"title":"ok","count":10}`, "body.count", AboveMax, limit(9)},
-		{`{"title":"ok","big":2000000}`, "body.big", AboveMax, limit(1_000_000)},
-		{`{"title":"ok","ratio":-1}`, "body.ratio", NotAboveMin, limit(0)},
-		{`{"title":"ok","tags":[]}`, "body.tags", TooFew, limit(1)},
-		{`{"title":"ok","tags":["a","b","c"]}`, "body.tags", TooMany, limit(2)},
+		{`{"title":"x"}`, "body.title", TooShort, new(float64(2))},
+		{`{"title":"toolong"}`, "body.title", TooLong, new(float64(5))},
+		{`{"title":"ok","count":0}`, "body.count", BelowMin, new(float64(1))},
+		{`{"title":"ok","count":10}`, "body.count", AboveMax, new(float64(9))},
+		{`{"title":"ok","big":2000000}`, "body.big", AboveMax, new(float64(1_000_000))},
+		{`{"title":"ok","ratio":-1}`, "body.ratio", NotAboveMin, new(float64(0))},
+		{`{"title":"ok","tags":[]}`, "body.tags", TooFew, new(float64(1))},
+		{`{"title":"ok","tags":["a","b","c"]}`, "body.tags", TooMany, new(float64(2))},
 		{`{"title":"ok","tags":["a","a"]}`, "body.tags", NotUnique, nil},
 		{`{"title":"ok","kind":"c"}`, "body.kind", NotOneOf, nil},
 		{`{"title":"ok","name":"  "}`, "body.name", Blank, nil},

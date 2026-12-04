@@ -109,10 +109,10 @@ func TestFeedShowsOnlyAccessiblePlans(t *testing.T) {
 	shared := a.sharedPlan(t, anna, ben)
 	pending := a.call(t, anna, http.MethodPost, plans, map[string]string{"name": "Nur Anna"}, http.StatusCreated)
 	a.call(t, anna, http.MethodPost, plans+"/"+pending.ID+"/invitations", map[string]string{"userId": a.user(t, "ben").ID}, http.StatusOK)
-	a.plannedOn(t, anna, shared, ptr(day(1)), "Gemeinsam")
-	a.plannedOn(t, anna, pending.ID, ptr(day(1)), "Annas Einladung")
-	a.plannedOn(t, anna, a.personal(t, anna), ptr(day(1)), "Annas Plan")
-	a.plannedOn(t, ben, a.personal(t, ben), ptr(day(2)), "Bens Plan")
+	a.plannedOn(t, anna, shared, new(day(1)), "Gemeinsam")
+	a.plannedOn(t, anna, pending.ID, new(day(1)), "Annas Einladung")
+	a.plannedOn(t, anna, a.personal(t, anna), new(day(1)), "Annas Plan")
+	a.plannedOn(t, ben, a.personal(t, ben), new(day(2)), "Bens Plan")
 
 	body := a.feed(t, a.newFeed(t, ben), http.StatusOK)
 	// A shared plan's events carry its name; the personal plan's stay bare.
@@ -129,10 +129,10 @@ func TestFeedSkipsTrayAndRemoved(t *testing.T) {
 	id := a.personal(t, c)
 	r := a.dal(t)
 	a.plannedOn(t, c, id, nil, "Irgendwann")
-	p := a.plannedOn(t, c, id, ptr(day(0)), "Weg")
+	p := a.plannedOn(t, c, id, new(day(0)), "Weg")
 	a.call(t, c, http.MethodDelete, plans+"/"+id+"/entries/"+entryByTitle(t, p, "Weg").ID, nil, http.StatusOK)
-	a.plannedOn(t, c, id, ptr(day(-400)), "Lange her")
-	a.plannedOn(t, c, id, ptr(day(-300)), "Letzten Winter")
+	a.plannedOn(t, c, id, new(day(-400)), "Lange her")
+	a.plannedOn(t, c, id, new(day(-300)), "Letzten Winter")
 	p = a.call(t, c, http.MethodPost, plans+"/"+id+"/entries?from="+day(0)+"&to="+day(6), map[string]any{"day": day(3), "recipeId": r.ID}, http.StatusOK)
 
 	body := a.feed(t, a.newFeed(t, c), http.StatusOK)

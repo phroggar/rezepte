@@ -421,7 +421,7 @@ func totalMinutes(prep, cook *int64) *int {
 func searchWords(q string) []string {
 	var words []string
 	seen := map[string]bool{}
-	for _, w := range strings.Fields(db.FoldWords(q)) {
+	for w := range strings.FieldsSeq(db.FoldWords(q)) {
 		if s := stem(w); !seen[s] {
 			seen[s] = true
 			words = append(words, w)

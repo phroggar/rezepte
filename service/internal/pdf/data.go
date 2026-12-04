@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"time"
 
@@ -287,9 +288,7 @@ func WriteSchema(w io.Writer) error {
 	if err := json.Unmarshal(b, &rootMap); err != nil {
 		return fmt.Errorf("decode root schema: %w", err)
 	}
-	for k, v := range rootMap {
-		out[k] = v
-	}
+	maps.Copy(out, rootMap)
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")

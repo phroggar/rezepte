@@ -58,17 +58,17 @@ func searchSchema() (*jsonschema.Schema, error) {
 		return nil, fmt.Errorf("infer search_recipes schema: %w", err)
 	}
 	p := s.Properties
-	p["query"].MaxLength = jsonschema.Ptr(100)
+	p["query"].MaxLength = new(100)
 	// An ingredient name's own limit; more names than count are dropped, not refused.
-	p["ingredients"].Items.MaxLength = jsonschema.Ptr(120)
-	p["have"].Items.MaxLength = jsonschema.Ptr(120)
-	p["author"].MaxLength = jsonschema.Ptr(50)
-	p["maxMinutes"].Minimum, p["maxMinutes"].Maximum = jsonschema.Ptr(0.0), jsonschema.Ptr(1440.0)
+	p["ingredients"].Items.MaxLength = new(120)
+	p["have"].Items.MaxLength = new(120)
+	p["author"].MaxLength = new(50)
+	p["maxMinutes"].Minimum, p["maxMinutes"].Maximum = new(0.0), new(1440.0)
 	// "" is the default, as REST's ?sort= is: huma applies the default
 	// before validating, the service maps "" to updated.
 	p["sort"].Enum = []any{"", "updated", "created", "title", "tasty"}
-	p["page"].Minimum, p["page"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(float64(maxSearchPage))
-	p["limit"].Minimum, p["limit"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(100.0)
+	p["page"].Minimum, p["page"].Maximum = new(1.0), new(float64(maxSearchPage))
+	p["limit"].Minimum, p["limit"].Maximum = new(1.0), new(100.0)
 	return s, nil
 }
 

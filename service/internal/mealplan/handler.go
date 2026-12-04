@@ -46,7 +46,7 @@ type (
 		Servings *int    `json:"servings,omitempty" minimum:"1" maximum:"99" doc:"A recipe's servings; left out, the recipe's own"`
 	}
 	planEntryBody struct {
-		Day      OptionalDay `json:"day,omitempty" doc:"The day to move to (YYYY-MM-DD), or null for the tray; left out, the entry keeps its day"`
+		Day      OptionalDay `json:"day" required:"false" doc:"The day to move to (YYYY-MM-DD), or null for the tray; left out, the entry keeps its day"`
 		Position *int        `json:"position,omitempty" minimum:"0" doc:"The place within the day, from 0; clamped to the end. Left out with day given, the end"`
 		Servings *int        `json:"servings,omitempty" minimum:"1" maximum:"99" doc:"A recipe entry's servings"`
 	}

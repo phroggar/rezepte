@@ -15,21 +15,21 @@ func TestParseFree(t *testing.T) {
 		note *string
 	}{
 		{"Milch", nil, nil, "Milch", nil},
-		{"2 l Milch", numPtr(2), strPtr("l"), "Milch", nil},
-		{"1,5 kg Kartoffeln", numPtr(1.5), strPtr("kg"), "Kartoffeln", nil},
-		{"3 Zitronen", numPtr(3), nil, "Zitronen", nil},
-		{"  2 cups flour ", numPtr(2), strPtr("cups"), "flour", nil},
-		{"500g Mehl", numPtr(500), strPtr("g"), "Mehl", nil},
-		{"3Zitronen", numPtr(3), nil, "Zitronen", nil},
-		{"2 Dosen Tomaten", numPtr(2), strPtr("Dosen"), "Tomaten", nil},
-		{"3 Zehen Knoblauch", numPtr(3), strPtr("Zehen"), "Knoblauch", nil},
-		{"3 Gurken", numPtr(3), nil, "Gurken", nil},
-		{"2 cup flour", numPtr(2), strPtr("cup"), "flour", nil},
-		{"1 fl oz rum", numPtr(1), strPtr("fl oz"), "rum", nil},
-		{"Basilikum im Topf, nicht geschnitten – der hält länger", nil, nil, "Basilikum im Topf", strPtr("nicht geschnitten – der hält länger")},
-		{"Milch - fettarm", nil, nil, "Milch", strPtr("fettarm")},
-		{"500 g Rinderhackfleisch (vom Metzger)", numPtr(500), strPtr("g"), "Rinderhackfleisch", strPtr("vom Metzger")},
-		{"Mehl (Type 405), fein", nil, nil, "Mehl (Type 405)", strPtr("fein")},
+		{"2 l Milch", new(float64(2)), new("l"), "Milch", nil},
+		{"1,5 kg Kartoffeln", new(1.5), new("kg"), "Kartoffeln", nil},
+		{"3 Zitronen", new(float64(3)), nil, "Zitronen", nil},
+		{"  2 cups flour ", new(float64(2)), new("cups"), "flour", nil},
+		{"500g Mehl", new(float64(500)), new("g"), "Mehl", nil},
+		{"3Zitronen", new(float64(3)), nil, "Zitronen", nil},
+		{"2 Dosen Tomaten", new(float64(2)), new("Dosen"), "Tomaten", nil},
+		{"3 Zehen Knoblauch", new(float64(3)), new("Zehen"), "Knoblauch", nil},
+		{"3 Gurken", new(float64(3)), nil, "Gurken", nil},
+		{"2 cup flour", new(float64(2)), new("cup"), "flour", nil},
+		{"1 fl oz rum", new(float64(1)), new("fl oz"), "rum", nil},
+		{"Basilikum im Topf, nicht geschnitten – der hält länger", nil, nil, "Basilikum im Topf", new("nicht geschnitten – der hält länger")},
+		{"Milch - fettarm", nil, nil, "Milch", new("fettarm")},
+		{"500 g Rinderhackfleisch (vom Metzger)", new(float64(500)), new("g"), "Rinderhackfleisch", new("vom Metzger")},
+		{"Mehl (Type 405), fein", nil, nil, "Mehl (Type 405)", new("fein")},
 		{"Self-raising flour", nil, nil, "Self-raising flour", nil},
 		{"(Notiz)", nil, nil, "(Notiz)", nil},
 	}
@@ -42,8 +42,6 @@ func TestParseFree(t *testing.T) {
 	}
 }
 
-func numPtr(v float64) *float64 { return &v }
-func strPtr(v string) *string   { return &v }
 func sameNum(a, b *float64) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }

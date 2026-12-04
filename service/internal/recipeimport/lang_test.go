@@ -44,59 +44,59 @@ func withEnglish(line string) (recipe.Ingredient, bool) {
 // The ingredient lines of Chefkoch's "Japanisch-koreanischer Gurkensalat"
 // and "Der perfekte Pfannkuchen", as the page serves them.
 var chefkochLines = []lineCase{
-	{"1 große Gurke(n)", recipe.Ingredient{Quantity: ptr(1.0), Name: "große Gurke"}, true},
-	{"1 EL, gehäuft Salz (zum Entwässern der Gurke)", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("EL"), Name: "Salz", Note: ptr("gehäuft, zum Entwässern der Gurke")}, true},
-	{"2 Zehe/n Knoblauch", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("Zehe"), Name: "Knoblauch"}, true},
-	{"1 Stange/n Frühlingszwiebel(n)", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("Stange"), Name: "Frühlingszwiebel"}, true}, //nolint:misspell // German unit
-	{"1 EL Sojasauce", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("EL"), Name: "Sojasauce"}, true},
-	{"2 EL Reisessig", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("EL"), Name: "Reisessig"}, true},
-	{"1 EL Zucker", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("EL"), Name: "Zucker"}, true},
-	{"1 TL Chiliflocken (koreanische (Gochugaru))", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL"), Name: "Chiliflocken", Note: ptr("koreanische (Gochugaru)")}, true},
-	{"1 EL Sesam", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("EL"), Name: "Sesam"}, true},
-	{"1 TL Sesamöl", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL"), Name: "Sesamöl"}, true},
-	{"3 große Ei(er), Größe L", recipe.Ingredient{Quantity: ptr(3.0), Name: "große Ei", Note: ptr("Größe L")}, true},
-	{"1 Prise(n) Salz", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("Prise"), Name: "Salz"}, true},
-	{"1 TL, gestrichen Natron", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL"), Name: "Natron", Note: ptr("gestrichen")}, true},
-	{"2 EL leicht gehäuft Mehl", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("EL"), Name: "Mehl", Note: ptr("leicht gehäuft")}, true},
+	{"1 große Gurke(n)", recipe.Ingredient{Quantity: new(1.0), Name: "große Gurke"}, true},
+	{"1 EL, gehäuft Salz (zum Entwässern der Gurke)", recipe.Ingredient{Quantity: new(1.0), Unit: new("EL"), Name: "Salz", Note: new("gehäuft, zum Entwässern der Gurke")}, true},
+	{"2 Zehe/n Knoblauch", recipe.Ingredient{Quantity: new(2.0), Unit: new("Zehe"), Name: "Knoblauch"}, true},
+	{"1 Stange/n Frühlingszwiebel(n)", recipe.Ingredient{Quantity: new(1.0), Unit: new("Stange"), Name: "Frühlingszwiebel"}, true}, //nolint:misspell // German unit
+	{"1 EL Sojasauce", recipe.Ingredient{Quantity: new(1.0), Unit: new("EL"), Name: "Sojasauce"}, true},
+	{"2 EL Reisessig", recipe.Ingredient{Quantity: new(2.0), Unit: new("EL"), Name: "Reisessig"}, true},
+	{"1 EL Zucker", recipe.Ingredient{Quantity: new(1.0), Unit: new("EL"), Name: "Zucker"}, true},
+	{"1 TL Chiliflocken (koreanische (Gochugaru))", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL"), Name: "Chiliflocken", Note: new("koreanische (Gochugaru)")}, true},
+	{"1 EL Sesam", recipe.Ingredient{Quantity: new(1.0), Unit: new("EL"), Name: "Sesam"}, true},
+	{"1 TL Sesamöl", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL"), Name: "Sesamöl"}, true},
+	{"3 große Ei(er), Größe L", recipe.Ingredient{Quantity: new(3.0), Name: "große Ei", Note: new("Größe L")}, true},
+	{"1 Prise(n) Salz", recipe.Ingredient{Quantity: new(1.0), Unit: new("Prise"), Name: "Salz"}, true},
+	{"1 TL, gestrichen Natron", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL"), Name: "Natron", Note: new("gestrichen")}, true},
+	{"2 EL leicht gehäuft Mehl", recipe.Ingredient{Quantity: new(2.0), Unit: new("EL"), Name: "Mehl", Note: new("leicht gehäuft")}, true},
 }
 
 func TestParseLineGerman(t *testing.T) {
 	checkLines(t, "german", withGerman, chefkochLines)
 	checkLines(t, "german", withGerman, []lineCase{
 		// The longest modifier wins; "gut" alone is no modifier.
-		{"1 TL, gut gehäuft Zucker", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL"), Name: "Zucker", Note: ptr("gut gehäuft")}, true},
-		{"1 TL, leicht gestrichen Salz", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL"), Name: "Salz", Note: ptr("leicht gestrichen")}, true},
-		{"1 EL gut gekühlte Butter", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("EL"), Name: "gut gekühlte Butter"}, true},
+		{"1 TL, gut gehäuft Zucker", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL"), Name: "Zucker", Note: new("gut gehäuft")}, true},
+		{"1 TL, leicht gestrichen Salz", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL"), Name: "Salz", Note: new("leicht gestrichen")}, true},
+		{"1 EL gut gekühlte Butter", recipe.Ingredient{Quantity: new(1.0), Unit: new("EL"), Name: "gut gekühlte Butter"}, true},
 		// A comma after the unit without a known modifier: kept whole, flagged.
 		{"1 TL, schwach gehäuft Salz", recipe.Ingredient{Name: "1 TL, schwach gehäuft Salz"}, false},
 		{"1 EL, Salz", recipe.Ingredient{Name: "1 EL, Salz"}, false},
 		// Every word list is case-insensitive.
-		{"1 Bis 2 Zwiebeln", recipe.Ingredient{Quantity: ptr(1.0), Name: "Zwiebeln", Note: ptr("1 Bis 2")}, true},
-		{"1 Gurke(N)", recipe.Ingredient{Quantity: ptr(1.0), Name: "Gurke"}, true},
+		{"1 Bis 2 Zwiebeln", recipe.Ingredient{Quantity: new(1.0), Name: "Zwiebeln", Note: new("1 Bis 2")}, true},
+		{"1 Gurke(N)", recipe.Ingredient{Quantity: new(1.0), Name: "Gurke"}, true},
 		// A dot before exactly three digits groups thousands.
-		{"1.000 g Mehl", recipe.Ingredient{Quantity: ptr(1000.0), Unit: ptr("g"), Name: "Mehl"}, true},
-		{"1.250 kg Kartoffeln", recipe.Ingredient{Quantity: ptr(1250.0), Unit: ptr("kg"), Name: "Kartoffeln"}, true},
-		{"1.5 l Milch", recipe.Ingredient{Quantity: ptr(1.5), Unit: ptr("l"), Name: "Milch"}, true},
-		{"1,25 l Milch", recipe.Ingredient{Quantity: ptr(1.25), Unit: ptr("l"), Name: "Milch"}, true},
-		{"0.125 l Sahne", recipe.Ingredient{Quantity: ptr(0.125), Unit: ptr("l"), Name: "Sahne"}, true},
-		{"1.000g Mehl", recipe.Ingredient{Quantity: ptr(1000.0), Unit: ptr("g"), Name: "Mehl"}, true},
-		{"1.000,5 g Mehl", recipe.Ingredient{Quantity: ptr(1000.5), Unit: ptr("g"), Name: "Mehl"}, true},
+		{"1.000 g Mehl", recipe.Ingredient{Quantity: new(1000.0), Unit: new("g"), Name: "Mehl"}, true},
+		{"1.250 kg Kartoffeln", recipe.Ingredient{Quantity: new(1250.0), Unit: new("kg"), Name: "Kartoffeln"}, true},
+		{"1.5 l Milch", recipe.Ingredient{Quantity: new(1.5), Unit: new("l"), Name: "Milch"}, true},
+		{"1,25 l Milch", recipe.Ingredient{Quantity: new(1.25), Unit: new("l"), Name: "Milch"}, true},
+		{"0.125 l Sahne", recipe.Ingredient{Quantity: new(0.125), Unit: new("l"), Name: "Sahne"}, true},
+		{"1.000g Mehl", recipe.Ingredient{Quantity: new(1000.0), Unit: new("g"), Name: "Mehl"}, true},
+		{"1.000,5 g Mehl", recipe.Ingredient{Quantity: new(1000.5), Unit: new("g"), Name: "Mehl"}, true},
 		// Abbreviations written with their dot.
-		{"1 TL. Salz", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("TL."), Name: "Salz"}, true},
-		{"2 EL. Öl", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("EL."), Name: "Öl"}, true},
+		{"1 TL. Salz", recipe.Ingredient{Quantity: new(1.0), Unit: new("TL."), Name: "Salz"}, true},
+		{"2 EL. Öl", recipe.Ingredient{Quantity: new(2.0), Unit: new("EL."), Name: "Öl"}, true},
 		// A comma between two digits is a decimal comma, not a note.
-		{"1 l Milch 1,5 %", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("l"), Name: "Milch 1,5 %"}, true},
-		{"2 l Milch, 1,5 %", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("l"), Name: "Milch", Note: ptr("1,5 %")}, true},
+		{"1 l Milch 1,5 %", recipe.Ingredient{Quantity: new(1.0), Unit: new("l"), Name: "Milch 1,5 %"}, true},
+		{"2 l Milch, 1,5 %", recipe.Ingredient{Quantity: new(2.0), Unit: new("l"), Name: "Milch", Note: new("1,5 %")}, true},
 		// A vague word only in the note leaves the line sure; in the name it does not.
-		{"Salz, nach Geschmack", recipe.Ingredient{Name: "Salz", Note: ptr("nach Geschmack")}, true},
-		{"1 Chili (optional)", recipe.Ingredient{Quantity: ptr(1.0), Name: "Chili", Note: ptr("optional")}, true},
+		{"Salz, nach Geschmack", recipe.Ingredient{Name: "Salz", Note: new("nach Geschmack")}, true},
+		{"1 Chili (optional)", recipe.Ingredient{Quantity: new(1.0), Name: "Chili", Note: new("optional")}, true},
 		{"etwas Öl", recipe.Ingredient{Name: "etwas Öl"}, false},
-		{"1 Packung Backpulver", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("Packung"), Name: "Backpulver"}, true},
-		{"2 Flaschen Wasser", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("Flaschen"), Name: "Wasser"}, true},
+		{"1 Packung Backpulver", recipe.Ingredient{Quantity: new(1.0), Unit: new("Packung"), Name: "Backpulver"}, true},
+		{"2 Flaschen Wasser", recipe.Ingredient{Quantity: new(2.0), Unit: new("Flaschen"), Name: "Wasser"}, true},
 	})
 	// English has no thousands dot: "1.000" stays one.
 	checkLines(t, "english", withEnglish, []lineCase{
-		{"1.000 g flour", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("g"), Name: "flour"}, true},
+		{"1.000 g flour", recipe.Ingredient{Quantity: new(1.0), Unit: new("g"), Name: "flour"}, true},
 	})
 }
 
@@ -143,37 +143,37 @@ func TestChefkochGurkensalatDraft(t *testing.T) {
 
 func TestParseLineEnglish(t *testing.T) {
 	checkLines(t, "english", withEnglish, []lineCase{
-		{"2 clove(s) garlic, minced", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("clove"), Name: "garlic", Note: ptr("minced")}, true},
-		{"1 tbsp, heaped sugar", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("tbsp"), Name: "sugar", Note: ptr("heaped")}, true},
-		{"1 (14-ounce) can coconut milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("can"), Name: "coconut milk", Note: ptr("14-ounce")}, true},
+		{"2 clove(s) garlic, minced", recipe.Ingredient{Quantity: new(2.0), Unit: new("clove"), Name: "garlic", Note: new("minced")}, true},
+		{"1 tbsp, heaped sugar", recipe.Ingredient{Quantity: new(1.0), Unit: new("tbsp"), Name: "sugar", Note: new("heaped")}, true},
+		{"1 (14-ounce) can coconut milk", recipe.Ingredient{Quantity: new(1.0), Unit: new("can"), Name: "coconut milk", Note: new("14-ounce")}, true},
 		{"salt to taste", recipe.Ingredient{Name: "salt to taste"}, false},
-		{"1 ½ cups flour", recipe.Ingredient{Quantity: ptr(1.5), Unit: ptr("cups"), Name: "flour"}, true},
-		{"2 tsp level baking powder", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("tsp"), Name: "baking powder", Note: ptr("level")}, true},
-		{"1 TO 2 onions", recipe.Ingredient{Quantity: ptr(1.0), Name: "onions", Note: ptr("1 TO 2")}, true},
-		{"2 Clove(S) garlic", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("Clove"), Name: "garlic"}, true},
+		{"1 ½ cups flour", recipe.Ingredient{Quantity: new(1.5), Unit: new("cups"), Name: "flour"}, true},
+		{"2 tsp level baking powder", recipe.Ingredient{Quantity: new(2.0), Unit: new("tsp"), Name: "baking powder", Note: new("level")}, true},
+		{"1 TO 2 onions", recipe.Ingredient{Quantity: new(1.0), Name: "onions", Note: new("1 TO 2")}, true},
+		{"2 Clove(S) garlic", recipe.Ingredient{Quantity: new(2.0), Unit: new("Clove"), Name: "garlic"}, true},
 		// A parenthesis after the unit (King Arthur, RecipeTin Eats).
-		{"1 can (14 oz) tomatoes", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("can"), Name: "tomatoes", Note: ptr("14 oz")}, true},
-		{"2/3 cup (142g) light brown sugar, packed", recipe.Ingredient{Quantity: ptr(2.0 / 3), Unit: ptr("cup"), Name: "light brown sugar", Note: ptr("142g, packed")}, true},
-		{"150g (5oz) chicken breast", recipe.Ingredient{Quantity: ptr(150.0), Unit: ptr("g"), Name: "chicken breast", Note: ptr("5oz")}, true},
+		{"1 can (14 oz) tomatoes", recipe.Ingredient{Quantity: new(1.0), Unit: new("can"), Name: "tomatoes", Note: new("14 oz")}, true},
+		{"2/3 cup (142g) light brown sugar, packed", recipe.Ingredient{Quantity: new(2.0 / 3), Unit: new("cup"), Name: "light brown sugar", Note: new("142g, packed")}, true},
+		{"150g (5oz) chicken breast", recipe.Ingredient{Quantity: new(150.0), Unit: new("g"), Name: "chicken breast", Note: new("5oz")}, true},
 		// WP Recipe Maker writes an empty amount note as "(, …)".
-		{"1 onion (, finely sliced into small pieces)", recipe.Ingredient{Quantity: ptr(1.0), Name: "onion", Note: ptr("finely sliced into small pieces")}, true},
-		{"2 cloves garlic (, minced)", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("cloves"), Name: "garlic", Note: ptr("minced")}, true},
-		{"Salt, to taste", recipe.Ingredient{Name: "Salt", Note: ptr("to taste")}, true},
-		{"2 jars capers", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("jars"), Name: "capers"}, true},
+		{"1 onion (, finely sliced into small pieces)", recipe.Ingredient{Quantity: new(1.0), Name: "onion", Note: new("finely sliced into small pieces")}, true},
+		{"2 cloves garlic (, minced)", recipe.Ingredient{Quantity: new(2.0), Unit: new("cloves"), Name: "garlic", Note: new("minced")}, true},
+		{"Salt, to taste", recipe.Ingredient{Name: "Salt", Note: new("to taste")}, true},
+		{"2 jars capers", recipe.Ingredient{Quantity: new(2.0), Unit: new("jars"), Name: "capers"}, true},
 		// A unit of two words.
-		{"4 fl oz cream", recipe.Ingredient{Quantity: ptr(4.0), Unit: ptr("fl oz"), Name: "cream"}, true},
+		{"4 fl oz cream", recipe.Ingredient{Quantity: new(4.0), Unit: new("fl oz"), Name: "cream"}, true},
 		// Spelled-out units and abbreviations with their dot (US sites).
-		{"2 pounds beef", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("pounds"), Name: "beef"}, true},
-		{"8 ounces cream cheese", recipe.Ingredient{Quantity: ptr(8.0), Unit: ptr("ounces"), Name: "cream cheese"}, true},
-		{"500 grams flour", recipe.Ingredient{Quantity: ptr(500.0), Unit: ptr("grams"), Name: "flour"}, true},
-		{"1 liter milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("liter"), Name: "milk"}, true},
-		{"1 litre milk", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("litre"), Name: "milk"}, true}, // spelling:allow: a British recipe
-		{"1 lb. butter", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("lb."), Name: "butter"}, true},
-		{"6 oz. spinach", recipe.Ingredient{Quantity: ptr(6.0), Unit: ptr("oz."), Name: "spinach"}, true},
-		{"1 quart stock", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("quart"), Name: "stock"}, true},
-		{"2 stalks celery", recipe.Ingredient{Quantity: ptr(2.0), Unit: ptr("stalks"), Name: "celery"}, true},
-		{"1 handful basil", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("handful"), Name: "basil"}, true},
-		{"1 dash hot sauce", recipe.Ingredient{Quantity: ptr(1.0), Unit: ptr("dash"), Name: "hot sauce"}, true},
+		{"2 pounds beef", recipe.Ingredient{Quantity: new(2.0), Unit: new("pounds"), Name: "beef"}, true},
+		{"8 ounces cream cheese", recipe.Ingredient{Quantity: new(8.0), Unit: new("ounces"), Name: "cream cheese"}, true},
+		{"500 grams flour", recipe.Ingredient{Quantity: new(500.0), Unit: new("grams"), Name: "flour"}, true},
+		{"1 liter milk", recipe.Ingredient{Quantity: new(1.0), Unit: new("liter"), Name: "milk"}, true},
+		{"1 litre milk", recipe.Ingredient{Quantity: new(1.0), Unit: new("litre"), Name: "milk"}, true}, // spelling:allow: a British recipe
+		{"1 lb. butter", recipe.Ingredient{Quantity: new(1.0), Unit: new("lb."), Name: "butter"}, true},
+		{"6 oz. spinach", recipe.Ingredient{Quantity: new(6.0), Unit: new("oz."), Name: "spinach"}, true},
+		{"1 quart stock", recipe.Ingredient{Quantity: new(1.0), Unit: new("quart"), Name: "stock"}, true},
+		{"2 stalks celery", recipe.Ingredient{Quantity: new(2.0), Unit: new("stalks"), Name: "celery"}, true},
+		{"1 handful basil", recipe.Ingredient{Quantity: new(1.0), Unit: new("handful"), Name: "basil"}, true},
+		{"1 dash hot sauce", recipe.Ingredient{Quantity: new(1.0), Unit: new("dash"), Name: "hot sauce"}, true},
 	})
 }
 
@@ -181,10 +181,10 @@ func TestParseLineEnglish(t *testing.T) {
 // the English table, and splits no table can make sense of.
 func TestParseLineFlagsWrongSplits(t *testing.T) {
 	checkLines(t, "english", withEnglish, []lineCase{
-		{"2 Zehe/n Knoblauch", recipe.Ingredient{Quantity: ptr(2.0), Name: "Zehe/n Knoblauch"}, false},
-		{"1 - Salz", recipe.Ingredient{Quantity: ptr(1.0), Name: "- Salz"}, false},
-		{"1 Chiliflocken (koreanische", recipe.Ingredient{Quantity: ptr(1.0), Name: "Chiliflocken (koreanische"}, false},
-		{"1 Chiliflocken koreanische)", recipe.Ingredient{Quantity: ptr(1.0), Name: "Chiliflocken koreanische)"}, false},
+		{"2 Zehe/n Knoblauch", recipe.Ingredient{Quantity: new(2.0), Name: "Zehe/n Knoblauch"}, false},
+		{"1 - Salz", recipe.Ingredient{Quantity: new(1.0), Name: "- Salz"}, false},
+		{"1 Chiliflocken (koreanische", recipe.Ingredient{Quantity: new(1.0), Name: "Chiliflocken (koreanische"}, false},
+		{"1 Chiliflocken koreanische)", recipe.Ingredient{Quantity: new(1.0), Name: "Chiliflocken koreanische)"}, false},
 	})
 }
 

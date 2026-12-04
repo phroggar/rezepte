@@ -70,7 +70,7 @@ func (n *nullableDay) UnmarshalJSON(b []byte) error {
 // the wire - the shape a plain *int field would get - so the field's own
 // `enum` tag still applies on top of it.
 func (n nullableDay) Schema(r huma.Registry) *huma.Schema {
-	s := r.Schema(reflect.TypeOf(0), true, "")
+	s := r.Schema(reflect.TypeFor[int](), true, "")
 	s.Nullable = true
 	return s
 }

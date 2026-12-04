@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -137,9 +138,7 @@ func start(h http.Handler, form url.Values, origin string, cookies ...*http.Cook
 func flow(t *testing.T, h http.Handler, intent string, extra url.Values, session *http.Cookie) (string, *http.Cookie) {
 	t.Helper()
 	form := url.Values{"intent": {intent}}
-	for k, v := range extra {
-		form[k] = v
-	}
+	maps.Copy(form, extra)
 	rec := start(h, form, publicURL, session)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("start %s: status %d: %s", intent, rec.Code, rec.Body.String())

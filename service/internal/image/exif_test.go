@@ -14,8 +14,8 @@ import (
 func encodeJPEG(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := stdimage.NewRGBA(stdimage.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			img.Set(x, y, color.RGBA{0, 0, 255, 255})
 		}
 	}
@@ -94,8 +94,8 @@ func TestApplyOrientation(t *testing.T) {
 	// 4×2 source, red pixel at (0,0). Expected size and red position per
 	// EXIF orientation.
 	src := stdimage.NewRGBA(stdimage.Rect(0, 0, 4, 2))
-	for y := 0; y < 2; y++ {
-		for x := 0; x < 4; x++ {
+	for y := range 2 {
+		for x := range 4 {
 			src.Set(x, y, color.RGBA{0, 0, 255, 255})
 		}
 	}

@@ -79,7 +79,7 @@ func TestStageCommentImageCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	var first recipe.CommentImage
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		img, err := stage(t, e, a)
 		if err != nil {
 			t.Fatalf("stage %d: %v", i+1, err)

@@ -225,8 +225,6 @@ func TestRedeemSetupLinkOverHTTP(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func TestConsumeVerifiesOnlyMatchingAddress(t *testing.T) {
 	for name, tc := range map[string]struct {
 		sentTo, emailNow string
@@ -243,7 +241,7 @@ func TestConsumeVerifiesOnlyMatchingAddress(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: ptr("lena@example.org")}); err != nil {
+			if _, err := f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: new("lena@example.org")}); err != nil {
 				t.Fatal(err)
 			}
 			link, err := f.sessions.IssueSetupLink(ctx, f.owner, lena.ID)
@@ -255,7 +253,7 @@ func TestConsumeVerifiesOnlyMatchingAddress(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: ptr(tc.emailNow)}); err != nil {
+			if _, err := f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: new(tc.emailNow)}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := f.sessions.RedeemWithPassword(ctx, link.Token, "a-long-password"); err != nil {
@@ -273,7 +271,7 @@ func TestConsumeByHashVerifies(t *testing.T) {
 	ctx := context.Background()
 	f := newSetupFixture(t)
 	lena, _ := f.users.Create(ctx, user.CreateParams{Username: "lena", Role: user.RoleUser})
-	_, _ = f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: ptr("lena@example.org")})
+	_, _ = f.users.SetProfile(ctx, lena.ID, user.ProfileUpdate{Email: new("lena@example.org")})
 	link, _ := f.sessions.IssueSetupLink(ctx, f.owner, lena.ID)
 	_ = f.sessions.MarkSetupLinkSent(ctx, link.Token, "lena@example.org")
 	if _, err := f.sessions.ConsumeSetupLinkByHash(ctx, auth.SetupLinkHash(link.Token), true); err != nil {
