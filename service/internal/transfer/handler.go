@@ -27,7 +27,7 @@ type exportInput struct {
 
 type importOutput struct {
 	Body struct {
-		Created []Created `json:"created"`
+		Created []Created `json:"created" nullable:"false"`
 	}
 }
 

@@ -19,7 +19,7 @@ type RecipeDate struct {
 	Personal bool    `json:"personal"`
 	Day      string  `json:"day"`
 	// People are the plan's creator, then its accepted members.
-	People []Person `json:"people"`
+	People []Person `json:"people" nullable:"false"`
 }
 
 // RecipeDates lists the reader's live dated entries of a recipe from a year
@@ -62,7 +62,7 @@ type (
 	}
 	// RecipeDatesBody is the response body of list-recipe-plan-dates.
 	RecipeDatesBody struct {
-		Dates []RecipeDate `json:"dates"`
+		Dates []RecipeDate `json:"dates" nullable:"false"`
 	}
 	recipeDatesOut struct{ Body RecipeDatesBody }
 )

@@ -47,7 +47,7 @@ type Comment struct {
 	New       bool           `json:"new" doc:"Written by somebody else after the viewer last opened the recipe's comments; only ever true for the recipe's author and members with a comment on it"`
 	CanEdit   bool           `json:"canEdit"`
 	CanDelete bool           `json:"canDelete"`
-	Images    []CommentImage `json:"images" doc:"Photos in upload order; empty when there are none"`
+	Images    []CommentImage `json:"images" nullable:"false" doc:"Photos in upload order; empty when there are none"`
 }
 
 // NormalizeCommentBody trims s, turns \r\n and \r into \n, and refuses an

@@ -25,7 +25,7 @@ type APIToken struct {
 	ID               string     `json:"id" doc:"Token id"`
 	Name             string     `json:"name" doc:"Label the admin gave it"`
 	Prefix           string     `json:"prefix" doc:"First characters of the token, for matching it against a client configuration"`
-	Scopes           []string   `json:"scopes" doc:"What the token may do"`
+	Scopes           []string   `json:"scopes" nullable:"false" doc:"What the token may do"`
 	OwnerID          string     `json:"ownerId" doc:"User the token acts as"`
 	OwnerUsername    string     `json:"ownerUsername" doc:"Login name of that user"`
 	OwnerDisplayName string     `json:"ownerDisplayName" doc:"Display name of that user"`
@@ -37,7 +37,7 @@ type APIToken struct {
 
 // APITokenList is the response body of list-api-tokens.
 type APITokenList struct {
-	Items []APIToken `json:"items"`
+	Items []APIToken `json:"items" nullable:"false"`
 }
 
 // CreatedAPIToken is the response to create-api-token and nothing else. The

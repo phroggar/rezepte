@@ -64,7 +64,7 @@ type SentMail struct {
 	CreatedAt     time.Time    `json:"createdAt"`
 	FinishedAt    *time.Time   `json:"finishedAt,omitempty"`
 	NextAttemptAt *time.Time   `json:"nextAttemptAt,omitempty" doc:"When the next attempt is due, while a retry waits"`
-	People        []MailPerson `json:"people" doc:"The accounts whose address the recipient is now; empty for an address no account holds, several when accounts share it"`
+	People        []MailPerson `json:"people" nullable:"false" doc:"The accounts whose address the recipient is now; empty for an address no account holds, several when accounts share it"`
 }
 
 // MailPerson is an account a mail's address belongs to, enough to show its
@@ -84,7 +84,7 @@ type historyInput struct {
 
 type historyOutput struct {
 	Body struct {
-		Items  []SentMail `json:"items"`
+		Items  []SentMail `json:"items" nullable:"false"`
 		More   bool       `json:"more" doc:"Older mails follow; ask again with before set to the last id"`
 		Total  int        `json:"total" doc:"Every mail in the outbox, across all pages"`
 		Failed int        `json:"failed"`

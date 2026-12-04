@@ -287,7 +287,8 @@ export const limits = {
 			maxLength: 200
 		},
 		'ingredientGroups[].ingredients[].quantity': {
-			minimum: 0
+			minimum: 0,
+			maximum: 100000
 		},
 		'ingredientGroups[].ingredients[].unit': {
 			maxLength: 30
@@ -1052,7 +1053,8 @@ export const limits = {
 			maxLength: 200
 		},
 		'ingredientGroups[].ingredients[].quantity': {
-			minimum: 0
+			minimum: 0,
+			maximum: 100000
 		},
 		'ingredientGroups[].ingredients[].unit': {
 			maxLength: 30
@@ -1293,6 +1295,9 @@ export const errorCodes = [
 	'no_pending_address',
 	'mail_off',
 	'ai_off',
+	'ai_refused',
+	'ai_timeout',
+	'ai_cut',
 	'needs_password',
 	'env_locked',
 	'public_url_missing',

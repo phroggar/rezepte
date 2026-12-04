@@ -21,7 +21,7 @@ type IngredientSuggestion struct {
 	Name  string   `json:"name"`
 	Key   string   `json:"key"`
 	Count int      `json:"count"`
-	Also  []string `json:"also"`
+	Also  []string `json:"also" nullable:"false"`
 }
 
 // IngredientSuggestions returns the ingredient names with a word starting

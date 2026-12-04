@@ -65,7 +65,7 @@ type orderInput struct {
 // generic name like that risks colliding with another feature package's
 // OpenAPI schema name (huma panics on a duplicate).
 type OrderResult struct {
-	Items []recipe.Image `json:"items"`
+	Items []recipe.Image `json:"items" nullable:"false"`
 }
 
 type orderOutput struct {

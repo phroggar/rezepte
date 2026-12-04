@@ -13,7 +13,7 @@ import (
 
 // CommentList is the response body of list-comments.
 type CommentList struct {
-	Comments []Comment `json:"comments"`
+	Comments []Comment `json:"comments" nullable:"false"`
 }
 
 type commentListOutput struct{ Body CommentList }

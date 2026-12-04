@@ -65,7 +65,7 @@ type favoriteOutput struct{}
 
 // TagList is the response body of the list-tags operation.
 type TagList struct {
-	Items []TagCount `json:"items"`
+	Items []TagCount `json:"items" nullable:"false"`
 }
 
 // tagListInput narrows the counts the way listInput narrows the list. The
@@ -86,7 +86,7 @@ type tagListOutput struct {
 
 // IngredientList is the response body of the list-ingredients operation.
 type IngredientList struct {
-	Items []IngredientSuggestion `json:"items"`
+	Items []IngredientSuggestion `json:"items" nullable:"false"`
 }
 
 type ingredientListInput struct {
@@ -100,7 +100,7 @@ type ingredientListOutput struct {
 
 // AuthorList is the response body of the list-authors operation.
 type AuthorList struct {
-	Items []AuthorCount `json:"items"`
+	Items []AuthorCount `json:"items" nullable:"false"`
 }
 
 type authorListOutput struct {

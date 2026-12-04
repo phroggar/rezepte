@@ -106,7 +106,7 @@ type PreviewEntry struct {
 	Title         string              `json:"title"`
 	Servings      int                 `json:"servings"`
 	AlreadyListed bool                `json:"alreadyListed"`
-	Ingredients   []PreviewIngredient `json:"ingredients"`
+	Ingredients   []PreviewIngredient `json:"ingredients" nullable:"false"`
 }
 
 // PreviewIngredient is one recipe ingredient, by group and position, its

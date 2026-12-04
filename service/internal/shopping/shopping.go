@@ -32,14 +32,14 @@ type List struct {
 	Revision  int64   `json:"revision"`
 	OpenCount int     `json:"openCount"`
 	DoneCount int     `json:"doneCount"`
-	Entries   []Entry `json:"entries"`
-	Items     []Item  `json:"items"`
+	Entries   []Entry `json:"entries" nullable:"false"`
+	Items     []Item  `json:"items" nullable:"false"`
 	// Owner is the creator. Members are the accepted people, oldest first;
 	// Pending are invitees still waiting and is empty unless the caller is
 	// the creator.
 	Owner   ListPerson   `json:"owner"`
-	Members []ListPerson `json:"members"`
-	Pending []ListPerson `json:"pending"`
+	Members []ListPerson `json:"members" nullable:"false"`
+	Pending []ListPerson `json:"pending" nullable:"false"`
 }
 
 // Entry is a recipe copied onto a list. RecipeID, RecipeSlug and the cover
@@ -140,10 +140,10 @@ type Summary struct {
 	Name      string          `json:"name"`
 	OpenCount int             `json:"openCount"`
 	DoneCount int             `json:"doneCount"`
-	Recipes   []SummaryRecipe `json:"recipes"`
+	Recipes   []SummaryRecipe `json:"recipes" nullable:"false"`
 	UpdatedAt time.Time       `json:"updatedAt"`
 	Owner     ListPerson      `json:"owner"`
-	Members   []ListPerson    `json:"members"`
+	Members   []ListPerson    `json:"members" nullable:"false"`
 	// UpdatedBy is nil once the account of whoever changed the list last is gone.
 	UpdatedBy recipe.OrNull[ListPerson] `json:"updatedBy"`
 }

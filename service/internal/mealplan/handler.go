@@ -18,15 +18,15 @@ import (
 type (
 	// PlanOverview is the response body of the list-meal-plans operation.
 	PlanOverview struct {
-		Plans       []PlanSummary    `json:"plans"`
-		Invitations []PlanInvitation `json:"invitations"`
+		Plans       []PlanSummary    `json:"plans" nullable:"false"`
+		Invitations []PlanInvitation `json:"invitations" nullable:"false"`
 	}
 	// PlansWeek is the response body of the meal-plans-week operation.
 	PlansWeek struct {
 		From        string           `json:"from"`
 		To          string           `json:"to"`
-		Plans       []WeekPlan       `json:"plans"`
-		Invitations []PlanInvitation `json:"invitations"`
+		Plans       []WeekPlan       `json:"plans" nullable:"false"`
+		Invitations []PlanInvitation `json:"invitations" nullable:"false"`
 	}
 	// Range is the week (or any span) a Plan answer carries entries for;
 	// exported because huma skips unexported embedded fields.
@@ -71,11 +71,11 @@ type (
 	}
 	// StapleList is the response body of the staples operations.
 	StapleList struct {
-		Staples []Staple `json:"staples"`
+		Staples []Staple `json:"staples" nullable:"false"`
 	}
 	// PreviewList is the response body of the shopping-preview operation.
 	PreviewList struct {
-		Entries []PreviewEntry `json:"entries"`
+		Entries []PreviewEntry `json:"entries" nullable:"false"`
 	}
 
 	planID struct {

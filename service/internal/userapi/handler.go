@@ -57,7 +57,7 @@ type setupLinkBody struct {
 
 // UserAccountList is the response body of list-users.
 type UserAccountList struct {
-	Items []UserAccount `json:"items"`
+	Items []UserAccount `json:"items" nullable:"false"`
 }
 
 type listOutput struct {
@@ -79,7 +79,7 @@ type PersonEntry struct {
 	ListCount   int     `json:"listCount" doc:"Shopping lists this person created"`
 	PlanCount   int     `json:"planCount" doc:"Meal plans this person created, not counting their personal plan"`
 	// Newest created, not newest changed: the strip shows what a person added.
-	LatestRecipes []LatestRecipe `json:"latestRecipes" doc:"Up to four recipes this person created, newest created first; empty when they created none"`
+	LatestRecipes []LatestRecipe `json:"latestRecipes" nullable:"false" doc:"Up to four recipes this person created, newest created first; empty when they created none"`
 }
 
 // LatestRecipe is one of a person's newest recipes: enough for its link and thumbnail.
@@ -87,7 +87,7 @@ type LatestRecipe = recipe.LatestRecipe
 
 // PersonList is the response body of list-people.
 type PersonList struct {
-	Items []PersonEntry `json:"items"`
+	Items []PersonEntry `json:"items" nullable:"false"`
 }
 
 type peopleOutput struct {

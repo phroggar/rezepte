@@ -135,7 +135,7 @@ type Recipe struct {
 	// same sum a Card carries, so no client adds them up by its own rule.
 	TotalMinutes *int      `json:"totalMinutes" nullable:"true"`
 	CoverImageID *string   `json:"coverImageId" nullable:"true"`
-	Images       []Image   `json:"images"`
+	Images       []Image   `json:"images" nullable:"false"`
 	CreatedAt    time.Time `json:"createdAt"`
 	CreatedBy    Person    `json:"createdBy"`
 	UpdatedAt    time.Time `json:"updatedAt"`
@@ -154,7 +154,7 @@ type Recipe struct {
 	// every caller, so ByID and BySlug fill them. Tasty is whether the
 	// caller is one of them, filled with Favorite by fillCaller.
 	TastyCount int      `json:"tastyCount"`
-	TastyBy    []Person `json:"tastyBy"`
+	TastyBy    []Person `json:"tastyBy" nullable:"false"`
 	Tasty      bool     `json:"tasty"`
 	// Locked is the effective state: the recipe's policy resolved against
 	// the instance-wide default. The Can* fields are for the caller and, like
@@ -174,7 +174,7 @@ type Card struct {
 	// for the subtitle of a card without a photo; empty without a
 	// description.
 	Summary      string    `json:"summary"`
-	Tags         []string  `json:"tags"`
+	Tags         []string  `json:"tags" nullable:"false"`
 	TotalMinutes *int      `json:"totalMinutes" nullable:"true"`
 	CoverImageID *string   `json:"coverImageId" nullable:"true"`
 	UpdatedAt    time.Time `json:"updatedAt"`

@@ -60,7 +60,7 @@ type ListParams struct {
 // Page is one page of recipe cards plus the pagination state used to
 // produce it.
 type Page struct {
-	Items []Card `json:"items"`
+	Items []Card `json:"items" nullable:"false"`
 	Page  int    `json:"page"`
 	Limit int    `json:"limit"`
 	Total int    `json:"total"`

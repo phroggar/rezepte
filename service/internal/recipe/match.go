@@ -31,7 +31,7 @@ type Match struct {
 	// Title is the title in parts, the words it holds marked, when any
 	// search word was found in it; a list too narrow for a find per field
 	// (the command palette) marks the hit in the title itself.
-	Title []FindPart `json:"title,omitempty" required:"false"`
+	Title []FindPart `json:"title,omitempty" nullable:"false" required:"false"`
 	Finds []Find     `json:"finds" nullable:"false"`
 }
 

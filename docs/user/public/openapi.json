@@ -5,12 +5,26 @@
         "additionalProperties": false,
         "properties": {
           "image": {
-            "$ref": "#/components/schemas/AIModelName",
-            "description": "The photo model; null when none is set up"
+            "description": "The photo model; null when none is set up",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AIModelName"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "text": {
-            "$ref": "#/components/schemas/AIModelName",
-            "description": "The model text mode would use; null when none is set up"
+            "description": "The model text mode would use; null when none is set up",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AIModelName"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -74,7 +88,7 @@
         "additionalProperties": false,
         "properties": {
           "local": {
-            "description": "True when the model runs on the owner's own network: a loopback or private address, a host without a dot, or a .local name",
+            "description": "True when the model runs on the owner's own network: its address, or the one its name resolves to, is loopback or private; a name that does not resolve counts when it has no dot or a home suffix such as .local",
             "type": "boolean"
           },
           "name": {
@@ -172,10 +186,7 @@
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -207,10 +218,7 @@
             "items": {
               "$ref": "#/components/schemas/APIToken"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -478,10 +486,7 @@
             "items": {
               "$ref": "#/components/schemas/AuthorCount"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -609,10 +614,7 @@
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "tasty": {
             "type": "boolean"
@@ -673,19 +675,13 @@
             "items": {
               "$ref": "#/components/schemas/PantryItem"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "used": {
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -944,10 +940,7 @@
             "items": {
               "$ref": "#/components/schemas/CommentImage"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "new": {
             "description": "Written by somebody else after the viewer last opened the recipe's comments; only ever true for the recipe's author and members with a comment on it",
@@ -1050,10 +1043,7 @@
             "items": {
               "$ref": "#/components/schemas/Comment"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -1365,10 +1355,7 @@
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "token": {
             "description": "The token itself. Shown once and never recoverable.",
@@ -1843,7 +1830,14 @@
             "type": "string"
           },
           "planAddedBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "planDay": {
             "type": [
@@ -1990,6 +1984,9 @@
               "no_pending_address",
               "mail_off",
               "ai_off",
+              "ai_refused",
+              "ai_timeout",
+              "ai_cut",
               "needs_password",
               "env_locked",
               "public_url_missing",
@@ -2014,6 +2011,10 @@
           },
           "message": {
             "description": "The refusal in English, for a person reading a log; it may change, so never branch on it",
+            "type": "string"
+          },
+          "pageText": {
+            "description": "With no_recipe: the visible text of the page, whitespace folded, at most 20000 characters, for importing it as text instead",
             "type": "string"
           },
           "value": {
@@ -2410,10 +2411,7 @@
             "items": {
               "$ref": "#/components/schemas/SentMail"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "more": {
             "description": "Older mails follow; ask again with before set to the last id",
@@ -2585,10 +2583,7 @@
             "items": {
               "$ref": "#/components/schemas/Created"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -2614,6 +2609,7 @@
           },
           "quantity": {
             "format": "double",
+            "maximum": 100000,
             "minimum": 0,
             "type": [
               "number",
@@ -2676,10 +2672,7 @@
             "items": {
               "$ref": "#/components/schemas/IngredientSuggestion"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -2745,10 +2738,7 @@
             "items": {
               "type": "string"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "count": {
             "format": "int64",
@@ -3059,13 +3049,27 @@
         "additionalProperties": false,
         "properties": {
           "addedBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checked": {
             "type": "boolean"
           },
           "checkedBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "department": {
             "enum": [
@@ -3447,10 +3451,7 @@
             "items": {
               "$ref": "#/components/schemas/Entry"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "id": {
             "type": "string"
@@ -3459,19 +3460,13 @@
             "items": {
               "$ref": "#/components/schemas/Item"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "members": {
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -3487,10 +3482,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "revision": {
             "format": "int64",
@@ -3787,10 +3779,7 @@
             "items": {
               "$ref": "#/components/schemas/FindPart"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -3990,10 +3979,7 @@
             "items": {
               "$ref": "#/components/schemas/Image"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -4143,10 +4129,7 @@
             "items": {
               "$ref": "#/components/schemas/Card"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "limit": {
             "format": "int64",
@@ -4186,10 +4169,7 @@
             "items": {
               "$ref": "#/components/schemas/PantryItem"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "sections": {
             "additionalProperties": {
@@ -4202,10 +4182,7 @@
             "items": {
               "$ref": "#/components/schemas/PantryItem"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -4322,10 +4299,7 @@
             "items": {
               "$ref": "#/components/schemas/LatestRecipe"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "listCount": {
             "description": "Shopping lists this person created",
@@ -4386,10 +4360,7 @@
             "items": {
               "$ref": "#/components/schemas/PersonEntry"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -4426,10 +4397,7 @@
             "items": {
               "$ref": "#/components/schemas/PlanEntry"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "from": {
             "type": "string"
@@ -4444,19 +4412,13 @@
             "items": {
               "$ref": "#/components/schemas/LinkedList"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "members": {
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "name": {
             "type": [
@@ -4471,10 +4433,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "personal": {
             "type": "boolean"
@@ -4549,7 +4508,14 @@
         "additionalProperties": false,
         "properties": {
           "createdBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "day": {
             "type": [
@@ -4564,10 +4530,7 @@
             "items": {
               "$ref": "#/components/schemas/LinkedList"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "photo": {
             "type": [
@@ -4743,19 +4706,13 @@
             "items": {
               "$ref": "#/components/schemas/PlanInvitation"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/PlanSummary"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -4871,10 +4828,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "name": {
             "type": [
@@ -4921,19 +4875,13 @@
             "items": {
               "$ref": "#/components/schemas/PlanInvitation"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/WeekPlan"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "to": {
             "type": "string"
@@ -5006,10 +4954,7 @@
             "items": {
               "$ref": "#/components/schemas/PreviewIngredient"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "servings": {
             "format": "int64",
@@ -5078,10 +5023,7 @@
             "items": {
               "$ref": "#/components/schemas/PreviewEntry"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -5228,10 +5170,7 @@
             "items": {
               "$ref": "#/components/schemas/Image"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "ingredientGroups": {
             "items": {
@@ -5302,10 +5241,7 @@
             "items": {
               "$ref": "#/components/schemas/Person"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "tastyCount": {
             "format": "int64",
@@ -5316,6 +5252,13 @@
             "minLength": 1,
             "pattern": "\\S",
             "type": "string"
+          },
+          "totalMinutes": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "updatedAt": {
             "format": "date-time",
@@ -5328,6 +5271,7 @@
         "required": [
           "id",
           "slug",
+          "totalMinutes",
           "coverImageId",
           "images",
           "createdAt",
@@ -5367,10 +5311,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "personal": {
             "type": "boolean"
@@ -5411,10 +5352,7 @@
             "items": {
               "$ref": "#/components/schemas/RecipeDate"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -5621,14 +5559,16 @@
             "type": "integer"
           },
           "reason": {
-            "description": "Why it failed: unreachable, refused, timeout or no-recipe-in-text; null otherwise",
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "description": "Why it failed; null otherwise",
+            "enum": [
+              "unreachable",
+              "refused",
+              "timeout",
+              "no-recipe-in-text"
+            ],
+            "type": [
+              "string",
+              "null"
             ]
           },
           "regions": {
@@ -5809,10 +5749,7 @@
             "items": {
               "$ref": "#/components/schemas/MailPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "status": {
             "description": "queued: waiting for the mail server or for a retry",
@@ -6414,10 +6351,7 @@
             "items": {
               "$ref": "#/components/schemas/Staple"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -6610,10 +6544,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "name": {
             "type": "string"
@@ -6629,17 +6560,21 @@
             "items": {
               "$ref": "#/components/schemas/SummaryRecipe"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "updatedAt": {
             "format": "date-time",
             "type": "string"
           },
           "updatedBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6671,19 +6606,13 @@
             "items": {
               "$ref": "#/components/schemas/Invitation"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "items": {
             "items": {
               "$ref": "#/components/schemas/Summary"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -6696,7 +6625,14 @@
         "additionalProperties": false,
         "properties": {
           "planAddedBy": {
-            "$ref": "#/components/schemas/ListPerson"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ListPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "planEntryId": {
             "type": [
@@ -6805,10 +6741,7 @@
             "items": {
               "$ref": "#/components/schemas/TagCount"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -6860,7 +6793,7 @@
             "type": "boolean"
           },
           "message": {
-            "description": "The provider's message, for refused",
+            "description": "The provider's message for refused, the network's cause for unreachable",
             "type": "string"
           },
           "ok": {
@@ -7354,10 +7287,7 @@
             "items": {
               "$ref": "#/components/schemas/UserAccount"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           }
         },
         "required": [
@@ -7553,10 +7483,7 @@
             "items": {
               "$ref": "#/components/schemas/WeekEntry"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "id": {
             "type": "string"
@@ -7569,19 +7496,13 @@
             "items": {
               "$ref": "#/components/schemas/LinkedList"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "members": {
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "name": {
             "type": [
@@ -7599,10 +7520,7 @@
             "items": {
               "$ref": "#/components/schemas/ListPerson"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "personal": {
             "type": "boolean"
@@ -8228,7 +8146,7 @@
         ]
       },
       "patch": {
-        "description": "Verifies the current password, stores the new one and ends every other session of the user; the session making the call stays valid. An account without a password sets one without currentPassword.",
+        "description": "Verifies the current password, stores the new one and ends every other session of the user; the session making the call stays valid. An account without a password sets one without currentPassword. Wrong current passwords count toward the login throttle of the same username, so a lock from either path answers 429 on both.",
         "operationId": "change-own-password",
         "parameters": [
           {
@@ -8272,6 +8190,24 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "500": {
             "content": {
@@ -16299,6 +16235,16 @@
             },
             "description": "OK"
           },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
           "403": {
             "content": {
               "application/problem+json": {
@@ -16974,7 +16920,7 @@
     },
     "/api/v1/shopping-lists/write": {
       "post": {
-        "description": "The owner's AI model writes the text as a list, which is then imported as `import-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer.",
+        "description": "The owner's AI model writes the text as a list, which is then imported as `import-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off; 504 `ai_timeout` when it stopped answering.",
         "operationId": "write-shopping-list",
         "requestBody": {
           "content": {
@@ -17056,6 +17002,16 @@
               }
             },
             "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         },
         "security": [
@@ -18290,7 +18246,7 @@
     },
     "/api/v1/shopping-lists/{id}/write": {
       "post": {
-        "description": "The owner's AI model writes the text as items, which are then added as `import-into-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer.",
+        "description": "The owner's AI model writes the text as items, which are then added as `import-into-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off; 504 `ai_timeout` when it stopped answering.",
         "operationId": "write-into-shopping-list",
         "parameters": [
           {
@@ -18392,6 +18348,16 @@
               }
             },
             "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         },
         "security": [

@@ -1,6 +1,8 @@
 package httpserver_test
 
 import (
+	"encoding/json"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -69,11 +71,14 @@ func contractSchemas(api huma.API) (responses, requests map[string]bool) {
 // pointer field without omitempty marshals as null; huma documents a pointer
 // to a struct as a bare $ref, which a generated client reads as never null,
 // so such a field must be recipe.OrNull (or carry nullable:"true" for a
-// scalar).
+// scalar). A response array is never null: services build empty slices, and
+// the field carries nullable:"false" so the document says so too. Arrays of
+// types a request shares stay nullable, since a request may send null; an
+// omitempty field is absent rather than null.
 func TestResponseNullsAreDocumented(t *testing.T) {
 	api := newFullApp(t).srv.API()
 	reg := api.OpenAPI().Components.Schemas
-	responses, _ := contractSchemas(api)
+	responses, requests := contractSchemas(api)
 	provider := reflect.TypeFor[huma.SchemaProvider]()
 	for name := range responses {
 		if name == "ErrorModel" {
@@ -84,18 +89,89 @@ func TestResponseNullsAreDocumented(t *testing.T) {
 		for typ != nil && typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
-		if typ != nil && typ.Kind() == reflect.Struct {
-			for _, f := range reflect.VisibleFields(typ) {
-				field, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
-				prop := s.Properties[field]
-				if f.Anonymous || !f.IsExported() || prop == nil || f.Type.Kind() != reflect.Pointer ||
-					strings.Contains(opts, "omit") || f.Type.Implements(provider) {
-					continue
-				}
-				if !prop.Nullable {
-					t.Errorf("%s.%s is a pointer the document calls never null; use recipe.OrNull or nullable:\"true\"", name, field)
-				}
+		if typ == nil || typ.Kind() != reflect.Struct {
+			continue
+		}
+		for _, f := range reflect.VisibleFields(typ) {
+			field, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			prop := s.Properties[field]
+			if f.Anonymous || !f.IsExported() || prop == nil || strings.Contains(opts, "omit") || f.Type.Implements(provider) {
+				continue
+			}
+			switch {
+			case f.Type.Kind() == reflect.Pointer && !prop.Nullable:
+				t.Errorf("%s.%s is a pointer the document calls never null; use recipe.OrNull or nullable:\"true\"", name, field)
+			case f.Type.Kind() == reflect.Slice && prop.Nullable && !requests[name]:
+				t.Errorf("%s.%s is a response array the document calls nullable; tag it nullable:\"false\"", name, field)
 			}
 		}
+	}
+}
+
+// nullArrays reports every place in v where the document promises an array
+// and the answer holds null.
+func nullArrays(reg huma.Registry, s *huma.Schema, v any, at string) []string {
+	if s == nil {
+		return nil
+	}
+	if s.Ref != "" {
+		s = reg.SchemaFromRef(s.Ref)
+	}
+	switch v := v.(type) {
+	case nil:
+		if s.Type == "array" && !s.Nullable {
+			return []string{at}
+		}
+	case map[string]any:
+		var out []string
+		for k, p := range s.Properties {
+			if sub, ok := v[k]; ok {
+				out = append(out, nullArrays(reg, p, sub, at+"."+k)...)
+			}
+		}
+		return out
+	case []any:
+		var out []string
+		for i, sub := range v {
+			out = append(out, nullArrays(reg, s.Items, sub, at+"["+string(rune('0'+i%10))+"]")...)
+		}
+		return out
+	}
+	return nil
+}
+
+// TestEmptyListsAreNotNull calls every GET without path parameters on an
+// empty instance - the case where a `var out []T` that never sees an append
+// would leak null - and holds each answer to the document's arrays.
+func TestEmptyListsAreNotNull(t *testing.T) {
+	app := newFullApp(t)
+	cookie := app.loginAdmin(t)
+	api := app.srv.API()
+	reg := api.OpenAPI().Components.Schemas
+	checked := 0
+	for path, item := range api.OpenAPI().Paths {
+		if item.Get == nil || strings.Contains(path, "{") {
+			continue
+		}
+		ok := item.Get.Responses["200"]
+		if ok == nil || ok.Content["application/json"] == nil {
+			continue
+		}
+		rec := app.get(path, cookie)
+		if rec.Code != http.StatusOK {
+			continue
+		}
+		var body any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Errorf("GET %s: %v", path, err)
+			continue
+		}
+		checked++
+		for _, at := range nullArrays(reg, ok.Content["application/json"].Schema, body, path) {
+			t.Errorf("GET %s: %s is null, the document says array", path, at)
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("checked only %d answers; the walk no longer reaches the list operations", checked)
 	}
 }

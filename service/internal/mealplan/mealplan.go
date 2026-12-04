@@ -51,12 +51,12 @@ type Plan struct {
 	// Pending are invitees still waiting and is empty unless the caller is
 	// the creator.
 	Owner   Person   `json:"owner"`
-	Members []Person `json:"members"`
-	Pending []Person `json:"pending"`
+	Members []Person `json:"members" nullable:"false"`
+	Pending []Person `json:"pending" nullable:"false"`
 	From    string   `json:"from"`
 	To      string   `json:"to"`
 	// Entries are the tray first, then by day and position.
-	Entries []PlanEntry `json:"entries"`
+	Entries []PlanEntry `json:"entries" nullable:"false"`
 	// HasEntries says whether the plan holds an entry on any day or the
 	// tray, also outside From and To.
 	HasEntries bool `json:"hasEntries"`
@@ -64,7 +64,7 @@ type Plan struct {
 	// on the tray or on the reader's today or later (see unlisted).
 	Unlisted int `json:"unlisted"`
 	// Lists are the accessible lists the entries are on, most entries first.
-	Lists []LinkedList `json:"lists"`
+	Lists []LinkedList `json:"lists" nullable:"false"`
 }
 
 // PlanEntry is a recipe or a free text on a day (YYYY-MM-DD) or on the tray (Day
@@ -87,7 +87,7 @@ type PlanEntry struct {
 	// CreatedBy is nil once the account of whoever added it is gone.
 	CreatedBy recipe.OrNull[Person] `json:"createdBy"`
 	// Lists are the lists the caller can access that the entry is on.
-	Lists []LinkedList `json:"lists"`
+	Lists []LinkedList `json:"lists" nullable:"false"`
 }
 
 // LinkedList is a shopping list a plan entry is on; OpenCount counts the
@@ -106,7 +106,7 @@ type PlanSummary struct {
 	Name      *string  `json:"name" nullable:"true"`
 	Personal  bool     `json:"personal"`
 	Owner     Person   `json:"owner"`
-	Members   []Person `json:"members"`
+	Members   []Person `json:"members" nullable:"false"`
 	UpdatedAt string   `json:"updatedAt"`
 }
 
@@ -116,13 +116,13 @@ type WeekPlan struct {
 	PlanSummary
 	// Entries are the span's entries on a day, by day and position; the
 	// tray is left out.
-	Entries []WeekEntry `json:"entries"`
+	Entries []WeekEntry `json:"entries" nullable:"false"`
 	// Unlisted counts the recipe entries of the span from the reader's today
 	// on and the tray on no list the caller can access, as Plan.Unlisted.
 	Unlisted int `json:"unlisted"`
 	// Lists are as Plan.Lists for the same span: the accessible lists its
 	// entries and the tray are on, most entries first.
-	Lists []LinkedList `json:"lists"`
+	Lists []LinkedList `json:"lists" nullable:"false"`
 	// Tray counts the entries on the tray.
 	Tray int `json:"tray"`
 	// Later counts the entries on a day after the span.
@@ -132,7 +132,7 @@ type WeekPlan struct {
 	Next *WeekEntry `json:"next,omitempty"`
 	// Pending are invitees still waiting and is empty unless the caller is
 	// the creator, as Plan.Pending.
-	Pending []Person `json:"pending"`
+	Pending []Person `json:"pending" nullable:"false"`
 }
 
 // WeekEntry is a plan entry on the plans page. Kind is "recipe" or "text"; a

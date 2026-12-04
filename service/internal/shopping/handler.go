@@ -15,8 +15,8 @@ import (
 type (
 	// SummaryList is the response body of the list-shopping-lists operation.
 	SummaryList struct {
-		Items       []Summary    `json:"items"`
-		Invitations []Invitation `json:"invitations"`
+		Items       []Summary    `json:"items" nullable:"false"`
+		Invitations []Invitation `json:"invitations" nullable:"false"`
 	}
 	nameBody struct {
 		Name string `json:"name" minLength:"1" maxLength:"80" pattern:"\\S" doc:"List name; surrounding whitespace is trimmed"`

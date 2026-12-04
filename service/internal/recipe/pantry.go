@@ -30,8 +30,8 @@ type PantryItem struct {
 // applies them, so a tick needs no new request.
 type CardPantry struct {
 	Chips   int          `json:"chips"`
-	Used    []string     `json:"used"`
-	Missing []PantryItem `json:"missing"`
+	Used    []string     `json:"used" nullable:"false"`
+	Missing []PantryItem `json:"missing" nullable:"false"`
 }
 
 // PagePantry is the pantry state of a whole result. Sections counts the
@@ -40,8 +40,8 @@ type CardPantry struct {
 // tick row. Ticked echoes ListParams.Have as normalized.
 type PagePantry struct {
 	Sections map[int]int  `json:"sections,omitempty" required:"false"`
-	Row      []PantryItem `json:"row"`
-	Ticked   []PantryItem `json:"ticked"`
+	Row      []PantryItem `json:"row" nullable:"false"`
+	Ticked   []PantryItem `json:"ticked" nullable:"false"`
 }
 
 // pantryItems trims names, drops blanks, keys in skip and repeated keys, and
