@@ -1,3 +1,4 @@
+import type { UserColor } from '#lib/user/color.js';
 import { api } from './client';
 
 // Contract types, mirroring the service's share package; the OpenAPI
@@ -10,7 +11,7 @@ export type ShareLifetime = 1 | 7 | 30 | 365 | null;
 export type ShareStatus = 'active' | 'paused' | 'limited';
 
 /** Who created a link; only present in an admin's `listShares(true)`. */
-export type ShareCreator = { id: string; displayName: string; color: string };
+export type ShareCreator = { id: string; displayName: string; color: UserColor };
 
 /** A public, revocable link to a recipe. */
 export type PublicShare = {

@@ -39,7 +39,9 @@ export function getSettings(): Promise<Settings> {
 }
 
 /** Owner only; everybody else gets a 403. Changes only the fields named. */
-export function updateSettings(patch: Partial<Settings>): Promise<Settings> {
+export function updateSettings(
+	patch: Partial<Omit<Settings, 'mailEnabled' | 'pdf' | 'ai'>>
+): Promise<Settings> {
 	return api<Settings>('/settings', {
 		method: 'PATCH',
 		body: JSON.stringify(patch)

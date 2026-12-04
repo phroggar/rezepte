@@ -58,7 +58,7 @@ The mux serves `/healthz`, the huma API under `/api/v1`, and the embedded SPA fo
   </Tab>
   <Tab value="frontend">
 
-    - `src/lib/api` – fetch wrapper and per-resource functions with hand-written types; nothing generates them from the OpenAPI document, so a changed endpoint changes its type here by hand
+    - `src/lib/api` – fetch wrapper and per-resource functions with hand-written types; nothing generates them from the OpenAPI document, so a changed endpoint changes its type here by hand, and `//frontend:api:contract` fails until it does ([HTTP API](/architecture/api#the-spas-types))
     - `src/lib/components/ui` – styled wrappers around Bits UI
     - `src/lib/components/recipe`, `editor`, `cook`, `import`, `nav`, `settings`, `shell`, `auth`, `shopping`, `mealplan` – feature components; `brand` holds the wordmark lockup, `icons` the animated Lucide icons (see [Design system](/architecture/design-system))
     - `src/lib/recipe` – pure recipe logic (query state, form mapping, quantity formatting, servings scaling) and its rune stores

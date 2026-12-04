@@ -73,6 +73,25 @@ test('reads a multipart form as a body', () => {
 	expect(limitsOf(doc)).toEqual({ scan: { text: { maxLength: 9 }, photo: { maxItems: 4 } } });
 });
 
+test('leaves null out of a nullable enum', () => {
+	const days = { type: ['integer', 'null'], enum: [1, 7, null] };
+	const doc = {
+		paths: {
+			'/shares': {
+				post: {
+					operationId: 'share',
+					requestBody: {
+						content: {
+							'application/json': { schema: { type: 'object', properties: { days } } }
+						}
+					}
+				}
+			}
+		}
+	};
+	expect(limitsOf(doc)).toEqual({ share: { days: { integer: true, enum: [1, 7] } } });
+});
+
 test('reads the error codes and refuses a document without them', () => {
 	const doc = (code: unknown) => ({
 		components: { schemas: { ErrorDetail: { properties: { code } } } }

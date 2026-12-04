@@ -32,7 +32,8 @@ function userWith(locale: 'en' | 'de'): User {
 		email: '',
 		emailVerified: false,
 		hasPassword: true,
-		showPlanDates: true
+		showPlanDates: true,
+		emailConfirmationPending: false
 	};
 }
 

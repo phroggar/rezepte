@@ -73,7 +73,7 @@ export function clearAiModel(kind: AiKind): Promise<void> {
 /** Tests the values given; without a key the server uses the stored one, but only for the stored address. */
 export function testAiModel(
 	kind: AiKind,
-	input: Omit<AiModelInput, 'name'>,
+	input: Omit<AiModelInput, 'name' | 'scans'>,
 	signal?: AbortSignal
 ): Promise<AiTestResult> {
 	return api<AiTestResult>(`/settings/ai/${kind}/test`, {

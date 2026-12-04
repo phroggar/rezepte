@@ -43,9 +43,15 @@ run = "bun run scripts/limits.ts"
 description = "Test the limits generator and fail if limits.gen.ts is out of date, writing nothing"
 run = ["bun test scripts/limits.test.ts", "bun run scripts/limits.ts --check"]
 
+[tasks."api:contract"]
+description = "Fail if the hand-written types in src/lib/api differ from docs/user/public/openapi.json"
+# After test: vitest generates src/lib/paraglide, whose Locale the types use.
+depends = ["test"]
+run = "bun run scripts/api-contract.ts"
+
 [tasks.check]
 description = "svelte-check, lint and unit tests"
-depends = ["lint", "test", "messages:parity", "brand:check", "flaky-summary:test", "limits:check"]
+depends = ["lint", "test", "messages:parity", "brand:check", "flaky-summary:test", "limits:check", "api:contract"]
 run = "bun run check"
 
 [tasks.lint]

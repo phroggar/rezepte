@@ -33,9 +33,9 @@ export type User = {
 	showPlanDates: boolean;
 	/**
 	 * Whether a confirmation mail went to the current, unconfirmed address and
-	 * its link is still open. Only the own-account responses carry it.
+	 * its link is still open.
 	 */
-	emailConfirmationPending?: boolean;
+	emailConfirmationPending: boolean;
 	/** The confirmation mailed to the current, unconfirmed address, open or expired; absent when none. */
 	emailConfirmation?: MailWindow;
 	/** The open setup link mailed to the current address, whose redeeming confirms it; absent when none. */
@@ -167,9 +167,9 @@ export function updateOwnProfile(patch: {
 export type InvitedAccount = {
 	username: string;
 	displayName: string;
-	color: string;
+	color: UserColor;
 	purpose: 'setup' | 'reset';
-	inviter?: { displayName: string; color: string };
+	inviter?: { displayName: string; color: UserColor };
 };
 
 /**

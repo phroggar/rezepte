@@ -11,7 +11,7 @@
 		type PersonEntry,
 		type SetupLinkInfo,
 		type UserAccount,
-		type UserRole
+		type AssignableRole
 	} from '#lib/api/users.js';
 	import { session } from '#lib/auth.svelte.js';
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
@@ -94,12 +94,12 @@
 
 	// Only the instance owner hands out the admin role; the API answers 403
 	// otherwise, and an option that always fails is worse than no option.
-	const roles = $derived<{ value: UserRole; label: string; hint: string }[]>([
+	const roles = $derived<{ value: AssignableRole; label: string; hint: string }[]>([
 		{ value: 'user', label: m.users_role_member(), hint: m.users_role_member_hint() },
 		...(session.user?.role === 'superadmin'
 			? [
 					{
-						value: 'admin' as UserRole,
+						value: 'admin' as AssignableRole,
 						label: m.users_role_admin(),
 						hint: m.users_role_admin_hint()
 					}
@@ -139,7 +139,7 @@
 				username: sent.username,
 				displayName: sent.displayName,
 				password: mode === 'password' ? password : undefined,
-				role: role as UserRole,
+				role: role as AssignableRole,
 				color,
 				locale: locale as Locale,
 				email: sent.email || undefined

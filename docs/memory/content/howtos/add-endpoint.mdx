@@ -76,13 +76,13 @@ description: huma operations, security, errors
   <Step>
 
     ### Call it from the frontend
-    Add the call and its types by hand to the resource's file in `frontend/src/lib/api/`; nothing generates them ([Architecture overview](/architecture/overview)).
+    Add the call and its types by hand to the resource's file in `frontend/src/lib/api/`, through `api()` (or the module's `send`) so the type gate sees it; nothing generates them, and `//frontend:api:contract` compares them with the regenerated document below ([The SPA's types](/architecture/api#the-spas-types)).
 
   </Step>
   <Step>
 
     ### Regenerate the API reference
-    The OpenAPI document changed, so run `mise run //docs/user:openapi` and commit `docs/user/public/openapi.json` and `docs/user/content/api/reference/`; CI regenerates them and fails on a difference ([Regenerate the API reference](/howtos/regenerate-api-reference)). The frontend calls the operation through a typed function in `frontend/src/lib/api/`, whose request and response types are written by hand there - no generator reads the OpenAPI document - and the feature's memory page names the new route.
+    The OpenAPI document changed, so run `mise run //docs/user:openapi` and commit `docs/user/public/openapi.json` and `docs/user/content/api/reference/`; CI regenerates them and fails on a difference ([Regenerate the API reference](/howtos/regenerate-api-reference)). The frontend calls the operation through a typed function in `frontend/src/lib/api/`, whose request and response types are written by hand there and checked against this document by `mise run check`; the feature's memory page names the new route.
 
   </Step>
 </Steps>

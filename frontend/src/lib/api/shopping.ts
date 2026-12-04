@@ -1,3 +1,4 @@
+import type { UserColor } from '#lib/user/color.js';
 import type { ImageFocus } from '#lib/images/focus.js';
 import { api, BASE, send } from './client';
 
@@ -75,7 +76,7 @@ export type ShoppingItem = {
 export type ListPerson = {
 	id: string;
 	displayName: string;
-	color: string;
+	color: UserColor;
 	avatarId: string | null;
 };
 

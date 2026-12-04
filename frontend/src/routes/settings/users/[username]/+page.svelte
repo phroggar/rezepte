@@ -37,7 +37,7 @@
 		type PersonEntry,
 		type SetupLinkInfo,
 		type UserAccount,
-		type UserRole
+		type AssignableRole
 	} from '#lib/api/users.js';
 	import ColorPicker from '#lib/components/settings/ColorPicker.svelte';
 	import EmailDialog from '#lib/components/settings/EmailDialog.svelte';
@@ -246,8 +246,9 @@
 	 * the new role and offers the way back: a stray tap costs a second tap,
 	 * not a trip into the sheet to find the old role again.
 	 */
-	async function saveRole(user: PersonEntry, next: UserRole) {
-		const previous = user.role;
+	async function saveRole(user: PersonEntry, next: AssignableRole) {
+		// The owner's row offers no role change, so the role is one an admin can give.
+		const previous = user.role as AssignableRole;
 		roleOf = user.id;
 		try {
 			const { answer: updated, latest } = await sendRole(
@@ -268,7 +269,7 @@
 	}
 
 	function changeRole(next: string) {
-		if (person) void saveRole(person, next as UserRole);
+		if (person) void saveRole(person, next as AssignableRole);
 	}
 
 	let colorTimer: ReturnType<typeof setTimeout> | undefined;

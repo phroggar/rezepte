@@ -61,7 +61,7 @@ const list = (items: ShoppingItem[]): ShoppingList => ({
 	doneCount: 0,
 	entries: [entry('e1', 'Soup'), entry('e2', 'Stew')],
 	items,
-	owner: { id: 'u', displayName: 'U', color: 'terracotta', avatarId: null },
+	owner: { id: 'u', displayName: 'U', color: 'clay', avatarId: null },
 	members: [],
 	pending: []
 });
@@ -146,7 +146,7 @@ describe('groupByDepartment', () => {
 	});
 
 	it('carries addedBy on free items and orders departments', () => {
-		const by = { id: 'm', displayName: 'Mara', color: 'x', avatarId: null };
+		const by = { id: 'm', displayName: 'Mara', color: 'rose' as const, avatarId: null };
 		const g = groupByDepartment(
 			list([
 				item({ id: 'm', name: 'Milk', nameKey: 'milk', department: 'chilled' }),
@@ -175,7 +175,7 @@ describe('groupByDepartment', () => {
 		const anna = (id: string, displayName: string) => ({
 			id,
 			displayName,
-			color: 'sage',
+			color: 'sage' as const,
 			avatarId: null
 		});
 		const l = list([
@@ -188,7 +188,7 @@ describe('groupByDepartment', () => {
 	});
 
 	it('marks free items of a gone account', () => {
-		const by = { id: 'u', displayName: 'Mara', color: 'x', avatarId: null };
+		const by = { id: 'u', displayName: 'Mara', color: 'rose' as const, avatarId: null };
 		const g = groupByDepartment(
 			list([
 				item({ id: 'a', entryId: null, addedBy: null }),
@@ -275,8 +275,8 @@ describe('tickedItemRows', () => {
 
 describe('checkedBy', () => {
 	it('names each person who ticked a row once', () => {
-		const mila = { id: 'm', displayName: 'Mila', color: 'sage', avatarId: null };
-		const jonas = { id: 'j', displayName: 'Jonas', color: 'plum', avatarId: null };
+		const mila = { id: 'm', displayName: 'Mila', color: 'sage' as const, avatarId: null };
+		const jonas = { id: 'j', displayName: 'Jonas', color: 'plum' as const, avatarId: null };
 		const rows = checkedRows(
 			list([
 				item({ id: 'a', checked: true, checkedBy: mila }),

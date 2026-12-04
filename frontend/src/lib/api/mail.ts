@@ -1,3 +1,4 @@
+import type { UserColor } from '#lib/user/color.js';
 import { api } from './client';
 
 export type MailSecurity = 'starttls' | 'tls' | 'none';
@@ -68,7 +69,7 @@ export type MailPerson = {
 	id: string;
 	username: string;
 	displayName: string;
-	color: string;
+	color: UserColor;
 	avatarId?: string;
 };
 

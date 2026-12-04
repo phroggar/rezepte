@@ -5,7 +5,8 @@ import type { Crop } from '#lib/user/crop.js';
 import type { ImageFocus } from '#lib/images/focus.js';
 import { api } from './client';
 
-export type UserAccount = User & {
+/** The own-account fields (`showPlanDates`, the confirmation state) are not part of it. */
+export type UserAccount = Omit<User, 'showPlanDates' | 'emailConfirmationPending'> & {
 	createdAt: string;
 	/** When the account's open setup link expires; absent when none is open. */
 	setupLinkExpiresAt?: string;
@@ -18,6 +19,9 @@ export type UserAccount = User & {
 };
 
 export type UserRole = User['role'];
+
+/** The roles an admin can give; the instance owner is set up, never assigned. */
+export type AssignableRole = Exclude<UserRole, 'superadmin'>;
 
 /**
  * A freshly issued setup link, shown once. `mailedTo` names the address a
@@ -87,7 +91,7 @@ export async function listUsers(): Promise<UserAccount[]> {
 export function createUser(input: {
 	username: string;
 	password?: string;
-	role: UserRole;
+	role: AssignableRole;
 	displayName?: string;
 	color?: UserColor;
 	/** Omitted means the instance default (`REZEPTE_LOCALE`). */
@@ -135,7 +139,7 @@ export function updateUser(
 	id: string,
 	patch: {
 		password?: string;
-		role?: UserRole;
+		role?: AssignableRole;
 		displayName?: string;
 		color?: UserColor;
 		canSharePublicly?: boolean;

@@ -142,7 +142,8 @@ describe('api central 401 handling', () => {
 			email: '',
 			emailVerified: false,
 			hasPassword: true,
-			showPlanDates: true
+			showPlanDates: true,
+			emailConfirmationPending: false
 		};
 		mockFetch(401, { title: 'Unauthorized' }, 'application/problem+json');
 
@@ -238,7 +239,8 @@ describe('api central 401 handling', () => {
 			email: '',
 			emailVerified: false,
 			hasPassword: true,
-			showPlanDates: true
+			showPlanDates: true,
+			emailConfirmationPending: false
 		};
 		mockFetch(401, { title: 'Unauthorized' }, 'application/problem+json');
 

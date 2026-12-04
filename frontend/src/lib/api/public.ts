@@ -1,3 +1,4 @@
+import type { UserColor } from '#lib/user/color.js';
 import type { ImageFocus } from '#lib/images/focus.js';
 import type { IngredientGroup, ImageVariant, Step } from './recipes';
 import { BASE } from './client';
@@ -25,7 +26,7 @@ export type PublicRecipe = {
 	/** Whether the page names Rezepte at its foot - the owner's setting, since a stranger has no session to read it with. */
 	attribution: boolean;
 	/** Who shared it, only while the owner lets public pages name them: a name, a color and, when they have one, their picture at the share-scoped `/public-images/{token}/sharer.jpg`. */
-	sharedBy?: { displayName: string; color: string; avatarUrl?: string };
+	sharedBy?: { displayName: string; color: UserColor; avatarUrl?: string };
 };
 
 /**

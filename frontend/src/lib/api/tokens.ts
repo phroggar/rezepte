@@ -49,11 +49,9 @@ export function createToken(input: {
 	// The key is omitted rather than sent as null: the server's field is an
 	// optional integer with an enum, and an explicit null is not one of its
 	// allowed values.
-	const body: Record<string, unknown> = { name: input.name, scopes: input.scopes };
-	if (input.expiresInDays !== null) {
-		body.expiresInDays = input.expiresInDays;
-	}
-	return api<CreatedApiToken>('/tokens', { method: 'POST', body: JSON.stringify(body) });
+	const { expiresInDays, ...body } = input;
+	const sent = expiresInDays === null ? body : { ...body, expiresInDays };
+	return api<CreatedApiToken>('/tokens', { method: 'POST', body: JSON.stringify(sent) });
 }
 
 export function deleteToken(id: string): Promise<void> {

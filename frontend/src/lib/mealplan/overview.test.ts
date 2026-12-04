@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WeekEntry, WeekPlan } from '#lib/api/mealplan.js';
 import { byUse, cellKind, weekStrip } from './overview.svelte';
 
-const person = { id: 'u', displayName: 'U', color: 'sage', avatarId: null };
+const person = { id: 'u', displayName: 'U', color: 'sage' as const, avatarId: null };
 
 function plan(id: string, meals: number, updatedAt: string, personal = false, tray = 0): WeekPlan {
 	return {

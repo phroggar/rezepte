@@ -45,7 +45,7 @@
 			name: null,
 			personal: false,
 			revision: 0,
-			owner: { id: '', displayName: '', color: '', avatarId: null },
+			owner: { id: '', displayName: '', color: 'amber', avatarId: null },
 			members: [],
 			pending: [],
 			...range,

@@ -52,6 +52,8 @@ function walk(
 	}
 	if (types.includes('integer')) rule.integer = true;
 	for (const key of keys) if (schema[key] !== undefined) rule[key] = schema[key];
+	// A nullable enum lists null among its values; an empty field is not one of them.
+	if (Array.isArray(rule.enum)) rule.enum = rule.enum.filter((v) => v !== null);
 	if (formats.includes(schema.format)) rule.format = schema.format;
 	if (path && Object.keys(rule).length) out[path] = rule;
 	for (const [name, property] of Object.entries<Schema>(schema.properties ?? {})) {
