@@ -415,7 +415,7 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 		Errors:        []int{422},
 	}, func(ctx context.Context, in *forgotInput) (*struct{}, error) {
 		login := in.Body.Login
-		go func() {
+		svc.background.Go(func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgotTimeout)
 			defer cancel()
 			// No request is left to fail: a panic here would end the process.
@@ -425,7 +425,7 @@ func Register(api huma.API, svc *Service, device *Device, secureCookies bool) {
 				}
 			}()
 			svc.ForgotPassword(ctx, login)
-		}()
+		})
 		return nil, nil
 	})
 

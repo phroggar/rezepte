@@ -224,8 +224,10 @@ func (s *Server) guardSpec(next http.Handler) http.Handler {
 // ending long-lived streams so that shutdown need not wait them out.
 func (s *Server) OnShutdown(f func()) { s.onStop = append(s.onStop, f) }
 
-// Run serves until ctx is canceled, then shuts down gracefully.
-func (s *Server) Run(ctx context.Context) error {
+// Run serves until ctx is canceled, then shuts down gracefully, waiting at
+// most wait for open requests. The caller owns the process's stop budget,
+// so it decides how much of it the requests get.
+func (s *Server) Run(ctx context.Context, wait time.Duration) error {
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
@@ -247,7 +249,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("listen on %s: %w", s.cfg.Addr, err)
 	case <-ctx.Done():
 		s.logger.Info("http: shutting down")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), wait)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
 			return fmt.Errorf("shutdown: %w", err)

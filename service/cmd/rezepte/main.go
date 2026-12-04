@@ -71,6 +71,11 @@ const shareSweepInterval = time.Hour
 // marked as not sent in the history at the next start.
 const shutdownWait = 8 * time.Second
 
+// serverWait is the part of shutdownWait open requests get, counted from
+// the same signal; what is left goes to the digest, the mail queue and push,
+// so one slow request (a PDF, a large import) cannot use up their time.
+const serverWait = 5 * time.Second
+
 // version is the build version, set with -ldflags "-X main.version=...".
 // A plain `go build` leaves it at "dev", which is what a development binary
 // should report.
@@ -392,16 +397,24 @@ func run() error {
 	// for open requests is part of it rather than added to it.
 	stopped := make(chan time.Time, 1)
 	context.AfterFunc(ctx, func() { stopped <- time.Now() })
-	err = srv.Run(ctx)
+	err = srv.Run(ctx, serverWait)
 	stop() // a failed listen returns before ctx ends
-	// One deadline for all three, in this order: the digest hands its mails
-	// to the queue before the queue drains. The update check needs none: ctx
-	// is canceled, which ends its request.
+	// One deadline for all of them, in this order: the digest and a
+	// forgotten password hand their mails to the queue before the queue
+	// drains. The update check needs none: ctx is canceled, which ends its
+	// request.
 	deadline := (<-stopped).Add(shutdownWait)
 	select {
 	case <-digestDone:
 	case <-time.After(time.Until(deadline)):
 		logger.Warn("rezepte: recipe digest still running at exit, its remaining mails are lost")
+	}
+	resetsDone := make(chan struct{})
+	go func() { sessions.Wait(); close(resetsDone) }()
+	select {
+	case <-resetsDone:
+	case <-time.After(time.Until(deadline)):
+		logger.Warn("rezepte: a password reset mail was still being prepared at exit")
 	}
 	mailer.Stop(time.Until(deadline))
 	<-updateDone

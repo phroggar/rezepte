@@ -23,6 +23,8 @@ The mux serves `/healthz`, the huma API under `/api/v1`, and the embedded SPA fo
 
 `httpserver.Server.OnShutdown` hands functions to `http.Server.RegisterOnShutdown`, which runs them when shutdown starts, while `Shutdown` waits for open requests; a long-lived response (the shopping list event streams) registers its hub's close there, since `Shutdown` would otherwise wait for it until the stop timeout.
 
+**A stop has one budget, `shutdownWait` in `main.go`, counted from the signal.** `Server.Run(ctx, wait)` waits for open requests no longer than the `serverWait` part of it, so one slow request (a PDF, a large import) cannot use up the time the digest, the mail queue and push need after it; all of it fits a container runtime's default ten seconds (`TestRunWaitsForOpenRequestsOnlyAsLongAsAllowed`).
+
 ## Packages
 
 <Tabs items={['service', 'frontend', 'docs']}>

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/s-frei/rezepte/service/internal/db"
@@ -64,6 +65,9 @@ type Service struct {
 	provider        func(context.Context) Provider
 	notifier        Notifier
 	now             func() time.Time
+	// background counts the work requests leave behind, a forgotten
+	// password's mail, so a stop can wait for it (Wait).
+	background sync.WaitGroup
 }
 
 // NewService returns a Service backed by conn.
@@ -74,6 +78,11 @@ func NewService(conn *sql.DB, users *user.Service) *Service {
 		now: time.Now,
 	}
 }
+
+// Wait blocks until the background work requests started has finished:
+// the mail of a forgotten password is handed to the queue before it drains.
+// Call it once the server takes no more requests.
+func (s *Service) Wait() { s.background.Wait() }
 
 // SetClock overrides the time source. Intended for tests.
 func (s *Service) SetClock(now func() time.Time) { s.now = now }

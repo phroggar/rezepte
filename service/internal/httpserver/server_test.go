@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -265,13 +266,64 @@ func TestOnShutdownRunsWhenRunStops(t *testing.T) {
 	srv.OnShutdown(func() { close(stopped) })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := srv.Run(ctx); err != nil {
+	if err := srv.Run(ctx, time.Second); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("OnShutdown function did not run")
+	}
+}
+
+// Run waits for open requests only as long as its caller allows: the
+// process's stop budget is the caller's, and a wait of its own longer than
+// that budget left nothing for the mail queue.
+func TestRunWaitsForOpenRequestsOnlyAsLongAsAllowed(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	cfg, err := config.LoadFrom(map[string]string{"REZEPTE_ADDR": addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{}, Options{})
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	srv.mux.HandleFunc("GET /slow", func(http.ResponseWriter, *http.Request) {
+		close(entered)
+		<-release
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- srv.Run(ctx, 50*time.Millisecond) }()
+	go func() {
+		// The server may not listen yet; retry until it does.
+		for {
+			res, err := http.Get("http://" + addr + "/slow")
+			if err == nil {
+				_ = res.Body.Close()
+				return
+			}
+			select {
+			case <-release:
+				return
+			default:
+			}
+		}
+	}()
+	<-entered
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Run = %v, want the shutdown deadline", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run kept waiting for the open request past its wait")
 	}
 }
 

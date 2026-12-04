@@ -666,6 +666,26 @@ func (p panicMailer) SendReset(_ context.Context, m mail.Reset) error {
 	panic("boom")
 }
 
+// A stop waits for a forgotten password's mail to reach the queue: Wait
+// returns only once the request's background work has handed it over.
+func TestForgotPasswordWaitHoldsUntilTheMailIsQueued(t *testing.T) {
+	h, sessions, users := newHandlerWithSessions(t)
+	m := newFakeMailer()
+	sessions.SetMail(m, nil)
+	ctx := context.Background()
+	sam, _ := users.ByUsername(ctx, "sam")
+	addr := "sam@example.org"
+	_, _ = users.SetProfile(ctx, sam.ID, user.ProfileUpdate{Email: &addr})
+	_, _ = users.MarkEmailVerified(ctx, sam.ID, addr)
+	do(h, http.MethodPost, "/api/v1/auth/password/forgot", `{"login":"sam"}`, nil)
+	sessions.Wait()
+	select {
+	case <-m.sent:
+	default:
+		t.Fatal("Wait returned before the reset mail was handed over")
+	}
+}
+
 func TestForgotPasswordSurvivesAPanic(t *testing.T) {
 	h, sessions, users := newHandlerWithSessions(t)
 	m := newFakeMailer()
