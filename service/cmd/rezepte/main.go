@@ -373,6 +373,7 @@ func run() error {
 	ai.RegisterSettings(srv.API(), aiSettings)
 	ai.RegisterTest(srv.API(), aiSettings, aiClient)
 	ai.RegisterScans(srv.API(), scans, aiSettings, images)
+	ai.RegisterListWrites(srv.API(), aiSettings, aiClient, shoppingSvc)
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)
 	share.RegisterPublic(srv.API(), shares, recipes, images, avatars)

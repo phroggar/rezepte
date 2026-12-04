@@ -42,6 +42,16 @@ type (
 	importItemsBody struct {
 		Text string `json:"text" maxLength:"20000" doc:"Items as text, one per line; a name line is skipped"`
 	}
+	checkTextIn struct {
+		Body struct {
+			Text string `json:"text" maxLength:"20000" doc:"Pasted text, as import-shopping-list takes it"`
+		}
+	}
+	checkTextOut struct {
+		Body struct {
+			Structured bool `json:"structured" doc:"The text is laid out as a list already: one item per line, each named in a few words. False for rambling or dictated text, which an AI can turn into a list; import-shopping-list may still take it"`
+		}
+	}
 	// ItemSet names items by id; exported because huma skips unexported embedded fields.
 	ItemSet struct {
 		ItemIDs []string `json:"itemIds" maxItems:"500"`
@@ -125,20 +135,6 @@ func Register(api huma.API, svc *Service) {
 		o.Security = auth.Protected(auth.ScopeListsRead)
 		return o
 	}
-	// fail maps service errors; field is the body field a validation error names.
-	fail := func(err error, field string) error {
-		switch {
-		case errors.Is(err, ErrNotFound):
-			return huma.Error404NotFound("shopping list not found")
-		case errors.Is(err, ErrRecipeNotFound):
-			return huma.Error404NotFound("recipe not found")
-		case errors.Is(err, ErrNoItems), errors.Is(err, ErrTooManyItems), errors.As(err, new(*LineError)):
-			return huma.Error422UnprocessableEntity("validation failed", importRefusal(err))
-		case errors.Is(err, ErrInvalid):
-			return Refusal(err, field)
-		}
-		return err
-	}
 	// mutation wraps the common shape: authenticate, call, map errors.
 	mutation := func(ctx context.Context, field string, f func(uid string) (List, error)) (*listOut, error) {
 		uid, err := auth.CurrentUserID(ctx)
@@ -147,7 +143,7 @@ func Register(api huma.API, svc *Service) {
 		}
 		l, err := f(uid)
 		if err != nil {
-			return nil, fail(err, field)
+			return nil, Fail(err, field)
 		}
 		return &listOut{Body: l}, nil
 	}
@@ -158,7 +154,7 @@ func Register(api huma.API, svc *Service) {
 			return nil, err
 		}
 		if err := f(uid); err != nil {
-			return nil, fail(err, field)
+			return nil, Fail(err, field)
 		}
 		return &emptyOut{}, nil
 	}
@@ -192,6 +188,16 @@ func Register(api huma.API, svc *Service) {
 			})
 		})
 
+	// The text's shape from the import's own reading, without touching the
+	// database, so the import dialog can ask while the member types and
+	// offer the AI for text not laid out as a list.
+	huma.Register(api, op("check-shopping-list-text", http.MethodPost, "/api/v1/shopping-lists/check", "Tell whether pasted text is laid out as a shopping list", http.StatusOK, 422),
+		func(_ context.Context, in *checkTextIn) (*checkTextOut, error) {
+			out := &checkTextOut{}
+			out.Body.Structured = ListShape(in.Body.Text)
+			return out, nil
+		})
+
 	huma.Register(api, reader(op("get-shopping-list", http.MethodGet, "/api/v1/shopping-lists/{id}", "Get a shopping list", http.StatusOK, 404)),
 		func(ctx context.Context, in *listID) (*listOut, error) {
 			return mutation(ctx, "", func(uid string) (List, error) { return svc.Get(ctx, uid, in.ID) })
@@ -212,7 +218,7 @@ func Register(api huma.API, svc *Service) {
 		if ok, err := svc.CanAccess(ctx, uid, in.ID); err != nil {
 			return nil, err
 		} else if !ok {
-			return nil, fail(ErrNotFound, "")
+			return nil, Fail(ErrNotFound, "")
 		}
 		return svc.stream(uid, in.ID), nil
 	})
@@ -299,6 +305,22 @@ func Register(api huma.API, svc *Service) {
 		func(ctx context.Context, in *departmentIn) (*emptyOut, error) {
 			return command(ctx, "name", func(uid string) error { return svc.SetDepartment(ctx, uid, in.Body.Name, in.Body.Department) })
 		})
+}
+
+// Fail maps a service error to its answer; field is the body field a
+// validation error names. Other packages that import into a list use it too.
+func Fail(err error, field string) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound("shopping list not found")
+	case errors.Is(err, ErrRecipeNotFound):
+		return huma.Error404NotFound("recipe not found")
+	case errors.Is(err, ErrNoItems), errors.Is(err, ErrTooManyItems), errors.As(err, new(*LineError)):
+		return huma.Error422UnprocessableEntity("validation failed", importRefusal(err))
+	case errors.Is(err, ErrInvalid):
+		return Refusal(err, field)
+	}
+	return err
 }
 
 // importRefusal names why a pasted list is refused: no items, too many, or

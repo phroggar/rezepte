@@ -401,3 +401,23 @@ func TestLeaveAsCreatorNamesNoField(t *testing.T) {
 		t.Fatalf("leave as creator: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestCheckListText(t *testing.T) {
+	a := newAPI(t)
+	c := a.login(t, "ben")
+	for text, want := range map[string]bool{
+		"Liste: Party\n2 l Milch\n6 Eier":                                   true,
+		"wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta": false,
+		"": false,
+	} {
+		body, _ := json.Marshal(map[string]string{"text": text})
+		rec := a.do(http.MethodPost, base+"/check", string(body), c)
+		var out struct{ Structured bool }
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Structured != want {
+			t.Errorf("%q: %d %s, want structured %v", text, rec.Code, rec.Body.String(), want)
+		}
+	}
+	if rec := a.do(http.MethodPost, base+"/check", `{"text":"x"}`, nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous: status %d", rec.Code)
+	}
+}

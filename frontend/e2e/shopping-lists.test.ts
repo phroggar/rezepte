@@ -760,3 +760,94 @@ test('text adds to a list, and Undo takes exactly that back', async ({ page }) =
 	await expect(openRows(page)).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'Zucker', exact: true })).toBeVisible();
 });
+
+test("the AI writes a list from a member's own words; without a model the instruction stays", async ({
+	page
+}) => {
+	const person = `ai${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await page.goto('/lists');
+
+	// Without a model the import is as before: no switch, the instruction for another AI.
+	await startFromLists(page, 'import');
+	let dialog = page.getByRole('dialog', { name: 'Import list' });
+	await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill(RAMBLE);
+	await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeVisible();
+	await expect(dialog.getByRole('switch')).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+	await page.keyboard.press('Escape');
+
+	// With one, the service judges the text, and the model is stubbed: its
+	// answer goes to the real import, so the list lands as the parser reads it.
+	await page.route('**/api/v1/settings', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			json: {
+				...(await response.json()),
+				ai: { text: { name: 'qwen3', local: true }, image: null }
+			}
+		});
+	});
+	const sent: string[] = [];
+	let down = true;
+	await page.route('**/api/v1/shopping-lists/write', async (route) => {
+		const body = route.request().postDataJSON();
+		sent.push(body.text);
+		if (down) {
+			down = false;
+			return route.fulfill({
+				status: 502,
+				json: {
+					status: 502,
+					detail: 'the AI model did not answer',
+					errors: [{ code: 'unreachable' }]
+				}
+			});
+		}
+		const answered = route
+			.request()
+			.url()
+			.replace(/\/write$/, '/import');
+		await route.fulfill({
+			response: await route.fetch({
+				url: answered,
+				postData: JSON.stringify({ ...body, text: AI_ANSWER })
+			})
+		});
+	});
+	await page.reload();
+	await startFromLists(page, 'import');
+	dialog = page.getByRole('dialog', { name: 'Import list' });
+	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
+	const ai = dialog.getByRole('switch', { name: 'AI writes the list' });
+	await expect(ai).not.toBeChecked();
+	await expect(dialog.getByTitle('Your text stays in your network.')).toBeVisible();
+
+	// A laid-out list imports as it is, the instruction for another AI under it.
+	await field.fill(PASTED_LIST);
+	await expect(dialog.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
+	await expect(ai).not.toBeChecked();
+	await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeVisible();
+
+	// Rambling goes to the AI: the switch turns on, the button and the tip follow.
+	await field.fill(RAMBLE);
+	await expect(ai).toBeChecked();
+	await expect(dialog.getByText('Just start writing')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeHidden();
+	const write = dialog.getByRole('button', { name: 'List with AI' });
+	await write.click();
+	// A model that does not answer leaves the text in the field with a way on.
+	await expect(dialog.locator('#list-import-field-error')).toContainText('The AI did not answer');
+	await expect(field).toHaveValue(RAMBLE);
+	await write.click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Wocheneinkauf' })).toBeVisible();
+	await expect(openRows(page)).toHaveCount(3);
+	await expect(page.getByRole('button', { name: 'Butter', exact: true })).toBeVisible();
+	expect(sent).toEqual([RAMBLE, RAMBLE]);
+});
+
+const RAMBLE = 'Wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta heute Abend';
+const AI_ANSWER = '```\nListe: Wocheneinkauf\nMilch\n2 Packungen Butter\n500 g Spaghetti\n```';

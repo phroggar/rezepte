@@ -19,7 +19,14 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
+	import Cloud from '@lucide/svelte/icons/cloud';
+	import Lock from '@lucide/svelte/icons/lock';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
+	import type { AiText } from '#lib/components/import/ai-text.svelte.js';
+	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
+	import Switch from '#lib/components/ui/Switch.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ExcessTwin from '#lib/components/ui/ExcessTwin.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
@@ -32,7 +39,10 @@
 
 	// The paste form both imports share, the recipe's and the shopping
 	// list's, inside a `ResponsiveDialog`: the title, a refusal in place of
-	// the lead, the dashed field and the submit row. In the phone's sheet
+	// the lead, the dashed field and the submit row, and the AI's part of a
+	// text import: the switch in the field's foot, the submit that turns into
+	// "Recipe with AI" or "List with AI", and under the field the
+	// instruction for another AI or, with the switch on, a tip. In the phone's sheet
 	// the body scrolls and the row stays at its foot; in the dialog the
 	// caller places the row (`children`'s second snippet).
 	let {
@@ -58,8 +68,8 @@
 		actions = true,
 		back,
 		note,
-		fieldFooter,
-		aiSubmit,
+		kind,
+		ai,
 		children
 	}: {
 		value?: string;
@@ -96,15 +106,15 @@
 		back?: { label: string; onclick: () => void };
 		/** A line above the phone sheet's submit (where a scan's data goes). */
 		note?: Snippet;
-		/** A row at the foot of the field's box, inside it. */
-		fieldFooter?: Snippet;
+		/** What the text becomes: picks the AI's copy and the instruction. */
+		kind: 'recipe' | 'list';
+		/** The AI's choice for the text; without it, or without its model, no AI shows. */
+		ai?: AiText;
 		/**
-		 * The submit sends the text to the AI: `label` with the AI's ring
-		 * while `on`. Both labels always hold the button's width.
+		 * Everything below the lead, given the field, the dialog's submit row
+		 * and the instruction for another AI (or the tip) for under the field.
 		 */
-		aiSubmit?: { on: boolean; label: string };
-		/** Everything below the lead, given the field and the dialog's submit row. */
-		children: Snippet<[field: Snippet, row: Snippet]>;
+		children: Snippet<[field: Snippet, row: Snippet, help: Snippet]>;
 	} = $props();
 
 	const sheet = $derived(narrow.current);
@@ -113,7 +123,79 @@
 	const invalid = $derived(shown?.severity === 'error');
 	const marked = $derived(excessStart(value, rule) !== null);
 	let area = $state<HTMLTextAreaElement>();
+	const copyAi = $derived(
+		kind === 'recipe'
+			? { switch: m.import_ai_switch(), submit: m.import_ai(), tip: m.import_ai_tip() }
+			: {
+					switch: m.list_import_ai_switch(),
+					submit: m.list_import_ai(),
+					tip: m.list_import_ai_tip()
+				}
+	);
 </script>
+
+<!-- The AI's switch in the field's foot, where the text goes beside it. -->
+{#snippet aiSwitch(model: { local: boolean })}
+	{@const Where = model.local ? Lock : Cloud}
+	{@const on = !!ai?.on}
+	<div class="flex min-h-9 items-center gap-2 text-caption">
+		<Switch
+			ai
+			checked={on}
+			label={copyAi.switch}
+			disabled={!ai?.offered || disabled}
+			onchange={(next) => {
+				if (ai) ai.hand = next;
+			}}
+		/>
+		<span
+			aria-hidden="true"
+			class="flex items-center gap-1.5 font-semibold transition-colors {on
+				? 'text-text'
+				: 'text-text-muted'}"
+		>
+			<AiSparkle class="size-3.5 {on ? '' : 'opacity-50 grayscale'}" />{copyAi.switch}
+		</span>
+		<span
+			class="ms-auto flex items-center gap-1 text-text-muted"
+			title={model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}
+		>
+			<Where class="size-3.5" aria-hidden="true" />
+			<span aria-hidden="true">{model.local ? m.scan_model_local() : m.scan_model_cloud()}</span>
+			<span class="sr-only"
+				>{model.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}</span
+			>
+		</span>
+	</div>
+{/snippet}
+
+<!-- Another AI's instruction, or with the switch on a tip for writing to
+     this one: both in one cell, the taller one's height, so the switch
+     swaps them in place. Without a model the instruction stays. -->
+{#snippet help()}
+	<div class="grid">
+		<div
+			class="transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none {ai?.on
+				? 'invisible opacity-0'
+				: ''}"
+		>
+			<AiInstruction {kind} />
+		</div>
+		{#if ai?.model}
+			<div
+				data-ai-tip
+				class="flex flex-col justify-center rounded-md bg-surface px-3.5 py-3 transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none md:bg-background {ai.on
+					? ''
+					: 'invisible opacity-0'}"
+			>
+				<p class="flex items-center gap-1.5 text-body-sm font-semibold text-text">
+					<AiSparkle class="size-4" />{m.import_ai_tip_title()}
+				</p>
+				<p class="mt-1 text-caption text-text-muted">{copyAi.tip}</p>
+			</div>
+		{/if}
+	</div>
+{/snippet}
 
 {#snippet field()}
 	<label for={fieldId} class="sr-only">{fieldLabel}</label>
@@ -159,8 +241,8 @@
 					: 'resize-y'} relative block w-full [scrollbar-gutter:stable] bg-transparent pt-2 pr-2.5 pb-1.5 pl-3.5 text-body-sm outline-none disabled:opacity-60"
 			></textarea>
 		</div>
-		{#if fieldFooter}
-			<div class="pr-2 pl-3.5">{@render fieldFooter()}</div>
+		{#if ai?.model}
+			<div class="pr-2 pl-3.5">{@render aiSwitch(ai.model)}</div>
 		{/if}
 		{#if rule}
 			<LimitEdge {value} {rule} id={fieldId} />
@@ -178,21 +260,21 @@
 {#snippet buttons()}
 	<div class="flex justify-end gap-2 {sheet ? '' : 'mt-4'}">
 		<Button variant="ghost" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
-		{#if submitLabel && aiSubmit}
+		{#if submitLabel && ai?.model}
 			<!-- The AI's rainbow glow around the one submit, as on the capsule and
 			     the other AI actions; its 2px rim lies outside the button, so on or
 			     off the button keeps its place. -->
 			<span
-				class="-m-0.5 flex rounded-pill p-0.5 max-md:w-[calc(100%+4px)] {aiSubmit.on && canSubmit
+				class="-m-0.5 flex rounded-pill p-0.5 max-md:w-[calc(100%+4px)] {ai.on && canSubmit
 					? 'ai-glow after:inset-0! after:blur-[10px]!'
 					: ''}"
 			>
 				<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
 					<span class="grid justify-items-center">
-						<span class="flex items-center gap-2 [grid-area:1/1] {aiSubmit.on ? '' : 'invisible'}">
-							<Sparkles class="size-4" aria-hidden="true" />{aiSubmit.label}
+						<span class="flex items-center gap-2 [grid-area:1/1] {ai.on ? '' : 'invisible'}">
+							<Sparkles class="size-4" aria-hidden="true" />{copyAi.submit}
 						</span>
-						<span class="[grid-area:1/1] {aiSubmit.on ? 'invisible' : ''}">{submitLabel}</span>
+						<span class="[grid-area:1/1] {ai.on ? 'invisible' : ''}">{submitLabel}</span>
 					</span>
 				</Button>
 			</span>
@@ -241,7 +323,7 @@
 				>{lead}</Dialog.Description
 			>
 		{/if}
-		{@render children(field, row)}
+		{@render children(field, row, help)}
 	</div>
 	{#if sheet && actions && submitLabel}
 		<div class="shrink-0 border-t border-border px-5 pt-3 pb-5">

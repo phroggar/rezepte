@@ -134,9 +134,32 @@ export const listShoppingLists = (options?: { redirect?: boolean }) =>
 export const createShoppingList = (name: string) =>
 	send<ShoppingList>('/shopping-lists', 'POST', { name });
 
-/** A new list from pasted text, trimmed as every form trims what it sends; `name` wins over the text's name line, `defaultName` is the fallback. */
-export const importShoppingList = (text: string, name: string | undefined, defaultName: string) =>
-	send<ShoppingList>('/shopping-lists/import', 'POST', { text: text.trim(), name, defaultName });
+/**
+ * A new list from pasted text, trimmed as every form trims what it sends;
+ * `name` wins over the text's name line, `defaultName` is the fallback.
+ * With `ai` the owner's model writes the text as a list first (`write-shopping-list`).
+ */
+export const importShoppingList = (
+	text: string,
+	name: string | undefined,
+	defaultName: string,
+	ai = false
+) =>
+	send<ShoppingList>(`/shopping-lists/${ai ? 'write' : 'import'}`, 'POST', {
+		text: text.trim(),
+		name,
+		defaultName
+	});
+
+/** Whether text is laid out as a list already (one short item per line), as the import reads it. */
+export async function checkListText(text: string, signal?: AbortSignal): Promise<boolean> {
+	const { structured } = await api<{ structured: boolean }>('/shopping-lists/check', {
+		method: 'POST',
+		body: JSON.stringify({ text }),
+		signal
+	});
+	return structured;
+}
 
 /**
  * The line of the pasted text a refusal's line number names: the service
@@ -146,9 +169,9 @@ export const importShoppingList = (text: string, name: string | undefined, defau
 export const pastedLine = (line: number, text: string): number =>
 	line + (text.match(/^\s*/)?.[0].split('\n').length ?? 1) - 1;
 
-/** Appends the pasted text's items; the list keeps its name. */
-export const importIntoShoppingList = (id: string, text: string) =>
-	send<ShoppingList>(`${base(id)}/import`, 'POST', { text: text.trim() });
+/** Appends the pasted text's items, with `ai` written by the owner's model first; the list keeps its name. */
+export const importIntoShoppingList = (id: string, text: string, ai = false) =>
+	send<ShoppingList>(`${base(id)}/${ai ? 'write' : 'import'}`, 'POST', { text: text.trim() });
 
 export const getShoppingList = (id: string) => api<ShoppingList>(base(id));
 

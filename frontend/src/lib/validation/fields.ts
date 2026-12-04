@@ -38,7 +38,11 @@ export const rules = {
 		listName: limits['create-shopping-list'].name,
 		renameList: limits['rename-shopping-list'].name,
 		paste: paste.text,
-		pasteName: paste.name
+		pasteName: paste.name,
+		/** Each text path by the endpoint it goes to: into a list, or the AI writing it. */
+		pasteInto: limits['import-into-shopping-list'].text,
+		write: limits['write-shopping-list'].text,
+		writeInto: limits['write-into-shopping-list'].text
 	},
 	plan: {
 		name: limits['create-meal-plan'].name,
@@ -70,7 +74,8 @@ export const rules = {
 		baseUrl: limits['update-ai-settings'].baseUrl,
 		model: limits['update-ai-settings'].model,
 		key: limits['update-ai-settings'].key,
-		name: limits['update-ai-settings'].name
+		name: limits['update-ai-settings'].name,
+		scans: limits['update-ai-settings'].scans
 	},
 	oidc: {
 		issuer: limits['update-sign-in-settings'].issuer,
@@ -80,6 +85,12 @@ export const rules = {
 	recipeSearch: limits['list-recipes']['query.q'],
 	recipeImport: {
 		url: limits['create-recipe-draft'].url,
-		text: limits['create-recipe-draft'].text
+		text: limits['create-recipe-draft'].text,
+		/** The member's own text to the AI: a scan of text alone. */
+		aiText: limits['start-recipe-scan'].text
+	},
+	scan: {
+		/** The most pages one scan takes. */
+		maxPages: limits['start-recipe-scan'].photo.maxItems
 	}
 } as const;

@@ -6,7 +6,9 @@
     "set-shopping-department",
     "list-shopping-lists",
     "create-shopping-list",
+    "check-shopping-list-text",
     "import-shopping-list",
+    "write-shopping-list",
     "get-shopping-list",
     "rename-shopping-list",
     "delete-shopping-list",
@@ -22,6 +24,7 @@
     "leave-shopping-list",
     "add-recipe-to-shopping-list",
     "set-shopping-entry-servings",
-    "remove-shopping-entry"
+    "remove-shopping-entry",
+    "write-into-shopping-list"
   ]
 }

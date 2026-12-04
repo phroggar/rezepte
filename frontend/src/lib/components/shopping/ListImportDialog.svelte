@@ -4,6 +4,7 @@
 	import { slide } from 'svelte/transition';
 	import { ApiError } from '#lib/api/client.js';
 	import {
+		checkListText,
 		importIntoShoppingList,
 		importShoppingList,
 		pastedLine,
@@ -12,12 +13,14 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { tick } from 'svelte';
 	import { TOGGLE } from '#lib/components/editor/link-list.js';
-	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
+	import { AiText } from '#lib/components/import/ai-text.svelte.js';
 	import PasteForm, { focusField } from '#lib/components/import/PasteForm.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/auth.svelte.js';
+	import { getSettings, type Settings } from '#lib/api/settings.js';
+	import { modelFor } from '#lib/scan/pages.svelte.js';
 	import { addedIds } from '#lib/shopping/added.js';
 	import { failList, refusalAt } from '#lib/shopping/fail.js';
 	import { hasCode } from '#lib/validation/server-errors.js';
@@ -53,6 +56,31 @@
 		document.getElementById('list-import-name')?.focus();
 	}
 	let sending = $state(false);
+
+	// The owner's models, read once the dialog first opens: with one, the
+	// switch offers the AI, as on the recipe import's text side. A failed
+	// read leaves the import as it was.
+	let models = $state<Settings['ai'] | null>(null);
+	let modelsRead = false;
+	$effect(() => {
+		if (!open || modelsRead) return;
+		modelsRead = true;
+		getSettings().then(
+			(settings) => (models = settings.ai),
+			() => (modelsRead = false)
+		);
+	});
+	const ai = new AiText({
+		model: () => (models ? modelFor(models, 'text') : null),
+		text: () => text,
+		judge: () => !check(text, pasteRule),
+		check: checkListText
+	});
+	// The text's rule is the endpoint's it goes to: the paste's, or the AI's.
+	const pasteRule = $derived(mode.kind === 'add' ? rules.shopping.pasteInto : rules.shopping.paste);
+	const textRule = $derived(
+		ai.on ? (mode.kind === 'add' ? rules.shopping.writeInto : rules.shopping.write) : pasteRule
+	);
 	/** The service's refusal of a paste or a name, with the value it refused: a change clears it. */
 	let refusal = $state<{
 		text: string;
@@ -80,8 +108,18 @@
 	const app = (why: string, how: string): Problem => ({ kind: 'app', severity: 'error', why, how });
 
 	/** The service refuses a paste with a code at `body.text`; the catalog words it. */
-	function refused(err: unknown): Pick<NonNullable<typeof refusal>, 'on' | 'problem'> | null {
-		if (!(err instanceof ApiError) || err.status !== 422) return null;
+	function refused(
+		err: unknown,
+		written: boolean
+	): Pick<NonNullable<typeof refusal>, 'on' | 'problem'> | null {
+		if (!(err instanceof ApiError)) return null;
+		// A proxy that gave up on a slow model answers 504.
+		if (written && (err.status === 502 || err.status === 504))
+			return {
+				on: 'text',
+				problem: app(m.list_import_ai_failed_why(), m.list_import_ai_failed_how())
+			};
+		if (err.status !== 422) return null;
 		const first = err.errors[0];
 		if (hasCode(first, 'too_many'))
 			return {
@@ -91,7 +129,10 @@
 		if (hasCode(first, 'no_items'))
 			return {
 				on: 'text',
-				problem: app(m.list_import_no_items_why(), m.list_import_no_items_how())
+				problem: app(
+					m.list_import_no_items_why(),
+					written ? m.list_import_ai_no_items_how() : m.list_import_no_items_how()
+				)
 			};
 		if (hasCode(first, 'line_too_long'))
 			return {
@@ -102,7 +143,7 @@
 				)
 			};
 		// The schema's own limits, as every field shows them.
-		const long = refusalAt(err, 'text', rules.shopping.paste, text);
+		const long = refusalAt(err, 'text', textRule, text);
 		if (long) return { on: 'text', problem: { ...long, how: m.list_import_too_long_how() } };
 		const named = refusalAt(err, 'name', rules.shopping.pasteName, name);
 		return named && { on: 'name', problem: named };
@@ -111,26 +152,29 @@
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		// Over a limit the field says so already; nothing is sent.
-		const over =
-			check(text, rules.shopping.paste) || (naming && check(name, rules.shopping.pasteName));
+		const over = check(text, textRule) || (naming && check(name, rules.shopping.pasteName));
 		if (!text.trim() || sending || over) return;
 		sending = true;
 		refusal = null;
 		// Before the await: a live refetch must not hide what the import added.
 		const before = mode.kind === 'add' ? { ...mode.list, items: [...mode.list.items] } : null;
+		// With the switch on the owner's model writes the text as a list
+		// first; the service reads its answer as it reads a paste.
+		const written = ai.on;
 		try {
 			const list =
 				mode.kind === 'add'
-					? await importIntoShoppingList(mode.list.id, text)
+					? await importIntoShoppingList(mode.list.id, text, written)
 					: await importShoppingList(
 							text,
 							(naming && name.trim()) || undefined,
-							m.list_import_default_name()
+							m.list_import_default_name(),
+							written
 						);
 			open = false;
 			ondone(list, before ? addedIds(before, list, session.user?.id) : []);
 		} catch (err) {
-			const found = refused(err);
+			const found = refused(err, written);
 			if (found) {
 				refusal = { ...found, text, name };
 				// In the phone's sheet a long paste pushes the bubble out of sight.
@@ -160,7 +204,7 @@
 			: m.list_import_title()}
 		lead={mode.kind === 'add' ? m.list_add_text_lead() : m.list_import_lead()}
 		error={null}
-		rule={rules.shopping.paste}
+		rule={textRule}
 		problem={textProblem}
 		copy={{ tooLong: m.list_import_too_long_how() }}
 		fieldId="list-import-field"
@@ -173,8 +217,10 @@
 		submitLabel={mode.kind === 'add' ? m.list_add_text_submit() : m.import_submit()}
 		canSubmit={!!text.trim() && !sending}
 		busy={sending}
+		kind="list"
+		{ai}
 	>
-		{#snippet children(field, row)}
+		{#snippet children(field, row, help)}
 			{@render field()}
 			{#if mode.kind === 'new'}
 				<div class="mt-2 flex justify-end">
@@ -211,9 +257,7 @@
 					</div>
 				{/if}
 			{/if}
-			<div class="mt-4">
-				<AiInstruction kind="list" />
-			</div>
+			<div class="mt-4">{@render help()}</div>
 			{@render row()}
 		{/snippet}
 	</PasteForm>

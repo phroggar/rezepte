@@ -98,3 +98,29 @@ func listLine(line string) ([]recipe.Ingredient, bool) {
 	}
 	return append(items, last), lastCut
 }
+
+// Words a list line's name and note stay within: "1 Glas Kapern", "Zahnpasta",
+// "2 l Milch, 1,5 %". A longer one reads as a sentence, a wish rather than
+// an item.
+const (
+	itemNameWords = 4
+	itemNoteWords = 5
+)
+
+// ListShape says whether text is laid out as a list already: ParseListText
+// takes it and every item names a thing in a few words. False for rambling
+// or dictated text ("we need milk, two packs of butter, something for pasta
+// tonight"), which ParseListText would still take as one long item; an AI
+// can turn it into a list. ListShape("Milch\n6 Eier") is true.
+func ListShape(text string) bool {
+	lt, err := ParseListText(text)
+	if err != nil {
+		return false
+	}
+	for _, it := range lt.Items {
+		if len(strings.Fields(it.Name)) > itemNameWords || (it.Note != nil && len(strings.Fields(*it.Note)) > itemNoteWords) {
+			return false
+		}
+	}
+	return true
+}

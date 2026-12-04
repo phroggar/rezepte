@@ -113,6 +113,11 @@ export const limits = {
 			maxItems: 500
 		}
 	},
+	'check-shopping-list-text': {
+		text: {
+			maxLength: 20000
+		}
+	},
 	'confirm-email': {
 		token: {
 			required: true,
@@ -1170,6 +1175,31 @@ export const limits = {
 		},
 		role: {
 			enum: ['admin', 'user']
+		}
+	},
+	'write-into-shopping-list': {
+		text: {
+			required: true,
+			minLength: 1,
+			maxLength: 20000,
+			pattern: '\\S'
+		}
+	},
+	'write-shopping-list': {
+		defaultName: {
+			required: true,
+			minLength: 1,
+			maxLength: 80,
+			pattern: '\\S'
+		},
+		name: {
+			maxLength: 80
+		},
+		text: {
+			required: true,
+			minLength: 1,
+			maxLength: 20000,
+			pattern: '\\S'
 		}
 	}
 } as const satisfies Record<string, Record<string, Rule>>;

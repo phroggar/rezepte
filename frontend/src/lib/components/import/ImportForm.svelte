@@ -1,9 +1,7 @@
 <script lang="ts">
 	import Camera from '@lucide/svelte/icons/camera';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import Cloud from '@lucide/svelte/icons/cloud';
 	import Clock from '@lucide/svelte/icons/clock';
-	import Lock from '@lucide/svelte/icons/lock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
@@ -23,7 +21,7 @@
 		type RecipeDraft
 	} from '#lib/api/drafts.js';
 	import { getSettings, type Settings } from '#lib/api/settings.js';
-	import AiInstruction from '#lib/components/import/AiInstruction.svelte';
+	import { AiText } from '#lib/components/import/ai-text.svelte.js';
 	import PageTray from '#lib/components/import/PageTray.svelte';
 	import PasteForm from '#lib/components/import/PasteForm.svelte';
 	import PhotoPicker from '#lib/components/import/PhotoPicker.svelte';
@@ -31,9 +29,7 @@
 	import ScanModeChoice from '#lib/components/import/ScanModeChoice.svelte';
 	import ScanNoAi from '#lib/components/import/ScanNoAi.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
-	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
-	import Switch from '#lib/components/ui/Switch.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -218,40 +214,12 @@
 	// model, as in a scan's text mode. Without one the text side is as before.
 	const writer = $derived(models.state === 'ready' ? modelFor(models.ai, 'text') : null);
 	// One submit, two ways: the switch in the field's foot sends the text to
-	// the AI instead of the instant parse. The service reads the text's
-	// shape as the import does (check-recipe-text): text laid out as a recipe
-	// imports, any other goes to the AI. An empty field imports, as its
-	// example shows. A paste is judged at once, typing after a pause, and a
-	// flip by hand holds until the field is emptied. A link always imports.
-	let structured = $state<boolean | null>(null);
-	let aiHand = $state<boolean | null>(null);
-	const aiChoice = $derived(aiHand ?? structured === false);
-	const aiOn = $derived(!!writer && aiChoice && input.kind !== 'link');
-	let judgedLength = 0;
-	$effect(() => {
-		if (!writer || input.kind !== 'text' || overLimit) {
-			if (input.kind === 'empty') structured = aiHand = null;
-			judgedLength = 0;
-			return;
-		}
-		const text = input.text;
-		// More than a keystroke at once is a paste or dictation.
-		const pasted = Math.abs(text.length - judgedLength) > 1;
-		judgedLength = text.length;
-		const abort = new AbortController();
-		const wait = setTimeout(
-			() => {
-				checkRecipeText(text, abort.signal).then(
-					(r) => (structured = r),
-					() => {}
-				);
-			},
-			pasted ? 0 : 1000
-		);
-		return () => {
-			clearTimeout(wait);
-			abort.abort();
-		};
+	// the AI instead of the instant parse (`AiText`). A link always imports.
+	const ai = new AiText({
+		model: () => writer,
+		text: () => (input.kind === 'link' ? null : input.kind === 'text' ? input.text : ''),
+		judge: () => !overLimit,
+		check: checkRecipeText
 	});
 	const rule = $derived(input.kind === 'link' ? rules.recipeImport.url : rules.recipeImport.text);
 	const overLimit = $derived(sentLength(raw) > (rule.maxLength ?? Infinity));
@@ -320,7 +288,7 @@
 			if (scan.pages.length && !scan.pending) startScan(scan.pages, mode);
 			return;
 		}
-		if (aiOn) writeWithAi();
+		if (ai.on) writeWithAi();
 		else await read();
 	}
 
@@ -446,7 +414,7 @@
 		raw = text;
 		attached = typed ? null : photos;
 		// Recognized text the AI just failed on imports as it is.
-		if (!typed) aiHand = false;
+		if (!typed) ai.hand = false;
 		failure = null;
 		fallback = null;
 		// The member's own text comes back as it was: no recognized text to check.
@@ -622,40 +590,6 @@
 	{readingHost ? m.import_reading({ host: readingHost }) : m.import_reading_text()}
 {/snippet}
 
-<!-- The AI's switch in the field's foot, where the text goes beside it. -->
-{#snippet aiSwitch()}
-	{#if writer}
-		{@const Where = writer.local ? Lock : Cloud}
-		<div class="flex min-h-9 items-center gap-2 text-caption">
-			<Switch
-				ai
-				checked={aiOn}
-				label={m.import_ai_switch()}
-				disabled={input.kind === 'link' || reading}
-				onchange={(on) => (aiHand = on)}
-			/>
-			<span
-				aria-hidden="true"
-				class="flex items-center gap-1.5 font-semibold transition-colors {aiOn
-					? 'text-text'
-					: 'text-text-muted'}"
-			>
-				<AiSparkle class="size-3.5 {aiOn ? '' : 'opacity-50 grayscale'}" />{m.import_ai_switch()}
-			</span>
-			<span
-				class="ms-auto flex items-center gap-1 text-text-muted"
-				title={writer.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}
-			>
-				<Where class="size-3.5" aria-hidden="true" />
-				<span aria-hidden="true">{writer.local ? m.scan_model_local() : m.scan_model_cloud()}</span>
-				<span class="sr-only"
-					>{writer.local ? m.scan_privacy_own_local() : m.scan_privacy_own_cloud()}</span
-				>
-			</span>
-		</div>
-	{/if}
-{/snippet}
-
 {#snippet sheetNote()}
 	{#if served && mode}<PrivacyNote {mode} model={served} alternate={other} />{/if}
 {/snippet}
@@ -706,15 +640,15 @@
 					: m.scan_submit()}
 		canSubmit={photo
 			? scan.pages.length > 0 && !scan.pending && models.state === 'ready' && !blocked
-			: aiOn
+			: ai.on
 				? input.kind === 'text' && !overLimit && !reading
 				: input.kind !== 'empty' && !reading}
-		fieldFooter={writer && !photo ? aiSwitch : undefined}
-		aiSubmit={writer && !photo ? { on: aiOn, label: m.import_ai() } : undefined}
+		kind="recipe"
+		ai={photo ? undefined : ai}
 		actions={photo || !duplicate?.duplicate}
 		note={collecting && served ? sheetNote : undefined}
 	>
-		{#snippet children(field, row)}
+		{#snippet children(field, row, help)}
 			{#if !collecting && !duplicate?.duplicate}
 				<div class="mt-4">
 					<SegmentedControl
@@ -894,31 +828,7 @@
 							</div>
 						</div>
 					{/if}
-					<!-- Another AI's instruction, or with the switch on a tip for
-					     writing to this one: both in one cell, the taller one's
-					     height, so the switch swaps them in place. -->
-					<div class="mt-2 grid">
-						<div
-							class="transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none {aiOn
-								? 'invisible opacity-0'
-								: ''}"
-						>
-							<AiInstruction kind="recipe" />
-						</div>
-						{#if writer}
-							<div
-								data-ai-tip
-								class="flex flex-col justify-center rounded-md bg-surface px-3.5 py-3 transition-[opacity,visibility] duration-200 [grid-area:1/1] motion-reduce:transition-none md:bg-background {aiOn
-									? ''
-									: 'invisible opacity-0'}"
-							>
-								<p class="flex items-center gap-1.5 text-body-sm font-semibold text-text">
-									<AiSparkle class="size-4" />{m.import_ai_tip_title()}
-								</p>
-								<p class="mt-1 text-caption text-text-muted">{m.import_ai_tip()}</p>
-							</div>
-						{/if}
-					</div>
+					<div class="mt-2">{@render help()}</div>
 					{@render row()}
 				</div>
 			{/if}

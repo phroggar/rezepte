@@ -305,3 +305,19 @@ func TestEveryAppLanguageListInstructionImports(t *testing.T) {
 		}
 	}
 }
+
+func TestListShape(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Liste: Wocheneinkauf\n2 l Milch, 1,5 %\n6 Eier\n1 Bund Petersilie, glatt\nZahnpasta": true,
+		"Milch":                     true,
+		"Passierte Tomaten in Dose": true,
+		"Wir brauchen Milch, zwei Packungen Butter, irgendwas für Pasta heute Abend": false,
+		"we need milk\nand something for pasta tonight":                              false,
+		"":      false,
+		"Obst:": false,
+	} {
+		if got := shopping.ListShape(text); got != want {
+			t.Errorf("ListShape(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

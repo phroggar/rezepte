@@ -29,6 +29,7 @@ import (
 	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
+	"github.com/s-frei/rezepte/service/internal/shopping"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -62,6 +63,7 @@ type scanEnv struct {
 	seen     chan chatSeen
 	dones    chan ai.ScanJob
 	answer   func(w http.ResponseWriter, r *http.Request)
+	lists    *shopping.Service
 }
 
 // newScanEnv serves the scan operations over a real server, with members
@@ -126,6 +128,8 @@ func newScanEnv(t *testing.T) *scanEnv {
 	e.jobs.SetPushAfter(func(push func()) { push() })
 	e.settings = ai.NewSettings(sqlc.New(conn))
 	ai.RegisterScans(srv.API(), e.jobs, e.settings, image.NewService(conn, t.TempDir()))
+	e.lists = shopping.NewService(conn)
+	ai.RegisterListWrites(srv.API(), e.settings, ai.NewClient(), e.lists)
 	server := httptest.NewServer(srv.Handler())
 	e.url = server.URL
 	t.Cleanup(func() { e.jobs.Close(); server.Close(); cancel(); e.jobs.Wait() })
