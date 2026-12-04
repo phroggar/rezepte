@@ -13,7 +13,6 @@ import (
 	"github.com/s-frei/rezepte/service/internal/ai"
 	"github.com/s-frei/rezepte/service/internal/auth"
 	"github.com/s-frei/rezepte/service/internal/problem"
-	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 // settings is Settings plus what the settings service does not own: whether
@@ -38,31 +37,32 @@ type settingsOutput struct {
 	Body settings
 }
 
-// nullableDay is a PATCH field for a lifetime in days that tells apart three
-// states a plain *int cannot: the key absent (leave the stored value alone),
+// nullableDay is a PATCH field for a lifetime in days, converted to Days,
+// that tells apart three states a plain *int cannot: the key absent (leave
+// the stored value alone),
 // the key sent as null (make it permanent), and the key sent as a day count.
 // encoding/json leaves a *int nil for both of the first two, which is wrong
 // here - PublicShareDefaultDays and PublicShareMaxDays are settings that are
 // genuinely nullable, not merely optional, so "send null to make it
 // permanent again" has to be expressible once a maximum has been set.
 type nullableDay struct {
-	sent  bool
-	value *int
+	Set   bool
+	Value *int
 }
 
 // UnmarshalJSON records that the key was present in the body at all, on top
 // of decoding its value.
 func (n *nullableDay) UnmarshalJSON(b []byte) error {
-	n.sent = true
+	n.Set = true
 	if bytes.Equal(b, []byte("null")) {
-		n.value = nil
+		n.Value = nil
 		return nil
 	}
 	var v int
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	n.value = &v
+	n.Value = &v
 	return nil
 }
 
@@ -124,7 +124,18 @@ func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool
 		if !ok {
 			return nil, huma.Error401Unauthorized("authentication required")
 		}
-		s, err := update(ctx, svc, u, in)
+		b := in.Body
+		s, err := svc.Update(ctx, u, Patch{
+			RecipesLockedByDefault: b.RecipesLockedByDefault,
+			LinkPreviews:           b.LinkPreviews,
+			LinkPreviewMinutes:     b.LinkPreviewMinutes,
+			PublicShares:           b.PublicShares,
+			PublicShareDefaultDays: Days(b.PublicShareDefaultDays),
+			PublicShareMaxDays:     Days(b.PublicShareMaxDays),
+			PublicShareAttribution: b.PublicShareAttribution,
+			PublicShareSharer:      b.PublicShareSharer,
+			RecipeDigestHour:       b.RecipeDigestHour,
+		})
 		if errors.Is(err, ErrOwnerRequired) {
 			return nil, problem.Coded(http.StatusForbidden, problem.RoleRequired, "superadmin role required")
 		}
@@ -143,69 +154,4 @@ func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool
 		}
 		return out(ctx, s), nil
 	})
-}
-
-// update applies the fields the request names, one after the other; a body
-// naming neither returns the settings unchanged, after the same owner check.
-func update(ctx context.Context, svc *Service, u user.User, in *updateSettingsInput) (Settings, error) {
-	if !u.Role.IsSuperadmin() {
-		return Settings{}, ErrOwnerRequired
-	}
-	if in.Body.RecipesLockedByDefault != nil {
-		if err := svc.SetRecipesLockedByDefault(ctx, u, *in.Body.RecipesLockedByDefault); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.LinkPreviews != nil {
-		if err := svc.SetLinkPreviews(ctx, u, *in.Body.LinkPreviews); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.LinkPreviewMinutes != nil {
-		if err := svc.SetLinkPreviewMinutes(ctx, u, *in.Body.LinkPreviewMinutes); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.PublicShares != nil {
-		if err := svc.SetPublicShares(ctx, u, *in.Body.PublicShares); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.PublicShareAttribution != nil {
-		if err := svc.SetPublicShareAttribution(ctx, u, *in.Body.PublicShareAttribution); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.PublicShareSharer != nil {
-		if err := svc.SetPublicShareSharer(ctx, u, *in.Body.PublicShareSharer); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.RecipeDigestHour != nil {
-		if err := svc.SetRecipeDigestHour(ctx, u, *in.Body.RecipeDigestHour); err != nil {
-			return Settings{}, err
-		}
-	}
-	if in.Body.PublicShareDefaultDays.sent || in.Body.PublicShareMaxDays.sent {
-		// A PATCH naming only one lifetime field keeps the other at its
-		// stored value: SetShareLifetimes always writes both columns, so
-		// the field left alone has to be read first. "Named" means the key
-		// was present at all (sent), not that its value is non-nil - a null
-		// is how the field is set back to permanent.
-		current, err := svc.Get(ctx)
-		if err != nil {
-			return Settings{}, err
-		}
-		defaultDays, maxDays := current.PublicShareDefaultDays, current.PublicShareMaxDays
-		if in.Body.PublicShareDefaultDays.sent {
-			defaultDays = in.Body.PublicShareDefaultDays.value
-		}
-		if in.Body.PublicShareMaxDays.sent {
-			maxDays = in.Body.PublicShareMaxDays.value
-		}
-		if err := svc.SetShareLifetimes(ctx, u, defaultDays, maxDays); err != nil {
-			return Settings{}, err
-		}
-	}
-	return svc.Get(ctx)
 }

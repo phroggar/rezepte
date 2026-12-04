@@ -240,3 +240,26 @@ func TestSetRecipeDigestHour(t *testing.T) {
 		t.Errorf("RecipeDigestHour = %d after setting 6", got.RecipeDigestHour)
 	}
 }
+
+// A patch with one refused value writes nothing, not the fields before it.
+func TestUpdateRefusedWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc := settings.NewService(dbtest.Open(t))
+	owner := user.User{ID: "o", Role: user.RoleSuperadmin}
+	on, hour := true, 25
+	if _, err := svc.Update(ctx, owner, settings.Patch{LinkPreviews: &on, RecipeDigestHour: &hour}); !errors.Is(err, settings.ErrUnknownHour) {
+		t.Fatalf("err = %v, want ErrUnknownHour", err)
+	}
+	got, err := svc.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LinkPreviews {
+		t.Error("LinkPreviews switched on by a refused patch")
+	}
+	hour = 6
+	got, err = svc.Update(ctx, owner, settings.Patch{LinkPreviews: &on, RecipeDigestHour: &hour})
+	if err != nil || !got.LinkPreviews || got.RecipeDigestHour != 6 {
+		t.Fatalf("Update = %+v, %v", got, err)
+	}
+}

@@ -71,17 +71,22 @@ type Settings struct {
 
 // Service reads and writes the instance settings.
 type Service struct {
-	q *sqlc.Queries
+	conn *sql.DB
+	q    *sqlc.Queries
 }
 
 // NewService returns a Service backed by conn.
 func NewService(conn *sql.DB) *Service {
-	return &Service{q: sqlc.New(conn)}
+	return &Service{conn: conn, q: sqlc.New(conn)}
 }
 
 // Get returns the current settings.
 func (s *Service) Get(ctx context.Context) (Settings, error) {
-	row, err := s.q.GetInstanceSettings(ctx)
+	return get(ctx, s.q)
+}
+
+func get(ctx context.Context, q *sqlc.Queries) (Settings, error) {
+	row, err := q.GetInstanceSettings(ctx)
 	if err != nil {
 		return Settings{}, fmt.Errorf("get instance settings: %w", err)
 	}
@@ -98,127 +103,163 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	}, nil
 }
 
-// SetRecipesLockedByDefault switches the instance-wide default. Only the
-// superadmin may; everybody else gets ErrOwnerRequired.
+// Patch names the settings an Update changes; a nil field, or a lifetime
+// that is not Set, keeps the stored value. The fields mean what the
+// Settings fields of the same name mean.
+type Patch struct {
+	RecipesLockedByDefault *bool
+	LinkPreviews           *bool
+	LinkPreviewMinutes     *int
+	PublicShares           *bool
+	PublicShareDefaultDays Days
+	PublicShareMaxDays     Days
+	PublicShareAttribution *bool
+	PublicShareSharer      *bool
+	RecipeDigestHour       *int
+}
+
+// Days is a public share lifetime a Patch may set: Set with Value nil makes
+// it permanent, Set with a count sets that count.
+type Days struct {
+	Set   bool
+	Value *int
+}
+
+// Update writes the settings p names in one transaction and returns them
+// all. Only the superadmin may; everybody else gets ErrOwnerRequired. Every
+// value is checked before anything is written, so a refused PATCH changes
+// nothing: a lifetime other than PreviewLifetimes is ErrUnknownLifetime, an
+// hour outside 0 to 23 ErrUnknownHour, a share lifetime other than
+// ShareLifetimes ErrUnknownShareLifetime. When the maximum share lifetime is
+// set and the default is permanent or longer, the default is lowered to it:
+// the default may never promise a lifetime the maximum forbids.
+func (s *Service) Update(ctx context.Context, actor user.User, p Patch) (Settings, error) {
+	if !actor.Role.IsSuperadmin() {
+		return Settings{}, ErrOwnerRequired
+	}
+	if p.LinkPreviewMinutes != nil && !slices.Contains(PreviewLifetimes, *p.LinkPreviewMinutes) {
+		return Settings{}, ErrUnknownLifetime
+	}
+	if h := p.RecipeDigestHour; h != nil && (*h < 0 || *h > 23) {
+		return Settings{}, ErrUnknownHour
+	}
+	for _, d := range []Days{p.PublicShareDefaultDays, p.PublicShareMaxDays} {
+		if d.Value != nil && !slices.Contains(ShareLifetimes, *d.Value) {
+			return Settings{}, ErrUnknownShareLifetime
+		}
+	}
+	var out Settings
+	err := db.Tx(ctx, s.conn, func(q *sqlc.Queries) error {
+		for _, b := range []struct {
+			on  *bool
+			set func(context.Context, bool) error
+		}{
+			{p.RecipesLockedByDefault, q.SetRecipesLockedByDefault},
+			{p.LinkPreviews, q.SetLinkPreviews},
+			{p.PublicShares, q.SetPublicShares},
+			{p.PublicShareAttribution, q.SetPublicShareAttribution},
+			{p.PublicShareSharer, q.SetPublicShareSharer},
+		} {
+			if b.on != nil {
+				if err := b.set(ctx, *b.on); err != nil {
+					return fmt.Errorf("set instance setting: %w", err)
+				}
+			}
+		}
+		if p.LinkPreviewMinutes != nil {
+			if err := q.SetLinkPreviewMinutes(ctx, int64(*p.LinkPreviewMinutes)); err != nil {
+				return fmt.Errorf("set link preview minutes: %w", err)
+			}
+		}
+		if p.RecipeDigestHour != nil {
+			if err := q.SetRecipeDigestHour(ctx, int64(*p.RecipeDigestHour)); err != nil {
+				return fmt.Errorf("set recipe digest hour: %w", err)
+			}
+		}
+		if p.PublicShareDefaultDays.Set || p.PublicShareMaxDays.Set {
+			// Both columns are written in one statement, so the one the
+			// patch leaves alone keeps its stored value.
+			current, err := get(ctx, q)
+			if err != nil {
+				return err
+			}
+			defaultDays, maxDays := current.PublicShareDefaultDays, current.PublicShareMaxDays
+			if p.PublicShareDefaultDays.Set {
+				defaultDays = p.PublicShareDefaultDays.Value
+			}
+			if p.PublicShareMaxDays.Set {
+				maxDays = p.PublicShareMaxDays.Value
+			}
+			if maxDays != nil && (defaultDays == nil || *defaultDays > *maxDays) {
+				defaultDays = maxDays
+			}
+			if err := q.SetShareLifetimes(ctx, sqlc.SetShareLifetimesParams{
+				PublicShareDefaultDays: db.Conv[int64](defaultDays),
+				PublicShareMaxDays:     db.Conv[int64](maxDays),
+			}); err != nil {
+				return fmt.Errorf("set share lifetimes: %w", err)
+			}
+		}
+		var err error
+		out, err = get(ctx, q)
+		return err
+	})
+	return out, err
+}
+
+// The setters below change one setting through Update, for the demo seed
+// and for tests that need an instance set up one way.
+
+// SetRecipesLockedByDefault switches the instance-wide default.
 func (s *Service) SetRecipesLockedByDefault(ctx context.Context, actor user.User, on bool) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if err := s.q.SetRecipesLockedByDefault(ctx, on); err != nil {
-		return fmt.Errorf("set recipes locked by default: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{RecipesLockedByDefault: &on})
+	return err
 }
 
-// SetLinkPreviews switches link previews on or off. Only the superadmin
-// may; everybody else gets ErrOwnerRequired.
+// SetLinkPreviews switches link previews on or off.
 func (s *Service) SetLinkPreviews(ctx context.Context, actor user.User, on bool) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if err := s.q.SetLinkPreviews(ctx, on); err != nil {
-		return fmt.Errorf("set link previews: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{LinkPreviews: &on})
+	return err
 }
 
-// SetLinkPreviewMinutes chooses how long a link preview lasts, one of
-// PreviewLifetimes. Only the superadmin may; everybody else gets
-// ErrOwnerRequired, any other value ErrUnknownLifetime.
+// SetLinkPreviewMinutes chooses how long a link preview lasts.
 func (s *Service) SetLinkPreviewMinutes(ctx context.Context, actor user.User, minutes int) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if !slices.Contains(PreviewLifetimes, minutes) {
-		return ErrUnknownLifetime
-	}
-	if err := s.q.SetLinkPreviewMinutes(ctx, int64(minutes)); err != nil {
-		return fmt.Errorf("set link preview minutes: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{LinkPreviewMinutes: &minutes})
+	return err
 }
 
 // SetPublicShares switches whether members may create public recipe links.
-// Only the superadmin may; everybody else gets ErrOwnerRequired.
 func (s *Service) SetPublicShares(ctx context.Context, actor user.User, on bool) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if err := s.q.SetPublicShares(ctx, on); err != nil {
-		return fmt.Errorf("set public shares: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{PublicShares: &on})
+	return err
 }
 
 // SetPublicShareAttribution switches whether public share pages and
-// recipe cards name Rezepte. Only the superadmin may; everybody else gets ErrOwnerRequired.
+// recipe cards name Rezepte.
 func (s *Service) SetPublicShareAttribution(ctx context.Context, actor user.User, on bool) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if err := s.q.SetPublicShareAttribution(ctx, on); err != nil {
-		return fmt.Errorf("set public share attribution: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{PublicShareAttribution: &on})
+	return err
 }
 
 // SetPublicShareSharer switches whether public share pages name the member
-// who shared the recipe. Only the superadmin may; everybody else gets
-// ErrOwnerRequired.
+// who shared the recipe.
 func (s *Service) SetPublicShareSharer(ctx context.Context, actor user.User, on bool) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if err := s.q.SetPublicShareSharer(ctx, on); err != nil {
-		return fmt.Errorf("set public share sharer: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{PublicShareSharer: &on})
+	return err
 }
 
-// SetRecipeDigestHour chooses the hour, 0 to 23, of the daily new recipes
-// notification, by mail and push. Only the superadmin may; everybody else gets ErrOwnerRequired, any
-// other hour ErrUnknownHour.
+// SetRecipeDigestHour chooses the hour of the daily new recipes
+// notification.
 func (s *Service) SetRecipeDigestHour(ctx context.Context, actor user.User, hour int) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if hour < 0 || hour > 23 {
-		return ErrUnknownHour
-	}
-	if err := s.q.SetRecipeDigestHour(ctx, int64(hour)); err != nil {
-		return fmt.Errorf("set recipe digest hour: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{RecipeDigestHour: &hour})
+	return err
 }
 
-// SetShareLifetimes chooses the default and maximum lifetime, in days, a new
-// public share gets; each is nil (permanent) or one of ShareLifetimes. Only
-// the superadmin may; everybody else gets ErrOwnerRequired, any other day
-// count ErrUnknownShareLifetime. When maxDays is set and defaultDays is nil
-// or exceeds it, defaultDays is lowered to maxDays: the default may never
-// promise a lifetime the maximum forbids. Both columns are written in one
-// statement, so a reader never sees a default the new maximum already
-// disallows.
+// SetShareLifetimes sets both the default and the maximum lifetime, in
+// days, of a new public share; nil is permanent.
 func (s *Service) SetShareLifetimes(ctx context.Context, actor user.User, defaultDays, maxDays *int) error {
-	if !actor.Role.IsSuperadmin() {
-		return ErrOwnerRequired
-	}
-	if defaultDays != nil && !slices.Contains(ShareLifetimes, *defaultDays) {
-		return ErrUnknownShareLifetime
-	}
-	if maxDays != nil && !slices.Contains(ShareLifetimes, *maxDays) {
-		return ErrUnknownShareLifetime
-	}
-	if maxDays != nil && (defaultDays == nil || *defaultDays > *maxDays) {
-		defaultDays = maxDays
-	}
-	if err := s.q.SetShareLifetimes(ctx, sqlc.SetShareLifetimesParams{
-		PublicShareDefaultDays: db.Conv[int64](defaultDays),
-		PublicShareMaxDays:     db.Conv[int64](maxDays),
-	}); err != nil {
-		return fmt.Errorf("set share lifetimes: %w", err)
-	}
-	return nil
+	_, err := s.Update(ctx, actor, Patch{PublicShareDefaultDays: Days{true, defaultDays}, PublicShareMaxDays: Days{true, maxDays}})
+	return err
 }
 
 // LinkPreviewKey returns the 32-byte instance key link preview tokens and
