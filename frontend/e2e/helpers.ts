@@ -296,6 +296,18 @@ export function configured({ source, issuer, clientId, secretSet, name }: Record
 	return { source, issuer, clientId, secretSet, name };
 }
 
+/**
+ * Skips a test whose test service (Mailpit, Dex) is not running, but fails it
+ * on CI: the e2e job starts every service, so a missing one there is a broken
+ * job, not a choice to make.
+ */
+export function requireService(running: boolean, what: string): void {
+	if (running) return;
+	if (process.env.CI)
+		throw new Error(`${what} is not running; the CI e2e job starts it as a service`);
+	test.skip(true, `${what} is not running`);
+}
+
 /** The overview's search field - a combobox, since it suggests tags. */
 export function searchField(page: Page) {
 	return page.getByRole('combobox', { name: 'Search recipes' });

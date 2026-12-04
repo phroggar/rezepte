@@ -17,10 +17,12 @@ RZP_PORT_HINT="stop that process, or run with REZEPTE_E2E_PORT=<other>"
 rzp_require_binary e2e
 rzp_require_free_port e2e "$PORT"
 rzp_make_data_dir
-# Mail specs need Mailpit (mise run mail:up); without it frontend/e2e/mail.test.ts skips.
+# Mail specs need Mailpit (mise run mail:up); without it frontend/e2e/mail.test.ts
+# skips, and fails on CI, whose e2e job starts it.
 PW_MAIL_ENV=()
 if rzp_mailpit_up; then
-	PW_MAIL_ENV=(MAILPIT_URL="http://localhost:$RZP_MAILPIT_UI_PORT" MAILPIT_SMTP_PORT="$RZP_MAILPIT_SMTP_PORT")
+	PW_MAIL_ENV=(MAILPIT_URL="http://${RZP_MAILPIT_HOST:-localhost}:$RZP_MAILPIT_UI_PORT"
+		MAILPIT_SMTP_HOST="${RZP_MAILPIT_HOST:-localhost}" MAILPIT_SMTP_PORT="$RZP_MAILPIT_SMTP_PORT")
 fi
 # "${PW_MAIL_ENV[@]+"${PW_MAIL_ENV[@]}"}" below, not a bare
 # "${PW_MAIL_ENV[@]}": on bash < 4.4 (macOS ships 3.2 as /bin/bash) an empty
@@ -56,8 +58,9 @@ trap 'rzp_stop "$PID"; rm -f "${jar:-}"' EXIT
 rzp_wait_healthz e2e "$PORT" "$PID" 5
 
 # OIDC specs need the test provider; with Dex up (mise run oidc:up) the owner
-# saves it as the instance's provider, without it frontend/e2e/oidc*.test.ts
-# skip. A failure here fails the run rather than skipping them unnoticed.
+# saves it as the instance's provider, without it frontend/e2e/oidc.test.ts
+# skips (and fails on CI, whose e2e job starts Dex). A failure here fails the
+# run rather than skipping them unnoticed.
 if rzp_dex_up; then
 	jar="$(mktemp)"
 	if ! rzp_login "$PORT" "$jar" admin admin1234 || ! rzp_oidc_configure "$PORT" "$jar"; then

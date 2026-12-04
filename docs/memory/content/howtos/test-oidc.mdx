@@ -30,7 +30,7 @@ Four accounts are seeded, passwords by the [development-credential](/conventions
 
 ## Automatic pickup
 
-`mise run e2e` and `mise run demo` both ask `rzp_dex_up` (`mise/lib/instance.sh`) whether Dex answers its discovery document and, when it does, save Dex as the provider through `PUT /api/v1/settings/sign-in` after `/healthz` (`rzp_oidc_configure`, as the owner: `admin` for e2e, `demo` for the demo) - `Dex` as the provider name. Neither ever sets `REZEPTE_OIDC_*`, which would lock the Sign-in card; both always set `REZEPTE_PUBLIC_URL`. e2e fails when Dex answers but saving it does not; the demo carries on without it. Without Dex running nothing is saved, and `frontend/e2e/oidc.test.ts` skips itself (it asks `GET /api/v1/auth/oidc` in a `beforeEach` and calls `test.skip` when `enabled` is false). Nothing has to be told which case it is in:
+`mise run e2e` and `mise run demo` both ask `rzp_dex_up` (`mise/lib/instance.sh`) whether Dex answers its discovery document and, when it does, save Dex as the provider through `PUT /api/v1/settings/sign-in` after `/healthz` (`rzp_oidc_configure`, as the owner: `admin` for e2e, `demo` for the demo) - `Dex` as the provider name. Neither ever sets `REZEPTE_OIDC_*`, which would lock the Sign-in card; both always set `REZEPTE_PUBLIC_URL`. e2e fails when Dex answers but saving it does not; the demo carries on without it. Without Dex running nothing is saved, and `frontend/e2e/oidc.test.ts` skips itself (it asks `GET /api/v1/auth/oidc` in a `beforeEach` and hands `enabled` to `requireService`), except on CI, where a missing Dex fails it. Nothing has to be told which case it is in:
 
 ```bash
 mise run oidc:up && mise run e2e     # OIDC specs run
@@ -40,6 +40,10 @@ mise run oidc:down && mise run e2e   # OIDC specs skip, the rest is unaffected
 With Dex up, `mise run demo` prints which Dex user goes with which demo account. `RZP_DEMO_OIDC` picks the demo's provider: `dex` (the default, when Dex answers), `stub` or `off`. The user-docs screenshot tasks set `stub`: `demo.sh` starts `mise/lib/stub-issuer.ts`, a `Bun.serve` on a free port that answers only discovery, passes its origin as `--demo-oidc-issuer` and saves it with an empty name, so every screenshot shows the same neutral "Continue with single sign-on" and jonas's "Signs in with …" line whether or not Dex happens to be running. Nothing behind the stub signs anyone in.
 
 The stub's port is random, so the issuer on the Sign-in page would change every run, and the redirect URI there follows the worktree's port offset. The `sign-in-card` screenshot (`docs/user/screenshots/settings.spec.ts`) therefore rewrites both texts to fixed addresses in the DOM before the shot, rather than giving the stub a port from the map: any port tied to the offset would still differ between worktrees and fail `screenshots:check` in one of them. A screenshot that shows the issuer or the redirect URI must do the same.
+
+## On CI
+
+The e2e job in `.github/workflows/check.yml` runs Dex and Mailpit as service containers and sets `RZP_DEX_HOST` and `RZP_MAILPIT_HOST` to their service names; `rzp_dex_issuer` and `rzp_mailpit_up` read them, and every other script keeps `localhost`. A service starts before the checkout, so it cannot mount `dex.yaml.tmpl`: Dex runs on its image's own config template, which writes `DEX_ISSUER` into a top-level line unquoted, and the workflow's `DEX_ISSUER` carries the client and the demo, mila and gast accounts as lines after the issuer. A change to the client or those accounts in `dex.yaml.tmpl` is made there too. Its redirect URI is the e2e port at offset 0, the only offset CI runs at.
 
 ## When a release touches sign-in
 

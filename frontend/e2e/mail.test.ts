@@ -15,6 +15,7 @@ import {
 	login,
 	openDialog,
 	openLoginSheet,
+	requireService,
 	switchTo,
 	uniqueToken
 } from './helpers';
@@ -22,29 +23,25 @@ import {
 	latestMailTo,
 	linkIn,
 	mailCountTo,
+	mailpitSmtpHost,
 	mailpitSmtpPort,
 	mailpitUrl,
 	setupLinkIn
 } from './mailpit';
 
 // Mail is instance-wide, so this file configures it once and runs serially
-// on one project, like oidc.test.ts with its shared Dex accounts.
+// on the desktop project only (playwright.config.ts), like oidc.test.ts with
+// its shared Dex accounts.
 test.describe.configure({ mode: 'serial' });
 
-test.beforeEach(() => {
-	test.skip(
-		test.info().project.name !== 'desktop',
-		'instance-wide mail settings; runs once, on desktop'
-	);
-	test.skip(!mailpitUrl, 'Mailpit is not running (mise run mail:up)');
-});
+test.beforeEach(() => requireService(!!mailpitUrl, 'Mailpit (mise run mail:up)'));
 
 async function configure(page: Page, port: number) {
 	await page.goto('/settings/mail');
 	const card = page.getByRole('region', { name: 'Email' });
 	const dialog = await openDialog(page, card.getByRole('button', { name: /^(Set up mail|Edit)$/ }));
 	await dialog.getByLabel('From address').fill('rezepte@example.com');
-	await dialog.getByLabel('Server', { exact: true }).fill('localhost');
+	await dialog.getByLabel('Server', { exact: true }).fill(mailpitSmtpHost);
 	await dialog.getByLabel('Port').fill(String(port));
 	await dialog.getByRole('radio', { name: 'None' }).click();
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
@@ -399,7 +396,7 @@ test('the forgot page says when resetting by mail is not set up', async ({ page 
 
 test('the reset page offers no provider sign-in', async ({ page, request }) => {
 	const oidc = await (await request.get('/api/v1/auth/oidc')).json();
-	test.skip(!oidc.enabled, 'Dex is not running (mise run oidc:up)');
+	requireService(oidc.enabled, 'Dex (mise run oidc:up)');
 	const { name, address } = await confirmedAccount(page, request, 'nodex');
 	await page.context().clearCookies({ name: 'rezepte_session' });
 	// The provider is on, so the button would show if the page offered it.
@@ -482,9 +479,8 @@ test('an admin cannot save an address the service refuses', async ({ page }) => 
 	await dialog.getByLabel('Email').fill(`a..b@example.com`);
 	// Mail is on here, so the button names the mail the save would send.
 	await dialog.getByRole('button', { name: 'Save and send mail' }).click();
-	await expect(
-		dialog.getByText('That is not an email address. One looks like name@example.com')
-	).toBeVisible();
+	await expect(dialog.getByText('That is not an email address', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('One looks like name@example.com')).toBeVisible();
 	await page.reload();
 	await expect(page.getByText('No address')).toBeVisible();
 });
@@ -507,7 +503,7 @@ test('a second request within five minutes mails nothing', async ({ page, reques
 // Dex's demo@ account: oidc.test.ts uses mila@ and gast@.
 test('an account that signs in only with Dex gets a hint', async ({ page, request, browser }) => {
 	const oidc = await (await request.get('/api/v1/auth/oidc')).json();
-	test.skip(!oidc.enabled, 'Dex is not running (mise run oidc:up)');
+	requireService(oidc.enabled, 'Dex (mise run oidc:up)');
 	await login(page);
 	const name = `dexhint${uniqueToken()}`;
 	let created: { id?: string; setupLink?: { path: string } } | undefined;

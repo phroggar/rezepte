@@ -100,8 +100,10 @@ rzp_stop() {
 	return 0
 }
 
-# rzp_dex_issuer: this worktree's Dex issuer (mise run oidc:up).
-rzp_dex_issuer() { echo "http://localhost:$RZP_DEX_PORT/dex"; }
+# rzp_dex_issuer: this worktree's Dex issuer (mise run oidc:up). RZP_DEX_HOST
+# and RZP_MAILPIT_HOST name the host where it is not this machine: the CI e2e
+# job runs both as service containers, reached by their service names.
+rzp_dex_issuer() { echo "http://${RZP_DEX_HOST:-localhost}:$RZP_DEX_PORT/dex"; }
 
 # rzp_dex_up: succeeds when Dex answers discovery - the same document saving
 # a provider in the settings reads, not just the port accepting a connection,
@@ -141,7 +143,7 @@ rzp_login() {
 # rzp_mailpit_up: succeeds when this worktree's Mailpit answers.
 rzp_mailpit_up() {
 	[ -n "${RZP_MAILPIT_UI_PORT:-}" ] &&
-		curl -fsS "http://localhost:$RZP_MAILPIT_UI_PORT/api/v1/info" >/dev/null 2>&1
+		curl -fsS "http://${RZP_MAILPIT_HOST:-localhost}:$RZP_MAILPIT_UI_PORT/api/v1/info" >/dev/null 2>&1
 }
 
 # rzp_ai_up: succeeds when the model server named by RZP_AI_URL answers.

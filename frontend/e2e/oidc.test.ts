@@ -1,20 +1,24 @@
 import { expect, test, type Page } from '@playwright/test';
-import { configured, createUser, login, signOut, switchTo, uniqueToken } from './helpers';
+import {
+	configured,
+	createUser,
+	login,
+	requireService,
+	signOut,
+	switchTo,
+	uniqueToken
+} from './helpers';
 
 // Exercises sign-in through the test OIDC provider (mise run oidc:up, see
 // docs/memory/content/howtos/test-oidc.mdx). Every test below shares the two
 // Dex accounts (mila and gast) this file's beforeEach and afterEach manage,
-// so it runs serially and on the desktop project only - an identity links to
+// so it runs serially and on the desktop project only (playwright.config.ts) - an identity links to
 // one Rezepte account at a time, and running twice at once would race.
 test.describe.configure({ mode: 'serial' });
 
-test.beforeEach(async ({ request }, testInfo) => {
-	test.skip(
-		testInfo.project.name !== 'desktop',
-		'the Dex accounts below are shared across workers; this file runs once, on desktop'
-	);
+test.beforeEach(async ({ request }) => {
 	const res = await request.get('/api/v1/auth/oidc');
-	test.skip(!(await res.json()).enabled, 'Dex is not running (mise run oidc:up)');
+	requireService((await res.json()).enabled, 'Dex (mise run oidc:up)');
 });
 
 async function dexLogin(page: Page, email: string, password: string) {

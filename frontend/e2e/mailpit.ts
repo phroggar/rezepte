@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 
 export const mailpitUrl = process.env.MAILPIT_URL ?? '';
+export const mailpitSmtpHost = process.env.MAILPIT_SMTP_HOST ?? 'localhost';
 export const mailpitSmtpPort = Number(process.env.MAILPIT_SMTP_PORT ?? 0);
 
 type Found = { messages: { ID: string; Subject: string }[] };

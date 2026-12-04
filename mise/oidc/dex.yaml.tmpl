@@ -1,7 +1,8 @@
 # Rendered into .oidc/dex.yaml by `mise run oidc:up` (mise/tasks/oidc/up.sh),
 # which substitutes the ${…} placeholders with sed - no envsubst dependency.
 # Do not edit .oidc/dex.yaml directly, it is gitignored and regenerated on
-# every oidc:up.
+# every oidc:up. The CI e2e job's Dex service (.github/workflows/check.yml)
+# repeats the client and the demo, mila and gast accounts: change both.
 #
 # The bcrypt hashes below are demo1234, mila1234, jonas1234 and gast1234 (the
 # repository's development-credential rule), generated once with a throwaway

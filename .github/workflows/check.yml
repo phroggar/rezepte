@@ -94,6 +94,34 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
       options: --user 1001 --ipc=host
+    # Mailpit and Dex run beside the job, reached by service name; their ports
+    # are the offset-0 ports mise derives, so only the host differs from a
+    # laptop's `mail:up` and `oidc:up`. mail.test.ts and oidc.test.ts fail on
+    # CI instead of skipping when either is missing.
+    env:
+      RZP_MAILPIT_HOST: mailpit
+      RZP_DEX_HOST: dex
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.34
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: "1"
+          MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      # A service cannot mount a file from the checkout, which does not exist
+      # yet when services start, so Dex runs on its image's own config
+      # template. That template writes DEX_ISSUER into a top-level line as it
+      # is, so the lines after the issuer add the client and the accounts
+      # mail.test.ts and oidc.test.ts sign in with (copied from
+      # mise/oidc/dex.yaml.tmpl;
+      # 8050 is RZP_E2E_PORT at offset 0).
+      dex:
+        image: ghcr.io/dexidp/dex:v2.46.1
+        env:
+          DEX_OAUTH2_SKIP_APPROVAL_SCREEN: "true"
+          DEX_ISSUER: |-
+            http://dex:5556/dex
+            staticClients: [{id: rezepte, secret: rezepte-test-secret, name: Rezepte, redirectURIs: ["http://localhost:8050/api/v1/auth/oidc/callback"]}]
+            staticPasswords: [{email: demo@example.com, hash: "$2a$10$nwamNIe4EGqycOA76LA81OkT20FIv1M2HK48H7z/FKAlBtP35NU5G", username: demo, userID: demo}, {email: mila@example.com, hash: "$2a$10$Ptem3YtWQHqy/8wfuNPtsOjihxRWN9dQdWYEfrgpFXKLKJTPA0BMG", username: mila, userID: mila}, {email: gast@example.com, hash: "$2a$10$R4ypjJTQ1aRayPycGbI.nubEpWqLW1GT1hr0UPd52wJFK34VmQKCu", username: gast, userID: gast}]
     strategy:
       fail-fast: false
       matrix:
