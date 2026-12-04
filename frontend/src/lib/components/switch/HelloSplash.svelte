@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { markArrival } from '#lib/arrival.js';
 	import { wait } from '#lib/page-transition.js';
 	import type { UserColor } from '#lib/user/color.js';
@@ -15,7 +16,7 @@
 	 * index card's.
 	 */
 	export async function grow(show: () => void, corners?: string): Promise<void> {
-		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (!document.startViewTransition || prefersReducedMotion.current) {
 			return show();
 		}
 		const root = document.documentElement;
@@ -41,7 +42,7 @@
 	 * login's or picker's entry: Back never returns to a finished sign-in.
 	 */
 	export async function arriveAs(color: UserColor, target: string, greet: () => void) {
-		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (!prefersReducedMotion.current) {
 			greet();
 			await wait(150);
 		}

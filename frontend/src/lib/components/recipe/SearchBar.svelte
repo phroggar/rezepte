@@ -338,7 +338,7 @@
 		if (softKeyboard.current) {
 			wrapperNode?.scrollIntoView({
 				block: 'start',
-				behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+				behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
 			});
 		}
 	}

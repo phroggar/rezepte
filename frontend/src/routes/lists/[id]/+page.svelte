@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import Share2 from '@lucide/svelte/icons/share-2';
@@ -120,7 +121,10 @@
 			// Its head at the top, clear of the bar (`scroll-mt-*`): a recipe's
 			// block is often taller than the screen, and centered, its title
 			// scrolled away.
-			block.scrollIntoView({ block: 'start', behavior: 'smooth' });
+			block.scrollIntoView({
+				block: 'start',
+				behavior: prefersReducedMotion.current ? 'instant' : 'smooth'
+			});
 			block.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
 			// Lit once the page stands still, so its brightest moment is seen:
 			// 150ms after the last scroll, or 400ms after the tap when nothing

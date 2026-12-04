@@ -17,6 +17,7 @@ description: Token roles, type scale, component rules and interaction rules of t
 - Tailwind cannot compose `bg-user-${color}`; the user palette is written in three places ([User colors](#user-colors)).
 - There is no tailwind-merge: a caller's class and a component's class of the same property are decided by CSS source order ([Primitives](#primitives-in-frontendsrclibcomponentsui)).
 - Svelte's `transition:`, `animate:flip` and smooth scrolling ignore `prefers-reduced-motion`; every duration has to ask ([Interaction rules](#interaction-rules)).
+- Components ask `prefersReducedMotion.current` from `svelte/motion`, never their own `MediaQuery` or `matchMedia`. A plain `.ts` module asks `matchMedia('(prefers-reduced-motion: reduce)')` instead: `svelte/motion` calls `window.matchMedia` when it is imported, which fails in a unit test without a DOM.
 - A component's view-transition keyframes must be `@keyframes -global-name`, or the animation silently matches nothing; an unscoped root rule switches off every later page cross-fade ([View transitions](#view-transitions)).
 - Asked inside a document transition's update to scroll past the page's end, Safari goes there later in the transition and stays, with nothing on screen below the content; a scroll in an update is clamped to the page ([View transitions](#view-transitions)).
 - A `1fr` grid track stops at its min-content and pushes its rigid neighbor out of the box, in a width band no Playwright project checks ([Rules](#grids-and-rows)).

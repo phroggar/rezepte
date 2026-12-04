@@ -6,6 +6,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import { flushSync } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { invitations } from '#lib/shopping/invitations.svelte.js';
@@ -27,7 +28,6 @@
 
 	// The bar only exists below `md`; a wide window has no use for the work.
 	const phone = new MediaQuery('max-width: 767.98px');
-	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
 
 	// What the reader is looking at: an open sheet takes the pill, and it
 	// goes back to the place when the sheet closes.
@@ -54,7 +54,7 @@
 	function onRecipes(event: MouseEvent) {
 		if (place !== 'recipes' || window.scrollY === 0) return;
 		event.preventDefault();
-		window.scrollTo({ top: 0, behavior: reducedMotion.current ? 'auto' : 'smooth' });
+		window.scrollTo({ top: 0, behavior: prefersReducedMotion.current ? 'auto' : 'smooth' });
 	}
 
 	const item =
