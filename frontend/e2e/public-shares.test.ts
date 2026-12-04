@@ -523,7 +523,9 @@ test('a member creates, shares, re-times and revokes a public link', async ({ pa
 		await expect(page.getByText('Shared publicly by you until')).toHaveCount(0);
 
 		await page.goto(`/s/${token}`);
-		await expect(page.getByText('This link is no longer available.')).toBeVisible();
+		await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
+		// The tab says what the page says, not just the app's name.
+		await expect(page).toHaveTitle('This link has expired · Rezepte');
 
 		// The dialog's primary takes over from Create the same way.
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -1188,7 +1190,7 @@ test("admins see everyone's links and revoke all", async ({ page, browser }) => 
 		await expect(page.getByText('No public links yet.')).toBeVisible();
 
 		await page.goto(`/s/${shareToken}`);
-		await expect(page.getByText('This link is no longer available.')).toBeVisible();
+		await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
 	} finally {
 		await setPublicShares(page, false);
 	}
@@ -1461,7 +1463,7 @@ test("withdrawing sharing pauses a member's links", async ({ page, browser }) =>
 		await expect(shareRow.getByText('This person may no longer share publicly.')).toBeVisible();
 
 		await page.goto(`/s/${shareToken}`);
-		await expect(page.getByText('This link is no longer available.')).toBeVisible();
+		await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
 
 		await page.goto(`/settings/users/${username}`);
 		await page.getByRole('switch', { name: 'May share publicly' }).click();

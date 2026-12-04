@@ -60,6 +60,16 @@ A first edit, then the spoon removed from it:
 
 > Edit this illustration and keep the same cookbook character: same book, same amber-brown cover, same sage-green ribbon bookmark, same cream pages, same face style, same vintage-cookbook gouache style with dark ink outline, same flat cream background #f4ede2 edge to edge, same framing (full figure, centered, about 80% of the square). New scene: something just exploded on the stove. The book sits on the floor after being blown backwards, its top edge and the upper part of its cover blackened with soot, the page edges slightly singed and curled, a few wisps of gray smoke rising from its top; the sage ribbon is frizzled at the end. Beside it a small copper saucepan lies on its side, blackened inside, a thin curl of smoke coming out. The wooden spoon is still in one hand, its tip charred black. Face: soot smudges across the cover around the eyes, blinking, dazed, a sheepish lopsided grin with raised eyebrows, "oops, that went wrong", funny, not hurt, not scary, no fire, no flames, no blush, no sparkle highlights. Soft contact shadows. No text, no symbols, no motion lines.
 
+## The dead public link pose
+
+### `rezepte-mascot-link-expired-original.jpg`
+
+For the page a stranger sees when a public recipe link has expired or never existed (`/s/<token>`). An edit of `rezepte-mascot-original.jpg` (`inputImagePaths`), `generate_image` of `mcp-image`, generator model `gemini-nano-banana-2.1`, `aspectRatio` `1:1`, `imageSize` `2K`, `maintainCharacterConsistency: true`, shown with its ground as a card like the error poses.
+
+**purpose**: Brand mascot pose for a recipe app's "this shared link has expired" page
+
+> Edit this illustration and keep the same cookbook character: same book, same amber-brown cover with the same face on the front cover, same sage-green ribbon bookmark, same cream pages, same face style, same vintage-cookbook gouache style with dark ink outline, same flat cream background #f4ede2 edge to edge, same framing (full figure, centered, about 80% of the square). Change only the pose and props: the character holds up a small classic wooden kitchen egg timer, an hourglass with a turned wooden frame, at eye level in one hand and looks at it; all of the sand has run into the lower bulb, the upper bulb is completely empty. The other hand is raised palm up in a small, good-natured shrug. Expression: amused and a little apologetic, one eyebrow raised, a small crooked smile, as if saying "ah, time's up". Not sad, not cute, no blush, no sparkle highlights. No wooden spoon. No text, no letters, no numbers, no clock face, no symbols, no motion lines. Soft contact shadow.
+
 ## The empty shopping lists pose
 
 ### `rezepte-mascot-shopping-original.jpg`

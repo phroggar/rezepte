@@ -7,7 +7,15 @@ import { createRecipe, loadFixture, login, uniqueToken } from './helpers';
 
 test('an unknown token', async ({ page }) => {
 	await page.goto(`/s/${uniqueToken()}`);
-	await expect(page.getByText('This link is no longer available.')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'This link has expired' })
+	).toBeVisible();
+	await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
+	// A way to learn what sent the link, not a way into the app.
+	await expect(page.getByRole('link', { name: 'What is Rezepte?' })).toHaveAttribute(
+		'href',
+		'https://getrezepte.app/'
+	);
 	// Nothing was shared, so there is nothing to credit.
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
 });
@@ -19,7 +27,7 @@ test('a public link that fails to load', async ({ page }) => {
 	await page.route('**/api/v1/public/shares/**', (route) => route.abort());
 	await page.goto(`/s/${uniqueToken()}`);
 	await expect(page.getByRole('img', { name: 'Rezepte' })).toBeVisible();
-	await expect(page.getByText('This link is no longer available.')).toBeVisible();
+	await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
 });
 
 test('a public link that answers with a malformed body', async ({ page }) => {
@@ -28,7 +36,7 @@ test('a public link that answers with a malformed body', async ({ page }) => {
 	);
 	await page.goto(`/s/${uniqueToken()}`);
 	await expect(page.getByRole('img', { name: 'Rezepte' })).toBeVisible();
-	await expect(page.getByText('This link is no longer available.')).toBeVisible();
+	await expect(page.getByText('Whoever shared it can send you a new one.')).toBeVisible();
 });
 
 // The tabs share one height on a phone: whatever the Link tab holds, the

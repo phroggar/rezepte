@@ -998,7 +998,9 @@
 	"public_share_footer_title": "A cookbook like this one?",
 	"public_share_get": "Get Rezepte",
 	"public_share_source": "Source",
-	"public_share_unavailable": "This link is no longer available.",
+	"public_share_unavailable": "Whoever shared it can send you a new one.",
+	"public_share_expired_title": "This link has expired",
+	"public_share_what_is": "What is Rezepte?",
 	"public_share_theme_dark": "Switch to the dark theme",
 	"public_share_theme_light": "Switch to the light theme",
 

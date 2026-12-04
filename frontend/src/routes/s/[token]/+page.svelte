@@ -6,7 +6,9 @@
 	import { publicImageUrl } from '#lib/api/public.js';
 	import { PROJECT_URL, SOURCE_URL } from '#lib/docs.js';
 	import type { ImageVariant, RecipeContent } from '#lib/api/recipes.js';
+	import linkExpiredArt from '$brand/lockups/rezepte-mascot-link-expired.webp?url';
 	import BrandTab from '#lib/components/brand/BrandTab.svelte';
+	import PoseCard from '#lib/components/brand/PoseCard.svelte';
 	import Lockup from '#lib/components/brand/Lockup.svelte';
 	import RecipeView from '#lib/components/recipe/RecipeView.svelte';
 	import IconButton from '#lib/components/ui/IconButton.svelte';
@@ -55,7 +57,7 @@
 </script>
 
 <svelte:head>
-	<title>{recipe ? `${recipe.title} · ${m.app_name()}` : m.app_name()}</title>
+	<title>{recipe ? recipe.title : m.public_share_expired_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="mx-auto flex min-h-dvh max-w-[1280px] flex-col px-5 pb-8 md:px-8 md:pb-10">
@@ -94,7 +96,31 @@
 				{/snippet}
 			</RecipeView>
 		{:else}
-			<p class="text-body text-text-muted">{m.public_share_unavailable()}</p>
+			<!-- The error page's shape, for a stranger whose link serves nothing
+			     (revoked, expired, paused or never valid: one answer for all), with
+			     a way to learn what sent it instead of a way back into the app. -->
+			<div
+				class="mx-auto grid max-w-4xl items-center justify-items-center gap-10 py-4 text-center md:grid-cols-[300px_25rem] md:justify-center md:justify-items-start md:gap-14 md:py-12 md:text-left"
+			>
+				<PoseCard src={linkExpiredArt} class="w-60 md:w-full" />
+				<div class="flex flex-col items-center md:items-start">
+					<h1 class="font-display text-display-sm font-semibold text-balance md:text-display-lg">
+						{m.public_share_expired_title()}
+					</h1>
+					<p class="mt-3 max-w-sm text-body text-balance text-text-muted">
+						{m.public_share_unavailable()}
+					</p>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<a
+						href={PROJECT_URL}
+						rel="noreferrer noopener external"
+						class="mt-5 inline-flex min-h-11 items-center gap-1 text-body-sm text-text-muted underline decoration-border underline-offset-4 transition hover:text-text hover:decoration-primary"
+					>
+						{m.public_share_what_is()}
+						<ArrowUpRight aria-hidden="true" class="size-3.5" />
+					</a>
+				</div>
+			</div>
 		{/if}
 	</main>
 
