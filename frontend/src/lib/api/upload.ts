@@ -1,6 +1,4 @@
-import { ApiError, redirectSignedOut, type Problem } from './client';
-
-const BASE = '/api/v1';
+import { ApiError, BASE, redirectSignedOut, type Problem } from './client';
 
 /**
  * POSTs a body with upload progress; fetch cannot report that. Resolves with

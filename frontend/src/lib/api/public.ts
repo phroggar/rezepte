@@ -1,5 +1,6 @@
 import type { ImageFocus } from '#lib/images/focus.js';
 import type { IngredientGroup, ImageVariant, Step } from './recipes';
+import { BASE } from './client';
 
 // Contract types (binding for both the backend and the frontend; see
 // service/internal/share/public.go, PublicRecipe). This is its own narrow
@@ -40,7 +41,7 @@ export type PublicRecipe = {
  */
 export async function getPublicRecipe(token: string): Promise<PublicRecipe | null> {
 	try {
-		const res = await fetch(`/api/v1/public/shares/${encodeURIComponent(token)}`, {
+		const res = await fetch(`${BASE}/public/shares/${encodeURIComponent(token)}`, {
 			headers: { Accept: 'application/json' }
 		});
 		if (!res.ok) {

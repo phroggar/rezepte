@@ -1,4 +1,4 @@
-import { api, ApiError } from './client';
+import { api, ApiError, redirectSignedOut } from './client';
 import type { ErrorCode } from './limits.gen';
 import type { Person, RecipeInput } from './recipes';
 
@@ -49,6 +49,7 @@ export function draftFailure(error: unknown): DraftFailure | null {
 /** Redeems a draft's photo link; the result goes into the editor's queue. */
 export async function fetchDraftPhoto(href: string, signal?: AbortSignal): Promise<File> {
 	const response = await fetch(href, { credentials: 'same-origin', signal });
+	if (response.status === 401) void redirectSignedOut();
 	if (!response.ok) throw new Error(`photo ${response.status}`);
 	const blob = await response.blob();
 	// The service only hands out JPEG, PNG and WebP.

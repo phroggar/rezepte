@@ -11,7 +11,7 @@ export function requestPdf(
 	signal?: AbortSignal
 ): Promise<{ blob: Blob; filename: string }> {
 	return postForFile(
-		'/api/v1/pdf',
+		'/pdf',
 		body,
 		'application/pdf, application/zip',
 		'rezepte.pdf',
@@ -23,7 +23,7 @@ export function requestPdf(
 /** Page 1 of a single recipe's PDF as a PNG, for the PDF tab's preview. */
 export async function requestPreview(body: PdfRequest, signal?: AbortSignal): Promise<Blob> {
 	const { blob } = await postForFile(
-		'/api/v1/pdf/preview',
+		'/pdf/preview',
 		body,
 		'image/png',
 		'preview.png',

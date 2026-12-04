@@ -1,14 +1,15 @@
 // Export and import talk zip, not JSON, so they bypass api(). The export and
 // the PDF endpoint stream a download with progress through postForFile; the
 // import needs XMLHttpRequest because fetch cannot report upload progress.
-import { ApiError, type Problem } from './client';
+import { ApiError, BASE, redirectSignedOut, type Problem } from './client';
 import { uploadWithProgress } from './upload';
 
 export type ImportResult = { created: { id: string; slug: string; title: string }[] };
 
 /**
- * POSTs body as JSON and reads the file it answers with: a problem becomes an
- * ApiError, progress counts against Content-Length, and the name comes from
+ * POSTs body as JSON to `path` under the API base and reads the file it
+ * answers with: a problem becomes an ApiError (a 401 also signs out, as in
+ * `api()`), progress counts against Content-Length, and the name comes from
  * `filename*` (RFC 6266) before `filename`.
  */
 export async function postForFile(
@@ -19,7 +20,7 @@ export async function postForFile(
 	onProgress?: (loaded: number, total: number | null) => void,
 	signal?: AbortSignal
 ): Promise<{ blob: Blob; filename: string }> {
-	const res = await fetch(path, {
+	const res = await fetch(BASE + path, {
 		method: 'POST',
 		signal,
 		credentials: 'same-origin',
@@ -28,6 +29,7 @@ export async function postForFile(
 	});
 	if (!res.ok) {
 		const problem = (await res.json().catch(() => ({}))) as Problem;
+		if (res.status === 401) void redirectSignedOut();
 		throw new ApiError(res.status, problem);
 	}
 	const total = Number(res.headers.get('Content-Length')) || null;
@@ -60,13 +62,7 @@ export function exportRecipes(
 	ids: string[],
 	onProgress: (loaded: number, total: number | null) => void
 ): Promise<{ blob: Blob; filename: string }> {
-	return postForFile(
-		'/api/v1/export',
-		{ recipeIds: ids },
-		'application/zip',
-		'rezepte.zip',
-		onProgress
-	);
+	return postForFile('/export', { recipeIds: ids }, 'application/zip', 'rezepte.zip', onProgress);
 }
 
 export function importZip(

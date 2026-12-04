@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock('./client', async (orig) => ({
+	...(await orig<typeof import('./client')>()),
+	redirectSignedOut: redirect
+}));
 import { ApiError } from './client';
 import { createDraft, draftFailure, fetchDraftPhoto } from './drafts';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	redirect.mockClear();
 });
 
 describe('createDraft', () => {
@@ -74,5 +81,14 @@ describe('fetchDraftPhoto', () => {
 			vi.fn(async () => new Response(null, { status: 404 }))
 		);
 		await expect(fetchDraftPhoto('/api/v1/recipe-drafts/photo?u=x')).rejects.toThrow();
+		expect(redirect).not.toHaveBeenCalled();
+	});
+	it('signs out on a 401', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response(null, { status: 401 }))
+		);
+		await expect(fetchDraftPhoto('/api/v1/recipe-drafts/photo?u=x')).rejects.toThrow();
+		expect(redirect).toHaveBeenCalledOnce();
 	});
 });

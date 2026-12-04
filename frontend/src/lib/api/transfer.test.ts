@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock('./client', async (orig) => ({
+	...(await orig<typeof import('./client')>()),
+	redirectSignedOut: redirect
+}));
 import { ApiError } from './client';
 import { exportRecipes, importZip, saveBlob } from './transfer';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	redirect.mockClear();
 	vi.useRealTimers();
 });
 
@@ -40,6 +47,16 @@ describe('exportRecipes', () => {
 			)
 		);
 		await expect(exportRecipes(['a'], () => {})).rejects.toBeInstanceOf(ApiError);
+		expect(redirect).not.toHaveBeenCalled();
+	});
+
+	it('signs out on a 401, as api() does', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 401 }))
+		);
+		await expect(exportRecipes(['a'], () => {})).rejects.toBeInstanceOf(ApiError);
+		expect(redirect).toHaveBeenCalledOnce();
 	});
 });
 

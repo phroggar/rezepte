@@ -1,5 +1,5 @@
 import type { ImageFocus } from '#lib/images/focus.js';
-import { api } from './client';
+import { api, BASE, send } from './client';
 
 export type Department =
 	| 'produce'
@@ -120,8 +120,6 @@ export type ShoppingInvitation = {
 };
 
 const base = (id: string) => `/shopping-lists/${encodeURIComponent(id)}`;
-const send = <T>(path: string, method: string, body?: unknown) =>
-	api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 /** `redirect: false` for the overview's load, whose page redirects on a 401 itself (`api`). */
 export const listShoppingLists = (options?: { redirect?: boolean }) =>
@@ -223,4 +221,4 @@ export const setDepartment = (name: string, department: Department) =>
 	send<void>('/shopping-departments', 'PUT', { name, department });
 
 /** The server-sent events stream of one list: an event per change, see service/internal/shopping. */
-export const listEventsUrl = (id: string) => `/api/v1${base(id)}/events`;
+export const listEventsUrl = (id: string) => `${BASE}${base(id)}/events`;

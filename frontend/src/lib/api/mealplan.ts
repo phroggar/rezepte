@@ -1,6 +1,6 @@
 import { getLocalTimeZone, today } from '@internationalized/date';
 import type { ImageFocus } from '#lib/images/focus.js';
-import { api } from './client';
+import { api, BASE, send } from './client';
 import type { ListPerson } from './shopping';
 
 /** A shopping list a plan entry is on, as far as the reader can access it. */
@@ -150,8 +150,6 @@ const entry = (id: string, entryId: string) => `${base(id)}/entries/${encodeURIC
 /** The range and the reader's today, which decides the past days `unlisted` leaves out. */
 const span = ({ from, to }: PlanRange) =>
 	`?${new URLSearchParams({ from, to, today: today(getLocalTimeZone()).toString() })}`;
-const send = <T>(path: string, method: string, body?: unknown) =>
-	api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 /** The recipe's days in the reader's plans from a year before the reader's today on, by day. */
 export const getRecipePlanDates = async (recipeId: string) =>
@@ -260,7 +258,7 @@ export const acceptPlan = (id: string, range: PlanRange) =>
 export const leavePlan = (id: string) => send<void>(`${base(id)}/membership`, 'DELETE');
 
 /** The server-sent events stream of one plan: an event per change, see service/internal/mealplan. */
-export const planEventsUrl = (id: string) => `/api/v1${base(id)}/events`;
+export const planEventsUrl = (id: string) => `${BASE}${base(id)}/events`;
 
 /** A new secret calendar address for the reader; the old one stops working. */
 export const createCalendarFeed = () => send<{ url: string }>('/calendar-feed', 'POST');

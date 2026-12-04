@@ -6,9 +6,9 @@ import { resolvePath } from '#lib/paths.js';
 import type { ErrorCode } from './limits.gen';
 
 export const BASE = '/api/v1';
-const LOGIN_PATH = '/api/v1/auth/login';
-const ME_PATH = '/api/v1/auth/me';
-const LOGOUT_PATH = '/api/v1/auth/logout';
+const LOGIN_PATH = `${BASE}/auth/login`;
+const ME_PATH = `${BASE}/auth/me`;
+const LOGOUT_PATH = `${BASE}/auth/logout`;
 
 /**
  * One refused value of a problem body: where, and why as the server's
@@ -168,3 +168,7 @@ export async function api<T>(
 	}
 	return JSON.parse(text) as T;
 }
+
+/** `api()` with `body` sent as JSON; no body for a bodiless call. */
+export const send = <T>(path: string, method: string, body?: object) =>
+	api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
