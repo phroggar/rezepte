@@ -65,6 +65,29 @@ test('a member changes the own password and logs in with it', async ({ page }) =
 	await expect(page).toHaveURL('/');
 });
 
+test('a locked password change says to wait', async ({ page }) => {
+	await login(page);
+	await page.goto('/settings');
+	// The lock itself is the service's (auth tests); here only what the dialog says to it.
+	await page.route('**/api/v1/auth/me', (route) =>
+		route.request().method() === 'PATCH'
+			? route.fulfill({
+					status: 429,
+					headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '60' },
+					body: JSON.stringify({ status: 429, errors: [{ code: 'rate_limited' }] })
+				})
+			: route.fallback()
+	);
+	await openPasswordDialog(page);
+	await page.getByLabel('Current password').fill('definitely-wrong');
+	await page.getByLabel('New password', { exact: true }).fill(devPasswordNext('admin'));
+	await page.getByLabel('Repeat the new password').fill(devPasswordNext('admin'));
+	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(
+		page.getByText('Too many failed attempts. Wait a little, then try again.')
+	).toBeVisible();
+});
+
 test('a wrong current password shows an inline error', async ({ page }) => {
 	await login(page);
 	await page.goto('/settings');

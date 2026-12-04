@@ -15,6 +15,7 @@
 		repeatProblem
 	} from '#lib/settings/password.js';
 	import { focusNext } from '#lib/validation/focus-next.js';
+	import { refusedWith } from '#lib/validation/server-errors.js';
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
 	import NewPasswordFields from './NewPasswordFields.svelte';
 
@@ -77,6 +78,10 @@
 				if (Object.keys(refused).length === 0) {
 					toast.error(m.settings_password_error());
 				}
+			} else if (refusedWith(error, 'rate_limited')) {
+				// Wrong current passwords count toward the login's lock, and a
+				// lock from either path refuses both: the login's own words.
+				toast.error(m.login_throttled());
 			} else if (!isSignedOut(error)) {
 				// 401 already redirects to the login page (see #lib/api/client).
 				toast.error(m.settings_password_error());
