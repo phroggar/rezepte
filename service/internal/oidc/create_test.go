@@ -34,8 +34,13 @@ func (e *env) created(t *testing.T) user.User {
 	return u
 }
 
-func wantNoAccount(t *testing.T, e *env) {
+func wantNoAccount(t *testing.T, e *env, logs *bytes.Buffer) {
 	t.Helper()
+	for _, secret := range []string{"lena@example.com", "sub-lena"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("logs carry %q:\n%s", secret, logs)
+		}
+	}
 	if got := e.owner(t, lena.Subject); got != "" {
 		t.Fatalf("account %q created", got)
 	}
@@ -81,7 +86,7 @@ func TestCreateOffStaysUnlinked(t *testing.T) {
 	logs := captureLogs(t)
 	e := newEnv(t)
 	wantRedirect(t, e.run(t, "login", nil, nil, lena), "/login?oidc=unlinked")
-	wantNoAccount(t, e)
+	wantNoAccount(t, e, logs)
 	wantLog(t, logs, "oidc: account not created", map[string]any{"reason": "switch_off", "issuer": e.idp.URL})
 	if e.idp.userinfoHits != 0 {
 		t.Fatalf("userinfo asked %d times", e.idp.userinfoHits)
@@ -95,7 +100,7 @@ func TestCreateRefusesUnverified(t *testing.T) {
 	logs := captureLogs(t)
 	e := newEnv(t, createAccounts)
 	wantRedirect(t, e.run(t, "login", nil, nil, unverified), "/login?oidc=unlinked")
-	wantNoAccount(t, e)
+	wantNoAccount(t, e, logs)
 	wantLog(t, logs, "oidc: account not created", map[string]any{"reason": "email_unverified"})
 
 	logs = captureLogs(t)
@@ -116,7 +121,7 @@ func TestCreateRefusesMissingEmail(t *testing.T) {
 		logs := captureLogs(t)
 		e := newEnv(t, createAccounts)
 		wantRedirect(t, e.run(t, "login", nil, nil, noEmail), "/login?oidc=unlinked")
-		wantNoAccount(t, e)
+		wantNoAccount(t, e, logs)
 		wantLog(t, logs, "oidc: account not created", map[string]any{"reason": "email_missing"})
 
 		logs = captureLogs(t)
@@ -135,7 +140,7 @@ func TestCreateUserinfoDown(t *testing.T) {
 	e := newEnv(t, createAccounts)
 	e.idp.userinfoDown = true
 	wantFailed(t, e.run(t, "login", nil, nil, lena))
-	wantNoAccount(t, e)
+	wantNoAccount(t, e, logs)
 	if _, err := e.users.ByUsername(context.Background(), "lena"); err == nil {
 		t.Fatal("a user row was created")
 	}
@@ -145,6 +150,44 @@ func TestCreateUserinfoDown(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), userinfoSecret) {
 		t.Fatalf("logs carry the response body:\n%s", logs)
+	}
+}
+
+// TestCreateRefusesUnusableUserinfo: userinfo about another subject, or with a
+// mistyped claim, creates nothing even with unverified addresses allowed.
+func TestCreateRefusesUnusableUserinfo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup func(e *env)
+		err   string
+	}{
+		"foreign sub":   {func(e *env) { e.idp.userinfoSub = "other" }, "sub does not match"},
+		"mistyped name": {func(e *env) { e.idp.tamper = func(c map[string]any) map[string]any { c["name"] = 123; return c } }, "unreadable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLogs(t)
+			e := newEnv(t, createAccounts, allowUnverified)
+			tc.setup(e)
+			wantFailed(t, e.run(t, "login", nil, nil, lena))
+			wantNoAccount(t, e, logs)
+			line := wantLog(t, logs, "oidc: account not created", map[string]any{"reason": "userinfo_failed"})
+			if s, _ := line["err"].(string); !strings.Contains(s, tc.err) {
+				t.Fatalf("err %q, want %q", s, tc.err)
+			}
+			if n := countLogs(logs, "oidc: flow failed"); n != 0 {
+				t.Fatalf("%d flow failed lines", n)
+			}
+		})
+	}
+}
+
+// TestCreateStripsUnprintableName: format characters go, spaces stay.
+func TestCreateStripsUnprintableName(t *testing.T) {
+	e := newEnv(t, createAccounts)
+	c := lena
+	c.Name = "Lena\u200b \u202eHuber"
+	wantRedirect(t, e.run(t, "login", nil, nil, c), "/")
+	if u := e.created(t); u.DisplayName != "Lena Huber" {
+		t.Fatalf("display name %q", u.DisplayName)
 	}
 }
 
