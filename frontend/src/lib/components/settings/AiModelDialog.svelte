@@ -258,37 +258,41 @@
 					</Button>
 				{/if}
 			</div>
-			<Input
-				id="ai-{kind}-base-url"
-				inputmode="url"
-				label={m.settings_ai_field_base_url()}
-				autocomplete="off"
-				required
-				hint={m.settings_ai_field_base_url_hint()}
-				rule={rules.ai.baseUrl}
-				problem={v.problem('baseUrl')}
-				oninput={() => (v.input('baseUrl'), v.input('key'))}
-				onblur={() => v.blur('baseUrl')}
-				bind:value={baseUrl}
-			/>
-			<Input
-				id="ai-{kind}-key"
-				type="password"
-				label="{m.settings_ai_field_key()} · {m.users_field_optional()}"
-				autocomplete="new-password"
-				aside={current.keySet && !taking ? keyState : undefined}
-				hint={taking && other.keySet
-					? keyFrom === 'text'
-						? m.settings_ai_field_key_hint_from_text()
-						: m.settings_ai_field_key_hint_from_image()
-					: current.keySet
-						? m.settings_ai_field_key_hint()
-						: m.settings_ai_field_key_hint_none()}
-				problem={v.problem('key')}
-				rule={rules.ai.key}
-				oninput={() => (v.input('key'), (removeKey = false))}
-				bind:value={key}
-			/>
+			<!-- Side by side from md, as the model's pair: the dialog is `wide` so its
+			     Save stays on a computer's screen without scrolling. -->
+			<div class="grid gap-4 md:grid-cols-2">
+				<Input
+					id="ai-{kind}-base-url"
+					inputmode="url"
+					label={m.settings_ai_field_base_url()}
+					autocomplete="off"
+					required
+					hint={m.settings_ai_field_base_url_hint()}
+					rule={rules.ai.baseUrl}
+					problem={v.problem('baseUrl')}
+					oninput={() => (v.input('baseUrl'), v.input('key'))}
+					onblur={() => v.blur('baseUrl')}
+					bind:value={baseUrl}
+				/>
+				<Input
+					id="ai-{kind}-key"
+					type="password"
+					label="{m.settings_ai_field_key()} · {m.users_field_optional()}"
+					autocomplete="new-password"
+					aside={current.keySet && !taking ? keyState : undefined}
+					hint={taking && other.keySet
+						? keyFrom === 'text'
+							? m.settings_ai_field_key_hint_from_text()
+							: m.settings_ai_field_key_hint_from_image()
+						: current.keySet
+							? m.settings_ai_field_key_hint()
+							: m.settings_ai_field_key_hint_none()}
+					problem={v.problem('key')}
+					rule={rules.ai.key}
+					oninput={() => (v.input('key'), (removeKey = false))}
+					bind:value={key}
+				/>
+			</div>
 			<!-- Auto (0) or one up to the schema's most; Auto leaves the number
 			     to the service, which picks it by the address. -->
 			<div class="space-y-1.5">
@@ -311,7 +315,7 @@
 		</div>
 		<!-- Unsaved, the name is the form's own: the model ID stands in, as
 		     the name field's placeholder shows. -->
-		<div class="pt-2">
+		<div>
 			<AiTestRow
 				{kind}
 				{open}
@@ -332,7 +336,8 @@
 <ResponsiveDialog
 	bind:open
 	onsubmit={save}
-	actions="mt-6 border-t border-border pt-4"
+	wide
+	actions="mt-4 border-t border-border pt-4"
 	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
 	{body}
 	{footer}
