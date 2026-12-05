@@ -1494,7 +1494,7 @@
 	"settings_sign_in_new_off_sub": "Only connected accounts can sign in",
 	"settings_sign_in_section_new": "New accounts",
 	"settings_sign_in_create": "Create accounts on first sign-in",
-	"settings_sign_in_create_hint": "Anyone who signs in with your provider without an account gets a member account. It must allow the “profile” scope for this.",
+	"settings_sign_in_create_hint": "Anyone who signs in with your provider without an account gets a member account. Your provider must allow the “profile” scope for this.",
 	"settings_sign_in_unverified": "Also without a verified email",
 	"settings_sign_in_unverified_hint": "Otherwise only when your provider reports the email address as verified.",
 	"settings_sign_in_create_warning": "Anyone who can sign in at your provider becomes a member.",

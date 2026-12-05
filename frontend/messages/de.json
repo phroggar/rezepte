@@ -1494,7 +1494,7 @@
 	"settings_sign_in_new_off_sub": "Anmelden können sich nur verbundene Konten",
 	"settings_sign_in_section_new": "Neue Konten",
 	"settings_sign_in_create": "Konten bei der ersten Anmeldung anlegen",
-	"settings_sign_in_create_hint": "Wer sich über deinen Anbieter anmeldet und noch kein Konto hat, wird als Mitglied angelegt. Er muss dafür den Scope „profile“ erlauben.",
+	"settings_sign_in_create_hint": "Wer sich über deinen Anbieter anmeldet und noch kein Konto hat, wird als Mitglied angelegt. Dein Anbieter muss dafür den Scope „profile“ erlauben.",
 	"settings_sign_in_unverified": "Auch ohne bestätigte E-Mail",
 	"settings_sign_in_unverified_hint": "Sonst nur, wenn dein Anbieter die E-Mail-Adresse als bestätigt meldet.",
 	"settings_sign_in_create_warning": "Jeder, der sich bei deinem Anbieter anmelden kann, wird Mitglied.",

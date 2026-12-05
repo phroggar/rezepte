@@ -1,5 +1,4 @@
 <script lang="ts">
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { isSignedOut } from '#lib/api/client.js';
@@ -15,7 +14,7 @@
 	import ConnectedAccounts from './ConnectedAccounts.svelte';
 	import Letterhead, { urlSegments, type LetterheadLine } from './Letterhead.svelte';
 	import OidcSettingsDialog from './OidcSettingsDialog.svelte';
-	import UnconnectedAccounts from './UnconnectedAccounts.svelte';
+	import CreateAccountsNotice from './CreateAccountsNotice.svelte';
 
 	let current = $state<SignInSettings | null>(null);
 	let loadFailed = $state(false);
@@ -115,15 +114,7 @@
 			}}
 		/>
 		{#if current.source === 'env' && current.createAccounts}
-			<!-- Not editable here, so the card says what it means: the dialog's
-			     warning title and list, on the letterhead's edges. -->
-			<div
-				class="mt-3 flex items-start gap-3 rounded-lg border border-destructive-soft bg-destructive-soft px-5 py-3 text-destructive"
-			>
-				<TriangleAlert aria-hidden="true" class="mt-0.5 size-5 shrink-0" />
-				<p class="min-w-0 text-body font-semibold">{m.settings_sign_in_create_warning()}</p>
-			</div>
-			<UnconnectedAccounts class="mt-3 rounded-lg border border-border bg-surface-elevated px-5" />
+			<CreateAccountsNotice />
 		{/if}
 		{#if current.source === 'env'}
 			<p class="mt-3 text-caption text-text-muted">{m.settings_sign_in_env_hint()}</p>

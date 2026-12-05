@@ -8,12 +8,14 @@
 		hint,
 		checked,
 		onchange,
+		disabled = false,
 		class: className
 	}: {
 		title: string;
 		hint: string;
 		checked: boolean;
 		onchange: (checked: boolean) => void;
+		disabled?: boolean;
 		class?: ClassValue;
 	} = $props();
 
@@ -21,9 +23,10 @@
 </script>
 
 <div class={['flex items-start justify-between gap-4', className]}>
-	<div class="min-w-0">
+	<!-- Only the text dims; the disabled switch dims itself. -->
+	<div class={['min-w-0', disabled && 'opacity-50']}>
 		<p class="text-body font-semibold">{title}</p>
 		<p id={hintId} class="mt-1 max-w-[60ch] text-caption text-text-muted">{hint}</p>
 	</div>
-	<Switch {checked} label={title} describedby={hintId} {onchange} />
+	<Switch {checked} {disabled} label={title} describedby={hintId} {onchange} />
 </div>

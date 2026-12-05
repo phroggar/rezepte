@@ -1,5 +1,4 @@
 <script lang="ts">
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
@@ -8,7 +7,6 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
-	import Switch from '#lib/components/ui/Switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		connectedWarning,
@@ -24,7 +22,7 @@
 	import { hasCode, serverProblems } from '#lib/validation/server-errors.js';
 	import ConnectedAccounts from './ConnectedAccounts.svelte';
 	import SwitchRow from './SwitchRow.svelte';
-	import UnconnectedAccounts from './UnconnectedAccounts.svelte';
+	import CreateAccountsNotice from './CreateAccountsNotice.svelte';
 
 	let {
 		open = $bindable(false),
@@ -264,38 +262,22 @@
 					}}
 				/>
 				<div class="mx-3 mb-3 rounded-md border border-border bg-surface">
-					<div class="flex items-start justify-between gap-4 px-4 py-3">
-						<!-- Only the text dims; the disabled switch dims itself. -->
-						<div class={['min-w-0', !createAccounts && 'opacity-50']}>
-							<p class="text-body">{m.settings_sign_in_unverified()}</p>
-							<p id="sign-in-unverified-hint" class="mt-0.5 text-caption text-text-muted">
-								{m.settings_sign_in_unverified_hint()}
-							</p>
-						</div>
-						<Switch
-							checked={allowUnverifiedEmail}
-							label={m.settings_sign_in_unverified()}
-							disabled={!createAccounts}
-							describedby="sign-in-unverified-hint"
-							onchange={(on) => (allowUnverifiedEmail = on)}
-						/>
-					</div>
+					<SwitchRow
+						class="px-4 py-3"
+						title={m.settings_sign_in_unverified()}
+						hint={m.settings_sign_in_unverified_hint()}
+						checked={allowUnverifiedEmail}
+						disabled={!createAccounts}
+						onchange={(on) => (allowUnverifiedEmail = on)}
+					/>
 				</div>
-				{#if createAccounts}
-					<!-- SetupLinkDialog's failure block; the border in its own color
-					     keeps the edges of the bordered boxes around it. -->
-					<div
-						class="mx-3 mb-3 flex items-start gap-3 rounded-md border border-destructive-soft bg-destructive-soft px-4 py-3 text-destructive"
-					>
-						<TriangleAlert aria-hidden="true" class="mt-0.5 size-5 shrink-0" />
-						<div class="min-w-0">
-							<p class="text-body font-semibold">{m.settings_sign_in_create_warning()}</p>
-							<p class="mt-0.5 text-caption">{m.settings_sign_in_create_warning_text()}</p>
-							<p class="mt-1.5 text-caption">{m.settings_sign_in_create_warning_delete()}</p>
-						</div>
-					</div>
-					<UnconnectedAccounts class="mx-3 mb-3 rounded-md border border-border bg-surface px-4" />
-				{/if}
+				<!-- A live region that exists before its content, so the warning
+				     is announced when the switch turns on. -->
+				<div role="status">
+					{#if createAccounts}
+						<CreateAccountsNotice inset />
+					{/if}
+				</div>
 			</div>
 		</div>
 	</div>
