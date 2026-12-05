@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
 	configured,
 	createUser,
@@ -10,8 +10,8 @@ import {
 } from './helpers';
 
 // Exercises sign-in through the test OIDC provider (mise run oidc:up, see
-// docs/memory/content/howtos/test-oidc.mdx). Every test below shares the two
-// Dex accounts (mila and gast) this file's beforeEach and afterEach manage,
+// docs/memory/content/howtos/test-oidc.mdx). Every test below shares the three
+// Dex accounts (mila, gast and lotte) this file's beforeEach and afterEach manage,
 // so it runs serially and on the desktop project only (playwright.config.ts) - an identity links to
 // one Rezepte account at a time, and running twice at once would race.
 test.describe.configure({ mode: 'serial' });
@@ -209,4 +209,71 @@ test('the redirect URI can be copied', async ({ page, context }) => {
 	await expect(page.getByText('Redirect URI copied')).toBeVisible();
 	const copied = await page.evaluate(() => navigator.clipboard.readText());
 	expect(copied).toBe(new URL('/api/v1/auth/oidc/callback', page.url()).href);
+});
+
+/** Deletes the Rezepte account lotte, if one exists: the sign-up test needs her absent, and she must not outlive it. */
+async function deleteLotte(request: APIRequestContext): Promise<void> {
+	const list = (await (await request.get('/api/v1/users')).json()) as {
+		items: { id: string; username: string }[];
+	};
+	const lotte = list.items.find((u) => u.username === 'lotte');
+	if (!lotte) return;
+	const response = await request.delete(`/api/v1/users/${lotte.id}`);
+	expect(
+		response.ok(),
+		`DELETE /api/v1/users/${lotte.id} failed: ${response.status()}`
+	).toBeTruthy();
+}
+
+// Set by the sign-up test before it changes the settings; afterEach puts the
+// stored provider back with both switches off, even after a timeout.
+let restoreSignIn: { issuer: string; clientId: string; name: string } | null = null;
+
+test.afterEach(async ({ page }) => {
+	if (!restoreSignIn) return;
+	const stored = restoreSignIn;
+	restoreSignIn = null;
+	try {
+		await deleteLotte(page.request);
+	} finally {
+		// No clientSecret: the stored one is kept.
+		const response = await page.request.put('/api/v1/settings/sign-in', {
+			data: { ...stored, createAccounts: false, allowUnverifiedEmail: false }
+		});
+		expect(response.ok(), `PUT /api/v1/settings/sign-in failed: ${response.status()}`).toBeTruthy();
+	}
+});
+
+test('the owner lets Dex sign-ins create accounts', async ({ page, browser }) => {
+	await login(page);
+	// A lotte a crashed run left behind would be linked, not created.
+	await deleteLotte(page.request);
+	const before = await (await page.request.get('/api/v1/settings/sign-in')).json();
+	restoreSignIn = { issuer: before.issuer, clientId: before.clientId, name: before.name };
+	await page.goto('/settings/sign-in');
+	await page.getByRole('region', { name: 'Sign-in' }).getByRole('button', { name: 'Edit' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Set up sign-in' });
+	await dialog.getByLabel('Create accounts on first sign-in').click();
+	await expect(
+		dialog.getByText('Anyone who can sign in at your provider becomes a member.')
+	).toBeVisible();
+	await expect(dialog.getByText(/not connected yet\.$/)).toBeVisible();
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(dialog).toBeHidden();
+
+	const context = await browser.newContext();
+	try {
+		const newcomer = await context.newPage();
+		await newcomer.goto('/login');
+		await newcomer.getByRole('button', { name: 'Continue with Dex' }).click();
+		await dexLogin(newcomer, 'lotte@example.com', 'lotte1234');
+		await expect(newcomer).toHaveURL('/');
+	} finally {
+		await context.close();
+	}
+
+	const list = (await (await page.request.get('/api/v1/users')).json()) as {
+		items: { username: string; role: string }[];
+	};
+	expect(list.items.find((u) => u.username === 'lotte')?.role).toBe('user');
 });

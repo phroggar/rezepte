@@ -27,7 +27,7 @@ Five accounts are seeded, passwords by the [development-credential](/conventions
 - `lotte@example.com` / `lotte1234` is never an account in Rezepte: nothing seeds or links her, so she is the person a first Dex sign-in creates once the create-accounts switch is on.
 - Their Dex subjects are fixed (`userID: demo`, `mila`, `jonas`, `gast`, `lotte`), so a re-rendered config never changes who they are.
 - In the demo, demo and mila connect by hand: sign in at Dex from the demo account's profile. jonas is pre-linked by the seed at the issuer `--demo-oidc-issuer` names, so `jonas@example.com` / `jonas1234` signs in right away ([Demo mode](/features/demo-mode) owns how).
-- The e2e suite's Dex file, `frontend/e2e/oidc.test.ts`, runs serially on the desktop project and signs in as mila and gast; `mail.test.ts` uses demo@. The e2e instance is not a demo, so nothing is pre-linked there.
+- The e2e suite's Dex file, `frontend/e2e/oidc.test.ts`, runs serially on the desktop project, signs in as mila and gast and lets lotte sign up (deleting her and switching create-accounts off again afterwards); `mail.test.ts` uses demo@. The e2e instance is not a demo, so nothing is pre-linked there.
 
 ## Automatic pickup
 
