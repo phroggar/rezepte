@@ -57,7 +57,7 @@ Only a few models read images, and they take at most 3 images per request, so a 
 
 ## On your own network
 
-None of these needs a key unless you switch one on. Inside Docker, replace `localhost` with the service's name or the host's address.
+None of these needs a key unless you switch one on. Inside Docker, `localhost` is Rezepte's own container, so use the server's service name or the host's address instead. For Ollama, that is `http://ollama:11434/v1` in the same compose file, or `http://host.docker.internal:11434/v1` on the Docker host. On Linux, that name needs `extra_hosts: ["host.docker.internal:host-gateway"]` in Rezepte's service.
 
 | Server | Base URL | Images |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Size the model to the machine: on a small computer without a GPU, a vision model
 
 ### Ollama
 
-Ollama listens only on the machine it runs on. To reach it from Rezepte on another machine, start it with `OLLAMA_HOST=0.0.0.0:11434`. Raise its context length too ([how](/operations/ai#a-model-on-your-own-network)).
+Ollama listens only on the machine it runs on. To reach it from Rezepte in a container or on another machine, start it with `OLLAMA_HOST=0.0.0.0:11434`. Its settings go in Ollama's service environment, or `-e` for its container. Raise its context length too ([how](/operations/ai#a-model-on-your-own-network)).
 
 ### LM Studio
 

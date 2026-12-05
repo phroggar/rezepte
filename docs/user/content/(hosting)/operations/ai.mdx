@@ -25,7 +25,7 @@ One model that reads images can be both. A model that reads only text belongs on
 
 ## Set it up
 
-1. Open **Settings → AI** as the owner and press **Set up** on a model's card.
+1. Open **Settings → AI** as the owner and press **Set up** on a model's card, **Image model** or **Text model**.
 2. Fill in the fields below. [AI providers](/operations/ai-providers) has the base URL for your service.
 3. Press **Test connection**, then **Save**.
 
@@ -39,7 +39,7 @@ One model that reads images can be both. A model that reads only text belongs on
 
 **AI tasks at once** counts every request to the model: photo and text scans, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "Is reading another recipe right now" until one ends.
 
-One service for both models, such as Claude, needs only the image model. For a different model on the same service as the text model, **From the image model** fills in the base URL and the key; the key is copied on the server.
+One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL and the key; the key is copied on the server.
 
 ## Test the connection
 
@@ -100,4 +100,4 @@ As of December 2026, measured with Ollama on an Intel N150 with 16 GB of memory 
 A local model can take longer, on small machines up to a few minutes. Members can leave the page while a scan runs, and get a push when it is done. On such a machine, pick the smallest model of a family that reads images, and leave **AI tasks at once** on Auto.
 
 - **The first scan after a pause takes longer.** Ollama unloads an idle model after 5 minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
-- **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and its OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192`, more for scans of several pages. Otherwise Ollama cuts the prompt without an error, and the model reads only part of it.
+- **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and its OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192` in its service environment, or `-e` for its container; more for scans of several pages. Otherwise Ollama cuts the prompt without an error, and the model reads only part of it.
