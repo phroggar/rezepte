@@ -358,10 +358,13 @@ test('the owner creates, promotes, resets and deletes a user', async ({ page }) 
 	await page.mouse.move(0, 0);
 	await expect(toasts).toHaveCount(0, { timeout: 10_000 });
 	await card.getByRole('button', { name: 'Delete account', exact: true }).click();
-	await page
-		.getByRole('dialog', { name: 'Delete account?' })
-		.getByRole('button', { name: 'Delete' })
-		.click();
+	const confirm = page.getByRole('dialog', { name: 'Delete account?' });
+	// What happens to the data sits closed under the question until asked for.
+	const recipes = confirm.getByText('Recipes: go to you', { exact: true });
+	await expect(recipes).toBeHidden();
+	await confirm.getByText('What happens on delete?', { exact: true }).click();
+	await expect(recipes).toBeVisible();
+	await confirm.getByRole('button', { name: 'Delete' }).click();
 	await expect(page).toHaveURL('/settings/users');
 	// The list has loaded once the owner's group shows: the only group every
 	// instance has. The Admins group exists only while some other test holds
@@ -952,6 +955,31 @@ test('the add-account dialog names who already wears the picked color', async ({
 	).toHaveAccessibleDescription(new RegExp(`Rose.*also .*${displayName}`));
 	await expect(dialog).toContainText('also ');
 	await expect(dialog).toContainText('Sharing a color is fine.');
+});
+
+test('every field that sets an address says what its mail is for, on request', async ({ page }) => {
+	await login(page);
+	await page.goto('/settings/users');
+	const add = await openDialog(
+		page,
+		page.getByRole('button', { name: 'Add account' }),
+		'Add account'
+	);
+	const confirmLine = add.getByText('A link to confirm the address', { exact: true });
+	await expect(confirmLine).toBeHidden();
+	await add.getByText('What it’s used for', { exact: true }).click();
+	await expect(confirmLine).toBeVisible();
+	await add.getByRole('button', { name: 'Cancel' }).click();
+	await expect(add).toBeHidden();
+
+	await page.goto('/settings');
+	const own = await openDialog(
+		page,
+		page.getByRole('button', { name: 'Change email', exact: true }),
+		'Email address'
+	);
+	await own.getByText('What it’s used for', { exact: true }).click();
+	await expect(own.getByText('A link to confirm the address', { exact: true })).toBeVisible();
 });
 
 test('the add-account dialog fits a short phone screen and scrolls', async ({ page }) => {

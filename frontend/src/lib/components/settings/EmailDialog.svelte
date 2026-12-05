@@ -6,11 +6,12 @@
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Details from '#lib/components/ui/Details.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import MailNotice from '#lib/components/settings/MailNotice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { accountProblems } from '#lib/settings/account-problems.js';
-	import { mailNotice, mailWentOut } from '#lib/user/mail-notice.js';
+	import { emailUses, mailNotice, mailWentOut } from '#lib/user/mail-notice.js';
 	import { check } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
@@ -110,6 +111,7 @@
 	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.settings_profile_email_hint()}
 	</Dialog.Description>
+	<Details class="mt-1" summary={m.email_details()} items={emailUses()} />
 	<div class="mt-5 space-y-4">
 		<div class="space-y-1.5">
 			<Input

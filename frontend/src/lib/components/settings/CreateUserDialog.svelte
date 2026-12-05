@@ -15,6 +15,7 @@
 	import { session } from '#lib/auth.svelte.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Details from '#lib/components/ui/Details.svelte';
 	import MailNotice from '#lib/components/settings/MailNotice.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Select from '#lib/components/ui/Select.svelte';
@@ -27,6 +28,7 @@
 	import { rules } from '#lib/validation/fields.js';
 	import { focusNext } from '#lib/validation/focus-next.js';
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
+	import { emailUses } from '#lib/user/mail-notice.js';
 	import { leastUsedColor, USER_COLORS, type UserColor } from '#lib/user/color.js';
 	import ColorPicker from './ColorPicker.svelte';
 	import NewPasswordFields from './NewPasswordFields.svelte';
@@ -224,6 +226,7 @@
 					onblur={() => v.blur('email')}
 					problem={v.problem('email')}
 				/>
+				<Details class="-mt-2" summary={m.email_details()} items={emailUses()} />
 				<ColorPicker bind:value={color} {people} selfId="" label={m.users_field_color()} />
 				<div>
 					<span class="block text-caption font-semibold">{m.users_field_language()}</span>

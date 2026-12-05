@@ -51,6 +51,7 @@
 	import SetupLinkDialog from '#lib/components/settings/SetupLinkDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import Details from '#lib/components/ui/Details.svelte';
 	import EmptyState from '#lib/components/ui/EmptyState.svelte';
 	import Select from '#lib/components/ui/Select.svelte';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
@@ -818,7 +819,22 @@
 	confirmLabel={m.common_delete()}
 	destructive
 	onconfirm={remove}
-/>
+>
+	<Details
+		class="mt-3"
+		summary={m.users_delete_details()}
+		items={[
+			m.users_delete_details_recipes(),
+			m.users_delete_details_shared(),
+			m.users_delete_details_unshared(),
+			m.users_delete_details_kept(),
+			m.users_delete_details_own(),
+			m.users_delete_details_scans(),
+			m.users_delete_details_links(),
+			m.users_delete_details_access()
+		]}
+	/>
+</ConfirmDialog>
 <ConfirmDialog
 	bind:open={unlinkOpen}
 	title={m.users_identity_unlink_confirm_title({ name: provider ?? '' })}

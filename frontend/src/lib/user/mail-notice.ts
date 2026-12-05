@@ -1,4 +1,5 @@
 import type { MailWindow } from '#lib/api/auth.js';
+import { m } from '#lib/paraglide/messages.js';
 
 /**
  * What a dialog says before saving `typed` over `stored`: a confirmation mail
@@ -23,4 +24,18 @@ export function mailNotice(
  */
 export function mailWentOut(before: string | undefined, after: MailWindow | undefined): boolean {
 	return !!after && after.sentAt !== before;
+}
+
+/**
+ * The mail Rezepte sends to a person's address, for the "What it's used for"
+ * disclosure beside every field that sets one. Only what `service/internal/mail`
+ * actually sends: a new mail kind belongs here too.
+ */
+export function emailUses(): string[] {
+	return [
+		m.email_details_links(),
+		m.email_details_confirm(),
+		m.email_details_security(),
+		m.email_details_notifications()
+	];
 }
