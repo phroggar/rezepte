@@ -126,7 +126,7 @@ func scanReason(err error) string {
 }
 
 type scanForm struct {
-	Mode  string          `form:"mode" required:"false" doc:"photo sends the photos to the image model, text sends only text"`
+	Mode  string          `form:"mode" required:"false" enum:"photo,text" doc:"photo sends the photos to the image model, text sends only text"`
 	Text  string          `form:"text" required:"false" maxLength:"65536" doc:"The recognized text of every page, or the member's own text, at most 65,536 characters; required in text mode"`
 	Photo []huma.FormFile `form:"photo" required:"false" doc:"1 to 4 pages in order, JPEG, PNG or WebP, each at most 4 MiB; text mode only keeps them and takes none for text alone"`
 	// One per photo, in order, or none at all. Never empty: huma reads a
@@ -188,7 +188,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		OperationID: "start-recipe-scan", Method: http.MethodPost, Path: "/api/v1/recipe-drafts/scans",
 		Summary: "Read photographed recipe pages in the background", Tags: []string{"recipes"},
 		Description: "Starts a job that asks the owner's AI model to read the pages, or in text mode a text alone without pages, and answers its id at once. " +
-			"422 says `ai_off` without an AI model, else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
+			"422 says `ai_off` without an AI model for the mode (a photo scan needs the image model), else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
 		Security: auth.SessionSecurity, DefaultStatus: http.StatusAccepted,
 		MaxBodyBytes: maxScanBody, BodyReadTimeout: 60 * time.Second,
 		Middlewares: huma.Middlewares{image.LimitBody(api, "body.photo", maxScanBody)},
@@ -208,16 +208,18 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		if err != nil {
 			return nil, err
 		}
-		if _, ok := s.For(ModeText); !ok {
-			return nil, problem.Refuse(problem.AIOff, "no AI model is configured")
-		}
 		mode := Mode(f.Mode)
+		if mode != ModePhoto && mode != ModeText {
+			return nil, refused("body.mode", problem.NotOneOf, 0)
+		}
+		// A photo scan needs the image model; a text scan takes either.
 		m, ok := s.For(mode)
+		if !ok {
+			return nil, problem.Refuse(problem.AIOff, "no AI model is configured for this mode")
+		}
 		resolveLocal(m.BaseURL) // the job's model says local as its address does now
 		// The text's length is the schema's to check (maxLength).
 		switch {
-		case !ok || (mode != ModePhoto && mode != ModeText):
-			return nil, refused("body.mode", problem.NotOneOf, 0)
 		case mode == ModeText && strings.TrimSpace(f.Text) == "":
 			return nil, refused("body.text", problem.Required, 0)
 		case len(f.Photo) == 0 && mode == ModePhoto:
@@ -237,7 +239,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		for i, p := range f.Photo {
 			data, err := io.ReadAll(io.LimitReader(p, maxScanPhoto+1))
 			if err != nil {
-				return nil, huma.Error400BadRequest("read photo", err)
+				return nil, fmt.Errorf("read scan photo: %w", err)
 			}
 			if len(data) > maxScanPhoto {
 				return nil, huma.Error413RequestEntityTooLarge("a photo is larger than 4 MiB",

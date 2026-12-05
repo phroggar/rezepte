@@ -398,12 +398,13 @@ func TestScanRefusals(t *testing.T) {
 		status     int
 		reason     string
 	}{
-		"photo mode with only a text model": {"photo", "", [][]byte{pngPage}, 422, "not_one_of body.mode"},
+		"photo mode with only a text model": {"photo", "", [][]byte{pngPage}, 422, "ai_off "},
 		"five photos":                       {"text", "x", [][]byte{pngPage, pngPage, pngPage, pngPage, pngPage}, 422, "too_many body.photo"},
 		"empty text in text mode":           {"text", "", [][]byte{pngPage}, 422, "required body.text"},
 		"blank text in text mode":           {"text", " \n\t ", [][]byte{pngPage}, 422, "required body.text"},
 		"not an image":                      {"text", "x", [][]byte{[]byte("GIF89a not allowed")}, 422, "unsupported_type body.photo"},
-		"unknown mode":                      {"video", "x", [][]byte{pngPage}, 422, "not_one_of body.mode"},
+		"unknown mode":                      {"video", "x", [][]byte{pngPage}, 422, "not_one_of form.mode"},
+		"no mode":                           {"", "x", [][]byte{pngPage}, 422, "not_one_of body.mode"},
 		"text too long":                     {"text", strings.Repeat("ä", 65537), [][]byte{pngPage}, 422, "too_long form.text"},
 		"a 5 MiB photo":                     {"text", "x", [][]byte{big}, 413, "file_too_large body.photo"},
 	} {
