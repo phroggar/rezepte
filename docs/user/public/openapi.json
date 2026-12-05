@@ -2056,7 +2056,7 @@
             "type": "string"
           },
           "pageText": {
-            "description": "With no_recipe: the visible text of the page, whitespace folded, at most 20000 characters, for importing it as text instead",
+            "description": "With no_recipe: the visible text of the page, whitespace folded, at most 20000 characters, for an AI to write the recipe from",
             "type": "string"
           },
           "value": {

@@ -185,10 +185,10 @@
 	let failure = $state<DraftFailure | null>(null);
 	/**
 	 * Set when a page had no recipe: the text imported next keeps it as
-	 * source. `page` when that text is the page's own, as the service read
-	 * it, put into the field.
+	 * source. `text` is the page's own, as the service read it, for the AI;
+	 * `page` once it is in the field.
 	 */
-	let fallback = $state<{ url: string; host: string; page: boolean } | null>(null);
+	let fallback = $state<{ url: string; host: string; text: string; page: boolean } | null>(null);
 	let duplicate = $state<RecipeDraft | null>(null);
 	// A link or text the server refused by its schema (too long, say), on
 	// the field until the field changes.
@@ -504,15 +504,14 @@
 			} else {
 				failure = reason;
 				if (reason === 'no_recipe' && input.kind === 'link') {
-					// The service read the page: its text goes into the field,
-					// to trim or to send to the AI. A service that sends none
-					// leaves the field empty for a paste.
+					// The service read the page: its text waits for the AI
+					// (`placePageText`). The field empties for typing meanwhile.
 					const detail: Record<string, unknown> | undefined =
 						error instanceof ApiError ? error.body.errors?.[0] : undefined;
 					const text = typeof detail?.pageText === 'string' ? detail.pageText : '';
 					// Before the field changes: `input` follows it.
-					fallback = { url: input.url, host: input.host, page: !!text };
-					raw = text;
+					fallback = { url: input.url, host: input.host, text, page: false };
+					raw = '';
 				}
 			}
 		} finally {
@@ -520,9 +519,26 @@
 			if (reads.signal === signal) reading = false;
 		}
 		// A page's text starts at its top, under the line that says what it is.
-		if (fallback?.page && failure === 'no_recipe') await showFallback();
+		if (placePageText()) await showFallback();
 		else await focusField();
 	}
+
+	/**
+	 * A page's text goes into the field only for an AI to write the recipe
+	 * from: the plain reader cannot make one of a whole page. Also when the
+	 * models arrive after the answer, but never over what the member typed.
+	 */
+	function placePageText(): boolean {
+		if (!writer || failure !== 'no_recipe' || !fallback?.text || fallback.page || raw.trim())
+			return false;
+		raw = fallback.text;
+		fallback.page = true;
+		return true;
+	}
+
+	$effect(() => {
+		if (placePageText()) void showFallback();
+	});
 
 	/** A text that came with a link (`fallback`) keeps the link as its source. */
 	function keepSource(draft: RecipeDraft) {
@@ -592,11 +608,9 @@
 	const DURATION = $derived(prefersReducedMotion.current ? 0 : 180);
 	const failureText = $derived(
 		failure === 'no_recipe'
-			? fallback?.page
-				? (writer ? m.import_failed_no_recipe_page_ai : m.import_failed_no_recipe_page)({
-						host: fallback.host
-					})
-				: m.import_failed_no_recipe({ host: fallback?.host ?? '' })
+			? (fallback?.page ? m.import_failed_no_recipe_page_ai : m.import_failed_no_recipe)({
+					host: fallback?.host ?? ''
+				})
 			: failure === 'unreachable'
 				? m.import_failed_unreachable()
 				: failure
@@ -645,7 +659,7 @@
 		lead={collecting ? scanLead : m.import_lead()}
 		quietLead={collecting}
 		error={photo ? photoError : (scanBanner ?? failureText)}
-		notice={!photo && !scanBanner && failure === 'no_recipe' && !!fallback?.page}
+		notice={!photo && !scanBanner && failure === 'no_recipe'}
 		{rule}
 		problem={photo ? null : refused}
 		back={collecting ? { label: m.scan_back(), onclick: backToPicker } : undefined}

@@ -1283,14 +1283,11 @@ test('a watch answered 401 leaves for the sign-in and takes no job for failed', 
 	expect(seen.deletes).toBe(0);
 });
 
-test('a page without recipe data leaves its text in the field, the link as its source', async ({
-	page
-}) => {
-	only('desktop', 'mobile');
-	await stubAi(page, { text: null, image: null });
-	const pageText =
-		'Omas Apfelkuchen\nZutaten\n200 g Butter\n3 Eier\nZubereitung\n1. Alles verrühren.';
-	// The service's answer for a page it could read but found no recipe data on.
+const pageText =
+	'Omas Apfelkuchen\nZutaten\n200 g Butter\n3 Eier\nZubereitung\n1. Alles verrühren.';
+
+/** The service's answer for a page it could read but found no recipe data on. */
+async function noRecipeData(page: Page) {
 	await page.route('**/api/v1/recipe-drafts', (route) =>
 		route.fulfill({
 			status: 422,
@@ -1299,16 +1296,65 @@ test('a page without recipe data leaves its text in the field, the link as its s
 		})
 	);
 	await openImport(page);
-	const d = dialog(page);
 	await field(page).fill('https://example.com/apfelkuchen');
-	await d.getByRole('button', { name: 'Import', exact: true }).click();
-	await expect(d.getByRole('alert')).toHaveText(/Here is the page.s text instead: trim it/);
+	await dialog(page).getByRole('button', { name: 'Import', exact: true }).click();
+}
+
+test('a page without recipe data leaves its text for the AI, the link as its source', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: null });
+	await noRecipeData(page);
+	const d = dialog(page);
+	await expect(d.getByRole('alert')).toHaveText(
+		/Here is the page.s text: the AI writes the recipe/
+	);
 	// Nothing failed for good: the notice is calm, not the red of an error.
 	await expect(d.getByRole('alert')).toHaveClass(/\bbg-accent\b/);
 	await expect(field(page)).toHaveValue(pageText);
 	await expect(d.getByText('example.com', { exact: true })).toBeVisible();
-	// Imported as text, the recipe keeps the link.
+});
+
+test('the page text reaches the field when the AI models answer after the page', async ({
+	page
+}) => {
+	only('desktop');
+	const held: Route[] = [];
+	await page.route('**/api/v1/settings', (route) => void held.push(route));
+	await noRecipeData(page);
+	const d = dialog(page);
+	await expect(d.getByRole('alert')).toHaveText(/no recipe data to import/);
+	await expect(field(page)).toHaveValue('');
+	await expect.poll(() => held.length).toBeGreaterThan(0);
+	for (const route of held.splice(0)) {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			json: { ...(await response.json()), ai: { text: qwen, image: null } }
+		});
+	}
+	await expect(field(page)).toHaveValue(pageText);
+	await expect(d.getByRole('alert')).toHaveText(
+		/Here is the page.s text: the AI writes the recipe/
+	);
+});
+
+test('a page without recipe data and no AI empties the field for typing', async ({ page }) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: null, image: null });
+	await noRecipeData(page);
+	const d = dialog(page);
+	await expect(d.getByRole('alert')).toHaveText(
+		/no recipe data to import\. Type the recipe in here/
+	);
+	await expect(d.getByRole('alert')).toHaveClass(/\bbg-accent\b/);
+	// The plain reader makes no recipe of a whole page: nothing is prefilled.
+	await expect(field(page)).toHaveValue('');
+	await expect(d.getByText('example.com', { exact: true })).toBeVisible();
+	// Typed by hand, the recipe keeps the link.
 	await page.unroute('**/api/v1/recipe-drafts');
+	await field(page).fill(pageText);
 	await d.getByRole('button', { name: 'Import', exact: true }).click();
 	await expect(page).toHaveURL(/\/recipes\/new$/);
 	await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(

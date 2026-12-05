@@ -235,7 +235,7 @@ type ErrorDetail struct {
 	Message  string   `json:"message,omitempty" doc:"The refusal in English, for a person reading a log; it may change, so never branch on it"`
 	Location string   `json:"location,omitempty" doc:"Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'"`
 	Value    any      `json:"value,omitempty" doc:"The value at the given location"`
-	PageText string   `json:"pageText,omitempty" doc:"With no_recipe: the visible text of the page, whitespace folded, at most 20000 characters, for importing it as text instead"`
+	PageText string   `json:"pageText,omitempty" doc:"With no_recipe: the visible text of the page, whitespace folded, at most 20000 characters, for an AI to write the recipe from"`
 }
 
 func (d *ErrorDetail) Error() string { return d.Message }
