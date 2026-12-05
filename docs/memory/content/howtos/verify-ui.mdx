@@ -52,6 +52,7 @@ description: End-to-end tests and screenshots, no browser extensions
     - A test that does too much for the 30s a test gets: the step-time test that accepted, dismissed, rendered and then marked a time by hand took 5s on a laptop and ran out on CI's phone WebKit with every step on time. Its frames were not slow (no effect switched off changed them); it was split in two at the scenario boundary rather than given a longer timeout.
     - A wall-clock budget on the app's answer: `toBeChecked({ timeout: 150 })` measured the machine. To prove a click lands during an animation, stretch the animation in the test (`page.addStyleTag`) and wait as long as usual.
     - Two Playwright calls that must fall inside one short window, such as closing a dialog and reopening it during its 200 ms fade: run both inside the page, a frame apart (`import.test.ts`).
+    - A shortcut pressed while a dialog that just closed is still fading out, which swallows it: wait for the dialog to be gone first (`import.test.ts`).
     - A tap before the page has the content it acts on: the search field scrolls to the top once on focus, and before the cards are in the page is too short to scroll.
 
     Fonts are not one of them: the app ships Karla and Literata, so the Playwright image's fonts (its `sans-serif` is WenQuanYi Zen Hei) against the runner's DejaVu change nothing.

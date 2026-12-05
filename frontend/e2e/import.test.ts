@@ -155,6 +155,8 @@ for (const where of ['another recipe', 'the new-recipe page'] as const) {
 		await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
 		await discard(page).getByRole('button', { name: 'Discard' }).click();
 		await expect(page).not.toHaveURL(url);
+		// The discard dialog still fading out swallows the shortcut.
+		await expect(discard(page)).toHaveCount(0);
 		await page.keyboard.press('Control+k');
 		await page
 			.getByRole('dialog', { name: 'Command palette' })
