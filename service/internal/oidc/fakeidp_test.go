@@ -7,27 +7,43 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// fakeIdP is the smallest OIDC provider the flow needs: discovery, JWKS and a
+// fakeIdP is the smallest OIDC provider the flow needs: discovery, JWKS, a
 // token endpoint that answers with an ID token for whatever subject the test
-// put behind the code. It signs RS256 with a key made per test.
+// put behind the code, and a userinfo endpoint for the access token it
+// issued. It signs RS256 with a key made per test.
 type fakeIdP struct {
 	*httptest.Server
 	key      *rsa.PrivateKey
 	clientID string
 	mu       sync.Mutex
-	codes    map[string]grant // code -> what the provider approved
-	// tamper lets a test change the token after the claims are set.
+	codes    map[string]grant    // code -> what the provider approved
+	tokens   map[string]idClaims // access token -> whose claims userinfo answers
+	// tamper lets a test change the token, and the userinfo answer, after
+	// the claims are set.
 	tamper func(claims map[string]any) map[string]any
 	signer *rsa.PrivateKey // nil: key
+	// noUserinfo leaves userinfo_endpoint out of discovery. Set it before the
+	// first flow: Login caches discovery.
+	noUserinfo bool
+	// bareIDToken leaves the person claims out of the ID token.
+	bareIDToken bool
+	// userinfoSub, when set, is the sub userinfo answers instead of the token's.
+	userinfoSub string
+	// userinfoDown makes userinfo answer 500 with a body.
+	userinfoDown bool
+	// userinfoHits counts userinfo requests (under mu).
+	userinfoHits int
 }
 
 // grant is what approve hands out a code for: the claims to issue, and the
@@ -42,10 +58,23 @@ type grant struct {
 const callbackURL = publicURL + "/api/v1/auth/oidc/callback"
 
 type idClaims struct {
-	Subject, Email string
-	EmailVerified  bool
-	Nonce          string
+	Subject, Email          string
+	EmailVerified           bool
+	Name, PreferredUsername string
+	Nonce                   string
 }
+
+// person is what the fake provider tells about c, in ID token and
+// userinfo alike.
+func (c idClaims) person() map[string]any {
+	return map[string]any{
+		"sub": c.Subject, "email": c.Email, "email_verified": c.EmailVerified,
+		"name": c.Name, "preferred_username": c.PreferredUsername,
+	}
+}
+
+// userinfoSecret is in every userinfo error body; it must never reach a log.
+const userinfoSecret = "userinfo-body-secret"
 
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
@@ -53,16 +82,44 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeIdP{key: key, clientID: "rezepte", codes: map[string]grant{}}
+	f := &fakeIdP{key: key, clientID: "rezepte", codes: map[string]grant{}, tokens: map[string]idClaims{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		doc := map[string]any{
 			"issuer":                                f.URL,
 			"authorization_endpoint":                f.URL + "/authorize",
 			"token_endpoint":                        f.URL + "/token",
 			"jwks_uri":                              f.URL + "/jwks",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
-		})
+		}
+		if !f.noUserinfo {
+			doc["userinfo_endpoint"] = f.URL + "/userinfo"
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	})
+	mux.HandleFunc("GET /userinfo", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.userinfoHits++
+		c, ok := f.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+		down, sub := f.userinfoDown, f.userinfoSub
+		f.mu.Unlock()
+		if down {
+			http.Error(w, userinfoSecret, http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.Error(w, "invalid_token", http.StatusUnauthorized)
+			return
+		}
+		body := c.person()
+		if sub != "" {
+			body["sub"] = sub
+		}
+		if f.tamper != nil {
+			body = f.tamper(body)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(body)
 	})
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
@@ -84,17 +141,24 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			return
 		}
 		c := g.claims
-		claims := map[string]any{
-			"iss": f.URL, "aud": f.clientID, "sub": c.Subject, "nonce": c.Nonce,
-			"email": c.Email, "email_verified": c.EmailVerified,
-			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(),
+		claims := map[string]any{"sub": c.Subject}
+		if !f.bareIDToken {
+			claims = c.person()
 		}
+		maps.Copy(claims, map[string]any{
+			"iss": f.URL, "aud": f.clientID, "nonce": c.Nonce,
+			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(),
+		})
 		if f.tamper != nil {
 			claims = f.tamper(claims)
 		}
+		at := rand.Text()
+		f.mu.Lock()
+		f.tokens[at] = c
+		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "at", "token_type": "Bearer", "expires_in": 60,
+			"access_token": at, "token_type": "Bearer", "expires_in": 60,
 			"id_token": f.sign(t, claims),
 		})
 	})

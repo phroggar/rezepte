@@ -101,7 +101,7 @@ func TestIdentitiesKeyedByConfiguredIssuer(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	l.setup(rec, httptest.NewRequest(http.MethodGet, "/", nil), flow{Intent: intentSetup, Issuer: issuer, Setup: auth.SetupLinkHash(link.Token)}, token("sub-anna"), claims{})
+	l.setup(rec, httptest.NewRequest(http.MethodGet, "/", nil), flow{Intent: intentSetup, Issuer: issuer, Setup: auth.SetupLinkHash(link.Token)}, token("sub-anna"), person{})
 	if location(rec) != "/" {
 		t.Fatalf("setup ended at %q", location(rec))
 	}
@@ -113,7 +113,7 @@ func TestIdentitiesKeyedByConfiguredIssuer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sess.Token})
 	rec = httptest.NewRecorder()
-	l.link(rec, req, flow{Intent: intentLink, Issuer: issuer, UserID: sam.ID}, token("sub-sam"), claims{})
+	l.link(rec, req, flow{Intent: intentLink, Issuer: issuer, UserID: sam.ID}, token("sub-sam"), person{})
 	if location(rec) != "/settings?oidc=linked" {
 		t.Fatalf("link ended at %q", location(rec))
 	}

@@ -123,13 +123,19 @@ func (l *Login) discover(ctx context.Context, issuer string) (*gooidc.Provider, 
 	return p, nil
 }
 
+// oauth asks for profile (name, preferred_username) only when a sign-in may
+// create an account: nothing else reads them.
 func oauth(cfg Config, p *gooidc.Provider) *oauth2.Config {
+	scopes := []string{gooidc.ScopeOpenID, "email"}
+	if cfg.CreateAccounts {
+		scopes = append(scopes, "profile")
+	}
 	return &oauth2.Config{
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
 		Endpoint:     p.Endpoint(),
 		RedirectURL:  cfg.PublicURL + "/api/v1/auth/oidc/callback",
-		Scopes:       []string{gooidc.ScopeOpenID, "email"},
+		Scopes:       scopes,
 	}
 }
 
@@ -202,31 +208,6 @@ func (l *Login) start(cfg Config, w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, authURL)
 }
 
-// claims are the ID token claims Rezepte reads besides iss and sub.
-type claims struct {
-	Email         string   `json:"email"`
-	EmailVerified verified `json:"email_verified"`
-}
-
-// verified reads email_verified leniently: JSON true or the string "true" in
-// any case (some providers send a string) mean verified; anything else -
-// false, "false", a number, an object - means unverified, never an error.
-type verified bool
-
-func (v *verified) UnmarshalJSON(b []byte) error {
-	var x any
-	_ = json.Unmarshal(b, &x)
-	switch x := x.(type) {
-	case bool:
-		*v = verified(x)
-	case string:
-		*v = verified(strings.EqualFold(x, "true"))
-	default:
-		*v = false
-	}
-	return nil
-}
-
 func (l *Login) callback(cfg Config, w http.ResponseWriter, r *http.Request) {
 	// Whatever happens next, this flow is over: its cookie goes first.
 	gone := l.flowCookie("", -1)
@@ -277,21 +258,23 @@ func (l *Login) callback(cfg Config, w http.ResponseWriter, r *http.Request) {
 		l.fail(w, r, f.Intent, "nonce mismatch", nil)
 		return
 	}
-	// The email claims only fill an empty profile; claims that do not
-	// decode leave it empty rather than fail a verified sign-in.
-	var cl claims
-	if err := idt.Claims(&cl); err != nil {
-		l.logger.Info("oidc: email claims unreadable", "intent", f.Intent, "err", err)
-		cl = claims{}
-	}
 	// Only from here on is anything written: the ID token is verified.
-	switch f.Intent {
-	case intentLogin:
+	if f.Intent == intentLogin {
 		l.login(w, r, f, idt)
+		return
+	}
+	// Person data only fills an empty profile here, so a provider that
+	// cannot tell it never fails a verified link or setup.
+	per, err := l.fetchPerson(ctx, p, tok, idt)
+	if err != nil {
+		l.logger.Warn("oidc: person data unavailable", "intent", f.Intent, "err", err)
+		per = person{}
+	}
+	switch f.Intent {
 	case intentLink:
-		l.link(w, r, f, idt, cl)
+		l.link(w, r, f, idt, per)
 	case intentSetup:
-		l.setup(w, r, f, idt, cl)
+		l.setup(w, r, f, idt, per)
 	}
 }
 
@@ -313,7 +296,7 @@ func (l *Login) login(w http.ResponseWriter, r *http.Request, f flow, idt *gooid
 	redirect(w, r, safeNext(f.Next))
 }
 
-func (l *Login) link(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken, cl claims) {
+func (l *Login) link(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken, per person) {
 	ctx := r.Context()
 	// The account that started the flow must still be the one signed in.
 	c, err := r.Cookie(auth.CookieName)
@@ -347,15 +330,16 @@ func (l *Login) link(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc
 	if added {
 		l.sessions.IdentityLinked(ctx, v.User, mail.IdentityProfile, "")
 	}
-	if err := l.users.SetEmailIfEmpty(ctx, f.UserID, cl.Email, bool(cl.EmailVerified)); err != nil {
+	if err := l.users.SetEmailIfEmpty(ctx, f.UserID, per.Email, bool(per.EmailVerified)); err != nil {
 		l.logger.Warn("oidc: link, store email failed", "user", f.UserID, "err", err)
 	}
+	l.logger.Info("oidc: identity linked", "user", f.UserID, "intent", f.Intent, "source", per.source, "email", emailOutcome(per, v.User.Email != ""))
 	redirect(w, r, "/settings?oidc=linked")
 }
 
 // PeekSetupLinkByHash refuses a reset link, so this flow only ever finishes a
 // setup link.
-func (l *Login) setup(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken, cl claims) {
+func (l *Login) setup(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken, per person) {
 	ctx := r.Context()
 	u, err := l.sessions.PeekSetupLinkByHash(ctx, f.Setup)
 	if err != nil {
@@ -376,9 +360,10 @@ func (l *Login) setup(w http.ResponseWriter, r *http.Request, f flow, idt *gooid
 		l.fail(w, r, f.Intent, "setup link used meanwhile", err)
 		return
 	}
-	if err := l.users.SetEmailIfEmpty(ctx, u.ID, cl.Email, bool(cl.EmailVerified)); err != nil {
+	if err := l.users.SetEmailIfEmpty(ctx, u.ID, per.Email, bool(per.EmailVerified)); err != nil {
 		l.logger.Warn("oidc: setup, store email failed", "user", u.ID, "err", err)
 	}
+	l.logger.Info("oidc: identity linked", "user", u.ID, "intent", f.Intent, "source", per.source, "email", emailOutcome(per, u.Email != ""))
 	if err := l.sessions.DeleteUserSessionsExcept(ctx, u.ID, ""); err != nil {
 		l.fail(w, r, f.Intent, "end earlier sessions", err)
 		return

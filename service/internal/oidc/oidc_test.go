@@ -1,6 +1,7 @@
 package oidc_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -47,15 +48,62 @@ type env struct {
 	conn      *sql.DB
 }
 
-// newEnv runs against a fresh fake provider.
-func newEnv(t *testing.T) *env {
+// newEnv runs against a fresh fake provider; mods change the environment's
+// configuration before the server starts.
+func newEnv(t *testing.T, mods ...func(*oidc.Config)) *env {
 	t.Helper()
 	idp := newFakeIdP(t)
-	e := newServer(t, &oidc.Config{
+	cfg := oidc.Config{
 		PublicURL: publicURL, Issuer: idp.URL, ClientID: idp.clientID, ClientSecret: "secret", Name: "Test IdP",
-	})
+	}
+	for _, m := range mods {
+		m(&cfg)
+	}
+	e := newServer(t, &cfg)
 	e.idp = idp
 	return e
+}
+
+// captureLogs points slog.Default at a JSON handler on the returned buffer
+// until the test ends. Login takes its logger from slog.Default in New, so
+// call it before newEnv.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+// logLine returns the first record with msg in buf, nil when there is none.
+func logLine(t *testing.T, buf *bytes.Buffer, msg string) map[string]any {
+	t.Helper()
+	for line := range strings.Lines(buf.String()) {
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if rec["msg"] == msg {
+			return rec
+		}
+	}
+	return nil
+}
+
+// wantLog fails unless buf has a record msg whose attributes include want.
+func wantLog(t *testing.T, buf *bytes.Buffer, msg string, want map[string]any) map[string]any {
+	t.Helper()
+	rec := logLine(t, buf, msg)
+	if rec == nil {
+		t.Fatalf("no log %q in:\n%s", msg, buf)
+	}
+	for k, v := range want {
+		if rec[k] != v {
+			t.Errorf("log %q: %s = %v, want %v", msg, k, rec[k], v)
+		}
+	}
+	return rec
 }
 
 // newServer builds the server; cfg is what REZEPTE_OIDC_* would pin, and nil
