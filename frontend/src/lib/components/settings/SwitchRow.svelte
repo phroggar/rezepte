@@ -16,12 +16,14 @@
 		onchange: (checked: boolean) => void;
 		class?: ClassValue;
 	} = $props();
+
+	const hintId = $props.id();
 </script>
 
 <div class={['flex items-start justify-between gap-4', className]}>
 	<div class="min-w-0">
 		<p class="text-body font-semibold">{title}</p>
-		<p class="mt-1 max-w-[60ch] text-caption text-text-muted">{hint}</p>
+		<p id={hintId} class="mt-1 max-w-[60ch] text-caption text-text-muted">{hint}</p>
 	</div>
-	<Switch {checked} label={title} {onchange} />
+	<Switch {checked} label={title} describedby={hintId} {onchange} />
 </div>

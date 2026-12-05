@@ -55,3 +55,12 @@ export function secretRequired(
 		(next.issuer !== s.issuer || next.clientId !== s.clientId)
 	);
 }
+
+/**
+ * Whether an edit of the issuer field just moved it away from the stored
+ * issuer: true only on the step from equal to different, so the dialog
+ * resets what was allowed for the old provider once per departure.
+ */
+export function issuerLeft(stored: string, prev: string, next: string): boolean {
+	return prev.trim() === stored && next.trim() !== stored;
+}

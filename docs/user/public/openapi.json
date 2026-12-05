@@ -6253,6 +6253,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "allowUnverifiedEmail": {
+            "description": "Accept an unverified email; needs createAccounts, omitted means off",
+            "type": "boolean"
+          },
           "clientId": {
             "minLength": 1,
             "type": "string"
@@ -6260,6 +6264,10 @@
           "clientSecret": {
             "description": "Omitted keeps the stored secret, empty removes it",
             "type": "string"
+          },
+          "createAccounts": {
+            "description": "A first sign-in creates an account; omitted means off",
+            "type": "boolean"
           },
           "issuer": {
             "minLength": 1,
@@ -6287,6 +6295,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "allowUnverifiedEmail": {
+            "description": "Accept an email address the provider has not verified; only with createAccounts",
+            "type": "boolean"
+          },
           "clientId": {
             "type": "string"
           },
@@ -6299,6 +6311,10 @@
             "description": "Of those, the accounts without a password, who lose their way in when the issuer changes or sign-in is turned off",
             "format": "int64",
             "type": "integer"
+          },
+          "createAccounts": {
+            "description": "A first sign-in through the provider creates an account",
+            "type": "boolean"
           },
           "issuer": {
             "type": "string"
@@ -6337,6 +6353,8 @@
           "redirectUri",
           "publicUrlMissing",
           "connected",
+          "createAccounts",
+          "allowUnverifiedEmail",
           "connectedWithoutPassword"
         ],
         "type": "object"

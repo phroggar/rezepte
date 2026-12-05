@@ -38,6 +38,10 @@ export type SignInSettings = {
 	/** Accounts connected at the issuer in force, and of those the ones without a password. */
 	connected: number;
 	connectedWithoutPassword: number;
+	/** A first sign-in through the provider creates a member account. */
+	createAccounts: boolean;
+	/** Also when the provider has not verified the email; only with createAccounts. */
+	allowUnverifiedEmail: boolean;
 };
 
 /** What the edit dialog sends; an omitted clientSecret keeps the stored one, "" removes it. */
@@ -46,6 +50,9 @@ export type SignInConfig = {
 	clientId: string;
 	clientSecret?: string;
 	name: string;
+	/** Omitted means off. */
+	createAccounts?: boolean;
+	allowUnverifiedEmail?: boolean;
 };
 
 export function getSignInSettings(): Promise<SignInSettings> {

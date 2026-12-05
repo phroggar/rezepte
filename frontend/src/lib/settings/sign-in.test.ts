@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SignInSettings } from '#lib/api/oidc.js';
-import { connectedWarning, secretRequired, turnOffWarning } from './sign-in';
+import { connectedWarning, issuerLeft, secretRequired, turnOffWarning } from './sign-in';
 
 const base: SignInSettings = {
 	source: 'settings',
@@ -11,7 +11,9 @@ const base: SignInSettings = {
 	redirectUri: 'https://rezepte.example.org/api/v1/auth/oidc/callback',
 	publicUrlMissing: false,
 	connected: 0,
-	connectedWithoutPassword: 0
+	connectedWithoutPassword: 0,
+	createAccounts: false,
+	allowUnverifiedEmail: false
 };
 
 describe('connectedWarning', () => {
@@ -54,4 +56,16 @@ describe('secretRequired', () => {
 		expect(secretRequired(base, { ...other, removeSecret: true })).toBe(false);
 		expect(secretRequired({ ...base, secretSet: false }, other)).toBe(false);
 	});
+});
+
+describe('issuerLeft', () => {
+	const stored = 'https://auth.example.org';
+	it('is true on the step from equal to different', () =>
+		expect(issuerLeft(stored, stored, `${stored}x`)).toBe(true));
+	it('is false while it stays different', () =>
+		expect(issuerLeft(stored, `${stored}x`, `${stored}xy`)).toBe(false));
+	it('is false on the way back to equal', () =>
+		expect(issuerLeft(stored, `${stored}x`, stored)).toBe(false));
+	it('is false while it stays equal, surrounding spaces included', () =>
+		expect(issuerLeft(stored, stored, ` ${stored} `)).toBe(false));
 });
