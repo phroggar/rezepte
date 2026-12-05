@@ -367,6 +367,12 @@ test('from md a week step is a week, near the end of the loaded days too', async
 	await loginFresh(page);
 	const id = await openOwn(page);
 	await plan(page, { day: '2026-12-08', title: 'Pizza bestellen' });
+	// Slow loads, as on a busy server: the days arrive while a step is still
+	// scrolling, whose last frames must not carry the strip past them.
+	await page.route(`**/api/v1/meal-plans/${id}*`, async (route) => {
+		await new Promise((done) => setTimeout(done, 400));
+		await route.continue();
+	});
 	await page.reload();
 	const next = page.getByRole('button', { name: 'One day ahead' });
 	for (const from of ['2026-11-24', '2026-12-01', '2026-12-08']) {

@@ -51,6 +51,13 @@
 	let aiming = $state<number>();
 	/** A day asked for before a load brings it. */
 	let wanted: string | undefined;
+	/**
+	 * Where a load put the strip while a step was on its way: setting the
+	 * scroll does not stop a smooth scroll in flight (not even with
+	 * `behavior: 'instant'`), so its last frames can carry the strip on a
+	 * day; the rest puts it back.
+	 */
+	let landing: number | undefined;
 	let resting: ReturnType<typeof setTimeout> | undefined;
 
 	const last = () => Math.max(0, days.length - count);
@@ -81,6 +88,7 @@
 		if (Math.abs(scroller.scrollLeft - to * step()) < 1) return;
 		// A rest timed before the step would end it before it moves.
 		clearTimeout(resting);
+		landing = undefined;
 		aiming = to;
 		scroller.scrollTo({
 			left: to * step(),
@@ -94,11 +102,12 @@
 		else wanted = day;
 	}
 	export const scrollByDays = (by: number) => scrollToIndex((aiming ?? Math.round(position)) + by);
-	/** The day the strip is on its way to, else the first in view. */
-	export const aimed = () => days[aiming ?? Math.round(position)];
+	/** The day asked for, else the one the strip is on its way to, else the first in view. */
+	export const aimed = () => wanted ?? days[aiming ?? Math.round(position)];
 	/** Follows a pointer elsewhere (the timeline's lens) to day `day` at the left edge: no snap, no smoothing. */
 	export function seekDay(day: number) {
 		held = true;
+		landing = undefined;
 		const at = day - dayNumber(days[0]);
 		if (scroller) scroller.scrollLeft = Math.max(0, Math.min(last(), at)) * step();
 	}
@@ -114,6 +123,11 @@
 	// range), but not under a dragged card: a load would swap the columns,
 	// the drag's zones among them; the drop's own rest tells it.
 	function settle() {
+		if (landing !== undefined && scroller && Math.abs(position - landing) > 0.01) {
+			scroller.scrollLeft = landing * step();
+			measure();
+		}
+		landing = undefined;
 		aiming = undefined;
 		if (releasing) {
 			releasing = false;
@@ -145,10 +159,13 @@
 			const at = next.indexOf(lead);
 			if (scroller && at >= 0) scroller.scrollLeft = at * step();
 			measure();
-			if (wanted) {
-				wanted = undefined;
-				settle();
-			}
+			const asked = wanted;
+			wanted = undefined;
+			if (at >= 0 && (asked || aiming !== undefined)) {
+				aiming = landing = clamp(at);
+				clearTimeout(resting);
+				resting = setTimeout(settle, 140);
+			} else if (asked) settle();
 		});
 	});
 	$effect(() => {
