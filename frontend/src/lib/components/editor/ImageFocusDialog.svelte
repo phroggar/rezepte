@@ -757,7 +757,7 @@
 		<!-- Cancel takes what its word needs and Save the rest: "Save 3 photos"
 		     stays on one line at 320px. -->
 		<div class="flex gap-3 border-t border-border px-5 pt-3.5 pb-5">
-			<Button variant="ghost" class="shrink-0" disabled={busy} onclick={() => (open = false)}
+			<Button variant="cancel" class="shrink-0" disabled={busy} onclick={() => (open = false)}
 				>{m.common_cancel()}</Button
 			>
 			<SaveButton
@@ -828,7 +828,7 @@
 				</span>
 			{/if}
 			<DialogActions class="shrink-0 {one ? 'ml-auto' : ''}">
-				<Button variant="ghost" disabled={busy} onclick={() => (open = false)}
+				<Button variant="cancel" disabled={busy} onclick={() => (open = false)}
 					>{m.common_cancel()}</Button
 				>
 				<SaveButton status={saving.status} label={saveLabel} onclick={save} />

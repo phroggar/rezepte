@@ -55,7 +55,7 @@
 		>{m.switch_remove_body()}</Dialog.Description
 	>
 	<DialogActions class="mt-6">
-		<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+		<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 		<Button variant="destructive" onclick={confirm}>{m.switch_remove_confirm()}</Button>
 	</DialogActions>
 {/snippet}

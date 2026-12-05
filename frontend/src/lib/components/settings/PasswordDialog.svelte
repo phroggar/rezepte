@@ -134,7 +134,7 @@
 {#snippet footer()}
 	<!-- The dialog's title already names the password, and a longer label
 	     would wrap beside the cancel button on a phone. -->
-	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<SaveButton type="submit" status={saving.status} />
 {/snippet}
 

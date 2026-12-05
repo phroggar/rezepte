@@ -148,7 +148,7 @@
 						}}
 					/>
 					<div class="flex justify-end gap-2">
-						<Button variant="ghost" size="sm" onclick={stopRename}>{m.common_cancel()}</Button>
+						<Button variant="cancel" size="sm" onclick={stopRename}>{m.common_cancel()}</Button>
 						<SaveButton type="submit" size="sm" status={saving.status} />
 					</div>
 				</form>

@@ -145,7 +145,7 @@
 {/snippet}
 
 {#snippet renameFooter()}
-	<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
 	<SaveButton type="submit" status={saving.status} disabled={!draft.trim()} />
 {/snippet}
 

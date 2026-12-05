@@ -221,7 +221,7 @@
 
 {#snippet footer()}
 	{#if feed.kind === 'none'}
-		<Button variant="secondary" class="grow md:grow-0" onclick={() => (open = false)}
+		<Button variant="cancel" class="grow md:grow-0" onclick={() => (open = false)}
 			>{m.common_cancel()}</Button
 		>
 		<Button

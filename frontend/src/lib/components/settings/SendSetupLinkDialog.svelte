@@ -122,7 +122,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+	<Button variant="cancel" disabled={busy} onclick={() => (open = false)}>
 		{m.common_cancel()}
 	</Button>
 	<Button type="submit" {busy} disabled={mode === 'mail' && !address.trim()}>

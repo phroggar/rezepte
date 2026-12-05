@@ -202,7 +202,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<SaveButton onclick={confirm} {status} disabled={!natural} />
 {/snippet}
 

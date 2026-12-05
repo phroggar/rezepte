@@ -46,7 +46,7 @@
 	data-testid="save-actions"
 >
 	<SaveButton {status} onclick={onsave} class="w-full" />
-	<Button variant="ghost" disabled={status !== 'idle'} onclick={oncancel} class="w-full">
+	<Button variant="cancel" disabled={status !== 'idle'} onclick={oncancel} class="w-full">
 		{m.common_cancel()}
 	</Button>
 	{#if dirty}

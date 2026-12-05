@@ -140,7 +140,7 @@
 {#snippet footer()}
 	<!-- The sheet closes by its handle or a swipe; the dialog needs its Cancel. -->
 	{#if !short}
-		<Button variant="secondary" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+		<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	{/if}
 	<Button class="grow md:grow-0" onclick={create}>
 		<Download class="size-4" aria-hidden="true" />

@@ -143,7 +143,7 @@
 			     already, and the sweep takes those. While a save runs it waits. -->
 			<DiaryPhotos bind:photos {busy} {title} />
 			<div class="ml-auto flex gap-2">
-				<Button variant="ghost" disabled={busy} onclick={stopEdit}>{m.common_cancel()}</Button>
+				<Button variant="cancel" disabled={busy} onclick={stopEdit}>{m.common_cancel()}</Button>
 				<SaveButton
 					type="submit"
 					status={saving.status}

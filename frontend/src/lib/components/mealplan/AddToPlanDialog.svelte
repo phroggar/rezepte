@@ -628,7 +628,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="secondary" class="px-3 md:px-5" onclick={() => (open = false)}
+	<Button variant="cancel" class="px-3 md:px-5" onclick={() => (open = false)}
 		>{m.common_cancel()}</Button
 	>
 	<Button

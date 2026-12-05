@@ -67,7 +67,7 @@
 	<div class="flex w-full flex-wrap gap-2 md:ml-auto md:w-auto">
 		<!-- Named with the invitation, so two cards' buttons tell apart. -->
 		<Button
-			variant="ghost"
+			variant="cancel"
 			disabled={busy}
 			label={m.lists_invite_decline_named({ title })}
 			onclick={() => answer(false)}

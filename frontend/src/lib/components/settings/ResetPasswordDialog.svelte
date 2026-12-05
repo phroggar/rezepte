@@ -96,7 +96,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<Button type="submit" busy={saving}>{m.users_reset_submit()}</Button>
 {/snippet}
 

@@ -333,7 +333,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<Button type="submit" busy={saving} aria-describedby={mails ? 'new-user-notice' : undefined}>
 		{!mails
 			? m.users_create_submit()

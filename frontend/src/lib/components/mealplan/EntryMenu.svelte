@@ -156,7 +156,7 @@
 {/snippet}
 
 {#snippet servingsFooter()}
-	<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
+	<Button variant="cancel" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
 	<SaveButton onclick={save} status={saving.status} />
 {/snippet}
 

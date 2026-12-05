@@ -260,7 +260,7 @@
      spans the sheet. -->
 {#snippet buttons()}
 	<div class="flex justify-end gap-2 {sheet ? '' : 'mt-4'}">
-		<Button variant="ghost" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
+		<Button variant="cancel" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
 		{#if submitLabel && ai?.model}
 			<!-- The AI's rainbow glow around the one submit, as on the capsule and
 			     the other AI actions; its 2px rim lies outside the button, so on or

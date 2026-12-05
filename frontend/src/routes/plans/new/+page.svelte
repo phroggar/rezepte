@@ -151,7 +151,7 @@
 			</div>
 			<div class="col-start-2 row-start-1 flex items-center gap-2 md:mb-1">
 				<Button
-					variant="secondary"
+					variant="cancel"
 					href={resolve('/plans')}
 					onclick={leaveOnClick(resolve('/plans'))}
 					class="max-md:hidden"

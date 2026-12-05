@@ -209,7 +209,7 @@
 					</p>
 					<!-- On a phone the two stack full width, Remove on top. -->
 					<div class="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
-						<Button variant="ghost" class="max-md:w-full" onclick={cancelRemove}
+						<Button variant="cancel" class="max-md:w-full" onclick={cancelRemove}
 							>{m.common_cancel()}</Button
 						>
 						<Button variant="destructive" class="max-md:w-full" onclick={() => void remove()}

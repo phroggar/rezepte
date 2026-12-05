@@ -39,7 +39,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="ghost" onclick={() => (open = false)}>{cancelLabel}</Button>
+	<Button variant="cancel" onclick={() => (open = false)}>{cancelLabel}</Button>
 	<Button variant={destructive ? 'destructive' : 'primary'} onclick={confirm}>
 		{confirmLabel}
 	</Button>

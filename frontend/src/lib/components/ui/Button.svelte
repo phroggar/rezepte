@@ -9,6 +9,7 @@
 		| 'secondary'
 		| 'accent'
 		| 'ghost'
+		| 'cancel'
 		| 'quiet'
 		| 'destructive'
 		| 'destructive-quiet'
@@ -63,6 +64,9 @@
 		secondary: 'border border-border bg-surface text-text',
 		accent: 'bg-accent text-accent-foreground',
 		ghost: 'bg-transparent text-text-muted hover:bg-surface',
+		// Every cancel or back beside a primary action: the pill's own size in
+		// a faint text tint, outlined so it holds on the page and the dialog.
+		cancel: 'border border-handle bg-text/6 text-text/70',
 		// The one control at a settings row's end: a pill on the paper, no border.
 		quiet: 'bg-background text-text',
 		destructive: 'bg-destructive text-destructive-foreground',

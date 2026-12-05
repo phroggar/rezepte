@@ -566,7 +566,7 @@
 			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 	{:else if run.phase === 'writing'}
-		<Button variant="ghost" onclick={cancel} class={compact ? 'h-12 shrink-0 px-3' : 'shrink-0'}
+		<Button variant="cancel" onclick={cancel} class={compact ? 'h-12 shrink-0 px-3' : 'shrink-0'}
 			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 		<Button variant="secondary" onclick={leave} class={size}
@@ -574,7 +574,7 @@
 		>
 	{:else}
 		<!-- Text recognition runs in this browser: it cannot go on in the background. -->
-		<Button variant="secondary" onclick={oncancel} class={size}
+		<Button variant="cancel" onclick={oncancel} class={size}
 			>{compact || failed ? m.import_cancel() : cancelLabel}</Button
 		>
 	{/if}
@@ -921,7 +921,7 @@
 			data-scan-actions
 		>
 			{#if failed}
-				<Button variant="secondary" onclick={oncancel} class="h-12 min-w-0 flex-1"
+				<Button variant="cancel" onclick={oncancel} class="h-12 min-w-0 flex-1"
 					>{m.import_cancel()}</Button
 				>
 			{:else}

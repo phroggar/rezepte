@@ -545,7 +545,7 @@
 		<div class="mt-5 flex items-center gap-3 border-t border-border pt-4">
 			{@render wholePage('-ml-3')}
 			<DialogActions class="ml-auto">
-				<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+				<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 				<Button onclick={apply}>{m.scan_region_apply()}</Button>
 			</DialogActions>
 		</div>

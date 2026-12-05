@@ -814,7 +814,7 @@
 					<!-- On a phone the buttons stack full width, Import anyway on top. -->
 					<div class="mt-2 flex justify-end gap-2 max-md:flex-col-reverse">
 						<Button
-							variant="ghost"
+							variant="cancel"
 							onclick={backToField}
 							disabled={reading}
 							class="max-md:h-12 max-md:w-full md:mr-auto"
