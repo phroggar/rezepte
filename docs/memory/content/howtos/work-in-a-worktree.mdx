@@ -9,6 +9,12 @@ description: One worktree per feature, one port offset per worktree
 
 </Callout>
 
+<Callout type="warn" title="Traps">
+
+- **Every worktree shares one stash stack.** `git stash pop` in one worktree takes whatever entry is on top, which may be another worktree's work; two agents stashing in parallel swap each other's changes. Set work aside with a temporary WIP commit instead.
+
+</Callout>
+
 <Steps>
   <Step>
 
