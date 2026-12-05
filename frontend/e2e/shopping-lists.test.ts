@@ -8,11 +8,18 @@ import {
 	signedInAs,
 	type Refusal
 } from './helpers';
+import { stubAi } from './scan-helpers';
 
 // A list is its creator's alone, so each test signs in as a person of its
 // own: the desktop and mobile projects run at the same time on one instance.
 // German data on purpose - the department sorting reads German and English
 // names, and "Zwiebel" and "Kapern" are what it has to place.
+
+// The list import follows the instance's AI model, which ai-settings.test.ts
+// sets while this file runs: pinned to none, a test that wants one stubs it.
+test.beforeEach(async ({ page }) => {
+	await stubAi(page, { text: null, image: null });
+});
 
 /** The department block headed `label` on the list page. */
 const department = (page: Page, label: string) =>

@@ -14,7 +14,13 @@ export function only(...projects: string[]) {
 	test.skip(!projects.includes(test.info().project.name), `covered in ${projects.join(', ')}`);
 }
 
-/** The instance's AI models as the page reads them, nothing written. */
+/**
+ * The instance's AI models as the page reads them, nothing written. Calling
+ * it again adds a route that wins over the older ones (they stay, never
+ * unrouted, because a handler still inside `route.fetch()` would fulfill after
+ * its removal and fail with "Route is already handled!"). It must not remember
+ * the page: `unrouteAll` drops the route and a remembered one would be gone.
+ */
 export async function stubAi(page: Page, ai: Settings['ai']) {
 	await page.route('**/api/v1/settings', async (route) => {
 		const response = await route.fetch();

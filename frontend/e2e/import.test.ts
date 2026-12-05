@@ -11,6 +11,7 @@ import {
 	uniqueToken,
 	type Refusal
 } from './helpers';
+import { stubAi } from './scan-helpers';
 
 // Importing a recipe from a link or pasted text into an unsaved draft.
 // Pasted text runs against the real service. A link cannot: the service
@@ -18,6 +19,9 @@ import {
 // there is deliberately no switch - so link imports stub our own API answer.
 
 test.beforeEach(async ({ page }) => {
+	// Every test here imports without an AI model; ai-settings.test.ts sets
+	// one on the shared instance while this file runs.
+	await stubAi(page, { text: null, image: null });
 	await login(page);
 });
 

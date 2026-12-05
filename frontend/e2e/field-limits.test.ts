@@ -22,6 +22,7 @@ import {
 	uniqueToken,
 	type Refusal
 } from './helpers';
+import { stubAi } from './scan-helpers';
 
 // The fields that carry a limit through `rule`, each with its editor id.
 // A field moved onto the pattern joins this list.
@@ -159,6 +160,9 @@ test.describe('lists and plans', () => {
 	/** A person of the test's own with a fresh list, its page open: the projects run at once. */
 	async function ownList(page: Page) {
 		const username = `lim${uniqueToken()}`.slice(0, 20);
+		// The list import's submit follows the instance's AI model, which
+		// ai-settings.test.ts sets while this file runs: pinned to none.
+		await stubAi(page, { text: null, image: null });
 		await login(page);
 		await createUser(page, { username, role: 'user' });
 		await page.context().clearCookies();

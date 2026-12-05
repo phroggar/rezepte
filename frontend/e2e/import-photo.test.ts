@@ -170,7 +170,6 @@ test('a member is pointed to the owner, never to Settings', async ({ page }) => 
 		{ text: null, image: null },
 		{ text: { name: 'Qwen', local: true }, image: null }
 	] satisfies Settings['ai'][]) {
-		await page.unroute('**/api/v1/settings');
 		await stubAi(page, ai);
 		await openPhotoSide(page);
 		await pick(page, [page1]);
@@ -205,7 +204,6 @@ test('models that fail to load offer a retry, not the no-AI path', async ({ page
 	await expect(d.getByText('We couldn’t load the AI models.')).toBeVisible();
 	await d.getByRole('radio', { name: 'Photo' }).click();
 	await pick(page, [page1]);
-	await page.unroute('**/api/v1/settings');
 	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
 	await d.getByRole('button', { name: 'Try again' }).click();
 	await expect(d.getByText('Only the text', { exact: true })).toBeVisible();
