@@ -109,9 +109,9 @@ func NewService(conn *sql.DB, defaultLocale Locale) *Service {
 // Locale are optional: an empty DisplayName becomes the trimmed username, an
 // empty Color becomes the least-used color of the palette, and an empty
 // Locale becomes the service's default locale, set from REZEPTE_LOCALE.
-// Create is the single writer of a user row - the API, the bootstrap and the
-// demo seed all reach the table through it - so those defaults belong here
-// and nowhere else.
+// create is the single writer of a user row - Create, the bootstrap, the demo
+// seed and CreateFromIdentity all reach the table through it - so those
+// defaults belong here and nowhere else.
 type CreateParams struct {
 	Username    string
 	Password    string
@@ -127,6 +127,11 @@ type CreateParams struct {
 // surrounding whitespace first; a username that is empty after trimming is
 // rejected with ErrInvalidUsername.
 func (s *Service) Create(ctx context.Context, p CreateParams) (User, error) {
+	return s.create(ctx, s.q, p)
+}
+
+// create is Create on q, so a caller can run it inside its own transaction.
+func (s *Service) create(ctx context.Context, q *sqlc.Queries, p CreateParams) (User, error) {
 	username := strings.TrimSpace(p.Username)
 	if username == "" {
 		return User{}, ErrInvalidUsername
@@ -137,7 +142,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (User, error) {
 	}
 	color := p.Color
 	if color == "" {
-		color, err = s.defaultColor(ctx)
+		color, err = s.defaultColor(ctx, q)
 		if err != nil {
 			return User{}, err
 		}
@@ -167,7 +172,7 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (User, error) {
 		return User{}, ErrAdminPasswordRequired
 	}
 	now := db.FormatTime(s.now())
-	row, err := s.q.CreateUser(ctx, sqlc.CreateUserParams{
+	row, err := q.CreateUser(ctx, sqlc.CreateUserParams{
 		ID:           uuid.NewV7().String(),
 		Username:     username,
 		DisplayName:  displayName,
@@ -188,12 +193,13 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (User, error) {
 	return fromRow(row)
 }
 
-// defaultColor picks the color for an account that did not ask for one. The
-// count and the insert are deliberately not one transaction: two accounts
-// created in the same instant can land on the same color, and a duplicate is
-// allowed by design, so there is nothing to lock against.
-func (s *Service) defaultColor(ctx context.Context) (Color, error) {
-	usage, err := s.ColorUsage(ctx)
+// defaultColor picks the color for an account that did not ask for one. Create
+// counts and inserts as two separate statements, so two accounts created in
+// the same instant can land on the same color; CreateFromIdentity counts
+// inside its transaction. A duplicate is allowed by design, so nothing locks
+// against it.
+func (s *Service) defaultColor(ctx context.Context, q *sqlc.Queries) (Color, error) {
+	usage, err := colorUsage(ctx, q)
 	if err != nil {
 		return "", err
 	}
@@ -203,7 +209,11 @@ func (s *Service) defaultColor(ctx context.Context) (Color, error) {
 // ColorUsage counts how many accounts hold each color, in palette order,
 // including the colors nobody holds.
 func (s *Service) ColorUsage(ctx context.Context) ([]ColorCount, error) {
-	rows, err := s.q.CountUsersByColor(ctx)
+	return colorUsage(ctx, s.q)
+}
+
+func colorUsage(ctx context.Context, q *sqlc.Queries) ([]ColorCount, error) {
+	rows, err := q.CountUsersByColor(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("count users by color: %w", err)
 	}

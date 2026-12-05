@@ -2,9 +2,12 @@ package user
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/s-frei/rezepte/service/internal/db"
@@ -118,4 +121,56 @@ func (s *Service) LinkedUserIDs(ctx context.Context, issuer string) (map[string]
 		linked[id] = true
 	}
 	return linked, nil
+}
+
+// IdentityAccount is what a provider tells us about a first-time sign-in.
+type IdentityAccount struct{ Issuer, Subject, Username, DisplayName string }
+
+// CreateFromIdentity returns the account linked to (Issuer, Subject),
+// creating a passwordless RoleUser account linked to it when there is none.
+// created is false when the identity was already linked (a concurrent first
+// sign-in). Username is tried as is, then "-2".."-9", then "-" plus six random
+// lower-case characters; an invalid DisplayName is replaced by "" (falls back
+// to the username) before the first attempt.
+func (s *Service) CreateFromIdentity(ctx context.Context, a IdentityAccount) (u User, created bool, err error) {
+	dn := a.DisplayName
+	if _, err := normalizeDisplayName(dn, a.Username); err != nil {
+		dn = ""
+	}
+	name := strings.TrimSpace(a.Username)
+	cands := []string{name}
+	for i := 2; i <= 9; i++ {
+		cands = append(cands, name+"-"+strconv.Itoa(i))
+	}
+	cands = append(cands, name+"-"+strings.ToLower(rand.Text()[:6]))
+	err = db.Tx(ctx, s.conn, func(q *sqlc.Queries) error {
+		row, err := q.GetUserByIdentity(ctx, sqlc.GetUserByIdentityParams{Issuer: a.Issuer, Subject: a.Subject})
+		if err == nil {
+			u, err = fromRow(row)
+			return err
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("get user by identity: %w", err)
+		}
+		for _, cand := range cands {
+			u, err = s.create(ctx, q, CreateParams{Username: cand, DisplayName: dn, Role: RoleUser})
+			if !errors.Is(err, ErrUsernameTaken) {
+				break
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.InsertIdentity(ctx, sqlc.InsertIdentityParams{
+			UserID: u.ID, Issuer: a.Issuer, Subject: a.Subject, CreatedAt: db.FormatTime(s.now()),
+		}); err != nil {
+			return fmt.Errorf("link identity to %s: %w", u.ID, err)
+		}
+		created = true
+		return nil
+	})
+	if err != nil {
+		return User{}, false, err
+	}
+	return u, created, nil
 }
