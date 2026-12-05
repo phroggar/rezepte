@@ -11,5 +11,9 @@ description = "Static export of the docs"
 run = "bun run build"
 
 [tasks.check]
-description = "Lint, memory audit and build (validates MDX)"
-run = ["bun run lint", "bun run memory:audit", "bun run build"]
+description = "Lint, memory audit, its tests and build (validates MDX)"
+run = ["bun run lint", "bun run memory:audit", "bun test scripts/memory-audit.test.ts", "bun run build"]
+
+[tasks.budget]
+description = "Memory word budgets and copied runs: every page that fails, or the named pages line by line"
+run = "bun scripts/memory-audit.ts --budgets"

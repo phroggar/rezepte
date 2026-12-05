@@ -3,38 +3,23 @@ title: Update the memory
 description: How the memory is built, how to write a page, and which page owns which fact
 ---
 
-This page is the one place that says how the memory is written. Its rules are project-neutral; only the last section, [In this repository](#in-this-repository), names Rezepte's paths and tools. To give another project the same memory, copy this page and `docs/memory/scripts/memory-audit.ts`, then rewrite that last section and the config block at the top of the script; the phrasing lists below the block are project-neutral.
-
-<Callout type="warn" title="Before you commit a memory change">
-
-- The fact sits on the page that owns it; every other page links there instead of repeating it.
-- It says what is true now: no dates, no "used to", no "for now", no correction appended beside the old claim.
-- Each paragraph leads with its rule and holds one idea; none runs past 300 words.
-- A section past about 1,000 words is split with `###` subheadings.
-- A trap - something that breaks the build, loses data or fails silently - is a one-line bullet in the page's `Traps` Callout near the top.
-- Nothing the code already shows: no pixel sizes, class lists or copied lists of routes, keys or fields.
-- No machine's setup: no absolute paths, usernames, hostnames or one laptop's quirks.
-- The audit passes ([Run the gate](#run-the-gate)).
-
-</Callout>
+This page is the one place that says how the memory is written. Its rules are project-neutral; only [In this repository](#in-this-repository) and the audit script's config block name Rezepte.
 
 ## The shape
 
-The memory holds **one page per thing that exists, never one per event**. Updating it means finding the page that owns the fact and rewriting the sentence that is now wrong, so the number of pages follows the size of the system, not the age of the project.
+The memory holds **one page per thing that exists, never one per event**.
 
 | Section | Holds | One page per |
 | --- | --- | --- |
-| Index | What the project is, a routing table from "your task touches" to the pages to read, a map of the top-level folders | - |
-| Architecture | The shape of the system: packages, tables, endpoints, tokens, the toolchain, the docs sites | part of the system |
-| Features | What a user can do, how it works, why, what was refused, what it does not do | user-visible capability with facts beyond its look |
-| Conventions | How to write code and commits: rules for a whole class of files | language or concern |
-| How-tos | Step-by-step guides for work that recurs | recurring task |
-
-The agent's entry file (`AGENTS.md`) lists only the hard rules, each with a `→` to the page that explains it, and sends every agent to the index first.
+| Index | What the project is, and a routing table from task to pages | - |
+| Architecture | The system's shape: packages, tables, endpoints, toolchain | part of the system |
+| Features | What a user can do, how, why, what was refused | capability with facts beyond its look |
+| Conventions | Rules for a whole class of files | language or concern |
+| How-tos | Steps for work that recurs | recurring task |
 
 ### A feature page carries four sections
 
-The four `##` sections in this order, which the audit enforces (it does not check the Callout):
+The audit enforces the four `##` sections and their order, on a sibling page too:
 
 ```markdown
 ---
@@ -45,95 +30,105 @@ description: One line naming what it does
 A paragraph saying what a user can do and which packages hold it.
 
 <Callout type="warn" title="Traps">
-- One line per trap, linking down to the detail.
+- One sentence per trap, linking down to the paragraph that explains it.
 </Callout>
 
 ## How it works
 
-### One subheading per part
+### One subheading per part, in the present tense
 
 ## Why it is this way
 
+The reason for this shape.
+
 ## Rejected
 
+An option stays only while a competent agent might still propose it.
+
 ## Limits
+
+What the thing deliberately does not do.
 ```
-
-- **How it works** is the present-tense description, split into `###` parts once it grows past a screen.
-- **Why it is this way** is the reasoning: why this shape and not another.
-- **Rejected** names options that were weighed and not taken. Keep an entry only while a competent agent might still propose it; delete one that has become unthinkable.
-- **Limits** names what the thing deliberately does not do.
-
-The `Traps` Callout is there only when the page has traps; a page without them leaves it out.
 
 ### What earns a page under features
 
-A capability earns one when it carries facts no component file states: a contract with the service (an endpoint, a table, files on disk), a rule that has to hold across several places (a storage key, an upload limit, shared arithmetic), or a refused alternative someone would still propose.
+A capability earns a page when it carries facts no component file states: a contract with the service, a rule that has to hold across several places, or a refused alternative someone would still propose.
 
-A capability whose facts are exhausted by how it looks and how its component is written already has an owner: a row in the design-system page or a rule in a conventions page. Giving it a page would split its facts rather than collect them. Rezepte's command palette, theme switching, recipe editor and tag filter are owned that way.
+A capability whose facts are exhausted by its look already has an owner: the design-system page or a conventions page, as Rezepte's command palette and tag filter have.
 
 ## Writing rules
 
 ### What to write
 
-- **Write the present.** Every page says what is true now. When something changes, rewrite the sentence; git holds what it said before.
-- **Write the constraint, not the event.** "macOS binds port 5000 to the AirPlay receiver, which answers every request with 403" is durable; "we moved off 5000 last September" has a shelf life. So no dates, no "originally", "used to", "for now", "Phase 2", "not built yet". Where an incident makes a rule credible, keep it to one clause after the rule.
-- **One fact, one owner.** A value written in two places rots in one of them. Ports, paths, task names and commands are named where they belong and linked from everywhere else. A list a source file already holds - routes, icons, colors, environment variables - is pointed at, not copied.
-- **A rule for a class goes to the class.** A learning that holds for every sheet, every dialog, every e2e test or every migration belongs to that class's owner: a section of an architecture page, a conventions page or a how-to. The feature page where you met it keeps what is specific to the feature and links to the rule. A paragraph past 300 words, or the same trap on two feature pages, is the sign a class rule is hiding there.
-- **Write down what the next agent would rediscover.** A trap you hit, the way a change finally got tested, a gate that passed when it should have failed: it goes into the owning page in the commit that taught it. An agent's private memory is invisible to every other agent; keep only what is about one person and how they like to work.
-- **Never record one machine's setup.** No absolute paths, usernames, hostnames or "on the development machine" quirks; the repository is meant to be readable by anyone. Ports are named by their variable and the project's default, not by one checkout's offset.
+- **Write the present.** When something changes, rewrite the sentence; git holds what it said before.
+- **Write the constraint, not the event.** "macOS binds port 5000 to the AirPlay receiver" is durable; "we moved off 5000 last September" is not. So no dates, no "used to", "for now", "not built yet", and no story of how a bug was found; an incident that makes a rule credible gets one clause.
+- **One fact, one owner.** A value written in two places rots in one of them. Every other page names the owner with a link.
+- **A rule for a class goes to the class.** What holds for every sheet, e2e test or migration belongs to that class's page; the feature page where you met it keeps a link.
+- **Leave out what the code shows.** Sizes, class lists, timings, constants, the order of a function's steps and lists a source file holds are pointed at, never copied. Write the contract, the rule across places, the trap and the reason.
+- **A test name is a gate, not a proof.** Name the one test that holds a rule; do not list what a spec covers.
+- **Never record one machine's setup.** No absolute paths, usernames or hostnames; a port is named by its variable and default.
 
 ### How to write it
 
-Nobody reads the memory end to end. Agents grep, land mid-page and read a screen.
+- **Lead each paragraph with its rule**, then the reason: agents grep, land mid-page and read a screen. One idea per paragraph; bold marks only that rule.
+- **Keep the word an agent greps for.** A paragraph names the identifier, file or test it is about, and a sentence stays a full sentence. Shorter is worse when it is ambiguous.
+- **A trap is one sentence in the `Traps` Callout that links down.** The paragraph below explains it once; the bullet never retells it.
+- **A pointer is one sentence in your own words and a link**, with an anchor when the fact sits in one section. It never copies the owner's sentence.
 
-- **Lead each paragraph with its rule**, then the reason. One idea per paragraph, at most 300 words.
-- **Make the important things look important.** Traps go in the `Traps` Callout at the top, each one line. Bold marks the one sentence of a paragraph that is its rule, never decoration. A hard rule from the entry file gets a `Callout` on its owning how-to.
-- **Use structure where the content has it.** A list in prose is a bulleted list; values side by side are a table; a sequence is `<Steps>`. Headings are the table of contents, so a long section gets `###` subheadings named after what they hold.
-- **Leave out what the code shows.** A component's pixel sizes, class lists, animation timings and the fields of a generated schema live in the code. Write what a reader who has to change the thing must know that the code does not say: the contract, the rule across places, the trap, the reason.
-- **Link, do not retell.** Name the owning page with a link, with an anchor when the fact sits in one section.
+## Budgets
+
+**A page has a word budget, and the audit fails past it.** A memory that only grows stops being read.
+
+| Limit | Words |
+| --- | --- |
+| Feature page, conventions page | 1,500 |
+| Architecture page | 2,000 |
+| How-to | 1,000 |
+| Index page | 800 |
+| Paragraph or list item | 120 |
+| Bullet in the `Traps` Callout | 40 |
+| Sentence | 40 |
+
+Paragraphs, list items and table cells count toward the page. Code blocks, headings and frontmatter do not.
+
+- **Pay for what you add.** On a full page, new words replace old ones. Cut what the code shows first, then history, then what another page owns.
+- **A page over its budget splits by thing.** A part with its own name and contract becomes a sibling page (`meal-plan-week` beside `meal-plan`); the parent keeps one sentence and a link. No page is exempt, and a split along the overflow ("part 2") is not a split.
+- **Twelve words in a row shared by two paragraphs fail**, on one page or two; a `Traps` bullet and its own page's detail are excepted. The check finds copies, not retellings: only the search below proves a fact has one place.
 
 ## How to change it
 
 <Steps>
   <Step>
 
-    ### Find the page that owns the fact
-    A user-visible capability is a page under Features, the system's shape a page under Architecture, a recurring task a how-to, how to write code a page under Conventions. If the fact holds for a whole class, its owner is the class's page, not the feature's. If two pages would both take the sentence, one owns the subject and the other links to it. If the thing exists and has no page, create one.
+    ### Search for the fact
+    Before writing a sentence, grep the memory for its identifier, file, endpoint, test or visible label, and read every hit. The page that explains it is its owner; if none does, the owner is the page of the thing, or of its class.
 
   </Step>
   <Step>
 
-    ### Rewrite, do not append
-    Change the sentence that is now wrong. Remove what is gone: a capability that is removed takes its page and the links into it with it, in the same change.
+    ### Replace, never append
+    Rewrite the paragraph that states the fact so it is true now; add no paragraph beside it, no note under it, no correcting bullet. A new learning about a rule the page already has becomes a clause of that rule. A fact told on two pages keeps the owner's telling; the other becomes a pointer.
 
   </Step>
   <Step>
 
-    ### Register a new page
-    Add it to its folder's navigation, and a how-to also to the how-to index and, when an agent would look for it by task, to the routing table on the index ([In this repository](#in-this-repository) names the files).
+    ### Delete what the change made false
+    Search again for what your change removed or renamed. Delete every sentence that still describes it: the old behavior, the rejected option that became the design, the trap a guard now catches. A removed capability takes its page and the links into it with it.
 
   </Step>
   <Step>
 
-    ### Run the gate
-    The audit reads the prose for what can be checked mechanically ([In this repository](#in-this-repository) lists every check). It cannot tell whether a sentence is true, only whether the things it names exist and whether the page keeps the form above; everything else rests on these rules.
+    ### Register a new page and run the gate
+    A new page joins its folder's navigation; a how-to also gets a card in the how-to index. The audit checks that named things exist, the page's form and budget, and copies; it cannot tell whether a sentence is true.
 
   </Step>
 </Steps>
 
 ## In this repository
 
-- **Entry file:** `AGENTS.md`, with `CLAUDE.md` a symlink to it, so Claude Code and every tool that looks for `AGENTS.md` read the same file. Edit `AGENTS.md`; never replace the symlink with a copy.
-- **Pages:** `docs/memory/content/`, a Fumadocs site. Each folder's `meta.json` lists its pages in navigation order; the how-to index is `docs/memory/content/howtos/index.mdx`, one `<Card>` per how-to with the page's `description` as its text.
-- **Gate:** `mise run //docs/memory:check` is the fast loop while writing; `mise run check` runs it with everything else before a commit.
-- **Audit:** `docs/memory/scripts/memory-audit.ts` fails when
-  - a `mise run` task does not exist, or a backticked path under `service/`, `frontend/`, `docs/`, `mise/`, `assets/` or `.github/` (or `mise.toml`, `AGENTS.md`, `CLAUDE.md`) is neither tracked nor an unignored new file - write paths from the repository root so they are checked;
-  - a link into the memory, or its `#anchor`, resolves to nothing;
-  - a page is missing from its folder's `meta.json`, or `meta.json` names a page that has no file;
-  - a how-to has no `<Card>`, or its card text differs from the page's `description`;
-  - a `features/` page lacks one of its four sections or orders them differently;
-  - a paragraph or list item runs past 300 words, or a `##` section past 1,000 words has no `###`;
-  - a sentence names one machine's setup or describes an event instead of a constraint (this page is exempt, since it quotes what it forbids).
-
-  Ports are not checked: every port in the memory is a default named beside its variable or a `mise run ports` pointer.
+- **Entry file:** `AGENTS.md` lists only the hard rules, each with a `→` to its page. `CLAUDE.md` is a symlink to it; never replace the symlink with a copy.
+- **Pages:** `docs/memory/content/`, a Fumadocs site. Each folder's `meta.json` lists its pages in order. `docs/memory/content/howtos/index.mdx` holds one `<Card>` per how-to, its text the page's `description`.
+- **Gate:** `mise run //docs/memory:check` while writing; `mise run check` before a commit.
+- **Budget of one page:** `mise run //docs/memory:budget features/recipes.mdx` prints each line to fix; without a page it lists every page that fails.
+- **Audit:** `docs/memory/scripts/memory-audit.ts`; its header and config block name every check. Write paths from the repository root so they are checked.
+- **Edit hook:** in Claude Code, `.claude/hooks/memory-budget.sh` answers each edit of a memory page with its words against its budget. It never blocks.
