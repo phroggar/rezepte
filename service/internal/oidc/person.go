@@ -17,6 +17,7 @@ import (
 
 // person is what Rezepte reads about whoever signed in, besides iss and sub.
 type person struct {
+	Subject           string   `json:"sub"`
 	Email             string   `json:"email"`
 	EmailVerified     verified `json:"email_verified"`
 	Name              string   `json:"name"`
@@ -61,8 +62,8 @@ func (l *Login) fetchPerson(ctx context.Context, p *gooidc.Provider, tok *oauth2
 		return per, nil
 	}
 	// ponytail: no signed (application/jwt) userinfo; switch to p.UserInfo's key set if a provider needs it
-	// p.UserInfo is not used: it parses email_verified strictly, puts the
-	// response body into its error and ignores l.client.
+	// p.UserInfo is not used: it decodes email_verified strictly (a provider
+	// sending "TRUE" would fail) and puts the response body into its error.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return person{}, fmt.Errorf("userinfo: %w", err)
@@ -81,18 +82,12 @@ func (l *Login) fetchPerson(ctx context.Context, p *gooidc.Provider, tok *oauth2
 	if err != nil {
 		return person{}, fmt.Errorf("userinfo: read: %w", err)
 	}
-	var id struct {
-		Sub string `json:"sub"`
-	}
-	if err := json.Unmarshal(body, &id); err != nil {
-		return person{}, errors.New("userinfo: no readable sub")
-	}
-	if id.Sub == "" || id.Sub != idt.Subject {
-		return person{}, errors.New("userinfo: sub does not match the ID token")
-	}
 	var per person
 	if err := json.Unmarshal(body, &per); err != nil {
-		per = person{}
+		return person{}, errors.New("userinfo: no readable sub")
+	}
+	if per.Subject == "" || per.Subject != idt.Subject {
+		return person{}, errors.New("userinfo: sub does not match the ID token")
 	}
 	per.source = "userinfo"
 	return per, nil

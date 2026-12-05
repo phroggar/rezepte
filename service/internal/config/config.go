@@ -99,19 +99,16 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, fmt.Errorf(`parse error on field "UpdateCheck" of type "bool": %w`, err))
 	}
 	cfg.UpdateCheck = updateCheck
-	for _, f := range []struct {
-		env, field string
-		dst        *bool
-	}{
-		{"REZEPTE_OIDC_CREATE_ACCOUNTS", "OIDCCreateAccounts", &cfg.OIDCCreateAccounts},
-		{"REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL", "OIDCAllowUnverifiedEmail", &cfg.OIDCAllowUnverifiedEmail},
-	} {
-		v, err := strconv.ParseBool(get(f.env, "false"))
-		if err != nil {
-			errs = append(errs, fmt.Errorf(`parse error on field %q of type "bool": %w`, f.field, err))
-		}
-		*f.dst = v
+	createAccounts, err := strconv.ParseBool(get("REZEPTE_OIDC_CREATE_ACCOUNTS", "false"))
+	if err != nil {
+		errs = append(errs, fmt.Errorf(`parse error on field "OIDCCreateAccounts" of type "bool": %w`, err))
 	}
+	cfg.OIDCCreateAccounts = createAccounts
+	allowUnverified, err := strconv.ParseBool(get("REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL", "false"))
+	if err != nil {
+		errs = append(errs, fmt.Errorf(`parse error on field "OIDCAllowUnverifiedEmail" of type "bool": %w`, err))
+	}
+	cfg.OIDCAllowUnverifiedEmail = allowUnverified
 	if len(errs) > 0 {
 		format := "parse environment: env: %w" + strings.Repeat("; %w", len(errs)-1)
 		return Config{}, fmt.Errorf(format, errs...)

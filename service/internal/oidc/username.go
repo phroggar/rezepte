@@ -3,18 +3,20 @@ package oidc
 import (
 	"strings"
 	"unicode"
+
+	"github.com/s-frei/rezepte/service/internal/user"
 )
 
 // maxCandidate leaves room for CreateFromIdentity's longest suffix, "-" and
 // six characters, within user.MaxDisplayName: the username doubles as the
 // display name when the provider sends none.
-const maxCandidate = 56
+const maxCandidate = user.MaxDisplayName - len("-") - 6
 
 // usernameCandidate picks the base username and where it came from:
 // preferred_username (cut at its first "@"), else the email's local part,
 // else "user"; whitespace and anything not printable dropped (control and
 // format characters: zero-width and bidi marks would make look-alikes), cut
-// to 56 runes.
+// to maxCandidate runes.
 func usernameCandidate(per person) (name, from string) {
 	pref, _, _ := strings.Cut(per.PreferredUsername, "@")
 	if n := cleanUsername(pref); n != "" {

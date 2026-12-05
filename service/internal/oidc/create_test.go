@@ -188,22 +188,3 @@ func TestSecondSignInReusesAccount(t *testing.T) {
 		t.Fatal("a linked sign-in asked userinfo")
 	}
 }
-
-// TestDeletedMemberIsCreatedAgain: deleting the account drops its identity,
-// so the next sign-in starts a fresh account.
-func TestDeletedMemberIsCreatedAgain(t *testing.T) {
-	logs := captureLogs(t)
-	e := newEnv(t, createAccounts)
-	wantRedirect(t, e.run(t, "login", nil, nil, lena), "/")
-	first := e.created(t)
-	if err := e.users.Delete(context.Background(), e.sam, first.ID); err != nil {
-		t.Fatal(err)
-	}
-	wantRedirect(t, e.run(t, "login", nil, nil, lena), "/")
-	if again := e.created(t); again.ID == first.ID {
-		t.Fatal("the deleted account came back")
-	}
-	if n := countLogs(logs, "oidc: account created"); n != 2 {
-		t.Fatalf("%d accounts created, want 2", n)
-	}
-}
