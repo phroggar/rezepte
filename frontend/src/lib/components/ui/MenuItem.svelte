@@ -20,10 +20,11 @@
 	};
 </script>
 
-<!-- A row of a ⋯ menu. The highlight follows the pointer and the arrow keys alike. -->
+<!-- A row of a ⋯ menu. The highlight follows the pointer and the arrow keys alike;
+     a disabled row stays readable at half strength. -->
 <DropdownMenu.Item
 	{...rest}
-	class="flex items-center rounded-sm px-3 text-body-sm transition outline-none {tone[
+	class="flex items-center rounded-sm px-3 text-body-sm transition outline-none data-disabled:opacity-50 {tone[
 		variant
 	]} {className}"
 >

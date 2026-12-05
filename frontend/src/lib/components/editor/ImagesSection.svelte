@@ -20,6 +20,8 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { scale } from 'svelte/transition';
 	import { DropdownMenu } from 'bits-ui';
+	import MenuContent from '#lib/components/ui/MenuContent.svelte';
+	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -652,9 +654,6 @@
 		const tile = tiles.find((t) => t.id === imageId);
 		return tile?.file ? tile.url : imageUrl(recipeId as string, imageId, variant);
 	}
-
-	const menuItem =
-		'flex min-h-10 items-center gap-2.5 rounded-sm px-2.5 text-body-sm font-medium outline-none data-disabled:opacity-40 data-highlighted:bg-accent data-highlighted:text-accent-foreground';
 </script>
 
 <svelte:window {onpaste} />
@@ -776,73 +775,50 @@
 									<Ellipsis class="size-3.5" aria-hidden="true" />
 								</span>
 							</DropdownMenu.Trigger>
-							<DropdownMenu.Portal>
-								<DropdownMenu.Content
-									preventScroll={false}
-									sideOffset={2}
-									align="end"
-									class="z-50 min-w-46 rounded-md border border-popover-border bg-popover p-1.5 shadow-dialog"
-								>
-									{#if tile.state === 'failed'}
-										<DropdownMenu.Item
-											onSelect={() => retry(tile.key)}
-											class="{menuItem} text-text"
+							<MenuContent sideOffset={2} align="end" class="min-w-46">
+								{#if tile.state === 'failed'}
+									<MenuItem onSelect={() => retry(tile.key)}>
+										<RotateCcw class="size-4" aria-hidden="true" />
+										{m.images_retry()}
+									</MenuItem>
+								{:else}
+									<MenuItem onSelect={() => view(index)}>
+										<Eye class="size-4" aria-hidden="true" />
+										{m.images_view()}
+									</MenuItem>
+									<MenuItem disabled={tile.width === 0} onSelect={() => editFocus(tile.key)}>
+										<Crosshair class="size-4" aria-hidden="true" />
+										{m.images_focus()}
+									</MenuItem>
+									{#if tile.state === 'stored'}
+										<MenuItem
+											disabled={index === 0}
+											onSelect={() => move(index, 0, m.images_cover_error())}
 										>
-											<RotateCcw class="size-4" aria-hidden="true" />
-											{m.images_retry()}
-										</DropdownMenu.Item>
-									{:else}
-										<DropdownMenu.Item onSelect={() => view(index)} class="{menuItem} text-text">
-											<Eye class="size-4" aria-hidden="true" />
-											{m.images_view()}
-										</DropdownMenu.Item>
-										<DropdownMenu.Item
-											disabled={tile.width === 0}
-											onSelect={() => editFocus(tile.key)}
-											class="{menuItem} text-text"
+											<Star class="size-4" aria-hidden="true" />
+											{m.images_set_cover()}
+										</MenuItem>
+										<MenuItem disabled={index === 0} onSelect={() => move(index, index - 1)}>
+											<ArrowLeft class="size-4" aria-hidden="true" />
+											{m.images_move_earlier()}
+										</MenuItem>
+										<MenuItem
+											disabled={index >= lastStored}
+											onSelect={() => move(index, index + 1)}
 										>
-											<Crosshair class="size-4" aria-hidden="true" />
-											{m.images_focus()}
-										</DropdownMenu.Item>
-										{#if tile.state === 'stored'}
-											<DropdownMenu.Item
-												disabled={index === 0}
-												onSelect={() => move(index, 0, m.images_cover_error())}
-												class="{menuItem} text-text"
-											>
-												<Star class="size-4" aria-hidden="true" />
-												{m.images_set_cover()}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item
-												disabled={index === 0}
-												onSelect={() => move(index, index - 1)}
-												class="{menuItem} text-text"
-											>
-												<ArrowLeft class="size-4" aria-hidden="true" />
-												{m.images_move_earlier()}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item
-												disabled={index >= lastStored}
-												onSelect={() => move(index, index + 1)}
-												class="{menuItem} text-text"
-											>
-												<ArrowRight class="size-4" aria-hidden="true" />
-												{m.images_move_later()}
-											</DropdownMenu.Item>
-										{/if}
+											<ArrowRight class="size-4" aria-hidden="true" />
+											{m.images_move_later()}
+										</MenuItem>
 									{/if}
-									{#if tile.state !== 'uploading'}
-										<DropdownMenu.Separator class="mx-0.5 my-1 h-px bg-border" />
-										<DropdownMenu.Item
-											onSelect={() => remove(index)}
-											class="{menuItem} text-destructive data-highlighted:bg-destructive-soft data-highlighted:text-destructive"
-										>
-											<Trash class="size-4" aria-hidden="true" />
-											{m.common_remove()}
-										</DropdownMenu.Item>
-									{/if}
-								</DropdownMenu.Content>
-							</DropdownMenu.Portal>
+								{/if}
+								{#if tile.state !== 'uploading'}
+									<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+									<MenuItem onSelect={() => remove(index)} variant="destructive">
+										<Trash class="size-4" aria-hidden="true" />
+										{m.common_remove()}
+									</MenuItem>
+								{/if}
+							</MenuContent>
 						</DropdownMenu.Root>
 					</div>
 				</li>
