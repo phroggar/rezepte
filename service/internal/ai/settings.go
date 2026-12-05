@@ -298,7 +298,7 @@ func (s *SettingsService) storedKey(ctx context.Context, kind, keyFrom Kind, bas
 // model counting on the image model. Without a model, or when the
 // settings cannot be read, DefaultLimits holds.
 func (s *SettingsService) Limits(ctx context.Context) Limits {
-	return func(mode Mode) (model Kind, perUser, total int) {
+	return func(mode Mode) (model Kind, n int) {
 		cur, err := s.Get(ctx)
 		if err != nil {
 			return DefaultLimits(mode)
@@ -308,8 +308,7 @@ func (s *SettingsService) Limits(ctx context.Context) Limits {
 		if !m.Set() {
 			return DefaultLimits(mode)
 		}
-		n := m.ScansAtOnce()
-		return model, n, n
+		return model, m.ScansAtOnce()
 	}
 }
 

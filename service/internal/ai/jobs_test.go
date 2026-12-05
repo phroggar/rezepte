@@ -137,29 +137,36 @@ func (e *jobsEnv) startIn(t *testing.T, user string, mode ai.Mode) {
 	<-e.f.started
 }
 
-func TestJobsLimitRunningScansPerMemberAndPerModel(t *testing.T) {
+// A model runs its n scans at once: a member who runs n sees "own", anyone
+// else "full"; the other model counts its own.
+func TestJobsLimitRunningScansPerModel(t *testing.T) {
 	e := newJobs(t)
+	e.SetLimits(func(mode ai.Mode) (ai.Kind, int) {
+		model, _ := ai.DefaultLimits(mode)
+		return model, 2
+	})
+	e.startIn(t, "ann", ai.ModeText)
+	if r := e.Room("ann", ai.ModeText); r != ai.RoomFree {
+		t.Fatalf("ann's text room with one of two %q, want free", r)
+	}
 	e.startIn(t, "ann", ai.ModeText)
 	if _, err := e.Start("ann", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
-		t.Fatalf("second text start of ann: %v, want ErrBusy", err)
+		t.Fatalf("third text start of ann: %v, want ErrBusy", err)
 	}
 	if r := e.Room("ann", ai.ModeText); r != ai.RoomOwn {
 		t.Fatalf("ann's text room %q, want own", r)
 	}
-	// Her photo scan goes to the other model and counts there.
-	e.startIn(t, "ann", ai.ModePhoto)
-	e.startIn(t, "bob", ai.ModeText)
-	if _, err := e.Start("cid", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
-		t.Fatalf("third text scan: %v, want ErrBusy", err)
+	if _, err := e.Start("bob", ai.Input{Mode: ai.ModeText}); !errors.Is(err, ai.ErrBusy) {
+		t.Fatalf("bob's text scan: %v, want ErrBusy", err)
 	}
-	if r := e.Room("cid", ai.ModeText); r != ai.RoomFull {
-		t.Fatalf("cid's text room %q, want full", r)
+	if r := e.Room("bob", ai.ModeText); r != ai.RoomFull {
+		t.Fatalf("bob's text room %q, want full", r)
 	}
-	// The image model runs one of two: the text model's two do not count.
-	if r := e.Room("cid", ai.ModePhoto); r != ai.RoomFree {
-		t.Fatalf("cid's photo room %q, want free", r)
+	// The image model runs none: the text model's two do not count.
+	if r := e.Room("bob", ai.ModePhoto); r != ai.RoomFree {
+		t.Fatalf("bob's photo room %q, want free", r)
 	}
-	e.startIn(t, "cid", ai.ModePhoto)
+	e.startIn(t, "bob", ai.ModePhoto)
 }
 
 // previewFrame is the event that sends the preview of text.
@@ -392,7 +399,7 @@ func TestJobsTakeEachModelsScansAtOnceFromTheSettings(t *testing.T) {
 // runs one at a time, either blocks the other until it ends.
 func TestJobsHoldCountsAsARunningScan(t *testing.T) {
 	e := newJobs(t)
-	e.SetLimits(func(ai.Mode) (ai.Kind, int, int) { return ai.KindText, 1, 1 })
+	e.SetLimits(func(ai.Mode) (ai.Kind, int) { return ai.KindText, 1 })
 	release, err := e.Hold("ann", ai.ModeText)
 	if err != nil {
 		t.Fatal(err)
@@ -457,7 +464,7 @@ func TestJobsPersistFinishedAcrossARestart(t *testing.T) {
 	taken, _ := js.Start(ann.ID, in)
 	js.Wait()
 	js.Delete(ann.ID, taken)
-	js.SetLimits(func(ai.Mode) (ai.Kind, int, int) { return ai.KindImage, 2, 2 })
+	js.SetLimits(func(ai.Mode) (ai.Kind, int) { return ai.KindImage, 2 })
 	release := make(chan struct{})
 	defer close(release)
 	js2 := restart(func(ctx context.Context, _ ai.Input, _ func(recipeimport.PreviewAnswer)) ai.Outcome {

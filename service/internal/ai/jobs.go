@@ -30,18 +30,16 @@ const (
 )
 
 // Limits says which model a new scan in mode goes to and how many scans
-// may run on it at once: perUser counts one member's running scans on that
-// model, total the instance's. Scans in both modes count on one model
-// when it serves both.
-type Limits func(mode Mode) (model Kind, perUser, total int)
+// may run on it at once, on the whole instance and for one member alike.
+// Scans in both modes count on one model when it serves both.
+type Limits func(mode Mode) (model Kind, n int)
 
-// DefaultLimits is one scan per member and two per model, each mode on
-// its own model.
-func DefaultLimits(mode Mode) (model Kind, perUser, total int) {
+// DefaultLimits is one scan at a time, each mode on its own model.
+func DefaultLimits(mode Mode) (model Kind, n int) {
 	if mode == ModeText {
-		return KindText, 1, 2
+		return KindText, 1
 	}
-	return KindImage, 1, 2
+	return KindImage, 1
 }
 
 // Room is whether a scan in a mode could start now, as the member sees it.
@@ -179,16 +177,16 @@ type hold struct {
 // Room says whether userID could start a scan in mode now. Start decides
 // again under its lock: this is the answer before any upload.
 func (js *Jobs) Room(userID string, mode Mode) Room {
-	model, perUser, total := js.limits(mode)
+	model, n := js.limits(mode)
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	return js.room(userID, model, perUser, total)
+	return js.room(userID, model, n)
 }
 
-// room counts the running jobs and holds on model against its limits; the
+// room counts the running jobs and holds on model against its n; the
 // caller holds the lock and read the limits before taking it, since they
 // may come from the database.
-func (js *Jobs) room(userID string, model Kind, perUser, total int) Room {
+func (js *Jobs) room(userID string, model Kind, n int) Room {
 	mine, all := 0, 0
 	count := func(user string) {
 		all++
@@ -207,9 +205,9 @@ func (js *Jobs) room(userID string, model Kind, perUser, total int) Room {
 		}
 	}
 	switch {
-	case mine >= perUser:
+	case mine >= n:
 		return RoomOwn
-	case all >= total:
+	case all >= n:
 		return RoomFull
 	}
 	return RoomFree
@@ -219,10 +217,10 @@ func (js *Jobs) room(userID string, model Kind, perUser, total int) Room {
 // request that asks the model without a job: until release it counts as a
 // running scan of theirs. ErrBusy when Start would refuse.
 func (js *Jobs) Hold(userID string, mode Mode) (release func(), err error) {
-	model, perUser, total := js.limits(mode)
+	model, n := js.limits(mode)
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	if js.room(userID, model, perUser, total) != RoomFree {
+	if js.room(userID, model, n) != RoomFree {
 		return nil, ErrBusy
 	}
 	h := &hold{user: userID, model: model}
@@ -236,10 +234,10 @@ func (js *Jobs) Hold(userID string, mode Mode) (release func(), err error) {
 
 // Start runs in as userID's job and returns its id, or ErrBusy.
 func (js *Jobs) Start(userID string, in Input) (string, error) {
-	model, perUser, total := js.limits(in.Mode)
+	model, n := js.limits(in.Mode)
 	js.mu.Lock()
 	defer js.mu.Unlock()
-	if js.room(userID, model, perUser, total) != RoomFree {
+	if js.room(userID, model, n) != RoomFree {
 		return "", ErrBusy
 	}
 	ctx, cancel := context.WithCancel(js.ctx)

@@ -586,11 +586,12 @@ func TestScanRoomAndBusyBeforeAnyPage(t *testing.T) {
 	e.answer = blockingAnswer(release, "")
 	e.started(t, e.ann, "text", "x", nil, pngPage)
 	<-e.seen
-	// Hers counts on the text model; a photo scan goes to the other one.
+	// Hers fills the text model, one at a time: her own for her, full for
+	// bob. A photo scan goes to the other one.
 	if r := room(e.ann); r != `{"photo":"free","text":"own"}` {
 		t.Fatalf("ann's room while hers runs %s", r)
 	}
-	if r := room(e.bob); r != `{"photo":"free","text":"free"}` {
+	if r := room(e.bob); r != `{"photo":"free","text":"full"}` {
 		t.Fatalf("bob's room %s", r)
 	}
 	// Busy answers before a page is read: this one is no photo at all.
