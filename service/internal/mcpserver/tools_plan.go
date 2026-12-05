@@ -19,6 +19,7 @@ func init() {
 		tool{auth.ScopePlanWrite, addUpdateMealPlanEntry},
 		tool{auth.ScopePlanWrite, addRemoveMealPlanEntry},
 		tool{auth.ScopePlanWrite, also(auth.ScopeListsWrite, addPutMealPlanOnList)},
+		tool{auth.ScopePlanWrite, addDeleteMealPlan},
 	)
 }
 
@@ -263,5 +264,20 @@ func addPutMealPlanOnList(s *mcp.Server, c caller) {
 			return nil, nil, planError(ctx, err)
 		}
 		return nil, map[string]any{"listId": listID, "plan": p}, nil
+	})
+}
+
+func addDeleteMealPlan(s *mcp.Server, c caller) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "delete_meal_plan",
+		Description: "Delete a shared meal plan with everything on it; its recipes leave the shopping lists they were put on. Only the person who created the plan can delete it, and the personal plan cannot be deleted. This cannot be undone.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
+		PlanID string `json:"planId" jsonschema:"The shared plan's id, from list_meal_plans"`
+	}) (*mcp.CallToolResult, any, error) {
+		if err := c.plans.Delete(ctx, c.user.ID, in.PlanID); err != nil {
+			return nil, nil, planError(ctx, err)
+		}
+		return nil, map[string]any{"deleted": in.PlanID}, nil
 	})
 }

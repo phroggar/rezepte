@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 
 var (
 	planReadTools  = []string{"list_meal_plans", "get_meal_plan"}
-	planWriteTools = []string{"add_to_meal_plan", "update_meal_plan_entry", "remove_meal_plan_entry", "put_meal_plan_on_list"}
+	planWriteTools = []string{"add_to_meal_plan", "update_meal_plan_entry", "remove_meal_plan_entry", "put_meal_plan_on_list", "delete_meal_plan"}
 )
 
 func TestPlanToolsNeedScope(t *testing.T) {
@@ -38,11 +39,11 @@ func TestPlanToolsNeedScope(t *testing.T) {
 	}
 	// Putting a plan on a list writes a list: without lists:write that tool is not offered.
 	names := toolNames(t, e.connect(t, auth.ScopeRecipesRead, auth.ScopePlanRead, auth.ScopePlanWrite))
-	if n := count(names); n != 5 || slices.Contains(names, "put_meal_plan_on_list") {
-		t.Fatalf("plan:read+write sees %d plan tools %v, want 5 without put_meal_plan_on_list", n, names)
+	if n := count(names); n != 6 || slices.Contains(names, "put_meal_plan_on_list") {
+		t.Fatalf("plan:read+write sees %d plan tools %v, want 6 without put_meal_plan_on_list", n, names)
 	}
-	if n := count(toolNames(t, e.connect(t, auth.ScopeRecipesRead, auth.ScopePlanRead, auth.ScopePlanWrite, auth.ScopeListsWrite))); n != 6 {
-		t.Fatalf("plan:read+write+lists:write sees %d plan tools, want 6", n)
+	if n := count(toolNames(t, e.connect(t, auth.ScopeRecipesRead, auth.ScopePlanRead, auth.ScopePlanWrite, auth.ScopeListsWrite))); n != 7 {
+		t.Fatalf("plan:read+write+lists:write sees %d plan tools, want 7", n)
 	}
 }
 
@@ -145,12 +146,17 @@ func TestPlanToolsRefuseForeignPlanAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	shared, err := e.plans.Create(t.Context(), other.ID, "Theirs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cs := e.planTools(t)
 	for name, args := range map[string]map[string]any{
 		"get_meal_plan":          {"planId": theirs[0].ID},
 		"add_to_meal_plan":       {"planId": theirs[0].ID, "title": "Mine now"},
 		"update_meal_plan_entry": {"planId": theirs[0].ID, "entryId": in.Entries[0].ID, "tray": true},
 		"remove_meal_plan_entry": {"planId": theirs[0].ID, "entryId": in.Entries[0].ID},
+		"delete_meal_plan":       {"planId": shared.ID},
 	} {
 		if res := call(t, cs, name, args); !res.IsError || !strings.Contains(text(res), "not found") {
 			t.Errorf("%s: isError=%v %q", name, res.IsError, text(res))
@@ -159,6 +165,9 @@ func TestPlanToolsRefuseForeignPlanAndList(t *testing.T) {
 	got, err := e.plans.Get(t.Context(), other.ID, theirs[0].ID, from, to)
 	if err != nil || len(got.Entries) != 1 || got.Entries[0].Title != "Secret" {
 		t.Fatalf("their plan changed: %+v, %v", got.Entries, err)
+	}
+	if _, err := e.plans.Get(t.Context(), other.ID, shared.ID, from, to); err != nil {
+		t.Fatalf("their shared plan gone after a refused delete: %v", err)
 	}
 	// Our own plan, their list.
 	mine := structured[mealplan.Plan](t, call(t, cs, "add_to_meal_plan", map[string]any{"recipeId": r.ID, "day": from}))
@@ -241,5 +250,33 @@ func TestPutMealPlanOnListWithOnlyStaplesFails(t *testing.T) {
 	}
 	if lists, _ := e.lists.Lists(t.Context(), e.owner.ID); len(lists) != 0 {
 		t.Fatalf("lists = %+v", lists)
+	}
+}
+
+// The creator deletes a shared plan; the personal plan is refused and stays.
+// Lists following the delete is Service.Delete's, tested in mealplan.
+func TestDeleteMealPlan(t *testing.T) {
+	e := newEnv(t)
+	shared, err := e.plans.Create(t.Context(), e.owner.ID, "Family")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, to := e.plans.Week()
+	cs := e.planTools(t)
+	if res := call(t, cs, "delete_meal_plan", map[string]any{"planId": shared.ID}); res.IsError {
+		t.Fatalf("delete refused: %q", text(res))
+	}
+	if _, err := e.plans.Get(t.Context(), e.owner.ID, shared.ID, from, to); !errors.Is(err, mealplan.ErrNotFound) {
+		t.Fatalf("plan still there: %v", err)
+	}
+	if res := call(t, cs, "delete_meal_plan", map[string]any{"planId": shared.ID}); !res.IsError || !strings.Contains(text(res), "meal plan not found") {
+		t.Fatalf("second delete: isError=%v %q", res.IsError, text(res))
+	}
+	own := structured[mealplan.Plan](t, call(t, cs, "get_meal_plan", map[string]any{}))
+	if res := call(t, cs, "delete_meal_plan", map[string]any{"planId": own.ID}); !res.IsError || !strings.Contains(text(res), "never shared") {
+		t.Fatalf("personal plan: isError=%v %q", res.IsError, text(res))
+	}
+	if _, err := e.plans.Get(t.Context(), e.owner.ID, own.ID, from, to); err != nil {
+		t.Fatalf("personal plan gone: %v", err)
 	}
 }

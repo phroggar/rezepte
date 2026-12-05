@@ -15,9 +15,9 @@ Issue a token as described in [API tokens](/api/tokens). What the assistant may 
 | **Recipes: Write** | Also create and edit recipes, favorite them, mark them tasty, comment and add photos |
 | **Recipes: Delete** | Also delete recipes |
 | **Shopping lists: Read** | See your lists and their items |
-| **Shopping lists: Write** | Also create lists, add recipes and items, tick and remove items |
+| **Shopping lists: Write** | Also create and delete lists, add recipes and items, tick and remove items |
 | **Meal plans: Read** | See your plans and what is planned |
-| **Meal plans: Write** | Also plan, move and remove meals; with **Shopping lists: Write**, put them on a list |
+| **Meal plans: Write** | Also plan, move and remove meals, delete plans; with **Shopping lists: Write**, put them on a list |
 
 ## Connect a client
 
@@ -85,17 +85,17 @@ The assistant acts as the admin who issued the token, so [editing rights](/guide
 - **Look at a recipe's photos**, to check an upload or describe a dish.
 - **Work with your [shopping lists](/guide/shopping-lists)**: read them, create a list, add free items such as "2 l Milch", tick or remove items, or delete a list you created. Up to 50 items go in at once; if one fails, the ones before it stay on the list.
 - **Put a recipe on a list**, at the servings you name, with all or some of its ingredients. For example: "Put Königsberger Klopse for 6 on Wocheneinkauf".
-- **Plan meals** in your [meal plans](/guide/meal-plan): read a week, plan a recipe or a note on a day or for **Someday**, move a meal, change its servings or remove it. Reading or adding without a plan named uses your own plan.
+- **Plan meals** in your [meal plans](/guide/meal-plan): read a week, plan a recipe or a note on a day or for **Someday**, move a meal, change its servings or remove it. It can also delete a shared plan you created. Reading or adding without a plan named uses your own plan.
 - **Put planned days on a list**, without the plan's staples, [as in the app](/guide/meal-plan#put-it-on-a-shopping-list). For example: "Put next week's meals on Wocheneinkauf".
 
 <Callout type="warn" title="Edits and deletes are final">
-  Editing replaces the whole recipe, the same as saving in the editor. Deleting removes the recipe and its photos and cannot be undone. Only a **Recipes: Delete** token can delete recipes. Deleting a shopping list, which a **Shopping lists: Write** token can do, is final as well.
+  Editing replaces the whole recipe, the same as saving in the editor. Deleting removes the recipe and its photos and cannot be undone. Only a **Recipes: Delete** token can delete recipes. Deleting a shopping list (**Shopping lists: Write**) is final as well. So is deleting a meal plan (**Meal plans: Write**), which [takes its recipes off your lists](/guide/meal-plan#share-a-plan).
 </Callout>
 
 ## What it cannot do
 
 - Share or rename a shopping list, accept an invitation or leave one, change or remove a recipe on it, clear done items, or move an item to another department. Use the app, or the HTTP API with **Shopping lists: Write**.
-- Create, share, rename or delete a meal plan, accept a plan invitation, or change its staples. Use the app, or the HTTP API with **Meal plans: Write**.
+- Create, share or rename a meal plan, accept a plan invitation, or change its staples. Use the app, or the HTTP API with **Meal plans: Write**.
 - Change the cover, reorder or delete photos. Use the app, or the HTTP API with **Recipes: Write**.
 - Edit or delete comments, or see or add photos on them. Use the app, or the HTTP API with **Recipes: Write**.
 - Upload formats other than JPEG, PNG and WebP. The assistant converts others, such as HEIC, first.
