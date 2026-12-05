@@ -23,7 +23,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import CircleCheckIcon from '#lib/components/icons/CircleCheckIcon.svelte';
 	import AiPlace from '#lib/components/scan/AiPlace.svelte';
-	import { isSignedOut, refusedWith } from '#lib/api/client.js';
+	import { isSignedOut } from '#lib/api/client.js';
+	import { refusedWith } from '#lib/validation/server-errors.js';
 	import { testAiModel, type AiKind, type AiModelInput, type AiTestResult } from '#lib/api/ai.js';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';

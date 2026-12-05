@@ -84,7 +84,7 @@
 			run.model?.local && run.failure === 'busy' ? m.scan_busy_local() : '',
 			run.model?.local && run.failure === 'unreachable' ? m.scan_failed_local_hint() : '',
 			run.model?.local && run.failure === 'timeout' ? m.scan_failed_timeout_hint() : '',
-			m.scan_kept()
+			typed ? m.import_ai_kept() : m.scan_kept()
 		]
 			.filter(Boolean)
 			.join(' ')

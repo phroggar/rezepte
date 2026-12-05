@@ -267,6 +267,46 @@ test('own text goes to the AI alone, is set as the page and opens as a recipe', 
 	await expect.poll(() => seen.deletes).toBe(1);
 });
 
+test('a failed recipe from own text keeps the text, never promises photos', async ({ page }) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: null });
+	await stubScan(page, {
+		watches: [{ status: 200, body: 'event: error\ndata: {"reason":"timeout"}\n\n' }]
+	});
+	await openImport(page);
+	const d = dialog(page);
+	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	await d.getByRole('button', { name: 'Recipe with AI' }).click();
+	const alert = d.getByRole('alert');
+	await expect(alert).toContainText('Your text stays here.', { timeout: 30_000 });
+	await expect(alert).not.toContainText(/photo/i);
+});
+
+test('with the AI on, the text side waits for room as the photo side does', async ({ page }) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: gemma });
+	const room: ScanRoom = { photo: 'free', text: 'full' };
+	const seen = await stubScan(page, { room, watches: ['hold'] });
+	await openImport(page);
+	const d = dialog(page);
+	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	const status = d.locator('[data-scan-room]');
+	await expect(status).toHaveText(/working on as many tasks as it can/);
+	await expect(status).not.toContainText(/scan/i);
+	const submit = d.getByRole('button', { name: 'Recipe with AI' });
+	await expect(submit).toBeDisabled();
+	// The next read of the room lets the text through; a window that gets
+	// the focus back reads it at once instead of at the next poll.
+	room.text = 'free';
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(status).toBeHidden();
+	await expect(submit).toBeEnabled();
+	await submit.click();
+	await expect.poll(() => seen.starts.length).toBe(1);
+});
+
 test('without AI the recognized text goes to the text side with the photo', async ({ page }) => {
 	only('desktop', 'webkit');
 	await stubAi(page, { text: null, image: null });
@@ -311,7 +351,7 @@ test('busy offers a retry that goes through', async ({ page }) => {
 	await scanPages(page, [pageJpg]);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Is reading another recipe right now')).toBeVisible({ timeout: 30_000 });
+	await expect(d.getByText('Is reading another recipe')).toBeVisible({ timeout: 30_000 });
 	await expect(d.getByText('Started by someone else.')).toBeVisible();
 	await d.getByRole('button', { name: 'Try again' }).click();
 	await openRecipe(page);
@@ -332,7 +372,7 @@ test("busy with the member's own scan leads to it", async ({ page }) => {
 	);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Is reading your other recipe right now')).toBeVisible({
+	await expect(d.getByText('Is reading your other recipe')).toBeVisible({
 		timeout: 30_000
 	});
 	await expect(d.getByText('“Zwetschgendatschi”, running for 4 min.')).toBeVisible();
@@ -447,9 +487,9 @@ test('text recognition that never starts is given up after a minute', async ({ p
 	const asked = page.waitForRequest(/traineddata/);
 	await d.getByRole('button', { name: 'Recognize text' }).click();
 	await asked;
-	await expect(d.getByText('We found no text on the photo')).toBeHidden();
+	await expect(d.getByText('No text on the photo')).toBeHidden();
 	await page.clock.fastForward(61_000);
-	await expect(d.getByText('We found no text on the photo')).toBeVisible();
+	await expect(d.getByText('No text on the photo')).toBeVisible();
 });
 
 test('the focus stays in the buttons as the scan writes and fails', async ({ page }) => {
@@ -484,7 +524,7 @@ test('photo mode without recognized text stays on the scan screen to retry', asy
 	await scanPages(page, [blank]);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Found no recipe on the photo')).toBeVisible({ timeout: 30_000 });
+	await expect(d.getByText('Found no recipe')).toBeVisible({ timeout: 30_000 });
 	await expect(d.getByRole('button', { name: 'Try again' })).toBeVisible();
 	await expect(d.getByRole('img', { name: 'Page 1' })).toBeVisible();
 });
@@ -534,7 +574,7 @@ test('cancel ends the job; closing the dialog leaves it running', async ({ page 
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(2);
 	await expect(page).not.toHaveURL(/\/recipes\/new$/);
-	await d.getByRole('button', { name: /^(Run in the background|Continue in background)$/ }).click();
+	await d.getByRole('button', { name: /^(Run in the background|In the background)$/ }).click();
 	await expect(d).toBeHidden();
 	await seen.held[1].fulfill({ contentType: 'text/event-stream', body: ANSWER });
 	// The import opens again on its choice: the closed run opened nothing either.
@@ -839,7 +879,7 @@ test('text mode with nothing recognized sends nothing', async ({ page }) => {
 	await scanPages(page, [blank], /Only the text/);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('We found no text on the photo')).toBeVisible({ timeout: 30_000 });
+	await expect(d.getByText('No text on the photo')).toBeVisible({ timeout: 30_000 });
 	await expect(d.getByRole('button', { name: 'Send the photos to the AI' })).toBeVisible();
 	expect(seen.starts).toHaveLength(0);
 });
@@ -1216,7 +1256,7 @@ test('large and turned photos are scaled and set upright; a broken one is refuse
 	);
 	await dialog(page).getByRole('button', { name: 'Scan', exact: true }).click();
 	// Both pages are blank: text mode stops before the AI, so start in photo mode's stead.
-	await expect(dialog(page).getByText(/We found no text on the 2.photos/)).toBeVisible({
+	await expect(dialog(page).getByText(/No text on the 2.photos/)).toBeVisible({
 		timeout: 30_000
 	});
 	expect(seen.starts).toHaveLength(0);
@@ -1300,9 +1340,7 @@ async function noRecipeData(page: Page) {
 			contentType: 'application/problem+json',
 			body: JSON.stringify({
 				status: 422,
-				errors: [{ code: 'no_recipe', pageText }] satisfies (Partial<Refusal> & {
-					pageText: string;
-				})[]
+				errors: [{ code: 'no_recipe', pageText }] satisfies Partial<Refusal>[]
 			})
 		})
 	);

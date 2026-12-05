@@ -881,6 +881,8 @@ export type Refusal = {
 	limit?: number;
 	line?: number;
 	message?: string;
+	/** A page's own text, sent with `no_recipe`. */
+	pageText?: string;
 };
 
 /** A person of the test's own: the projects run at once on one instance. */

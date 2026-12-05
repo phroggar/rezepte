@@ -10,14 +10,15 @@ import {
 import { onSignIn, session } from '#lib/auth.svelte.js';
 import { importDialog } from '#lib/import.svelte.js';
 
-/** How often the list is read again while a scan runs. */
+/** How often the list is read again while a scan runs or a full model is waited for. */
 const POLL_MS = 15_000;
 
 /**
  * The signed-in member's scans, for the capsule on every page: read on app
  * start, when the tab comes back or the window gets the focus, and every
- * POLL_MS while one runs. Never without a session or on a public share
- * (`api()` sends a 401 to the login page, the cook-timer trap).
+ * POLL_MS while one runs or the open import dialog waits for a full model.
+ * Never without a session or on a public share (`api()` sends a 401 to the
+ * login page, the cook-timer trap).
  */
 class ScanJobs {
 	jobs = $state<ScanJob[]>([]);
@@ -61,9 +62,14 @@ class ScanJobs {
 		if (asked !== this.#asked || session.user?.id !== who) return;
 		this.jobs = jobs.filter((j) => !this.#gone.includes(j.id));
 		this.room = room;
+		// Also while the open dialog waits for a model other members fill:
+		// its Scan button stays disabled, so no 429 would ever say it freed
+		// up. The first read after the dialog closed stops it.
 		const running = this.jobs.some((j) => j.state === 'running');
-		if (running && !this.#poll) this.#poll = setInterval(() => void this.refresh(), POLL_MS);
-		if (!running) this.#stop();
+		const waiting = open && room !== null && (room.photo === 'full' || room.text === 'full');
+		if ((running || waiting) && !this.#poll)
+			this.#poll = setInterval(() => void this.refresh(), POLL_MS);
+		if (!running && !waiting) this.#stop();
 	}
 
 	/** The job's result is on the member's screen: it stays, but pushes nothing. */

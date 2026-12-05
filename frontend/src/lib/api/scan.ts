@@ -186,7 +186,11 @@ export function listScans(): Promise<ScanJob[]> {
 	return api<ScanJob[]>('/recipe-drafts/scans');
 }
 
-/** Per mode whether a scan would start now: `own` while one of the member's runs. */
+/**
+ * Per mode whether a scan would start now: `free`, `own` once the member's own
+ * running tasks fill the model's limit (AI tasks at once), `full` when
+ * everyone's together do.
+ */
 export type ScanRoom = Record<ScanMode, 'free' | 'own' | 'full'>;
 
 export function scanRoom(): Promise<ScanRoom> {

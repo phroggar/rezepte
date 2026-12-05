@@ -11,7 +11,7 @@
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ApiError, hasCode, isSignedOut } from '#lib/api/client.js';
+	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import {
 		checkRecipeText,
 		createDraft,
@@ -42,7 +42,7 @@
 	import { codePoints, sentLength } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
-	import { serverProblems } from '#lib/validation/server-errors.js';
+	import { hasCode, serverProblems } from '#lib/validation/server-errors.js';
 	import { AiModels } from '#lib/scan/models.svelte.js';
 	import type { ScanRun } from '#lib/scan/run.svelte.js';
 	import { scanPhotos, type ScanFailure, type ScanJob, type ScanMode } from '#lib/api/scan.js';
@@ -99,9 +99,6 @@
 	$effect(() => {
 		if (importDialog.open) untrack(() => void scanJobs.refresh());
 	});
-	const room = $derived(models.ai && mode ? (scanJobs.room?.[mode] ?? 'free') : 'free');
-	const blocked = $derived(room === 'own' || room === 'full');
-	const ownScan = $derived(room === 'own' && mode ? ownRunning(scanJobs.jobs, mode) : null);
 	onDestroy(() => scan.clear());
 
 	// The scan screen, the photo side's components and the scan run are a
@@ -226,6 +223,12 @@
 		judge: () => sentLength(raw) <= (rules.recipeImport.text.maxLength ?? Infinity),
 		check: checkRecipeText
 	});
+	// The room of what the submit would start: the photo side's chosen mode,
+	// or with the AI on the text's own scan; the instant parse needs none.
+	const roomMode = $derived<ScanMode | null>(photo ? mode : ai.on ? 'text' : null);
+	const room = $derived(models.ai && roomMode ? (scanJobs.room?.[roomMode] ?? 'free') : 'free');
+	const blocked = $derived(room === 'own' || room === 'full');
+	const ownScan = $derived(room === 'own' && roomMode ? ownRunning(scanJobs.jobs, roomMode) : null);
 	// Under the photo picker the text side stays laid out, its AI parts
 	// with it, switched off: the submit there is the scan's.
 	const aiOff = $derived({ model: ai.model, on: false, offered: false, hand: null });
@@ -655,8 +658,9 @@
 	{#if served && mode}<PrivacyNote {mode} model={served} alternate={other} />{/if}
 {/snippet}
 
-<!-- Whether a scan would start: calm, not an error, since nothing failed
-     and the scan waits its turn. -->
+<!-- Whether what the submit starts can start: calm, not an error, since
+     nothing failed and the job waits its turn. The text side never calls
+     its job a scan. -->
 {#snippet roomLine()}
 	{#if blocked}
 		<div
@@ -666,11 +670,15 @@
 		>
 			<Clock class="size-4 shrink-0" aria-hidden="true" />
 			<p class="min-w-0 flex-1">
-				{room === 'own' ? m.scan_room_own() : m.scan_room_full()}
+				{#if photo}
+					{room === 'own' ? m.scan_room_own() : m.scan_room_full()}
+				{:else}
+					{room === 'own' ? m.import_ai_room_own() : m.list_import_ai_busy()}
+				{/if}
 			</p>
 			{#if ownScan}
 				<Button variant="secondary" size="sm" onclick={() => (importDialog.resume = ownScan)}>
-					{m.scan_room_show()}
+					{photo ? m.scan_room_show() : m.scan_capsule_view()}
 				</Button>
 			{/if}
 		</div>
@@ -726,7 +734,7 @@
 		canSubmit={photo
 			? scan.pages.length > 0 && !scan.pending && !!models.ai && !blocked
 			: ai.on
-				? input.kind === 'text' && !overLimit && !reading && !!side
+				? input.kind === 'text' && !overLimit && !reading && !!side && !blocked
 				: input.kind !== 'empty' && !reading}
 		kind="recipe"
 		ai={!photo ? ai : collecting ? undefined : aiOff}
@@ -847,6 +855,7 @@
 						inert={photo}
 						aria-hidden={photo || undefined}
 					>
+						{#if !photo}{@render roomLine()}{/if}
 						{@render field()}
 						<!-- One quiet line under the field, always there so typing moves
 						     nothing: what the field holds when that says something (a
