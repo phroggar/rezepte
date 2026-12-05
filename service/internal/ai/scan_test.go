@@ -511,7 +511,7 @@ func TestScanPingsWhileTheModelIsSilent(t *testing.T) {
 // The browser drops a stream silent for its STALL_MS: the ping must come
 // well within it.
 func TestScanPingsWithinTheBrowsersStall(t *testing.T) {
-	src, err := os.ReadFile("../../../frontend/src/lib/api/scan.ts")
+	src, err := os.ReadFile("testdata/scan.ts")
 	if err != nil {
 		t.Fatal(err)
 	}

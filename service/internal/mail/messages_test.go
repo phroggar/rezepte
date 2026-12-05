@@ -11,7 +11,7 @@ import (
 // The embedded copy is generated from frontend/messages; a key added there
 // without `mise run //service:generate` fails here, inside `mise run check`.
 func TestMessagesMatchFrontend(t *testing.T) {
-	files, _ := filepath.Glob("../../../frontend/messages/*.json")
+	files, _ := filepath.Glob("testdata/messages/*.json")
 	if len(files) == 0 {
 		t.Fatal("no frontend catalogs found")
 	}

@@ -204,7 +204,7 @@ func TestUnavailable(t *testing.T) {
 }
 
 func TestVersionMatchesMise(t *testing.T) {
-	f, err := os.Open("../../../../mise.toml")
+	f, err := os.Open("testdata/mise.toml")
 	if err != nil {
 		t.Fatal(err)
 	}

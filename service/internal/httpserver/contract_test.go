@@ -126,7 +126,7 @@ func servedDocument(t *testing.T) (doc struct {
 	}
 }) {
 	t.Helper()
-	b, err := os.ReadFile("../../../docs/user/public/openapi.json")
+	b, err := os.ReadFile("testdata/openapi.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestEmptyListsAreNotNull(t *testing.T) {
 // enum lists null in it, or a client generated from the document refuses a
 // null the API sends.
 func TestNullableEnumsListNull(t *testing.T) {
-	b, err := os.ReadFile("../../../docs/user/public/openapi.json")
+	b, err := os.ReadFile("testdata/openapi.json")
 	if err != nil {
 		t.Fatal(err)
 	}

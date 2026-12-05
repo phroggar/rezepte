@@ -53,7 +53,7 @@ func TestEveryLocaleHasACatalog(t *testing.T) {
 	for _, l := range Locales() {
 		// The tests run in service/internal/i18n, three levels below the
 		// repository root.
-		path := filepath.Join("..", "..", "..", "frontend", "messages", l+".json")
+		path := filepath.Join("testdata", "messages", l+".json")
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("no message catalog for %q: %v", l, err)
 		}

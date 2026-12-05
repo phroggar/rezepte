@@ -357,7 +357,7 @@ func TestEveryAppLanguageHasAnImportTable(t *testing.T) {
 // catalog reads an app language's message catalog.
 func catalog(t *testing.T, l string) map[string]any {
 	t.Helper()
-	body, err := os.ReadFile("../../../frontend/messages/" + l + ".json")
+	body, err := os.ReadFile("testdata/messages/" + l + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}

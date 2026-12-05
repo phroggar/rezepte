@@ -21,7 +21,7 @@ var update = flag.Bool("update", false, "rewrite the e2e scan streams in fronten
 // draft is the whole answer's preview: these answers close their fence and
 // name no source, so cut, duplicate and photo stay unset as in FromText.
 func TestScanStreamFixtures(t *testing.T) {
-	answers, err := filepath.Glob("../../../frontend/e2e/fixtures/scan/*.txt")
+	answers, err := filepath.Glob("testdata/scan-fixtures/*.txt")
 	if err != nil || len(answers) == 0 {
 		t.Fatalf("no answers: %v", err)
 	}

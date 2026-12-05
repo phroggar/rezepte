@@ -10,6 +10,7 @@ description: What to test and how, per package
 - `page.clock` moves only the browser's time; the server keeps the real date. A test pinned to a fixed day must not read what the server answers for "today" or "this week" (a mutation's plan comes back for the server's week): read by an explicit range, or it fails once the real date leaves that week (`plan()` in `frontend/e2e/meal-plan.test.ts`).
 - A timing window under a second (a debounce, a settle delay) is never driven with Playwright key presses: each travels through the test runner and can arrive hundreds of milliseconds late on a loaded CI runner. Type inside the page on its own timers (the staples search test).
 - A leave by `leaveTo` (`frontend/src/lib/history.ts`) from a page the test opened with `page.goto` steps back into the previous document: the URL changes at once, but the app starts over, and a key pressed before it is up (⌘K) is lost. Wait for `getByRole('main')` before the next key (`Keep editing drops the import` in `import.test.ts`).
+- Go's test cache tracks only files a test opens inside the module: a test that reads `../../../frontend/...` directly answers `ok (cached)` after that file changed, in every worktree and on CI. A Go test reads a file outside `service/` through a symlink in its package's `testdata/` ([Inputs outside the module](#inputs-outside-the-module)).
 - Display names repeat between test accounts; pick a person by `@username` ([Picking a person](#picking-a-person)).
 - The people list shows a role's group only while someone holds that role, and every e2e test shares one database. A test that waits on the Admins or Members group passes only while another test happens to hold that role; wait on the Owner group, the one every instance has.
 - A Sonner toast stack can stay open for good under Playwright: when a toast moves out from under a mouse that has not moved, Sonner ignores the `mouseleave` (same coordinates), so the stack stays expanded and every timer stays paused. A click Playwright retries over a toast sets this up. On a phone the stack covers the page's last row; before clicking there, hover a toast, move the mouse off and wait for the toasts to go (`the owner creates, promotes, resets and deletes a user` in `settings.test.ts`).
@@ -26,7 +27,7 @@ description: What to test and how, per package
     - Handler tests build the real server - `httpserver.New` with `auth.Middleware`, the package's `Register` and a `dbtest.Open(t)` database - and drive `srv.Handler()` with `net/http/httptest` requests, so every request passes the same middleware, origin check and validation as in production. A handler test does not use `humatest`, which would skip the middleware; a test of a schema, a validator or a middleware on its own may (`service/internal/mcpserver/schema_test.go`, `service/internal/recipeimport/draft_test.go`, `service/internal/transfer/spool_test.go`).
     - Test names describe behavior: `TestCreateRecipeRejectsEmptyTitle`.
     - A test that costs seconds calls `t.Parallel()`, as the `demo.Seed` tests in `service/internal/demo/` do: every seed renders all embedded photos, and run one after another they would make that package the longest step of `check`. A test that swaps package-level state, such as `photos` in that package, stays serial; Go finishes the serial tests before it starts the parallel ones.
-    - `//service:test` runs `go test -trimpath`: without it the checkout's directory is part of the test cache key, and a new worktree reruns every package instead of reusing the main checkout's results.
+    - `//service:test` runs `go test -trimpath`: without it the checkout's directory is part of the test cache key, and a new worktree reruns every package instead of reusing the main checkout's results; the packages that open `testdata` still key on their worktree and rerun once in a new one.
     - `mise run check` runs the module without `-race`. Run `go test -race` on the packages with real concurrency you touched - `internal/oidc`, `internal/auth`, `internal/user`, `internal/userapi` - never on `./...`: argon2 and the demo's image rendering crawl under the race detector and turn minutes into a quarter of an hour.
 
   </Tab>
@@ -51,6 +52,16 @@ description: What to test and how, per package
 ### Streaming responses
 
 **A test of a streaming handler (server-sent events) runs against a real `httptest.Server`.** `httptest.ResponseRecorder` neither flushes nor streams, so a recorder sees nothing until the handler returns, which a stream never does (`service/internal/shopping/stream_test.go`).
+
+### Inputs outside the module
+
+**A Go test that reads a file outside `service/` (a message catalog, the API document, a stylesheet, `mise.toml`) opens it through a symlink in its own package's `testdata/`, never through a `../` path.** `go test` caches a passing result and reuses it while the test binary and the files the test opened stay the same, but it records only paths lexically inside the module root; with `-trimpath` the binary is the same in every worktree, so a pass recorded on one catalog state is reused on every later one. A path under `testdata/` is inside the module, and Go hashes it with `os.Stat`, which follows the link to the target's size and modification time (for a linked directory, its entry names and their stats). The links are relative, so they hold in every checkout, on CI and in the Docker build, which copies them dangling and never reads them.
+
+After a Go upgrade, re-check that the cache still sees the links:
+
+1. `mise run //service:test` twice; the second run reports every package `(cached)`.
+2. `touch frontend/messages/en.json`.
+3. `mise run //service:test` again: `mail`, `ai`, `recipeimport` and `i18n` run, every other package stays `(cached)`. If they stay cached too, the links no longer work and the outside readers need another way into the cache key.
 
 ## End-to-end tests
 

@@ -10,7 +10,7 @@ import (
 // appCSSPath is the app's Tailwind theme, the single source of the colors
 // scalar_theme.css repeats. It lives outside this Go module, so a checkout
 // without the frontend skips the test below rather than failing it.
-const appCSSPath = "../../../frontend/src/app.css"
+const appCSSPath = "testdata/app.css"
 
 var (
 	rxToken = regexp.MustCompile(`--color-[a-z0-9-]+:\s*(#[0-9a-fA-F]{3,8})\s*;`)

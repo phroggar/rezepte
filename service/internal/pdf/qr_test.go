@@ -121,7 +121,7 @@ func checkQRStyle(t *testing.T, url string) {
 // The mascot in the code is a copy of the brand's round favicon; a changed
 // brand file must be copied.
 func TestQRMascotCopy(t *testing.T) {
-	brand, err := os.ReadFile("../../../assets/brand/lockups/rezepte-favicon-192.png")
+	brand, err := os.ReadFile("testdata/rezepte-favicon-192.png")
 	if err != nil {
 		t.Fatal(err)
 	}
