@@ -115,3 +115,17 @@ func TestScopeProfileOnlyWithCreateAccounts(t *testing.T) {
 		}
 	}
 }
+
+// TestPersonMistypedClaim: a claim of the wrong type empties the person
+// data, but the matching sub still lets the verified link happen.
+func TestPersonMistypedClaim(t *testing.T) {
+	logs := captureLogs(t)
+	e := newEnv(t)
+	e.idp.tamper = func(c map[string]any) map[string]any {
+		c["name"] = 123
+		return c
+	}
+	rec := e.run(t, "link", nil, e.passwordLogin(t), idClaims{Subject: "sub-sam", Email: "sam@example.com", EmailVerified: true})
+	wantRedirect(t, rec, "/settings?oidc=linked")
+	wantLog(t, logs, "oidc: identity linked", map[string]any{"source": "userinfo", "email": "none"})
+}

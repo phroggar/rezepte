@@ -84,7 +84,14 @@ func (l *Login) fetchPerson(ctx context.Context, p *gooidc.Provider, tok *oauth2
 	}
 	var per person
 	if err := json.Unmarshal(body, &per); err != nil {
-		return person{}, errors.New("userinfo: no readable sub")
+		// A mistyped claim empties the person data; only the sub must read.
+		var s struct {
+			Sub string `json:"sub"`
+		}
+		if json.Unmarshal(body, &s) != nil {
+			return person{}, errors.New("userinfo: no readable sub")
+		}
+		per = person{Subject: s.Sub}
 	}
 	if per.Subject == "" || per.Subject != idt.Subject {
 		return person{}, errors.New("userinfo: sub does not match the ID token")
