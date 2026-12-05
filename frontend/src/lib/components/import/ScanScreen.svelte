@@ -16,7 +16,8 @@
 	import ScanFailure from '#lib/components/import/ScanFailure.svelte';
 	import ScanStage from '#lib/components/import/ScanStage.svelte';
 	import RegionVeil from '#lib/components/import/RegionVeil.svelte';
-	import { regionFocus } from '#lib/scan/region.js';
+	import { objectFocus } from '#lib/images/focus.js';
+	import { regionCenter } from '#lib/scan/region.js';
 	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import ScanTally from '#lib/components/scan/ScanTally.svelte';
@@ -678,7 +679,9 @@
 						src={preview}
 						alt=""
 						class="size-full object-cover"
-						style:object-position={region && regionFocus(region)}
+						{@attach objectFocus(() =>
+							region ? { focus: regionCenter(region), width: shape, height: 1 } : {}
+						)}
 					/>
 					{#if region}
 						<RegionVeil {region} ratio={shape} />

@@ -5,7 +5,8 @@
 	import X from '@lucide/svelte/icons/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_PAGES, takeFiles, type ScanPage } from '#lib/scan/pages.svelte.js';
-	import { regionFocus, type Region } from '#lib/scan/region.js';
+	import { objectFocus } from '#lib/images/focus.js';
+	import { regionCenter, type Region } from '#lib/scan/region.js';
 	import RegionDialog from './RegionDialog.svelte';
 	import RegionVeil from './RegionVeil.svelte';
 	import PageMat from './PageMat.svelte';
@@ -127,7 +128,11 @@
 						class="absolute inset-0 size-full object-[50%_40%] [-webkit-user-drag:none] {whole
 							? 'object-contain'
 							: 'object-cover'}"
-						style:object-position={!whole && page.region ? regionFocus(page.region) : undefined}
+						{@attach objectFocus(() =>
+							!whole && page.region
+								? { focus: regionCenter(page.region), width: page.ratio, height: 1 }
+								: {}
+						)}
 					/>
 					{#if page.region}
 						<RegionVeil region={page.region} ratio={page.ratio} fit={whole ? 'contain' : 'cover'} />

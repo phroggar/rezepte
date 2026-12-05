@@ -921,14 +921,16 @@ async function expectRing(
 	const boxRatio = box.width / box.height;
 	const cx = r.x + r.w / 2;
 	const cy = r.y + r.h / 2;
+	// A cut of `size` centered on `c`, as far as the page's edges allow.
+	const middle = (c: number, size: number) => Math.min(1 - size, Math.max(0, c - size / 2));
 	const shown =
 		fit === 'contain'
 			? ratio > boxRatio
 				? { x: 0, y: (1 - ratio / boxRatio) / 2, w: 1, h: ratio / boxRatio }
 				: { x: (1 - boxRatio / ratio) / 2, y: 0, w: boxRatio / ratio, h: 1 }
 			: ratio > boxRatio
-				? { x: (1 - boxRatio / ratio) * cx, y: 0, w: boxRatio / ratio, h: 1 }
-				: { x: 0, y: (1 - ratio / boxRatio) * cy, w: 1, h: ratio / boxRatio };
+				? { x: middle(cx, boxRatio / ratio), y: 0, w: boxRatio / ratio, h: 1 }
+				: { x: 0, y: middle(cy, ratio / boxRatio), w: 1, h: ratio / boxRatio };
 	const at = (v: number, from: number, size: number) => Math.min(1, Math.max(0, (v - from) / size));
 	const want = {
 		left: box.x + at(r.x, shown.x, shown.w) * box.width,

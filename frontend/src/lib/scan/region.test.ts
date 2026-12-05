@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import openapi from '../../../../docs/user/public/openapi.json';
+import { cropRect } from '#lib/images/focus.js';
 import {
 	clampView,
 	containRect,
-	coverRect,
 	dragEdges,
 	frameIn,
 	isWhole,
@@ -14,6 +14,7 @@ import {
 	pixelRect,
 	pushEdges,
 	regionOf,
+	regionCenter,
 	regionParam,
 	toggleZoom,
 	WHOLE,
@@ -111,13 +112,17 @@ describe('dragEdges', () => {
 });
 
 describe('helpers', () => {
-	test('coverRect and within place a region on a cover tile', () => {
-		// A 3:4 page in a 4:3 tile shows a band of 9/16 of its height.
-		const shown = coverRect(ratio, 4 / 3);
+	test('cropRect around regionCenter and within place a region on a cover tile', () => {
+		// A 3:4 page in a 4:3 tile shows a band of 9/16 of its height,
+		// centered on the region's middle as far as the page allows.
+		const region = { x: 0, y: 0.5, w: 1, h: 0.25 };
+		const shown = cropRect(regionCenter(region), ratio, 4 / 3);
 		expect(shown.h).toBeCloseTo(9 / 16);
-		expect(shown.y).toBeCloseTo(7 / 32);
-		const r = within({ x: 0, y: 0.5, w: 1, h: 0.5 }, shown);
-		expect(r.y).toBeCloseTo((0.5 - 7 / 32) / (9 / 16));
+		expect(shown.y).toBeCloseTo(0.625 - 9 / 32);
+		const r = within(region, shown);
+		expect(r.y + r.h / 2).toBeCloseTo(0.5);
+		// Near the page's edge the band stops at it.
+		expect(cropRect(regionCenter({ x: 0, y: 0, w: 1, h: 0.2 }), ratio, 4 / 3).y).toBe(0);
 	});
 
 	test("MIN_REGION is the service's image.MinRegion", () => {

@@ -7,7 +7,7 @@
  * The page is measured in units of its own height: it is `ratio` wide and
  * 1 high, so a view's `s` is the photo's height on the stage in px.
  */
-import type { Rect } from '#lib/images/focus.js';
+import type { ImageFocus, Rect } from '#lib/images/focus.js';
 
 /** x and y place the top-left corner, w and h the size, as fractions of the page. */
 export type Region = Rect;
@@ -226,19 +226,6 @@ export function pushEdges(
 }
 
 /**
- * The part of the photo an `object-fit: cover` box of `boxRatio` shows, at
- * `object-position` (px, py) given as fractions.
- */
-export function coverRect(imageRatio: number, boxRatio: number, px = 0.5, py = 0.5): Rect {
-	if (imageRatio > boxRatio) {
-		const w = boxRatio / imageRatio;
-		return { x: (1 - w) * px, y: 0, w, h: 1 };
-	}
-	const h = imageRatio / boxRatio;
-	return { x: 0, y: (1 - h) * py, w: 1, h };
-}
-
-/**
  * The part of the page an `object-fit: contain` box of `boxRatio` shows:
  * the whole page and the room beside it, so it reaches past the page.
  */
@@ -261,9 +248,9 @@ export function within(region: Region, shown: Rect): Rect {
 	};
 }
 
-/** An `object-position` that keeps the region's middle in a cropped box: the box always shows that point. */
-export function regionFocus(r: Region): string {
-	return `${(r.x + r.w / 2) * 100}% ${(r.y + r.h / 2) * 100}%`;
+/** The region's middle: the focus a cropped box (`objectFocus`, `cropRect`) centers as far as the edges allow. */
+export function regionCenter(r: Region): ImageFocus {
+	return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
 }
 
 /** A region drawn on a box showing `shown` of the page: cut to the box, with the sides it reaches. */

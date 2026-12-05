@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { containRect, coverRect, frameIn, type Region } from '#lib/scan/region.js';
+	import { cropRect } from '#lib/images/focus.js';
+	import { containRect, frameIn, regionCenter, type Region } from '#lib/scan/region.js';
 
 	// A page's region drawn over its photo, the photo cut by `object-fit:
-	// cover` at the region's middle (see `regionFocus`): the veil measures its box, maps the region onto the
-	// part that shows and cuts it there. The rest dims; a primary ring lies
+	// cover` around the region's middle (the `objectFocus` attachment): the
+	// veil measures its box, maps the region onto the part that shows
+	// (`cropRect`, the same cut) and cuts it there. The rest dims; a primary ring lies
 	// inside the region's edge, on the box's own edge and corners where the
 	// region reaches them, so no line floats or is cut off.
 	let {
@@ -26,7 +28,7 @@
 					region,
 					fit === 'contain'
 						? containRect(ratio, w / h)
-						: coverRect(ratio, w / h, region.x + region.w / 2, region.y + region.h / 2)
+						: cropRect(regionCenter(region), ratio, w / h)
 				)
 			: null
 	);
