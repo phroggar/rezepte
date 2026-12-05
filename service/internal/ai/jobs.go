@@ -310,7 +310,13 @@ func (js *Jobs) finish(j *job, out Outcome) {
 	}
 	snap := j.ScanJob
 	j.notify()
-	js.keep(j)
+	if db.IsForeignKeyViolation(js.keep(j)) {
+		// The account went while the job ran (Start after DropUser): the
+		// scans of a deleted account are gone, here too.
+		js.remove(j)
+		js.mu.Unlock()
+		return
+	}
 	js.dropOverflow(j)
 	onDone := js.onDone
 	js.mu.Unlock()
@@ -361,7 +367,7 @@ func (js *Jobs) remove(j *job) {
 	j.cancel()
 	close(j.changed)
 	if j.State != StateRunning {
-		js.store("forget", func(ctx context.Context, q *sqlc.Queries) error { return q.DeleteAIScan(ctx, j.ID) })
+		_ = js.store("forget", func(ctx context.Context, q *sqlc.Queries) error { return q.DeleteAIScan(ctx, j.ID) })
 	}
 }
 
@@ -419,7 +425,7 @@ func (js *Jobs) Seen(userID, id string) bool {
 	if j != nil {
 		j.seen = true
 		if j.State != StateRunning {
-			js.store("mark seen", func(ctx context.Context, q *sqlc.Queries) error { return q.SetAIScanSeen(ctx, id) })
+			_ = js.store("mark seen", func(ctx context.Context, q *sqlc.Queries) error { return q.SetAIScanSeen(ctx, id) })
 		}
 	}
 	return j != nil
@@ -436,6 +442,18 @@ func (js *Jobs) Delete(userID, id string) bool {
 	return j != nil
 }
 
+// DropUser forgets every job of userID, canceling the running ones: the
+// account is gone. Its kept rows went with it through ON DELETE CASCADE.
+func (js *Jobs) DropUser(userID string) {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	for _, j := range js.jobs {
+		if j.user == userID {
+			js.remove(j)
+		}
+	}
+}
+
 // Sweep drops jobs finished before now minus jobLifetime, in memory and
 // in the database.
 func (js *Jobs) Sweep(now time.Time) {
@@ -446,7 +464,7 @@ func (js *Jobs) Sweep(now time.Time) {
 			js.remove(j)
 		}
 	}
-	js.store("prune", func(ctx context.Context, q *sqlc.Queries) error {
+	_ = js.store("prune", func(ctx context.Context, q *sqlc.Queries) error {
 		return q.DeleteAIScansFinishedBefore(ctx, db.FormatTime(now.Add(-jobLifetime)))
 	})
 }
@@ -495,7 +513,7 @@ func (js *Jobs) Persist(ctx context.Context, conn *sql.DB) error {
 }
 
 // keep writes finished job j to the database; the caller holds the lock.
-func (js *Jobs) keep(j *job) {
+func (js *Jobs) keep(j *job) error {
 	data, err := json.Marshal(j.ScanJob)
 	if err != nil {
 		panic(fmt.Errorf("encode scan job: %w", err)) // a ScanJob always encodes
@@ -504,7 +522,7 @@ func (js *Jobs) keep(j *job) {
 	if j.seen {
 		seen = 1
 	}
-	js.store("keep", func(ctx context.Context, q *sqlc.Queries) error {
+	return js.store("keep", func(ctx context.Context, q *sqlc.Queries) error {
 		if err := q.InsertAIScan(ctx, sqlc.InsertAIScanParams{
 			ID: j.ID, UserID: j.user, Job: string(data), Draft: string(j.draft), Seen: seen, FinishedAt: db.FormatTime(*j.FinishedAt.V),
 		}); err != nil {
@@ -520,20 +538,23 @@ func (js *Jobs) keep(j *job) {
 }
 
 // store runs fn in a transaction when Persist set a database; a failure is
-// logged and the job stays in memory. The caller holds the lock, so the
-// database follows the map's order of events.
+// logged and returned. A busy database keeps the job in memory, never drops
+// it; only finish drops one, when its account is gone. The caller holds the
+// lock, so the database follows the map's order of events.
 // ponytail: writes up to four pages under the jobs' lock; take them out of
 // it if a busy database ever stalls the watch streams.
-func (js *Jobs) store(what string, fn func(ctx context.Context, q *sqlc.Queries) error) {
+func (js *Jobs) store(what string, fn func(ctx context.Context, q *sqlc.Queries) error) error {
 	if js.conn == nil {
-		return
+		return nil
 	}
 	// A job ends on shutdown too: the write must not end with it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(js.ctx), 30*time.Second)
 	defer cancel()
 	if err := db.Tx(ctx, js.conn, func(q *sqlc.Queries) error { return fn(ctx, q) }); err != nil {
 		slog.Warn("ai: store scan failed", "op", what, "err", err)
+		return err
 	}
+	return nil
 }
 
 // Close ends every watch stream, without a final event.

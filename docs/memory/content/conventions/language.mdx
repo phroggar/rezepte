@@ -26,7 +26,7 @@ A rule that applies to every word can be followed without thinking about any of 
 | gray | grey |
 | catalog | catalogue |
 | artifact | artefact |
-| canceled, labeled, signaling, traveling | cancelled, labelled, signalling, travelling |
+| canceled, labeled, signaling, traveling | canceled, labelled, signalling, travelling |
 | normalize, serialize, recognize, optimize, synchronize, authorization | normalise, serialise, recognise, optimise, synchronise, authorisation |
 
 **`check` catches the common British forms** through `spelling:check` over every tracked file; `WORDS` in `mise/lib/guards/spelling.ts` lists the ones it knows, a subset of the table, and `EXCLUDED` the files it skips with their reasons: the German catalog and sample data, this page and the checker, which quote the British forms, and lockfiles. Binaries are skipped too. A British form the list lacks passes, so add it there when one turns up. **A line that must match British input keeps its British words with a `spelling:allow` comment** saying why, such as the British units in the English import's word table (`service/internal/recipeimport/lang_en.go`): the guard skips that line only, never the file.

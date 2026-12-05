@@ -1050,3 +1050,31 @@ func TestSetProfileShowPlanDates(t *testing.T) {
 		t.Errorf("stored = %v, %v; want false", again.ShowPlanDates, err)
 	}
 }
+
+// The OnDeleted hook drops what lives outside the database (scans in
+// memory), so it runs only once the delete committed.
+func TestDeleteCallsOnDeletedOnlyOnSuccess(t *testing.T) {
+	ctx := context.Background()
+	_, svc, sam, kim := seedTwo(t)
+	var got []string
+	svc.OnDeleted(func(id string) { got = append(got, id) })
+
+	if err := svc.Delete(ctx, sam, sam.ID); err == nil {
+		t.Fatal("self delete succeeded")
+	}
+	if err := svc.Delete(ctx, kim, sam.ID); err == nil {
+		t.Fatal("member deleted an admin")
+	}
+	if err := svc.Delete(ctx, sam, "missing"); err == nil {
+		t.Fatal("deleted a missing user")
+	}
+	if len(got) != 0 {
+		t.Fatalf("hook ran on refused deletes: %q", got)
+	}
+	if err := svc.Delete(ctx, sam, kim.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{kim.ID}) {
+		t.Fatalf("hook got %q, want [%s]", got, kim.ID)
+	}
+}

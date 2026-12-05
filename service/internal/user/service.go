@@ -94,6 +94,7 @@ type Service struct {
 	q             *sqlc.Queries
 	now           func() time.Time
 	defaultLocale Locale
+	onDeleted     func(id string)
 }
 
 // NewService returns a Service backed by conn. defaultLocale is the interface
@@ -511,6 +512,11 @@ func (s *Service) SetCanSharePublicly(ctx context.Context, actor User, id string
 	return out, err
 }
 
+// OnDeleted sets fn to be called with a user's id once Delete removed
+// them, for what is kept outside the database (running and finished photo
+// scans). Set it before the first Delete.
+func (s *Service) OnDeleted(fn func(id string)) { s.onDeleted = fn }
+
 // Delete removes a user. Deleting yourself is refused, and so is any target
 // the actor outranks too little to touch. Recipes the user created or last
 // edited move to actor.ID (created_by and updated_by are both NOT NULL and
@@ -518,12 +524,13 @@ func (s *Service) SetCanSharePublicly(ctx context.Context, actor User, id string
 // they are about to author are dropped and every entry already on them is
 // marked seen for actor. Shopping lists and meal plans they created that have
 // an accepted member pass to the member who joined first (handOver); the rest,
-// and sessions, go with the row through ON DELETE CASCADE.
+// and sessions, go with the row through ON DELETE CASCADE. Once that
+// committed, the OnDeleted hook runs.
 func (s *Service) Delete(ctx context.Context, actor User, id string) error {
 	if actor.ID == id {
 		return ErrSelfDelete
 	}
-	return db.Tx(ctx, s.conn, func(q *sqlc.Queries) error {
+	err := db.Tx(ctx, s.conn, func(q *sqlc.Queries) error {
 		row, err := getForUpdate(ctx, q, id)
 		if err != nil {
 			return err
@@ -548,6 +555,10 @@ func (s *Service) Delete(ctx context.Context, actor User, id string) error {
 		}
 		return nil
 	})
+	if err == nil && s.onDeleted != nil {
+		s.onDeleted(id)
+	}
+	return err
 }
 
 // handOver gives every shared list and plan of id to its longest member and

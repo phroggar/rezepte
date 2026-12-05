@@ -164,6 +164,13 @@ func Conv[To, From int | int64](p *From) *To {
 	return new(To(*p))
 }
 
+// IsForeignKeyViolation reports whether err is a SQLite FOREIGN KEY
+// constraint failure, such as an insert for a user who is already gone.
+func IsForeignKeyViolation(err error) bool {
+	var serr *sqlite.Error
+	return errors.As(err, &serr) && serr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY
+}
+
 // IsUniqueViolation reports whether err is a SQLite UNIQUE constraint
 // failure, such as an insert of a username or a share that already exists.
 func IsUniqueViolation(err error) bool {

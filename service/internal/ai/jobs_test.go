@@ -497,3 +497,99 @@ func TestJobsPersistFinishedAcrossARestart(t *testing.T) {
 		t.Fatalf("after a week %+v, want none", got)
 	}
 }
+
+// A deleted account's scans go: the finished one from memory and the
+// database, the running one canceled and never kept when it ends, and it
+// no longer counts on its model. Another member's stay.
+func TestJobsDropUser(t *testing.T) {
+	ctx := t.Context()
+	conn := dbtest.Open(t)
+	users := user.NewService(conn, "")
+	var ids []string
+	for _, name := range []string{"ann", "bob"} {
+		u, err := users.Create(ctx, user.CreateParams{Username: name, Password: "pw", Role: user.RoleUser})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, u.ID)
+	}
+	ann, bob := ids[0], ids[1]
+	// A text scan waits for its end; a photo scan is done at once.
+	run := func(ctx context.Context, in ai.Input, _ func(recipeimport.PreviewAnswer)) ai.Outcome {
+		if in.Mode == ai.ModeText {
+			<-ctx.Done()
+		}
+		return ai.Outcome{Draft: []byte(`{}`), Title: "Kuchen"}
+	}
+	restart := func() *ai.Jobs {
+		js := ai.NewJobs(ctx, run)
+		if err := js.Persist(ctx, conn); err != nil {
+			t.Fatal(err)
+		}
+		js.SetLimits(func(ai.Mode) (ai.Kind, int) { return ai.KindImage, 2 })
+		return js
+	}
+	js := restart()
+	if _, err := js.Start(ann, ai.Input{Mode: ai.ModePhoto}); err != nil {
+		t.Fatal(err)
+	}
+	js.Wait()
+	if _, err := js.Start(ann, ai.Input{Mode: ai.ModeText, Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	bobs, err := js.Start(bob, ai.Input{Mode: ai.ModeText, Text: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := js.Room(bob, ai.ModeText); r != ai.RoomFull {
+		t.Fatalf("room before %q, want full", r)
+	}
+
+	js.DropUser(ann)
+	if got := js.List(ann); len(got) != 0 {
+		t.Fatalf("ann's jobs after the drop %+v", got)
+	}
+	if got := js.List(bob); len(got) != 1 {
+		t.Fatalf("bob's jobs after the drop %+v, want his running one", got)
+	}
+	if r := js.Room(bob, ai.ModeText); r != ai.RoomFree {
+		t.Fatalf("room after %q, want free: ann's running scan still counts", r)
+	}
+	// Every run ended: ann's dropped one wrote nothing on its way out.
+	js.Delete(bob, bobs)
+	js.Wait()
+	if got := restart().List(ann); len(got) != 0 {
+		t.Fatalf("ann's kept jobs after a restart %+v", got)
+	}
+}
+
+// A scan that started while its account was being deleted, after
+// DropUser ran, cannot be kept once it ends: it leaves memory too, instead
+// of staying there until the sweep.
+func TestJobsFinishedForADeletedAccountGoes(t *testing.T) {
+	ctx := t.Context()
+	conn := dbtest.Open(t)
+	ann, err := user.NewService(conn, "").Create(ctx, user.CreateParams{Username: "ann", Password: "pw", Role: user.RoleUser})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	js := ai.NewJobs(ctx, func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
+		<-release
+		return ai.Outcome{Draft: []byte(`{}`), Title: "Kuchen"}
+	})
+	if err := js.Persist(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := js.Start(ann.ID, ai.Input{Mode: ai.ModePhoto, Photos: []ai.Photo{{Data: []byte("page"), MIME: "image/png"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, ann.ID); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	js.Wait()
+	if got := js.List(ann.ID); len(got) != 0 {
+		t.Fatalf("jobs of a deleted account %+v, want none", got)
+	}
+}

@@ -289,6 +289,8 @@ func run() error {
 	scans.SetLimits(aiSettings.Limits(ctx))
 	// A scan its member has not taken 10 s after it ended pushes them.
 	scans.OnDone(notifications.ScanFinished)
+	// A deleted account's scans go from memory too, running ones canceled.
+	users.OnDeleted(scans.DropUser)
 	// One tick sweeps expired shares, finished scans and unclaimed comment
 	// photos; the photos also at start. A failure is logged, never the end
 	// of the loop.
