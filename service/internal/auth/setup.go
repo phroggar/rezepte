@@ -104,7 +104,7 @@ func (s *Service) issueLink(ctx context.Context, target user.User, createdBy str
 	now := s.now()
 	expires := now.Add(ttl)
 	params := sqlc.ReplaceSetupLinkParams{
-		ID: hashToken(token), UserID: target.ID, CreatedBy: createdBy,
+		ID: hashToken(token), UserID: target.ID, CreatedBy: &createdBy,
 		ExpiresAt: db.FormatTime(expires), CreatedAt: db.FormatTime(now), SentTo: "",
 		Purpose: string(purpose),
 	}
@@ -158,8 +158,9 @@ func (s *Service) peek(ctx context.Context, hash string) (OpenLink, error) {
 		return OpenLink{}, err
 	}
 	l := OpenLink{User: u, Purpose: Purpose(row.Purpose)}
-	if l.Purpose == PurposeSetup && row.CreatedBy != u.ID {
-		if issuer, err := s.users.ByID(ctx, row.CreatedBy); err == nil {
+	// An issuer whose account is gone leaves the link without one.
+	if l.Purpose == PurposeSetup && row.CreatedBy != nil && *row.CreatedBy != u.ID {
+		if issuer, err := s.users.ByID(ctx, *row.CreatedBy); err == nil {
 			l.Issuer = &issuer
 		}
 	}
@@ -188,6 +189,7 @@ func (s *Service) ConsumeSetupLinkByHash(ctx context.Context, hash string, linke
 
 // consumed is what a used-up link leaves behind for afterConsume.
 type consumed struct {
+	// CreatedBy is empty when the admin who issued the link has been deleted.
 	UserID, CreatedBy string
 	Purpose           Purpose
 	// HadCredential is whether the account could sign in before: a setup
@@ -232,7 +234,11 @@ func (s *Service) consumeWith(ctx context.Context, q *sqlc.Queries, hash string)
 			return consumed{}, fmt.Errorf("verify email of %s: %w", row.UserID, err)
 		}
 	}
-	return consumed{UserID: row.UserID, CreatedBy: row.CreatedBy, Purpose: Purpose(row.Purpose),
+	var createdBy string
+	if row.CreatedBy != nil {
+		createdBy = *row.CreatedBy
+	}
+	return consumed{UserID: row.UserID, CreatedBy: createdBy, Purpose: Purpose(row.Purpose),
 		HadCredential: had.HasCredential, HadPassword: had.HasPassword, Email: had.Email, EmailVerified: had.EmailVerified}, nil
 }
 
@@ -246,19 +252,25 @@ func (s *Service) afterConsume(ctx context.Context, c consumed, withPassword boo
 	case c.Purpose == PurposeReset && withPassword:
 		s.noticeByID(ctx, c, func(u user.User) { s.PasswordChanged(ctx, u, mail.OriginResetLink, "") })
 	case c.Purpose == PurposeSetup && c.HadCredential && (withPassword || c.Linked):
-		creator, err := s.users.ByID(ctx, c.CreatedBy)
-		if err != nil {
-			slog.WarnContext(ctx, "security notice: issuer lookup failed", "user", c.UserID, "err", err)
-			return
+		// An issuer deleted since leaves the name empty; the mail then names
+		// a former member, and the notice still goes.
+		var issuer string
+		if c.CreatedBy != "" {
+			creator, err := s.users.ByID(ctx, c.CreatedBy)
+			if err != nil && !errors.Is(err, user.ErrNotFound) {
+				slog.WarnContext(ctx, "security notice: issuer lookup failed", "user", c.UserID, "err", err)
+				return
+			}
+			issuer = creator.DisplayName
 		}
 		s.noticeByID(ctx, c, func(u user.User) {
 			if withPassword {
-				s.PasswordChanged(ctx, u, mail.OriginSetupLink, creator.DisplayName)
+				s.PasswordChanged(ctx, u, mail.OriginSetupLink, issuer)
 			} else {
-				s.IdentityLinked(ctx, u, mail.IdentitySetupLink, creator.DisplayName)
+				s.IdentityLinked(ctx, u, mail.IdentitySetupLink, issuer)
 			}
 		})
-	case c.Purpose == PurposeSetup && !c.HadCredential && s.notifier != nil:
+	case c.Purpose == PurposeSetup && !c.HadCredential && s.notifier != nil && c.CreatedBy != "":
 		u, err := s.users.ByID(ctx, c.UserID)
 		if err != nil {
 			slog.WarnContext(ctx, "invite accepted: account lookup failed", "user", c.UserID, "err", err)

@@ -391,3 +391,27 @@ func TestSetupLinkReplacesOpenResetLink(t *testing.T) {
 		t.Fatalf("peek by hash = %+v, %v", u, err)
 	}
 }
+
+// An admin's invitation outlives the admin: deleting the account that issued
+// a setup link leaves the link working, with no issuer to name.
+func TestSetupLinkOutlivesItsIssuer(t *testing.T) {
+	ctx := context.Background()
+	f := newSetupFixture(t)
+	link, err := f.sessions.IssueSetupLink(ctx, f.admin, f.member.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.users.Delete(ctx, f.owner, f.admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	open, err := f.sessions.PeekSetupLink(ctx, link.Token)
+	if err != nil {
+		t.Fatalf("link gone with its issuer: %v", err)
+	}
+	if open.User.ID != f.member.ID || open.Issuer != nil {
+		t.Fatalf("peek = %+v", open)
+	}
+	if _, err := f.sessions.RedeemWithPassword(ctx, link.Token, "anna1234"); err != nil {
+		t.Fatal(err)
+	}
+}

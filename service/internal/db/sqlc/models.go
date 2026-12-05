@@ -269,7 +269,7 @@ type Session struct {
 type SetupLink struct {
 	ID        string
 	UserID    string
-	CreatedBy string
+	CreatedBy *string
 	ExpiresAt string
 	CreatedAt string
 	SentTo    string

@@ -92,7 +92,7 @@ erDiagram
   setup_links {
     text id PK "sha256 of the setup token"
     text user_id FK UK "one open link per account"
-    text created_by FK "who issued it: an admin, or the account itself for a reset"
+    text created_by FK "who issued it: an admin, or the account itself for a reset; NULL once the issuer is deleted"
     text sent_to "address the link was mailed to, empty if not"
     text purpose "setup or reset, CHECK"
   }
@@ -358,6 +358,7 @@ erDiagram
 - A session id is the SHA-256 digest of the session's own random token; the raw value exists only in the cookie and is never stored. Sessions and API tokens cascade with their user.
 - `api_tokens.token_hash` is `UNIQUE`, which doubles as the lookup index for authentication. `id` is a separate UUIDv7 rather than the hash, because a token is deleted from a list at a moment the raw value no longer exists to hash again. `token_prefix` keeps the first 8 characters in clear, for matching a row in the list against an entry in a client configuration. See [API tokens](/features/api-tokens).
 - `setup_links.id` is the SHA-256 digest of the setup token, following `sessions.id`: the raw value exists only in the link. `setup_links_user_idx` is a unique index on `user_id`, so a second `ReplaceSetupLink` for the same account is an `UPDATE` by construction - no state has two links resolving to one account. Both foreign keys cascade: deleting the account the link is for or the one that issued it removes the row. `sent_to` is `NOT NULL DEFAULT ''`, read when the link is redeemed to decide whether to verify the account's address ([Email](/features/email)).
+- `setup_links.created_by` is nullable with `ON DELETE SET NULL` (`0039_setup_link_outlives_issuer.sql`), so an invitation outlives the admin who issued it; the link's own account (`user_id`) still cascades.
 - `setup_links.purpose` is `'setup'` or `'reset'` under a `CHECK`, `'setup'` by default: a reset link is a forgotten-password link the person asked for, valid for an hour and never usable to connect a provider. `users_change_closes_reset_link` (migration 0015) deletes an account's reset row whenever an update changes `email` (case folded) or `password_hash`, so no writer can leave one open for an address or password the account no longer has.
 - `email_confirmations` follows `setup_links`: `id` is the SHA-256 of the token, `user_id` is unique so an account has at most one open confirmation, `address` is the one it was mailed to, and an expired row stays until it is replaced, used or the account goes, so the email row can say the link ran out. See [Email](/features/email).
 - `user_identities` is keyed by `(issuer, subject)`, the pair an OIDC ID token names a person by, so one identity belongs to at most one account; the unique `user_identities_user_idx` on `(user_id, issuer)` gives an account at most one identity per provider. `issuer` is stored although an instance has one provider, so that pointing the instance at another provider cannot match a subject some other provider issued. `user_id` cascades. Nothing is keyed by email. See [OIDC](/features/oidc).

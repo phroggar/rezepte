@@ -59,7 +59,7 @@ Rezepte mails and pushes five things a person may not want: a new comment on a r
 
 #### Invitation accepted
 
-**Invitation accepted.** `notify.Service.InviteAccepted` is the `auth.Notifier` (`sessions.SetNotifier` in `main.go`): one mail to the admin who issued the setup link, synchronous, naming the newcomer's display name and username, with a button to `/settings/users`, and a push detached from the request. Nothing goes when the inviter is the newcomer, is gone or is no longer admin or owner; the mail also not without a confirmed address or with `invite_accepted` or the admin group off for mail, the push not with either off for push (`Wants(inviter, invite_accepted, push)`).
+**Invitation accepted.** `notify.Service.InviteAccepted` is the `auth.Notifier` (`sessions.SetNotifier` in `main.go`): one mail to the admin who issued the setup link, synchronous, naming the newcomer's display name and username, with a button to `/settings/users`, and a push detached from the request. Nothing goes when the inviter is the newcomer, is gone (a link outlives its issuer, `afterConsume` then calls nobody) or is no longer admin or owner; the mail also not without a confirmed address or with `invite_accepted` or the admin group off for mail, the push not with either off for push (`Wants(inviter, invite_accepted, push)`).
 
 #### Mail is not getting out
 

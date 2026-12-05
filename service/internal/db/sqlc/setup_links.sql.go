@@ -21,7 +21,7 @@ type ConsumeSetupLinkParams struct {
 type ConsumeSetupLinkRow struct {
 	UserID    string
 	SentTo    string
-	CreatedBy string
+	CreatedBy *string
 	Purpose   string
 	CreatedAt string
 }
@@ -185,7 +185,7 @@ WHERE excluded.purpose = 'setup' OR setup_links.purpose = 'reset'
 type ReplaceSetupLinkParams struct {
 	ID        string
 	UserID    string
-	CreatedBy string
+	CreatedBy *string
 	ExpiresAt string
 	CreatedAt string
 	SentTo    string

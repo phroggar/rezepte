@@ -329,3 +329,40 @@ func TestAddressChangeFromUnverifiedSendsNoNotice(t *testing.T) {
 		t.Fatalf("sent %+v, want the confirmation only", sent[0])
 	}
 }
+
+// A setup link whose issuer was deleted still notices the holder of an
+// account that could sign in, and tells no inviter about a newcomer.
+func TestRedeemAfterIssuerDeletedStillNotices(t *testing.T) {
+	ctx := context.Background()
+	f := newRecoveryFixture(t)
+	n := &fakeNotifier{}
+	f.sessions.SetNotifier(n)
+	admin, err := f.users.Create(ctx, user.CreateParams{Username: "sam", Password: "pw", Role: user.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mila, err := f.sessions.IssueSetupLink(ctx, admin, f.byName["mila"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noah, err := f.sessions.IssueSetupLink(ctx, admin, f.byName["noah"].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.users.Delete(ctx, f.byName["owner"], admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sessions.RedeemWithPassword(ctx, mila.Token, "mila-new-pw"); err != nil {
+		t.Fatal(err)
+	}
+	pc := onlyPasswordChanged(t, f.mailer.drain())
+	if pc.To != "mila@example.org" || pc.Origin != mail.OriginSetupLink || pc.Admin != "" {
+		t.Fatalf("mail = %+v", pc)
+	}
+	if _, err := f.sessions.RedeemWithPassword(ctx, noah.Token, "noah-new-pw"); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.inviters) != 0 {
+		t.Fatalf("notifier called: %+v", n.inviters)
+	}
+}

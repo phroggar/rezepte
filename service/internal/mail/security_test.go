@@ -283,3 +283,27 @@ func TestTemplateFuncsRefuseBadArguments(t *testing.T) {
 		t.Errorf("dict = %v, %v", m, err)
 	}
 }
+
+// A setup link outlives the admin who issued it; the notice then names a
+// former member instead of leaving the name blank.
+func TestSetupLinkNoticeNamesAFormerIssuer(t *testing.T) {
+	at := time.Date(2026, 10, 26, 18, 42, 0, 0, time.UTC)
+	pw, err := BuildPasswordChanged(cfg, PasswordChanged{To: "mia@example.org", Username: "mia",
+		Origin: OriginSetupLink, At: at, Locale: "en"}, "https://r.example.org", time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := BuildIdentityLinked(cfg, IdentityLinked{To: "mia@example.org", Username: "mia", Provider: "Dex",
+		Origin: IdentitySetupLink, At: at, Locale: "en"}, "https://r.example.org", time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range []Envelope{pw, id} {
+		_, p, _ := parts(t, env)
+		for _, part := range []string{p["text/plain"], p["text/html"]} {
+			if !strings.Contains(part, "from Former member (admin)") {
+				t.Errorf("part lacks the former issuer: %s", part)
+			}
+		}
+	}
+}
