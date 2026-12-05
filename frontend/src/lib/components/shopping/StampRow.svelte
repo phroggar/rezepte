@@ -78,7 +78,7 @@
 		const width = (el: Element | null) => el?.getBoundingClientRect().width ?? 0;
 		const widths = [...meter.querySelectorAll('[data-meter-stamp]')].map((el) => ({
 			full: width(el.querySelector('[data-full]')),
-			bare: width(el.querySelector('[data-bare]'))
+			bare: width(el.querySelector('[data-stamp-bare]'))
 		}));
 		// Sub-pixel widths add up: half a pixel of slack keeps the last stamp from spilling over.
 		fitted = fitStamps(
@@ -199,7 +199,7 @@
 		{#each stamps as stamp (stamp.key)}
 			<span data-meter-stamp class="flex">
 				<span data-full class="flex"><LinkStamp {...stamp} href={null} class={stampClass} /></span>
-				<span data-bare class="flex"
+				<span data-stamp-bare class="flex"
 					><LinkStamp {...stamp} href={null} bare class={stampClass} /></span
 				>
 			</span>
