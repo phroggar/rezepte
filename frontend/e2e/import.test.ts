@@ -157,6 +157,10 @@ for (const where of ['another recipe', 'the new-recipe page'] as const) {
 		await expect(page).not.toHaveURL(url);
 		// The discard dialog still fading out swallows the shortcut.
 		await expect(discard(page)).toHaveCount(0);
+		// /recipes/new was loaded on its own, so leaving it steps back into the
+		// document before it: the app starts over there, and a key pressed
+		// before it is up goes nowhere.
+		await page.getByRole('main').waitFor();
 		await page.keyboard.press('Control+k');
 		await page
 			.getByRole('dialog', { name: 'Command palette' })
