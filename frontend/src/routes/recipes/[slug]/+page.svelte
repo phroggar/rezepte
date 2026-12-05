@@ -265,17 +265,20 @@
 
 	// Both viewports render the same "..." menu; only the mobile one sits on
 	// top of the cover image and needs a shadow.
-	// The header's cook action: the same 40px circle as the back and menu
+	// The header's cook action: the same 44px circle as the back and menu
 	// buttons, filled instead of outlined, so the title next to it keeps the
 	// width a labeled pill would take. The labeled button stays in the flow.
 	const cookTriggerClass =
-		'inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]';
+		'inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary max-md:size-11 text-primary-foreground transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]';
 
-	// At 200% text the phone bar's three 40px circles are 80px each and no
+	// At 200% text the phone bar's three 44px circles are 88px each and no
 	// longer fit beside each other: there they give way, and stay circles.
 	// The filled bar's insets stop at 20px for the same reason; over the
 	// photo they match the photo's dots, 20px in (`--band-inset` in RecipeView).
 	const headerCircle = 'max-md:shrink max-md:h-auto max-md:aspect-square';
+	// A small pill's 44px hit: an `::after` 44px tall around its middle.
+	const HIT44 =
+		'relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2';
 
 	const menuTriggerClass = `${iconCircle} bg-surface text-text`;
 
@@ -423,6 +426,7 @@
 {#snippet topBarActions()}
 	{#if recipe?.canEdit}
 		<Button variant="secondary" href={editHref}>
+			<Pencil class="size-4" aria-hidden="true" />
 			{m.detail_edit()}
 		</Button>
 	{/if}
@@ -521,12 +525,12 @@
 				{@render menuIcon()}
 			</DropdownMenu.Trigger>
 			<!--
-			`sideOffset` is measured from the 40px trigger, but once the bar
-			has filled in, the menu has to clear the whole 64px bar: 20 puts
-			it 8px below the bar's edge instead of 4px inside it; `MenuContent`'s
+			`sideOffset` is measured from the 44px trigger, but once the bar
+			has filled in, the menu has to clear the whole 64px bar: 18 puts
+			it 8px below the bar's edge instead of 2px inside it; `MenuContent`'s
 			`z-50` keeps it above the `z-40` bar and its backdrop blur.
 			-->
-			<MenuContent sideOffset={scrolled ? 20 : 8} align="end" class="w-52">
+			<MenuContent sideOffset={scrolled ? 18 : 8} align="end" class="w-52">
 				{@render menuItems()}
 			</MenuContent>
 		</DropdownMenu.Root>
@@ -593,10 +597,11 @@
 				     pushing the title into the photo. Outlined, so it never reads as
 				     one more tag; the colophon below carries the details. -->
 				{#if share}
+					<!-- eslint-disable-next-line design/raw-button-look -- a share-state chip that sits in the tag row at tag size, with its own status border -->
 					<button
 						type="button"
 						onclick={manageShare}
-						class="inline-flex items-center gap-1.5 rounded-pill border px-3 py-0.5 text-caption font-semibold transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {share.status ===
+						class="{HIT44} inline-flex items-center gap-1.5 rounded-pill border px-3 py-0.5 text-caption font-semibold transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {share.status ===
 						'active'
 							? 'border-primary text-primary'
 							: 'border-border text-text-muted'}"

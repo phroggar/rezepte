@@ -3,6 +3,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
@@ -152,7 +153,8 @@
 					<MenuItem onSelect={() => !busy && input?.click()}>
 						{m.avatar_change()}
 					</MenuItem>
-					<MenuItem onSelect={clear}>
+					<MenuSeparator />
+					<MenuItem onSelect={clear} variant="destructive">
 						{m.avatar_remove()}
 					</MenuItem>
 				</MenuContent>

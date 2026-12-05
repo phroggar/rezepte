@@ -203,7 +203,7 @@
 				alt={m.share_preview_alt({ title: recipe.title })}
 				bind:clientHeight={previewHeight}
 				style:rotate="{-tilt}deg"
-				in:fade={{ duration: 150 }}
+				in:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 				class="h-max w-[220px] shrink-0 rounded-lg shadow-lift transition duration-300 ease-spring motion-reduce:transition-none {lifting
 					? '-translate-y-24 opacity-0'
 					: ''}"
@@ -281,7 +281,7 @@
 					{#if canShareFiles()}
 						<Button
 							size="lg"
-							class="flex-1 px-3! whitespace-nowrap shadow-cta"
+							class="flex-1 px-3! whitespace-nowrap"
 							disabled={!blob || sending}
 							onclick={sendCard}
 						>
@@ -291,7 +291,7 @@
 					{:else if canCopyImage()}
 						<Button
 							size="lg"
-							class="flex-1 px-3! whitespace-nowrap shadow-cta"
+							class="flex-1 px-3! whitespace-nowrap"
 							disabled={!blob}
 							onclick={() => blob && copyImage(blob)}
 						>
@@ -313,7 +313,7 @@
 					{:else}
 						<Button
 							size="lg"
-							class="flex-1 px-3! whitespace-nowrap shadow-cta"
+							class="flex-1 px-3! whitespace-nowrap"
 							disabled={!blob}
 							onclick={saveCard}
 						>

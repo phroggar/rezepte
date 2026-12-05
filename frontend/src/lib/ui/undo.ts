@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 type Held<T> = { commit: (unloading: boolean) => T; toastId: string | number };
 
 /**
- * Deletes held back behind an undo toast (the memory's Design system, "Deleting").
+ * Deletes held back behind an undo toast (the memory's design-save-cancel-delete page, "Deleting").
  * The caller takes the thing off the screen at once and calls `hold`: the
  * toast says `message` and offers Undo, which runs `undo` and sends nothing;
  * once the toast closes, by its timer or a swipe, `commit` sends the delete.
@@ -42,6 +42,7 @@ export function heldDeletes<T = void>() {
 	) {
 		flush(key);
 		const toastId = toast(message, {
+			duration: 7000,
 			action: {
 				label: m.common_undo(),
 				onClick: () => {

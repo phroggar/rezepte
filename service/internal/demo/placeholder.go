@@ -27,7 +27,7 @@ const (
 )
 
 // tints are the warm surface colors of the design system (see
-// docs/memory/content/architecture/design-system), rotated per recipe.
+// docs/memory/content/architecture/design-tokens), rotated per recipe.
 var tints = []color.RGBA{
 	{R: 0xf0, G: 0xdf, B: 0xc4, A: 0xff},
 	{R: 0xe6, G: 0xe3, B: 0xcf, A: 0xff},

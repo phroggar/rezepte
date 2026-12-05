@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { Tabs } from 'bits-ui';
 	import {
 		imageUrl,
@@ -98,7 +99,7 @@
 	} = $props();
 
 	const tabClass =
-		'-mb-px inline-flex items-baseline gap-[7px] border-b-2 border-transparent pb-2.5 font-display text-card font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=active]:border-text data-[state=active]:text-text md:text-heading';
+		'relative -mb-px inline-flex items-baseline after:absolute after:inset-x-0 after:-top-2.5 after:bottom-0 gap-[7px] border-b-2 border-transparent pb-2.5 font-display text-card font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=active]:border-text data-[state=active]:text-text md:text-heading';
 
 	// One store per recipe: `$derived` re-creates it when `recipe` changes (a
 	// caller reusing this component for another recipe), reading that
@@ -213,15 +214,16 @@
 				{recipe.description}
 			</p>
 			{#if foldable}
-				<button
-					type="button"
+				<Button
+					variant="text"
+					size="sm"
 					aria-expanded={expanded}
 					aria-controls={descriptionId}
 					onclick={() => (expanded = !expanded)}
-					class="relative mt-1 mb-1.5 hidden self-start text-caption text-text-muted underline decoration-border underline-offset-4 transition-colors after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-[''] hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:inline-block"
+					class="mt-1 mb-1.5 self-start max-lg:hidden"
 				>
 					{expanded ? m.recipe_description_less() : m.recipe_description_more()}
-				</button>
+				</Button>
 			{/if}
 		{/if}
 		<div class="mt-2 empty:hidden">
@@ -264,9 +266,10 @@
 		<div class="mb-4 flex items-baseline gap-3">
 			<h2 class="font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
 			<span class="dotted-rule flex-1" aria-hidden="true"></span>
-			<button
-				type="button"
-				aria-label={m.ingredients_copy_all()}
+			<Button
+				variant="text"
+				size="lg"
+				label={m.ingredients_copy_all()}
 				onclick={async () => {
 					if (
 						await copyText(
@@ -277,11 +280,10 @@
 						copyIcon?.play();
 					}
 				}}
-				class="relative inline-flex items-center gap-1.5 font-display text-card-sm font-medium text-primary italic underline-offset-4 transition after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			>
 				<CopyIcon bind:this={copyIcon} class="size-[15px]" />
 				{m.ingredients_copy()}
-			</button>
+			</Button>
 		</div>
 		<IngredientList
 			recipeId={recipe.id}
@@ -343,7 +345,7 @@
 										: m.diary_count({ count: diaryCount })}</span
 							>
 							{#if diaryNew}
-								<span class="size-[7px] rounded-full bg-primary" aria-hidden="true"></span>
+								<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
 								<span class="sr-only">{m.diary_new()}</span>
 							{/if}
 						</Tabs.Trigger>

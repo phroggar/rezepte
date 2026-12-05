@@ -46,10 +46,6 @@
 	// One export at a time; `kind` names the button that shows its progress.
 	let progress = $state<null | { kind: 'zip' | 'pdf'; loaded: number; total: number | null }>(null);
 	let pdfOpen = $state(false);
-	// A text action in running text: an `::after` grows the target to 44px
-	// tall without moving the line (RecipeColophon's trigger).
-	const textAction =
-		'relative rounded-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 	const sortOptions = [
 		{ value: 'title', label: m.settings_transfer_sort_title() },
@@ -200,7 +196,7 @@
 				placeholder={searchLabel}
 				aria-label={searchLabel}
 				autocomplete="off"
-				class="h-11 min-w-48 flex-1 rounded-pill border border-border bg-surface-elevated px-4 text-body-sm outline-none placeholder:text-text-muted focus:border-primary"
+				class="h-11 min-w-48 flex-1 rounded-pill border border-border bg-surface-elevated px-4 text-input placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			/>
 			<Select
 				bind:value={sort}
@@ -240,31 +236,37 @@
 		<div
 			class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-caption text-text-muted"
 		>
-			<span>
+			<!-- The count and the pair that changes it: the pair wraps as one, and
+			     no separator stands between them, so none is left at a line's end. -->
+			<span class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<!-- No size before anything is ticked: "~0 MB" reads as a fact. -->
-				{selected.length === 0
-					? m.settings_transfer_import_summary({ ticked: 0, total: recipes.length })
-					: m.settings_transfer_export_summary({
-							ticked: selected.length,
-							total: recipes.length,
-							size
-						})}
-				·
-				<button type="button" class="{textAction} hover:text-text" onclick={() => tickAll(true)}>
-					{m.settings_transfer_tick_all()}
-				</button>
-				·
-				<button type="button" class="{textAction} hover:text-text" onclick={() => tickAll(false)}>
-					{m.settings_transfer_clear()}
-				</button>
+				<span>
+					{selected.length === 0
+						? m.settings_transfer_import_summary({ ticked: 0, total: recipes.length })
+						: m.settings_transfer_export_summary({
+								ticked: selected.length,
+								total: recipes.length,
+								size
+							})}
+				</span>
+				<span class="inline-flex gap-x-1 whitespace-nowrap">
+					<Button variant="text" size="sm" onclick={() => tickAll(true)}>
+						{m.settings_transfer_tick_all()}
+					</Button>
+					·
+					<Button variant="text" size="sm" onclick={() => tickAll(false)}>
+						{m.settings_transfer_clear()}
+					</Button>
+				</span>
 			</span>
 			{#if tooMany !== null}
 				<span role="status" class="w-full text-destructive">
 					{m.settings_transfer_too_many({ max: tooMany })}
 				</span>
 			{/if}
-			<!-- ml-auto: wrapped below the summary, the buttons stay on the right. -->
-			<div class="ml-auto flex flex-wrap justify-end gap-2">
+			<!-- ml-auto: wrapped below the summary, the buttons stay on the right;
+			     on a phone they fill the line, so neither is left alone on one. -->
+			<div class="ml-auto flex w-full flex-wrap justify-end gap-2 *:grow md:w-auto md:*:grow-0">
 				{#if settings?.pdf.available}
 					<Button
 						variant="secondary"

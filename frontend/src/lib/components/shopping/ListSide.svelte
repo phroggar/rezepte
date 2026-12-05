@@ -14,6 +14,7 @@
 	import RecipeThumb, { coverOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import EntryMenu from './EntryMenu.svelte';
 	import PeopleList from './PeopleList.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 
 	let {
 		list,
@@ -123,14 +124,10 @@
 		<div class="mb-1 flex items-center justify-between gap-3">
 			<h2 class="font-display text-heading font-medium">{m.list_side_people()}</h2>
 			{#if onshare}
-				<button
-					type="button"
-					onclick={onshare}
-					class="-mr-3 inline-flex h-8 items-center gap-1.5 rounded-pill px-3 text-body-sm font-semibold text-primary transition hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				>
+				<Button variant="text" onclick={onshare}>
 					<Share2 class="size-4" aria-hidden="true" />
 					{m.list_share()}
-				</button>
+				</Button>
 			{/if}
 		</div>
 		<PeopleList owner={list.owner} members={list.members} />

@@ -194,7 +194,7 @@
 									<h3 class="font-display text-card font-medium">{m.plans_hint_title()}</h3>
 									<p class="mt-1 text-body-sm text-text-muted">{m.plans_hint_text()}</p>
 								</div>
-								<Button variant="secondary" onclick={newPlan} class="max-md:h-11">
+								<Button variant="secondary" onclick={newPlan}>
 									<Plus class="size-4" aria-hidden="true" />
 									{m.plan_new()}
 								</Button>

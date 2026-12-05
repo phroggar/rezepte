@@ -15,10 +15,6 @@ export const ROW =
 // the name once both no longer fit beside each other (a narrow phone at a
 // large text size) instead of squeezing into a column of its own.
 export const CELL = 'flex min-w-0 flex-wrap items-center justify-between gap-x-3';
-// The quiet summary line that opens such a list (TagSuggestions, and the
-// import dialog's example).
-export const TOGGLE =
-	'-mr-1 flex items-center gap-1 rounded-pill px-1 py-1 text-caption text-primary transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 // A row's buttons: separate circles, 32px to see on a phone and 36px from
 // `md:`, 44px to hit either way (the `before:` inset), 12px apart so two
 // targets never overlap.

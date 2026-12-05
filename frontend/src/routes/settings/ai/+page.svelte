@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import { isSignedOut } from '#lib/api/client.js';
 	import { getAiSettings, type AiSettings } from '#lib/api/ai.js';
@@ -44,19 +45,12 @@
 		{/each}
 		<div class="max-w-[60ch] space-y-1 text-caption text-text-muted">
 			<p>{m.settings_ai_spending_note()}</p>
-			<!-- The guide lives on GitHub Pages, outside the SPA router. -->
-			<!-- eslint-disable svelte/no-navigation-without-resolve -->
-			<a
-				href={AI_GUIDE_URL}
-				target="_blank"
-				rel="noopener external"
-				class="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-pill text-body-sm underline decoration-border underline-offset-4 transition hover:text-text hover:decoration-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			>
+			<!-- The guide lives on GitHub Pages, outside the app. -->
+			<Button variant="text" href={AI_GUIDE_URL} external class="mt-1">
 				{m.settings_ai_guide()}
 				<ArrowUpRight aria-hidden="true" class="size-4" />
 				<span class="sr-only">({m.settings_help_new_tab()})</span>
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			</Button>
 		</div>
 	{/if}
 </SettingsLayout>

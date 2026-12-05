@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Button from '#lib/components/ui/Button.svelte';
 	import { tick } from 'svelte';
 	import { backOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import Bell from '@lucide/svelte/icons/bell';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -77,7 +79,7 @@
 		data-timer-indicator
 		bind:this={root}
 		in:fly={{ y: 16, duration: player.rise, easing: backOut }}
-		out:fade={{ duration: 150 }}
+		out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 		class="fixed z-40 flex flex-col-reverse gap-2 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:timers] motion-reduce:transition-none {player.place} {player.springs
 			? ''
 			: 'transition-none'} md:inset-x-auto md:right-6 md:bottom-6 md:items-end {bottomNav.typing
@@ -133,13 +135,14 @@
 			</button>
 			{#if ringing}
 				<span role="alert" class="sr-only">{m.timer_done()} · {first.recipeTitle} · {name}</span>
-				<button
-					type="button"
+				<Button
+					variant="accent"
+					size="sm"
+					class="mr-1 shrink-0"
 					onclick={() => timers.stop(first.id)}
-					class="relative mr-1 h-9 shrink-0 rounded-pill bg-primary-foreground hover-tint px-4 text-body-sm font-semibold text-primary transition after:absolute after:-inset-1 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground active:scale-[.98]"
 				>
 					{m.timer_off()}
-				</button>
+				</Button>
 			{/if}
 		</div>
 		<!-- The rounded panel clips; the rows scroll inside its padding, so a

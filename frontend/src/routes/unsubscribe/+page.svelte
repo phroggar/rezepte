@@ -76,9 +76,6 @@
 			busy = false;
 		}
 	}
-
-	const manageClass =
-		'self-center text-body-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:self-start';
 </script>
 
 <svelte:head
@@ -92,7 +89,9 @@
 >
 
 {#snippet manage()}
-	<a href={resolve('/settings/notifications')} class={manageClass}>{m.unsubscribe_manage()}</a>
+	<Button variant="text" href={resolve('/settings/notifications')} class="self-center lg:self-start"
+		>{m.unsubscribe_manage()}</Button
+	>
 {/snippet}
 
 <AuthScene>

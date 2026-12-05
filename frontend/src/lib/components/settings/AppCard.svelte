@@ -82,20 +82,17 @@
 				<div class="min-w-0 text-body">
 					<p>{m.install_https_text()}</p>
 					<p class="mt-1.5 text-caption text-text-muted">{m.install_https_owner_only()}</p>
-					<!-- The guide lives on GitHub Pages, outside the SPA router, so
-					     `resolve()` does not apply (as in HelpCard). -->
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
+					<!-- The guide lives on GitHub Pages, outside the SPA router. -->
+					<Button
+						variant="text"
 						href="{USER_GUIDE_URL}operations/reverse-proxy/"
-						target="_blank"
-						rel="noopener external"
-						class="mt-3 inline-flex items-center gap-1 text-body-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+						external
+						class="mt-3"
 					>
 						{m.install_https_link()}
 						<ArrowUpRight class="size-4" aria-hidden="true" />
 						<span class="sr-only">({m.settings_help_new_tab()})</span>
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</Button>
 				</div>
 			</div>
 		{/if}

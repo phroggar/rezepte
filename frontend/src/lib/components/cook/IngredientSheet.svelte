@@ -4,6 +4,7 @@
 	import type { Recipe } from '#lib/api/recipes.js';
 	import IngredientList from '#lib/components/recipe/IngredientList.svelte';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import type { Servings } from '#lib/recipe/servings.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { closeOnBack } from '#lib/ui/close-on-back.svelte.js';
@@ -28,6 +29,7 @@
 	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
 	/** The backdrop fades a touch faster than the panel flies in. */
 	const fadeDuration = $derived(prefersReducedMotion.current ? 0 : 200);
+	const resetFade = $derived(prefersReducedMotion.current ? 0 : 150);
 
 	// Move focus into the panel when it opens so keyboard users land on the
 	// sheet, and back onto the collapsed card when it closes, so they never
@@ -92,7 +94,7 @@
 		type="button"
 		aria-label={m.cook_sheet_close()}
 		onclick={close}
-		class="fixed inset-0 z-40 bg-overlay"
+		class="fixed inset-0 z-50 bg-overlay"
 		transition:fade={{ duration: fadeDuration }}
 	></button>
 	<div
@@ -111,14 +113,11 @@
 		<div class="flex items-center gap-3 px-5 pb-3">
 			<ServingsStepper value={servings.value} onchange={(next) => servings.set(next)} />
 			{#if servings.scaled}
-				<button
-					type="button"
-					onclick={() => servings.reset()}
-					in:fade={{ duration: 150 }}
-					class="text-body-sm font-medium text-primary underline-offset-4 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				>
-					{m.servings_reset()}
-				</button>
+				<span in:fade={{ duration: resetFade }} class="ml-auto flex">
+					<Button variant="text" onclick={() => servings.reset()}>
+						{m.servings_reset()}
+					</Button>
+				</span>
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1 overflow-y-auto px-4 pb-6">

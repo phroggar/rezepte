@@ -39,7 +39,7 @@ A cook taps a stored time in cook mode and a timer runs. Several can run at once
 
 ### The player outside cook mode
 
-**Outside cook mode `TimerIndicator` shows every timer behind one capsule.** `AppShell` renders it, so it never shows in cook mode, on the login pages or on a public share. On a phone it rides above the bottom nav and moves with it ([Phone bottom nav](/architecture/design-system#phone-bottom-nav)).
+**Outside cook mode `TimerIndicator` shows every timer behind one capsule.** `AppShell` renders it, so it never shows in cook mode, on the login pages or on a public share. On a phone it rides above the bottom nav and moves with it ([Phone bottom nav](/architecture/design-app-shell#phone-bottom-nav)).
 
 **Only the shell knows the player is there.** While a timer runs, `AppShell` pads the page bottom and the root layout raises the Toaster's offsets; nothing at the top of a page knows about it.
 

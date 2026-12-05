@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import { untrack } from 'svelte';
 	import { Dialog, RadioGroup } from 'bits-ui';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -168,13 +169,10 @@
 </script>
 
 {#snippet section(title: string)}
-	<!-- The people list's group heading (italic display face in primary),
-	     run out to the column's edge by the contents sheet's dotted leader,
-	     so each heading visibly owns its column. -->
-	<div class="flex items-baseline gap-3">
-		<h3 class="font-display text-body-lg font-medium text-primary italic">{title}</h3>
-		<span aria-hidden="true" class="min-w-6 flex-1 border-b-2 border-dotted border-border"></span>
-	</div>
+	<!-- A section heading in the settings groups' voice, serif italic with no
+	     leader: primary in the dialog's surface, the text color on the phone
+	     sheet's page background, where small primary misses AA. -->
+	<h3 class="font-display text-body-lg font-medium text-text italic md:text-primary">{title}</h3>
 {/snippet}
 
 <!-- Wide, in two columns from md: stacked, its eleven fields outgrow a
@@ -260,12 +258,7 @@
 								class="flex items-start gap-3 border-border bg-surface-elevated px-4 py-3 text-left transition not-first:border-t data-[state=checked]:bg-accent"
 							>
 								{#snippet children({ checked })}
-									<span
-										aria-hidden="true"
-										class="mt-0.5 size-4 shrink-0 rounded-full {checked
-											? 'border-[5px] border-primary bg-surface'
-											: 'border-[1.5px] border-text-muted/70 bg-surface-elevated'}"
-									></span>
+									<RadioMark {checked} />
 									<span class="flex flex-col">
 										<span class="text-body-sm font-semibold">{option.label}</span>
 										<span class="text-micro text-text-muted">{option.hint}</span>
@@ -292,15 +285,10 @@
 						{#each [{ value: 'link' as const, label: m.users_create_mode_link() }, { value: 'password' as const, label: m.users_create_mode_password() }] as option (option.value)}
 							<RadioGroup.Item
 								value={option.value}
-								class="flex items-center gap-2 border-border bg-surface-elevated px-4 py-3 text-left text-body-sm font-semibold transition not-first:border-t data-[state=checked]:bg-accent"
+								class="flex items-center gap-3 border-border bg-surface-elevated px-4 py-3 text-left text-body-sm font-semibold transition not-first:border-t data-[state=checked]:bg-accent"
 							>
 								{#snippet children({ checked })}
-									<span
-										aria-hidden="true"
-										class="size-4 shrink-0 rounded-full {checked
-											? 'border-[5px] border-primary bg-surface'
-											: 'border-[1.5px] border-text-muted/70 bg-surface-elevated'}"
-									></span>
+									<RadioMark {checked} />
 									{option.label}
 								{/snippet}
 							</RadioGroup.Item>
@@ -347,7 +335,7 @@
 	bind:open
 	onsubmit={submit}
 	wide
-	actions="mt-4 pt-2"
+	actions="mt-4"
 	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
 	{body}
 	{footer}

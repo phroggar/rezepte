@@ -146,7 +146,7 @@
 				{#if pendingCount > 0}
 					<div class={ROW}>
 						<span class="flex min-w-0 flex-col">
-							<span class="font-medium text-primary">{m.editor_reference_accept_all()}</span>
+							<span class="font-medium">{m.editor_reference_accept_all()}</span>
 							<span id="accept-all-count" class="text-caption text-text-muted">
 								{pendingCount === 1
 									? m.editor_reference_open_one()
@@ -200,8 +200,9 @@
 				ringed circle like the header's buttons. Both are centered on the
 				line and stand 14px in, past the field's 12px corners, so the border
 				runs from each corner into them. No row of their own, so a step costs
-				only its field. Every step reserves the 36px of a links line under
-				its field (`pb-9` = StepLinks' `mt-1` + `min-h-8`) and hands it back
+				only its field. Every step reserves the 32px of a links line under
+				its field (`pb-8` = StepLinks' `min-h-8`; its `mt-1` is absorbed by
+				the field's bottom room, so focus never moves the next step) and hands it back
 				when it shows one (`data-links-line`) or a bubble (`data-step-bubble`,
 				which keeps the step's room below itself), and an open links list drops
 				its bottom margin, so steps stand equally apart with or without
@@ -216,7 +217,7 @@
 				animate:flip={{ duration: fresh.size > 0 ? 0 : FLIP_DURATION }}
 				in:reveal={{ fresh: fresh.has(step.id) }}
 				aria-label={m.editor_step_number({ number: index + 1 })}
-				class="relative mt-8 list-none pb-9 outline-none before:pointer-events-none before:absolute before:inset-0 before:bottom-9 before:-z-10 before:rounded-xl before:bg-surface before:opacity-0 before:outline-2 before:outline-primary before:transition-[inset,opacity,box-shadow] before:duration-160 before:ease-out has-[[data-links-line]]:pb-0 has-[[data-links-line]]:before:bottom-0 has-[[data-step-bubble]]:pb-0 has-[[data-step-bubble]]:before:bottom-0 data-lift:isolate data-lift:z-10 data-[lift=up]:before:-inset-2 data-[lift=up]:before:bottom-7 data-[lift=up]:before:opacity-100 data-[lift=up]:before:shadow-lift has-[[data-links-line]]:data-[lift=up]:before:-bottom-2 has-[[data-step-bubble]]:data-[lift=up]:before:-bottom-2 motion-reduce:before:transition-none [&_ul[id^=step-links-]]:mb-0"
+				class="relative mt-8 list-none pb-8 outline-none before:pointer-events-none before:absolute before:inset-0 before:bottom-8 before:-z-10 before:rounded-xl before:bg-surface before:opacity-0 before:outline-2 before:outline-primary before:transition-[inset,opacity,box-shadow] before:duration-160 before:ease-out has-[[data-links-line]]:pb-0 has-[[data-links-line]]:before:bottom-0 has-[[data-step-bubble]]:pb-0 has-[[data-step-bubble]]:before:bottom-0 data-lift:isolate data-lift:z-10 data-[lift=up]:before:-inset-2 data-[lift=up]:before:bottom-6 data-[lift=up]:before:opacity-100 data-[lift=up]:before:shadow-lift has-[[data-links-line]]:data-[lift=up]:before:-bottom-2 has-[[data-step-bubble]]:data-[lift=up]:before:-bottom-2 motion-reduce:before:transition-none [&_ul[id^=step-links-]]:mb-0"
 				style:height={isShadow(step) ? `${slot}px` : undefined}
 			>
 				{#if isShadow(step)}
@@ -245,6 +246,7 @@
 							{index + 1}
 						</span>
 					</div>
+					<!-- eslint-disable-next-line design/raw-button-look -- an icon badge hanging off the step card corner, not a labeled pill -->
 					<button
 						type="button"
 						id="step-remove-{step.id}"

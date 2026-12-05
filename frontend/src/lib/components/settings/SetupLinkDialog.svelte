@@ -97,7 +97,7 @@
 			aria-label={m.setup_link_dialog_title({ name: displayName })}
 			class="[field-sizing:content] min-w-0 flex-1 basis-32 resize-none bg-transparent font-mono text-body-sm break-all outline-none"
 			onclick={(event) => event.currentTarget.select()}></textarea>
-		<Button variant="ghost" class="shrink-0 whitespace-nowrap" onclick={() => void copy()}>
+		<Button variant="secondary" class="shrink-0 whitespace-nowrap" onclick={() => void copy()}>
 			<CopyIcon bind:this={copyIcon} class="size-4" />
 			{m.tokens_reveal_copy()}
 		</Button>

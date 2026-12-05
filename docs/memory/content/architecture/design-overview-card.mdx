@@ -1,0 +1,54 @@
+---
+title: Design system - overview recipe card
+description: The overview's RecipeCard - photo and text shapes, the scrim, titles cut by hand, concentric corner marks and the text card's drawing
+---
+
+This page owns `RecipeCard`, the card the overview grid shows; the grid itself is [Recipe overview](/features/recipe-overview#the-grid), and the picture a member passes on is [Recipe card](/features/recipe-card). Card hover and the page glide are [Motion](/architecture/design-motion).
+
+<Callout type="warn" title="Traps">
+
+- A clamped title's last glyph lies hidden below the clamp, so a measure of it places marks over the third line; the card's inline marks ask the clamp first ([Titles](#titles)).
+- A hidden copy measured at `clientWidth` is up to half a pixel wider than the element, so the card's cut copy takes the computed `width` ([Titles](#titles)).
+- `line-clamp` sets its "…" after a hyphen or between two letters, so card titles and subtitles are cut by hand ([Titles](#titles)).
+- A cut is measured and drawn with plain wrapping, never `text-pretty`, which lays out differently in the copy and the drawn layer ([Titles](#titles)).
+- A text card's drawing clears the star only by measurement ([The text card's drawing](#the-text-cards-drawing)).
+
+</Callout>
+
+## Shapes and scrim
+
+**`RecipeCard` has two shapes, each as tall as its content, since the overview is a masonry** ([Recipe overview](/features/recipe-overview#the-grid)). Its desktop look hangs off `desk:`, not `md:`, so a phone with one card per row gets it too. A photo card is the photo: title, facts and marks sit on a scrim over its lower part that holds at 70% or more from the title's top, so the light type keeps over 4.5:1 on the brightest photo.
+
+**A recipe without a photo, or whose photo fails, is a text card**: a cover with a line drawing over a cloth, the title in the display face and the `summary` as an italic two-line subtitle. Only the text card shows the subtitle, and not in a search's results, where the finds take its place. On a photo card the finds go below the photo, on the surface, and a phone's photo card leaves the tags out.
+
+**The scrim takes on the photo's telling color.** `photo-tint.ts` reads the loaded thumbnail's bottom and picks the strongest hue family; the card mixes it into the near-black by `--photo-tint`. The `.tinted` rule with its relative-color math lives in `app.css`, since the design gate bans raw colors in components. There is no colored glow or shadow around the card and no `backdrop-filter`. A shadow stains the paper, a glow draws a seam along pale photos, and a masked blur loses its soft edge while the hover tilt rotates the card. Under the photo the card is `lightbox`, not `surface`, so the tilted card's bottom edge shows no light seam.
+
+## Titles
+
+**Titles clamp at three lines on every card**, one size for photo and text cards (`text-card`, `text-card-sm` for a title over 40 characters), so the list reads as one set. The em-based hover wave then keeps one ratio to every title. Every title hyphenates (`hyphenate-words`), and title and subtitle may also break after a comma, slash, semicolon or underscore (a `<wbr>`, `pieces`).
+
+**A title that needs more is cut by hand (`watchCut`), and so is a subtitle past two.** The cut is the longest start that fits with a "…" on a hidden copy, found by halving. It goes back to the last whole word only when that still fills every line, so a long word never leaves a line empty. The copy takes the element's computed `width`, never `clientWidth`, and wraps plainly like the drawn layer, never `text-pretty`. A mark set inline at a title's end asks the clamp first, since the last glyph of a clamped title lies hidden below it.
+
+**The whole text stays in place, transparent**, since it sets the height, is the link's name and is what a test reads (`cards()` in the e2e helpers). The cut is drawn on an `aria-hidden` layer in the same grid cell, so a cut measured at an old width never moves the cards.
+
+**The time never truncates.** The author initials end the last line of facts, so every card closes at its bottom right. Whether the tags' line shows is measured (`tagsShown` in `fitTags`), since a phone's photo card hides it in CSS.
+
+## Corner marks
+
+**The corner marks are concentric: corner radius = mark radius + gap.** The star, the tasty mark and the author circles share one diameter, and the star and the tasty chip share the corners' centers. They are one pair of chips (`chip` in `RecipeCard`) with the same height and ground, and the corner radius and padding step with `desk:` and `roomy:`. Over a photo `shadow-chip` raises them, never a backdrop blur: four per photo card made long lists stutter on phones.
+
+**The star is a button on every width; the heart is display only below `md`** and lets taps through to the link ([Tasty](/features/tasty#on-the-card)). Which form a mark takes follows `md`, never `desk:`. In an ingredient search the pantry stamp holds the top-left corner and the heart sits right of it from `md`. The marks come first in the document, so Tab reaches them before the link, and `e2e/tasty.test.ts` measures their diameters and insets.
+
+**The star and heart never hide below a card width.** A button that appears and vanishes while a window is resized, with no visible reason, reads as broken, and a container query is rejected for that reason. `RecipeGrid.svelte` keeps every column wide enough instead (each size sets a track minimum), and the controls change form only at `md` ([Favorites](/features/favorites)).
+
+**A page change glides the photo alone, and the card's parts follow it.** The scrim and text (`data-cover-over`) and the corner chips (`data-cover-chip`) vanish the moment the page changes, and the scrim slides back up once the photo has landed. The card's photo skips its load fade while a page change runs, and the recipe page's phone bar (`recipe-bar`) fades with the page ([Motion](/architecture/design-motion#page-change)).
+
+## The text card's drawing
+
+**`coverMotifs` (`frontend/src/lib/recipe/motif.ts`) picks every text card's drawing over the whole list, and the overview passes each card its pick.** A title word, then a tag, names a motif when it ends in one of a few stems (cup, bowl, bread, salad, pasta, pan), since German puts a compound's head last: "Linseneintopf" is a bowl. The title decides first. Anything else takes one of five neutral motifs from a hash of its id, stepped past the last three text cards' motifs, so the drawing is known before the card paints and "Load more" never changes one on screen.
+
+**The drawings live in `CoverArt.svelte`, each in its own `viewBox`**, standing on the floor of its box so every cover keeps the same gap to its title, with strokes at one screen width (`vector-effect: non-scaling-stroke`). Dishes fill with `--color-art-dish`, so in dark they read as china. A color that differs per theme is a token in both dark blocks, never `light-dark()` ([Theming](/architecture/design-tokens#theming)).
+
+**The drawing never dominates the card.** On a phone its box is one fixed height; from `desk:` up it is a share of the card's width (`cqw`) up to a ceiling. **Its band starts below the corner marks wherever they could reach over it**, and a new motif or a change to the band is measured against the star's disc at 320px, sampling each outline with `getPointAtLength` ([Measure, do not eyeball](/howtos/verify-ui#measure-do-not-eyeball)). Every motif keeps one view, is centered on its own visual mass and reads at a glance at a phone's drawing height.
+
+**A new motif is fitted to the set, not drawn freely.** `VIEW` in `CoverArt.svelte` holds each motif's box, fitted by measuring the painted shapes in real cards. Each keeps the same room under its painted bottom, so every drawing keeps one gap to the title. None is wider than 1.65 times its height, so every drawing is height-limited and the set keeps one apparent size. Vessels share one construction (a rim seen slightly from above, a smooth bottom, a small foot), and each drawing has one accent that touches its object.

@@ -39,6 +39,10 @@
 	// A chip with a click handler is a filter chip (overview tag list); one
 	// without is a plain display chip (recipe tags, editor tag list).
 	const interactive = $derived(onclick !== undefined);
+	// Below md a 36px chip is 44px to hit: an `::after` 44px tall around its
+	// middle, whatever its border, so wrapped rows 8px apart never overlap.
+	const HIT =
+		'relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 md:after:hidden';
 </script>
 
 {#if interactive}
@@ -47,7 +51,7 @@
 		{onclick}
 		aria-pressed={ariaLabel ? undefined : active}
 		aria-label={ariaLabel}
-		class="inline-flex h-9 max-w-full items-center gap-1.5 rounded-pill px-3.5 text-body-sm font-medium transition {active
+		class="inline-flex h-9 max-w-full items-center gap-1.5 rounded-pill px-3.5 text-body-sm font-medium transition {HIT} {active
 			? 'bg-inverse text-inverse-foreground'
 			: 'border border-border bg-surface text-text'}"
 	>

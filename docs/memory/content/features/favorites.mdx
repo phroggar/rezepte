@@ -36,7 +36,7 @@ Everyone on the instance shares one recipe collection, but a star on a recipe is
 
 ### In the browser
 
-**The star is optimistic.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast; there is no undo toast on success. It never sits inside a link, since a `<button>` inside an `<a>` is invalid HTML: on a card it is the link's sibling, on the recipe page it sits in the line under the title. Its click still calls `preventDefault` and `stopPropagation`. [Recipe card](/architecture/design-system#recipe-card) owns where the star sits on a card and how it pairs with the tasty chip. The card's controls never hide below a card width; `RecipeGrid` keeps every column wide enough for them instead.
+**The star is optimistic.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast; there is no undo toast on success. It never sits inside a link, since a `<button>` inside an `<a>` is invalid HTML: on a card it is the link's sibling, on the recipe page it sits in the line under the title. Its click still calls `preventDefault` and `stopPropagation`. [Recipe card](/architecture/design-overview-card) owns where the star sits on a card and how it pairs with the tasty chip. The card's controls never hide below a card width; `RecipeGrid` keeps every column wide enough for them instead.
 
 ## Why it is this way
 

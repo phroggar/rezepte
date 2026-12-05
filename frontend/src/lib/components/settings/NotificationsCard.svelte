@@ -335,7 +335,10 @@
 		{@const named = (name: string) =>
 			m.settings_notifications_control_label({ name, channel: title() })}
 		<section aria-labelledby="settings-notifications-{channel}" class={c ? 'mt-7' : ''}>
-			<h3 id="settings-notifications-{channel}" class="font-display text-card font-medium">
+			<h3
+				id="settings-notifications-{channel}"
+				class="font-display text-body-lg font-medium text-primary italic"
+			>
 				{title()}
 			</h3>
 			<p class="mt-1 max-w-[60ch] text-body-sm text-text-muted">{lead()}</p>

@@ -167,7 +167,7 @@
 							aria-label={m.profile_head_rename()}
 							title={m.profile_head_rename()}
 							onclick={startRename}
-							class="relative ml-1 inline-flex size-8 items-center justify-center rounded-full align-middle text-text-muted transition after:absolute after:-inset-1.5 hover:bg-background hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+							class="relative ml-1 inline-flex size-8 items-center justify-center rounded-full hover-tint align-middle text-text-muted transition after:absolute after:-inset-1.5 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 						>
 							<Pencil class="size-4" aria-hidden="true" />
 						</button>

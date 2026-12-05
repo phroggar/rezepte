@@ -63,7 +63,7 @@
 	<PersonPeek
 		bind:open
 		label={`${m.recipe_tasty_by()}: ${names}`}
-		class="flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		class="relative flex shrink-0 items-center rounded-full after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		panelClass="max-w-72 bg-inverse p-3.5 text-caption text-inverse-foreground"
 		trigger={faces}
 	>

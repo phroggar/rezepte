@@ -23,16 +23,14 @@
 	The buttons at a dialog's foot, Cancel before the confirm. They wrap
 	rather than squeeze: at 200% text on a 320px phone "Cancel" and "Send
 	link" no longer fit side by side, and on one row they ran off the
-	dialog's left edge. Below md each grows to fill its line and is 44px
-	tall; from md they sit content-sized at the end.
+	dialog's left edge. Below md each grows to fill its line (44px tall,
+	`Button`'s own phone height); from md they sit content-sized at the end.
 -->
 <div class={className}>
 	{#if problems}
 		<ProblemBar class="mb-3" count={problems.count} onnext={problems.onnext} />
 	{/if}
-	<div
-		class="flex flex-wrap justify-end gap-3 *:shrink-0 *:grow *:whitespace-nowrap max-md:*:h-11 md:*:grow-0"
-	>
+	<div class="flex flex-wrap justify-end gap-3 *:shrink-0 *:grow *:whitespace-nowrap md:*:grow-0">
 		{@render children()}
 	</div>
 </div>

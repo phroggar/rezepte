@@ -216,6 +216,10 @@
 		measure();
 		return () => resize.disconnect();
 	});
+	// Below md a 36px chip half is 44px to hit, as `TagChip` is: an `::after`
+	// 44px tall around its middle, so wrapped rows 8px apart never overlap.
+	const HIT =
+		'relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 md:after:hidden';
 </script>
 
 {#snippet icon(key: string, size: string)}
@@ -242,7 +246,7 @@
 			type="button"
 			aria-haspopup="dialog"
 			onclick={onopen}
-			class="inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-pill pr-1 {chip.key ===
+			class="{HIT} inline-flex h-full min-w-0 items-center gap-1.5 rounded-l-pill pr-1 {chip.key ===
 				'author' && person
 				? 'pl-2'
 				: 'pl-3'}"
@@ -254,7 +258,7 @@
 			type="button"
 			onclick={chip.remove}
 			aria-label={chip.removeLabel ?? m.overview_filter_remove({ name: chip.label })}
-			class="inline-flex h-full shrink-0 items-center rounded-r-pill pr-3 pl-1"
+			class="{HIT} inline-flex h-full shrink-0 items-center rounded-r-pill pr-3 pl-1"
 		>
 			<X class="size-3.5 opacity-70" aria-hidden="true" />
 		</button>
@@ -294,7 +298,7 @@
 				type="button"
 				aria-expanded="false"
 				onclick={() => (expanded = true)}
-				class="flex h-full min-w-0 flex-1 items-center gap-1 rounded-l-pill pr-2 pl-1.5"
+				class="{HIT} flex h-full min-w-0 flex-1 items-center gap-1 rounded-l-pill pr-2 pl-1.5"
 			>
 				<span class="flex items-center gap-1" aria-hidden="true">
 					{#each chips as chip (chip.key)}
@@ -324,7 +328,7 @@
 					data-clear
 					onclick={onreset}
 					aria-label={m.overview_filter_clear_all_label()}
-					class="inline-flex h-full shrink-0 items-center gap-1.5 rounded-r-pill pr-3.5 pl-3 text-text-muted"
+					class="{HIT} inline-flex h-full shrink-0 items-center gap-1.5 rounded-r-pill pr-3.5 pl-3 text-text-muted"
 				>
 					{m.overview_filter_clear_all()}
 					<X class="size-3.5" aria-hidden="true" />
@@ -350,11 +354,12 @@
 	{/if}
 	{#if crowded && expanded}
 		<!-- The same toggle the desktop tag row folds with. -->
+		<!-- eslint-disable-next-line design/raw-button-look -- the fold toggle is a chip beside the filter chips, matching the tag row toggle -->
 		<button
 			type="button"
 			aria-expanded="true"
 			onclick={() => (expanded = false)}
-			class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 text-body-sm font-medium text-text-muted transition hover:text-text"
+			class="{HIT} inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 text-body-sm font-medium text-text-muted transition hover:text-text"
 		>
 			{m.overview_tags_less()}
 			<ChevronDown class="size-4 rotate-180" aria-hidden="true" />

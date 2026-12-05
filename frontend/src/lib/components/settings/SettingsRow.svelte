@@ -71,13 +71,11 @@
 		{/if}
 	</span>
 	{#if control}
-		<!-- Below md the 36px controls grow to the 44px touch floor: the
-		     `sm` Button, pill Select and menu trigger are h-9, a `sm`
-		     SegmentedControl's segments h-7 inside its 4px track. Below sm
-		     a `sm` Button's 16px sides become 14px: at 200% text on a 360px
-		     phone "Zurücksetzen" otherwise ran 4px past the row. -->
+		<!-- Below md the 36px controls grow to the 44px touch floor, as a
+		     `Button` does on its own: the pill Select is h-9, a `sm`
+		     SegmentedControl's segments h-7 inside its 4px track. -->
 		<div
-			class="ml-auto max-w-full shrink-0 whitespace-nowrap max-md:[&_.h-7]:h-9 max-md:[&_.h-9]:h-11 max-sm:[&_.px-4]:px-3.5 {stack
+			class="ml-auto max-w-full shrink-0 whitespace-nowrap max-md:[&_.h-7]:h-9 max-md:[&_.h-9]:h-11 {stack
 				? 'max-[420px]:basis-full'
 				: ''}"
 		>

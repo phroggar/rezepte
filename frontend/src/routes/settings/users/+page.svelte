@@ -138,7 +138,7 @@
 			{#if isAdmin}
 				<!-- Waits for the people: the form preselects the least worn color. -->
 				<Button
-					variant="accent"
+					variant="primary"
 					disabled={loading}
 					onclick={() => (createOpen = true)}
 					class="w-full text-center md:w-auto md:whitespace-nowrap"

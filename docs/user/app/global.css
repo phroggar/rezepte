@@ -26,13 +26,13 @@
 
 /*
  * The user docs wear the frontend's "Warm & handmade" palette
- * (docs/memory/content/architecture/design-system.mdx).
+ * (docs/memory/content/architecture/design-tokens.mdx).
  * Fumadocs reads every color from a `--color-fd-*` variable and hardcodes
  * none, so mapping those onto the Rezepte values is the whole job.
  *
  * The values below are a copy of frontend/src/app.css, not an import: the two
  * apps stay independent (docs/memory/content/architecture/docs.mdx), and
- * docs/memory/content/architecture/design-system.mdx carries this mapping
+ * docs/memory/content/architecture/design-tokens.mdx carries this mapping
  * and the places where the docs deliberately differ from the app.
  */
 

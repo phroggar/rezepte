@@ -92,19 +92,12 @@
 			el.removeEventListener('scroll', update);
 		};
 	}
-
-	const link =
-		'relative inline-flex h-10 shrink-0 items-center rounded-pill px-1.5 whitespace-nowrap underline underline-offset-3 after:absolute after:-inset-x-1 after:-top-1 after:bottom-0 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
-	// "Clear ticks" on the phone's hint line: a finger's height of its own,
-	// which the line keeps for the hint too, so its hit area covers neither
-	// the heading above nor the pills below.
-	const line =
-		'relative inline-flex h-11 items-center rounded-pill whitespace-nowrap underline underline-offset-3 after:absolute after:-inset-x-1 after:inset-y-0 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 </script>
 
 {#snippet pill(item: PantryItem)}
 	{@const by = coveredBy(item, ticked)}
 	{@const on = ownTick(item, ticked) !== null}
+	<!-- eslint-disable-next-line design/raw-button-look -- a tick row: a toggle line holding an ingredient, not an action pill -->
 	<button
 		type="button"
 		aria-pressed={on || by !== null}
@@ -133,13 +126,9 @@
 {#snippet status(phone: boolean)}
 	{#if count > 0}
 		<span class="text-text-muted">{m.ticks_count({ count })}&nbsp;·</span>
-		<button
-			type="button"
-			onclick={onclear}
-			class="{phone ? line : link} font-semibold text-text-muted"
-		>
+		<Button variant="text" size={phone ? 'sm' : 'md'} onclick={onclear}>
 			{m.ticks_clear()}
-		</button>
+		</Button>
 	{:else if hint}
 		<span class="text-text-muted">
 			{hintText[0]}<span
@@ -200,11 +189,11 @@
 			</div>{/if}
 		<!-- After the pills in the document, so Tab reaches it last; on a
 		     phone it is placed back into the header's second column.
-		     44px on a phone and under any finger, a dense row's height;
+		     44px on a phone, as every button, and under any finger;
 		     40px beside the pills for a mouse. -->
 		<Button
 			onclick={ondone}
-			class="gap-1.5 font-bold max-md:col-start-2 max-md:row-start-1 max-md:h-11 md:shadow-cta pointer-coarse:h-11"
+			class="gap-1.5 font-bold max-md:col-start-2 max-md:row-start-1 pointer-coarse:h-11"
 		>
 			<Check class="size-4" strokeWidth={3} aria-hidden="true" />{m.ticks_done()}
 		</Button>
@@ -226,11 +215,11 @@
 				<!-- One button both ways, so a keyboard keeps its focus; the
 				     chevron turns with it, as on the tag row's, and says it
 				     unfolds rather than reading on into the hint beside it. -->
-				<button
-					type="button"
+				<Button
+					variant="text"
 					aria-expanded={expanded}
 					onclick={() => (expandedFor = expanded ? null : row)}
-					class="{link} gap-1 text-body-sm font-semibold text-text max-md:hidden"
+					class="h-10 shrink-0 max-md:hidden"
 				>
 					{expanded ? m.ticks_less() : m.ticks_more({ count: overflow.length })}
 					<ChevronDown
@@ -239,7 +228,7 @@
 							: ''}"
 						aria-hidden="true"
 					/>
-				</button>
+				</Button>
 			{/if}
 			<span class="hidden min-h-10 items-center gap-x-1.5 pl-1 text-body-sm md:flex">
 				{@render status(false)}

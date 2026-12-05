@@ -67,7 +67,7 @@
 	onclick={onpick}
 	onpointermove={follow}
 	onpointerleave={unfollow}
-	class="card group relative grid min-h-[5.5rem] w-full grid-cols-[auto_minmax(0,1fr)_2.5rem] items-center gap-x-3 overflow-hidden rounded-index-card p-3 text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary min-[360px]:gap-x-4 {expired
+	class="card group relative flex min-h-[5.5rem] w-full flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-index-card p-3 pr-[3.5rem] text-left shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary min-[360px]:gap-x-4 {expired
 		? 'expired border-2 border-dashed border-border bg-surface text-text'
 		: userColorClasses(person.color)} {current ? 'current ring-[2.5px] ring-primary' : ''} {editing
 		? 'editing'
@@ -77,13 +77,13 @@
 	<span class="shine" aria-hidden="true"></span>
 	<!-- A ring of the page's ground, so an initial never melts into its own card. -->
 	<span
-		class="avatar relative rounded-full bg-background p-0.5 min-[360px]:p-1 {expired
+		class="avatar relative shrink-0 rounded-full bg-background p-0.5 min-[360px]:p-1 {expired
 			? 'opacity-60 grayscale'
 			: ''}"
 	>
 		<PersonMark {person} size="xl" />
 	</span>
-	<span class="label relative flex min-w-0 flex-col gap-1">
+	<span class="label relative flex min-w-24 flex-1 flex-col gap-1">
 		<span
 			data-name
 			class="line-clamp-2 font-display leading-tight font-medium wrap-anywhere {NAME_SIZES[
@@ -106,7 +106,7 @@
 			<span class="truncate text-caption opacity-75">{seen}</span>
 		{/if}
 	</span>
-	<span class="relative flex size-10 items-center justify-center">
+	<span class="absolute top-1/2 right-3 flex size-10 -translate-y-1/2 items-center justify-center">
 		{#if !current && !editing}
 			<ChevronRight
 				class="size-5 opacity-50 transition group-hover:translate-x-1 group-hover:opacity-90"
@@ -122,9 +122,9 @@
 		type="button"
 		aria-label={m.switch_remove_label({ name: person.displayName })}
 		onclick={onremove}
-		class="remove absolute top-1/2 right-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		class="remove absolute top-1/2 right-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-destructive-soft hover-tint text-destructive ring-1 ring-destructive/35 transition ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 	>
-		<X class="size-4.5" strokeWidth={2.5} aria-hidden="true" />
+		<X class="size-4" aria-hidden="true" />
 	</button>
 {/if}
 

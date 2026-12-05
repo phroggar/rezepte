@@ -6,6 +6,7 @@
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -547,8 +548,9 @@
 					</section>
 				{/key}
 				{#if scrolls && !reading}
-					<button
-						type="button"
+					<Button
+						variant="secondary"
+						size="sm"
 						data-whole-step
 						onclick={openReading}
 						{@attach (node) => {
@@ -558,11 +560,11 @@
 							}
 						}}
 						onpointerdown={(event) => event.stopPropagation()}
-						class="absolute bottom-2.5 left-1/2 inline-flex h-10 -translate-x-1/2 items-center gap-2 rounded-pill border border-border bg-background hover-tint px-4 text-body-sm font-semibold text-text shadow-lift transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]"
+						class="absolute bottom-2.5 left-1/2 -translate-x-1/2 shadow-lift"
 					>
 						<Maximize2 class="size-4" aria-hidden="true" />
 						{m.cook_whole_step()}
-					</button>
+					</Button>
 				{/if}
 			</div>
 

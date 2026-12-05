@@ -11,6 +11,7 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import { copyText } from '#lib/clipboard.js';
 	import { formatDate } from '#lib/recipe/format.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -105,7 +106,7 @@
 	}
 
 	/** The same address for the calendar app's own scheme: one tap subscribes on an iPhone or a Mac. */
-	const webcal = (url: string) => url.replace(/^https?:/, 'webcal:');
+	const webcal = (url: string): `webcal:${string}` => `webcal:${url.replace(/^https?:/, '')}`;
 
 	const subscribed = $derived(feed.kind === 'active' || feed.kind === 'fresh');
 	const label = 'eyebrow text-text-muted';
@@ -113,13 +114,13 @@
 
 {#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.plan_calendar()}</Dialog.Title>
-	<Dialog.Description class="mt-2 text-body-sm text-text-muted">
+	<Dialog.Description class="mt-2 text-body text-text-muted">
 		{m.plan_calendar_text()}
 	</Dialog.Description>
 
 	<div class="mt-5" aria-busy={feed.kind === 'loading'}>
 		{#if feed.kind === 'loading'}
-			<div class="h-14 animate-pulse rounded-md bg-surface-elevated"></div>
+			<Skeleton class="h-14 rounded-md" />
 		{:else if feed.kind === 'failed'}
 			<button
 				type="button"
@@ -156,8 +157,8 @@
 					class="[field-sizing:content] min-w-0 flex-1 basis-40 resize-none bg-transparent font-mono text-body-sm break-all outline-none"
 					onclick={(event) => event.currentTarget.select()}></textarea>
 				<Button
-					variant="ghost"
-					class="shrink-0 whitespace-nowrap max-md:h-11"
+					variant="secondary"
+					class="shrink-0 whitespace-nowrap"
 					data-calendar-focus="copy"
 					onclick={() => void copy(url)}
 				>
@@ -176,23 +177,23 @@
 				<Button
 					variant="secondary"
 					size="sm"
-					class="max-[399px]:px-3 max-md:h-11"
+					class="max-[399px]:px-3"
 					busy={busy === 'create'}
 					onclick={() => (confirmReplace = true)}
 				>
 					<RefreshCw class="size-4 max-[399px]:hidden" aria-hidden="true" />
 					{m.plan_calendar_replace()}
 				</Button>
-				<!-- Button's secondary look in the destructive ink, as the item sheet's remove. -->
-				<button
-					type="button"
-					aria-busy={busy === 'end'}
+				<Button
+					variant="destructive-quiet"
+					size="sm"
+					busy={busy === 'end'}
 					onclick={() => (confirmEnd = true)}
-					class="inline-flex h-9 items-center justify-center gap-2 rounded-pill border border-border bg-surface hover-tint px-4 text-body-sm font-semibold whitespace-nowrap text-destructive transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] max-[399px]:px-3 max-md:h-11"
+					class="whitespace-nowrap max-[399px]:px-3"
 				>
 					<X class="size-4 shrink-0 max-[399px]:hidden" aria-hidden="true" />
 					{m.plan_calendar_end()}
-				</button>
+				</Button>
 			</div>
 		{/if}
 	</div>
@@ -205,12 +206,9 @@
 					{m.plan_calendar_iphone()}
 					{#if feed.kind === 'fresh'}
 						<!-- A link to another app's scheme, not a route. -->
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a
-							href={webcal(feed.url)}
-							class="flex min-h-11 items-center font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:mt-0.5 md:min-h-0"
-							>{m.plan_calendar_open()}</a
-						>
+						<div class="flex min-h-11 items-center md:mt-0.5 md:min-h-0">
+							<Button variant="text" href={webcal(feed.url)}>{m.plan_calendar_open()}</Button>
+						</div>
 					{/if}
 				</li>
 				<li>{m.plan_calendar_google()}</li>
@@ -244,6 +242,7 @@
 	title={m.plan_calendar_replace_title()}
 	text={m.plan_calendar_replace_text()}
 	confirmLabel={m.plan_calendar_replace()}
+	destructive
 	onconfirm={() => void create()}
 />
 

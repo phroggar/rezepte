@@ -312,7 +312,9 @@
 	// arrival: the plan itself changes with every edit and refetch.
 	onMount(() => {
 		if (page.state.created && !plan.personal)
-			document.querySelector<HTMLElement>('[data-plan-share]')?.focus();
+			[...document.querySelectorAll<HTMLElement>('[data-plan-share]')]
+				.find((share) => share.offsetParent)
+				?.focus();
 	});
 
 	async function removePlan() {
@@ -529,10 +531,21 @@
 						aria-label={m.plan_share()}
 						data-plan-share
 						onclick={() => (shareOpen = true)}
-						class="{iconCircle} bg-surface text-text max-md:size-11"
+						class="{iconCircle} bg-surface text-text max-md:size-11 md:hidden"
 					>
 						<Share2 class="size-5 -translate-x-px" aria-hidden="true" />
 					</button>
+					<!-- Labeled from md, as the list's head. -->
+					<Button
+						variant="secondary"
+						aria-haspopup="dialog"
+						data-plan-share
+						onclick={() => (shareOpen = true)}
+						class="max-md:hidden"
+					>
+						<Share2 class="size-4" aria-hidden="true" />
+						{m.plan_share()}
+					</Button>
 				{/if}
 			{/if}
 			<PlanMenu
@@ -558,7 +571,7 @@
 	     line from lg, else two, then "+n"); on a phone all stacked, the
 	     button over the full width. -->
 	<div class="mb-4 flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-x-3">
-		<div class="flex items-center justify-between gap-2 md:contents">
+		<div class="flex flex-wrap items-center justify-between gap-2 md:contents">
 			<!-- Where the days in view lie sits over their dates, a pill for every
 			     week or window: one that holds today wears today's accent. The
 			     dates never run under the pager. A screen reader hears it once
@@ -590,7 +603,7 @@
 			<p class="sr-only" aria-live="polite">
 				{pill(restFrom)}, {dayRange(restFrom, restTo, locale)}
 			</p>
-			<div class="flex shrink-0 items-center gap-1 md:order-2 md:gap-1.5">
+			<div class="flex shrink-0 items-center gap-1 max-md:ml-auto md:order-2 md:gap-1.5">
 				<IconButton
 					label={narrow.current ? m.week_previous() : m.week_day_previous()}
 					title={narrow.current
@@ -602,13 +615,13 @@
 					<ChevronLeft class="size-4.5" aria-hidden="true" />
 				</IconButton>
 				<!-- Where it would lead (this week on a phone, today first from md)
-				     it rests, a label without its outline that stays a Tab stop, so
-				     the focus stays put; elsewhere it is the way back. -->
+				     it rests, muted but outlined like every pale pill, and stays a Tab
+				     stop, so the focus stays put; elsewhere it is the way back. -->
 				<Button
 					variant="secondary"
 					aria-disabled={atToday || undefined}
 					label={atToday ? undefined : narrow.current ? m.week_today_jump() : m.week_today_first()}
-					class="aria-disabled:cursor-default aria-disabled:border-transparent aria-disabled:text-text-muted aria-disabled:active:scale-100 max-md:h-11 max-md:px-3.5"
+					class="aria-disabled:cursor-default aria-disabled:text-text-muted aria-disabled:active:scale-100 max-md:px-3.5"
 					onclick={() => !atToday && (narrow.current ? show(thisWeek) : jumpTo(centered))}
 				>
 					{m.week_today()}
@@ -661,7 +674,7 @@
 						listingOne = null;
 						listing = true;
 					}}
-					class="shrink-0 shadow-cta max-md:h-11 max-md:w-full md:px-4.5"
+					class="shrink-0 max-md:w-full"
 				>
 					<ShoppingBasket class="size-4" aria-hidden="true" />
 					{m.plan_to_list()}

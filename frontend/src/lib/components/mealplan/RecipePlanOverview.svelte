@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 	import { Dialog } from 'bits-ui';
 	import type { RecipeDate } from '#lib/api/mealplan.js';
@@ -118,14 +119,10 @@
 	{@render section(m.recipe_plan_before(), split.before, false)}
 </div>
 <div class="-mx-2 mt-0.5 px-2 pt-3 {hairline}">
-	<!-- A 44px hit that grows only up and down: up to the last row's edge,
-	     down into the panel's padding. -->
-	<a
+	<Button
+		variant="text"
+		size="sm"
 		href="{resolve('/settings')}?show=plan-dates"
-		onclick={onnavigate}
-		class="relative inline-block text-micro text-text-muted underline {sheet
-			? 'decoration-border'
-			: 'decoration-popover-border'} underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-['']"
-		>{m.recipe_plan_hide()}</a
+		onclick={onnavigate}>{m.recipe_plan_hide()}</Button
 	>
 </div>

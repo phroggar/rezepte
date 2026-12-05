@@ -30,7 +30,7 @@ description: One plan's days at every width, the page's address, the add sheet a
 
 **`routes/plans/[id]/+layout.svelte` keys the page on the plan's id**, so another plan mounts afresh and keeps no folds or dialogs; paging weeks keeps the page.
 
-**A plan the reader cannot open leaves for the overview, and Back never reopens it.** The `load` turns a 404 into a redirect to `/plans?gone` and never toasts, since SvelteKit runs loads to preload links. The overview toasts `plan_gone` once and drops `gone` with `replaceState`. It does so in `afterNavigate`, never at mount, since the router refuses a `replaceState` before it is up. A stale card goes back instead. A 404 on a change, deleting or leaving leaves through `leaveTo` ([Interaction rules](/architecture/design-system#interaction-rules)).
+**A plan the reader cannot open leaves for the overview, and Back never reopens it.** The `load` turns a 404 into a redirect to `/plans?gone` and never toasts, since SvelteKit runs loads to preload links. The overview toasts `plan_gone` once and drops `gone` with `replaceState`. It does so in `afterNavigate`, never at mount, since the router refuses a `replaceState` before it is up. A stale card goes back instead. A 404 on a change, deleting or leaving leaves through `leaveTo` ([Interaction rules](/architecture/design-app-shell#leaving-a-finished-page)).
 
 ### The week view
 
@@ -58,7 +58,7 @@ description: One plan's days at every width, the page's address, the add sheet a
 
 **`AddEntrySheet` plans a recipe or a note in one field.** Day chips preset to the "+" that opened it. The combobox searches `listRecipes` and offers the typed text as a note last. `addRows` lists only an answer for the exact text in the field, so a note taken before its search answers stays a note.
 
-**A phone's sheet opens with focus on the sheet, so no keyboard covers the recipes**; a desktop opens on the field (`focusField`, `softKeyboard`). While typing on a phone the field heads the full-height sheet and the picked day rides on its label ([Sheets](/architecture/design-system#sheets)).
+**A phone's sheet opens with focus on the sheet, so no keyboard covers the recipes**; a desktop opens on the field (`focusField`, `softKeyboard`). While typing on a phone the field heads the full-height sheet and the picked day rides on its label ([Sheets](/architecture/design-dialogs-and-sheets#sheets)).
 
 **`pinWhileTyping` starts only once `TypingFold` has folded** (its `transitionend`, or at once under reduced motion). A `scrollIntoView` pin while the sheet's top still folds scrolls the field out of view as the top shrinks; while it folds, `TypingFold` scrolls the sheet to its top instead.
 

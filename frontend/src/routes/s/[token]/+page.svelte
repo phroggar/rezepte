@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import Button from '#lib/components/ui/Button.svelte';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Sun from '@lucide/svelte/icons/sun';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -110,15 +111,10 @@
 					<p class="mt-3 max-w-sm text-body text-balance text-text-muted">
 						{m.public_share_unavailable()}
 					</p>
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a
-						href={PROJECT_URL}
-						rel="noreferrer noopener external"
-						class="mt-5 inline-flex min-h-11 items-center gap-1 text-body-sm text-text-muted underline decoration-border underline-offset-4 transition hover:text-text hover:decoration-primary"
-					>
+					<Button variant="text" size="md" href={PROJECT_URL} class="mt-5">
 						{m.public_share_what_is()}
 						<ArrowUpRight aria-hidden="true" class="size-3.5" />
-					</a>
+					</Button>
 				</div>
 			</div>
 		{/if}
@@ -148,22 +144,14 @@
 				<div
 					class="mt-1 flex w-full flex-col items-center gap-3 sm:mt-0 sm:w-auto sm:flex-row sm:gap-4"
 				>
-					<a
-						href={PROJECT_URL}
-						rel="noreferrer noopener external"
-						class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-pill bg-primary hover-tint px-3 text-body-sm font-semibold text-primary-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] sm:h-8 sm:w-auto sm:text-caption"
-					>
+					<Button href={PROJECT_URL} external size="sm" class="w-full sm:w-auto">
 						{m.public_share_get()}
 						<ArrowUpRight aria-hidden="true" class="size-3.5" />
-					</a>
-					<a
-						href={SOURCE_URL}
-						rel="noreferrer noopener external"
-						class="inline-flex items-center gap-1 text-caption text-text-muted underline decoration-border underline-offset-4 transition hover:text-text hover:decoration-primary"
-					>
+					</Button>
+					<Button variant="text" size="sm" href={SOURCE_URL}>
 						{m.public_share_source()}
 						<ArrowUpRight aria-hidden="true" class="size-3.5" />
-					</a>
+					</Button>
 				</div>
 			</div>
 		</footer>

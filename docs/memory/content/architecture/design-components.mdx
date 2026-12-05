@@ -1,0 +1,72 @@
+---
+title: Design system - components
+description: Empty states, people marks and cards, settings rows and cards, stamps, toasts and small parts
+---
+
+This page owns the shared components that are not controls, dialogs or fields: states, people, settings rows, link stamps and the toast. The overview card is [Overview recipe card](/architecture/design-overview-card). Every component wraps a Bits UI primitive where one exists and is styled by hand; the code carries the measurements, and this page the rule a change could break.
+
+<Callout type="warn" title="Traps">
+
+- Sonner's styles are unlayered and beat the utilities, so its classes carry Tailwind's `!` ([Toast](#toast-and-small-parts)).
+- A row of stamps must go through `StampRow`; a hand-laid row cuts or wraps names ([Stamps](#stamps)).
+- The overview recipe card has its own traps: a clamped title, a hidden measuring copy and the star's clearance ([Overview recipe card](/architecture/design-overview-card)).
+
+</Callout>
+
+## States
+
+**`Skeleton` is pulse and color only**; size and radius come from the caller. **`EmptyState` is the italic "R" circle, title, sentence and actions**, used for every empty state but two.
+
+**`NoteEmptyState` is the empty page that explains itself, for the two a person meets first**: the overview on an empty instance and the shopping lists with none. A plan never gets it, since its days always show under a compact hint ([Meal plan](/features/meal-plan-week#the-week-view)). It is a mascot pose beside a taped note whose steps are an `ol`, and it keeps `data-empty`, which the overview's glide names. `barAction` drops the note's own button below `md`, because the bottom bar's "+" sits right under it and does the same.
+
+**`LifetimeBar` and `Stamp` show how much of a token's or link's life has passed and what happened to it**; both are decoration, so the caller says it in words. **`ErrorDot` is the red dot that marks a section holding an error**, with its screen reader text; **`ProgressRing`** draws an upload's share done (`progress` 0 to 1, `size` in px).
+
+**`CardLink` is a link on a card a finger drags.** Without a touch screen it is an `<a href>`; with one it is a `role="link"` that opens `href` on a tap or Enter, since iOS shows its link preview on a long press over any `<a href>`.
+
+## People
+
+**`PersonMark` is every circle that stands for a person**: color pair and initial, their picture over it (own component, not Bits UI `Avatar`). The top bar's is `ringed`. The photo ring is an `outline` with `outline-offset` (`userRingClass`), so the gap shows whatever ground it sits on, and an `overflow` ancestor clips it. Marks set in a line of text are sized in `em`, so they grow with 200% text; in the "Shared by" ribbon it is `strong`, or the initial melts into the ribbon. Which places may wear a person's color is [User colors](/architecture/design-user-colors).
+
+**`PersonDot` is a person as a dot where no picture travels** (a link's creator, a token's issuer), and every color dot under 20px, where a face is a smudge. **`FaceStack`** overlaps `PersonMark`s for who the sentence beside it names, "+N" beyond `slots`, `aria-hidden`.
+
+**`PersonRibbon` is a slim pill in a person's pair** with their mark on its left edge and a sentence with their name in bold (`text` gets the name and returns the translated sentence). Inside a control it needs `min-w-0 max-w-full`, or a long one-word name runs past a 360px screen; the hover tint goes on the pill's own `class`.
+
+**`PersonCard` is one person opened through `PersonPeek`**: a `Popover` on a wide screen (on hover too, unless `hover={false}`), a `BottomSheet` below `md`. It inherits its surface's text color, so it reads on `inverse`, `surface` and a sheet; `colored` makes it its own block in the person's pair, and its popover then has no panel color of its own and is `lifted`.
+
+**`AuthorInitials`, a card's author circles, opens the person anchored to the card**: the author's colored card, or with an editor both on `inverse`, since on `surface` the pair dissolved into the card. Roles and counts come from one cache, `frontend/src/lib/user/people.svelte.ts`, refreshed only by a reload. `RecipeColophon` and `SourceCredit` write "Added by …" and "Adapted from" as sentences translated whole and split at placeholders, so each language keeps its order.
+
+## Settings rows and cards
+
+**Every settings row has the same shape, danger rows too.** `SettingsRow` in `settings/` is an icon tile, label over value and one quiet control, with no whole-row button; in `tone="danger"` only the `destructive-quiet` button reacts, named by the row's label. `tone="attention"` marks a fact worth a second look without reading as an error. Values never truncate and the control never wraps its label: short of room, the control takes its own line.
+
+**A group's label is the app's group-heading voice**: serif italic `primary`, `text-body-lg` 17px, as an ingredient group, no leader or hairline. Shop mode's `text-heading` is deliberate, read across a store. The settings cards' and dialogs' sections speak the same way. A phone sheet sits on the page background, so a dialog's heading takes `text` there, since small orange misses AA. A label over a filter's chips is no heading and stays a small muted `text-caption`. The letterhead cards (mail, sign-in, AI) place every action alike: at the end of its row on a computer, the main one last; on a phone as wide as the card, stacked, the main one on top.
+
+**`SettingsCard` is a titled surface for one instance or account setting**, with an optional intro line; a switch setting is a `SwitchRow`, title and hint beside the switch the title names. A card whose head carries a button or a version keeps its own markup.
+
+**`ColorPicker` never has a disabled state, since duplicates are allowed**; on the profile and person pages picking is the save. `ProfileHead`'s Save is a `SaveButton`, and the caller's `onrename` only stores. `PeopleList` makes each person a card and an `@container`, display name over login name, and a card the viewer may open is one link with no controls.
+
+### Settings navigation
+
+**Settings groups its pages in every nav**: the desktop sidebar, its contents sheet and the You sheet, "For you" and "For everyone", each under a `GroupHeading`, Sign out under a plain rule. A member sees both groups, so the shape does not change with the role. The heading is smaller than the rows and never `primary`, or it reads as one more entry.
+
+**The list lives once, `settingsPages(role)` in `#lib/settings/pages.ts`**, and `byGroup` in `#lib/components/nav/contents.ts` turns it into the runs all three navs draw. The current entry is the bottom nav's `bg-accent` pill everywhere ([Phone bottom nav](/architecture/design-app-shell#phone-bottom-nav)).
+
+## Stamps
+
+**`LinkStamp` is the link between a plan and a list, on either side**: the kind's icon and tint (`CalendarDays` on the plan pair `plan-soft` / `plan-foreground`, `ShoppingBasket` green for a list; never swapped), its name and a detail. It links where the reader can open the other side and is plain text otherwise, and its accessible name says the kind. A plan the reader is not in is a `quiet` stamp, a hairline and no link, whose label names the kind itself.
+
+**Every row of stamps goes through `StampRow`, the one fit rule** (`fitStamps` in `#lib/shopping/stamp-fit.ts`, a pure function of measured widths, tested in `stamp-fit.test.ts`). A name is never cut and never wraps. When the stamps do not all fit, the whole row drops its details at once if that shows more of them, and the rest go behind a "+n" that opens a popover. When not even the first bare stamp fits beside its "+n", the row is one pill in its kind's tint with a chevron.
+
+**Plan cards use `lines={1}`**, so their feet keep one height. A stamp's date gives way before its name, which needs a `@container` ancestor. On a stretched-link card the row is `pointer-events-none` above the card's link and only its stamps take taps. Accessible names keep every detail, and a "+n" is named by its kind. The row is fitted before its first paint and stays hidden while it has no fit; its popover takes the focus itself, so a tap lights up no stamp.
+
+## Toast and small parts
+
+**The toast is svelte-sonner in `frontend/src/routes/+layout.svelte`**, `bg-inverse` with `rounded-toast`. Sonner's styles are unlayered and beat the utilities, so its classes carry Tailwind's `!`. Below `md` the toasts stack above the phone's nav (`offset`, and `mobileOffset` below Sonner's own breakpoint) by an offset in rem and the safe area, so a larger root font keeps them clear. The action's hit area grows into the toast's padding to 44px. An action is an outlined pill in `text-inverse-foreground`, so it reads as a button; undo toasts last 7 seconds. While a dialog or sheet is open they go to the top ([Toasts over a dialog](/architecture/design-dialogs-and-sheets#toasts-over-a-dialog)).
+
+**`ServingsStepper`'s bound buttons stay enabled and announce `aria-disabled`**, since a truly disabled button drops keyboard focus the moment it is pressed at the bound. **`SaveBar` is a `SaveButton` over Cancel**; the dirty dot's wrapper is always rendered, so nothing moves Save. The drag handle is Lucide `grip-vertical` in `text-handle`.
+
+**A status dot is 8px**: on an icon (top bar, bottom nav) with a 2px ring in the ground color, inline beside text (`DiaryEntry`, `RecipeView`) without. The `TokenRow` bullet, the plan page's this-week mark and `AddToPlanDialog`'s meal dots are other roles and stay 6px.
+
+**The overview's search (`SearchBar.svelte`) is a combobox in the `TagInput` pattern.** It is a multi-select listbox with `aria-selected` on chosen tags and the highlight by `aria-activedescendant`, because VoiceOver does not announce `aria-checked` on an option. A listbox may hold only options and groups, so a rule is a row's `::after` and a note stands above the listbox as the field's `aria-describedby`. On a phone a pick blurs the field, so the keyboard closes over the cards it changed. `ActiveFilters` leads with a non-default order on a phone, where the sort control is out of sight, and folds into one bar once it needs a second line.
+
+**Other components keep their rules with their feature.** Step links are [Ingredient references](/features/ingredient-references), image tiles [Images](/features/images), the scan's connected steps [Photo scan](/features/photo-scan#the-scan-screen), the timer dock [Cook timers](/features/cook-timers), the overview's search, chips and running head [Recipe search](/features/recipe-search) and [Recipe overview](/features/recipe-overview).

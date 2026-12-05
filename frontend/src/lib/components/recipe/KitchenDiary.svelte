@@ -380,7 +380,7 @@
 				aria-disabled={adding}
 				aria-describedby={image.inRecipe ? undefined : noteId}
 				onclick={(event) => toRecipe(event, index)}
-				class="inline-flex h-9 items-center gap-2 rounded-pill bg-lightbox-foreground/15 px-3.5 text-body-sm font-semibold whitespace-nowrap text-lightbox-foreground transition hover:bg-lightbox-foreground/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:bg-transparent disabled:px-0 disabled:font-medium disabled:opacity-70 aria-disabled:opacity-70"
+				class="inline-flex h-11 items-center gap-2 rounded-pill bg-lightbox-foreground/15 px-3.5 text-body-sm font-semibold whitespace-nowrap text-lightbox-foreground transition hover:bg-lightbox-foreground/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:bg-transparent disabled:px-0 disabled:font-medium disabled:opacity-70 aria-disabled:opacity-70 md:h-9"
 			>
 				{#if image.inRecipe}
 					<Check class="size-4" aria-hidden="true" />

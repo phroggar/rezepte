@@ -8,7 +8,7 @@
 		"build": "vite build",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker",
-		"lint": "prettier --check --cache . && eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ .",
+		"lint": "prettier --check --cache . && eslint --cache --cache-strategy content --cache-location node_modules/.cache/eslint-$(cat eslint.config.js eslint/*.js | shasum | cut -c1-12)/ .",
 		"format": "prettier --write .",
 		"test": "vitest run",
 		"test:e2e": "playwright test",

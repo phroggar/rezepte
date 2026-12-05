@@ -1343,8 +1343,7 @@ test.describe('gallery', () => {
 		await c.page.getByRole('button', { name: 'Auf die Einkaufsliste' }).first().click();
 		const dialog = c.page.getByRole('dialog');
 		const name = dialog.getByLabel('Name', { exact: true });
-		if (!(await name.isVisible()))
-			await dialog.getByRole('button', { name: '+ Neue Liste' }).click();
+		if (!(await name.isVisible())) await dialog.getByRole('button', { name: 'Neue Liste' }).click();
 		return name;
 	};
 	const planPage = async (c: Ctx) => goto(c, `/plans/${await c.plan()}`);

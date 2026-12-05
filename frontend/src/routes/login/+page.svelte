@@ -318,22 +318,26 @@
 
 		<!-- Last in the DOM so Tab runs username, password, submit, link. -->
 		{#if adding}
-			<a
+			<Button
+				variant="text"
+				size="sm"
 				href={next ? `${resolve('/switch')}?next=${encodeURIComponent(next)}` : resolve('/switch')}
 				data-sveltekit-replacestate
-				class="relative self-center text-caption font-semibold text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="self-center"
 			>
 				{m.login_add_back()}
-			</a>
+			</Button>
 		{/if}
 		{#if resetAvailable}
-			<a
+			<Button
+				variant="text"
+				size="sm"
 				href={resolve('/forgot-password')}
 				onclick={openForgot}
-				class="relative self-center text-caption font-semibold text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="self-center"
 			>
 				{m.login_forgot()}
-			</a>
+			</Button>
 		{/if}
 	</form>
 

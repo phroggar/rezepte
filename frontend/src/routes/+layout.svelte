@@ -210,7 +210,7 @@
 				'rounded-toast! border-none! bg-inverse! px-[18px]! py-3.5! text-body-sm! font-semibold! text-inverse-foreground! shadow-dialog!',
 			description: 'text-inverse-muted!',
 			actionButton:
-				'relative! bg-transparent! font-medium! text-inverse-muted! after:absolute after:-inset-x-1 after:-inset-y-2.5',
+				'relative! rounded-pill! border! border-inverse-muted! bg-transparent! px-3.5! py-1.5! font-semibold! text-inverse-foreground! hover:bg-inverse-foreground/10! after:absolute after:-inset-x-1 after:-inset-y-2.5',
 			cancelButton: 'bg-transparent! font-medium! text-inverse-muted!',
 			closeButton: 'border-border! bg-inverse! text-inverse-foreground!'
 		}

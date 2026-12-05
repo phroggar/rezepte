@@ -34,7 +34,7 @@ description: Page, +page.ts load, guard, messages
   <Step>
 
     ### Wire up navigation
-    Link with `resolve('/path')` from `$app/paths`, never a raw string `href`; `resolve` is checked against the route tree at compile time ([Navigation](/conventions/svelte#navigation)). Add the link wherever a user should reach the page (`TopBar`, `BottomNav`, a card). A page that ends (save, cancel, delete, a resource gone) leaves with `leaveTo` and asks `cameFrom` ([Interaction rules](/architecture/design-system#interaction-rules)).
+    Link with `resolve('/path')` from `$app/paths`, never a raw string `href`; `resolve` is checked against the route tree at compile time ([Navigation](/conventions/svelte#navigation)). Add the link wherever a user should reach the page (`TopBar`, `BottomNav`, a card). A page that ends (save, cancel, delete, a resource gone) leaves with `leaveTo` and asks `cameFrom` ([Interaction rules](/architecture/design-app-shell#leaving-a-finished-page)).
 
     A link to a route a later task adds cannot pass `resolve()` yet. Use a plain `<a>` inside `<!-- eslint-disable svelte/no-navigation-without-resolve -->` with a `TODO(<task>)`, and switch it in the task that adds the route.
 

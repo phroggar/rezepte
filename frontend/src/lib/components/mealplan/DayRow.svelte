@@ -36,8 +36,8 @@
 	aria-current={today ? 'date' : undefined}
 	id={today ? 'today' : undefined}
 	class="relative rounded-2xl bg-surface shadow-card {today
-		? 'outline-2 outline-primary'
-		: 'outline-none focus-visible:outline-2 focus-visible:outline-primary/60 focus-visible:outline-solid'} {empty
+		? 'outline-2 outline-primary focus-visible:outline-offset-2'
+		: 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid'} {empty
 		? 'flex items-center gap-3 py-1.5 pr-3 pl-4'
 		: 'pt-1.5 pr-3 pb-3 pl-4'}"
 >

@@ -1,0 +1,85 @@
+---
+title: Design system - app shell
+description: Leaving a finished page, the desktop top bar, the phone bottom nav, one place with two sides, phone bars and the error page
+---
+
+This page owns the shell around every page: `AppShell`, `TopBar`, `BottomNav`, and the rules for leaving a page. Where a bar's buttons sit is [Controls](/architecture/design-controls); the sheets it opens follow [Dialogs and sheets](/architecture/design-dialogs-and-sheets).
+
+<Callout type="warn" title="Traps">
+
+- A page that is done leaves with `leaveTo`, never a plain `goto`, or Back lands on the finished page ([Leaving a finished page](#leaving-a-finished-page)).
+- A `mask` on a control cuts its hit area to the painted shape, an overhanging `::after` included ([Desktop top bar](#desktop-top-bar)).
+- iOS applies `:active` on a tap only with a touch listener, so the ticket's press effect carries an empty `ontouchstart` ([Desktop top bar](#desktop-top-bar)).
+- `env(safe-area-inset-bottom)` stays 0 because `app.html` has no `viewport-fit=cover` ([Phone bottom nav](#phone-bottom-nav)).
+- A new page route has to decide its bar, or `shell.test.ts` fails ([Phone screens and their bars](#phone-screens-and-their-bars)).
+- A root load that fails shows only SvelteKit's bare 500 page ([Error page](#error-page)).
+
+</Callout>
+
+## Leaving a finished page
+
+**A page that is done is left with `leaveTo`, never a plain `goto`.** Saved, canceled, discarded, deleted or gone, a page calls `leaveTo(href)` from `#lib/history`. When the entry before it is `href` (`cameFrom`, path only, the query ignored) it steps back; otherwise `href` replaces it, so Back never lands on the finished page. It reads the Navigation API (`navigation.entries()`), so it holds after a reload and on a deep link; without the API it always replaces.
+
+**A page never keeps its own "came from" flag** in a component or in `page.state`, and never reads `afterNavigate`'s `from`: both lie after a popstate or a reload. A list left from its shop page (`/lists/[id]/shop`) takes one extra step, since the entry behind is the gone list, so one Back lands on it and its 404 leaves again.
+
+**`leaveTo` first drops the preload**, with an invalidation that matches nothing (`invalidate(() => false, true)`), because a cached load from before a delete would be served to either branch. A back link to a page that a delete changes preloads on tap (`preloadData="tap"` on `IconButton`).
+
+**A create that must carry `state` (a new list, a new plan) replaces with `goto(href, { replace: true, state })`.** A link that leaves (Cancel, a back arrow) keeps its `href` and takes `leaveOnClick(href)` as its `onclick`, so a modified click still opens it. `frontend/e2e/back-navigation.test.ts` holds the rule.
+
+## Desktop top bar
+
+**`TopBar.svelte` holds the home tab, the breadcrumb, the places, the page's actions and `UserMenu.svelte`.** A page fills the breadcrumb and actions through `shell` in `#lib/shell.svelte.ts` and resets them in its effect's cleanup. Without a page's own actions the bar makes something new where the places say you are, as the phone's New sheet does. Where the places show, the breadcrumb shows only from `lg`.
+
+**The home link is a tab hanging from the top edge**, `surface` in both themes, holding the mascot and the wordmark ([Wordmark and lockups](/architecture/design-brand#wordmark-and-lockups)); below `lg` the mascot alone.
+
+**The places are Recipes, Lists and Plans, marked from `navPlace` and the route.** The lists place's two sides each get a segment, three doors of one rank on one track, since a nested track is one more ground in a bar that already reads as thrown together. They show only where `navPlace` is not `null`. A waiting invitation is a badge on the door's icon, cut out of the segment's ground, so no label moves. The row is a `1fr auto 1fr` grid with `minmax(0,1fr)` sides, so the places sit in the exact middle at every width.
+
+**The actions are one ticket (`ActionTicket.svelte`)**: the import is the stub, "New recipe" (or "New list") the coupon, both `primary`, since a tan stub beside an amber coupon reads as two buttons that do not match. Two rounded slots, scored through the seam, mark the tear. Without `onimport` the coupon stands whole and only lifts (the plans overview's "New plan"). New is `notebook-pen` (on the lists `clipboard-pen-line`), never a plus: the phone's "+" opens a choice, the bar's coupon makes one thing.
+
+**Only the coupon's inner sheet moves**, so the pointer never falls into the gap a tear opens. It tears loose on hover and focus, rips off on a press (the touch path, so it carries the empty `ontouchstart`), and glides back without a swing; under reduced motion it veils in its ink. The focus ring goes round the whole ticket. A `mask` goes on that inner layer, never on the control, since a mask cuts the hit area to the painted shape.
+
+**The ticket folds only as far as its labels do not fit, the stub first.** `fitLabel` measures the track, since the label's width is the language's and a fixed breakpoint cuts one language or wastes room in another. `e2e/top-bar.test.ts` sweeps the widths in both languages for the exact middle, no overlap and the fold order; the fold is `shell.fold`.
+
+**The avatar says it is a menu**: `shadow-halo` while hovered or its menu is open, a little give on a press, no chevron. **The user menu sits on the `popover` tokens**, since `surface` merges into the overview's chips in dark. Its order is Settings, Appearance, a rule, Sign out and, for the owner, the version band last ([Update check](/features/update-check)); Appearance's segments are `DropdownMenu.RadioItem`s with `closeOnSelect={false}`.
+
+## Phone bottom nav
+
+**`BottomNav.svelte` is one bar: Recipes, Shopping & plans, Search (the command palette), You (the You sheet), and New at its end.** New opens `NewSheet` with two ways to something new where you are: a recipe, or on the lists a list, named "New list" as the empty lists' note button it stands in for. **Icons only, no printed word**, so no language can squeeze it; the names are the accessible names. You is a line icon, never the person's circle, so the bar reads as one set.
+
+**The current place is one `bg-accent` pill, moved by slot.** An open Search or You sheet takes it and gives it back on close. `aria-current="page"` marks the page; on settings You carries `aria-current="true"`, since it opens a sheet rather than being the page.
+
+**The bar floats at the top of a page and docks past `DOCK_AT`** (`docked` in `frontend/src/lib/components/shell/nav-scroll.ts`). It always has the docked size and floating is that bar scaled and lifted, so the move animates only transforms, radius, border color and shadow. Animating `left`, `bottom` or `height` lays the page out every frame and stutters on an iPhone. It uses `rounded-dock`, not `rounded-pill`, because 9999px cannot ease into a small radius, and `bg-surface` with a hairline, which carries the edge in dark.
+
+**The bar steps aside while a text field outside a dialog has focus** (`isField` in `frontend/src/lib/components/shell/typing.ts`) and publishes `docked` and `still` in `bottomNav` (`#lib/shell.svelte.ts`), which the timer player above it reads to stay with it. A tap on Recipes on the overview scrolls to the top and keeps search and filters; only a tap at the top goes to `/` and starts over.
+
+**`env(safe-area-inset-bottom)` stays 0**, because `viewport-fit=cover` would reach every page and push the landscape desktop layout under the notch. `main` keeps room for the bar (`AppShell`), and a sheet's foot pads itself.
+
+**`YouSheet.svelte` is the phone's account menu**: the person and the theme `SegmentedControl` in one `bg-surface` card, the settings links in the settings navigation's groups, then Sign out in `destructive`.
+
+## One place, two sides
+
+**Shopping lists and meal plans are one place, "Shopping & plans", with two sides.** `/lists…` and `/plans…` both map to `lists` in `NAV_PLACES`, so both bars mark the same slot. On a phone it is one slot, `clipboard-list`, opening the side last used (`placeHref`); from `md` the top bar gives each side its own segment, so neither takes two clicks. The basket stays the lists' own sign.
+
+**`PlaceSwitch.svelte` heads both pages.** On a phone it is the H1 and a full-width `track="surface"` `SegmentedControl` with `view`, Lists | Plans; from `md` the switch goes and the H1 names the side. The route, never the control, says which side is checked, and a pick navigates in `onchange`. A pick mounts the other page and its own switch, so `PlaceSwitch` hands the focus to the new switch's checked segment (`goto` with `reset: false`).
+
+**The place reopens on the side used last, per device.** `placeSide` in `#lib/shell.svelte.ts` keeps it under `rezepte:place-side` (`lists` by default); `PlaceSwitch` writes it on every arrival. The Plans side (`week` in code) opens on the plans overview ([Meal plan](/features/meal-plan-week#the-plans-overview)); `rememberPlan` records the plan opened last for the recipe page's "Add to plan" default, not for the landing.
+
+**An invitation dots the place and its own side.** The place's link carries the count of list and plan invitations together; `SegmentedControl`'s `dot` marks Lists or Plans (`invitations.svelte.ts`), and the top bar badges its segments the same way.
+
+**The breadcrumb stays empty on `/lists` and `/plans`**, since the segment names the page. A list's and a plan's page name their overview as the linked parent (`shell.parent`); narrower than `xl` the bar shows the parent alone, and below `lg` the head shows a back arrow instead, so every width has one way back. Each side puts its own action in the bars through `shell.actions` on a desktop and `shell.add` behind a phone's "+".
+
+## Phone screens and their bars
+
+**One bar per phone screen, and only where something is current.** `NAV_PLACES` in `#lib/shell.svelte.ts` maps every page route to `recipes`, `lists`, `you` or `null`, and `navPlace(routeId, hasError)` is what `AppShell` renders the nav from. The detail page and both editors own the screen with their own top bar, as do an unmatched path and any page with `page.error` set. `shell.test.ts` globs every `+page.svelte` and fails when a route is missing from the table.
+
+**Action bars sit at the top**, since the bottom is the software keyboard's. They carry at most one control per side plus a title, so nothing truncates. The detail page's header starts transparent over the cover and is `pointer-events-none` there, fading in once the cover has scrolled past.
+
+**A phone navigates a page's parts with a running head and a contents sheet**, as a cookbook does, in `#lib/components/nav/` over generic `ContentsEntry` items, both `md:hidden`. `RunningHead` heads pages (settings) as one sticky select-like button whose name wraps. `ContentsSheet` is a `BottomSheet` set as a contents page: one row per entry, a dotted leader, what a book prints as the page number on the right.
+
+**`EditorBar` is the editor's head**: cancel, the current section with reading progress, save, opening the same sheet. While it shows, `scroll-padding-top` is its height and the section spy's band (`PINNED`) starts under it. A picked section keeps the head until the reader scrolls again (`stillPinned` in `#lib/recipe/section-spy.ts`).
+
+## Error page
+
+**`+error.svelte` shows the mascot in one of two poses** ([Brand](/architecture/design-brand#error-page-poses)): a 404 and everything else. On "No connection" the page drops the way back, since the recipes would only fail again.
+
+**The root load never fails, or SvelteKit shows only its bare built-in 500 page.** The likeliest error, an unreachable server, fails `me()` in the root `+layout.ts`. On a route SvelteKit renders the error page by running the root load once more, so the load remembers its failure and lets that run pass. On an unmatched path the one run is already the error page's and passes at once (`route.id === null`). Both return `{ user: null, unreachable: true }`: `+layout.svelte` renders the page bare and `+error.svelte` shows the sooty pose even where the status says 404. `e2e/auth.test.ts` aborts `me()` on `/` and on an unknown path and checks that "Try again" recovers.

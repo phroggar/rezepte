@@ -1,0 +1,107 @@
+---
+title: Design system - tokens
+description: What each color, type, radius and shadow token is for, the AI and time palettes, the theming mechanism and the docs' copy of the palette
+---
+
+`frontend/src/app.css` owns every value: colors, radii, shadows and type sizes are Tailwind v4 `@theme` tokens there, and components use only the generated utility classes. This page owns what each token is **for**. Look a value up in `app.css`; never copy one into a component. A person's colors are [User colors](/architecture/design-user-colors).
+
+<Callout type="warn" title="Traps">
+
+- The display face is `'Literata Variable'`; written `Literata`, every heading silently renders in Georgia ([Theming](#theming)).
+- `@theme` shadows are baked into their utilities, so the dark blocks' `--shadow-*: none` does nothing ([Theming](#theming)).
+- The dark tokens are declared twice in `app.css`; a change to one block leaves the other theme path wrong ([Theming](#theming)).
+- `light-dark()` breaks in a built component, so a per-theme color is a token ([Theming](#theming)).
+- `docs/user/app/global.css` holds a copy of the palette that a change here must repeat ([The user docs](#the-user-docs-wear-the-same-palette)).
+
+</Callout>
+
+## Color roles
+
+**A new color is a new token in `app.css`, both dark blocks included, never a hex value in markup.** Every token is redefined for dark mode except the theme-independent ones named below. The roles that are not obvious from a name:
+
+| Token | Role |
+| --- | --- |
+| `background` | page ground; the track of a segmented control or the servings stepper; bottom sheets |
+| `surface` | cards, dialogs, cook mode's page |
+| `surface-elevated` | inputs, and anything raised inside a `surface` dialog or panel |
+| `popover` / `popover-border` | lists and menus that open over fields or the page, and a field's bubble and the problem bar |
+| `popover-highlight` | the highlighted row in every such list or menu (`data-highlighted`, `data-selected`), never `background`, which cuts a black bar into a dark popover |
+| `text` / `text-muted` | body text / secondary text and labels |
+| `primary` | primary buttons, links, focus outlines, group headings, one figure per row. **Small primary text sits on `surface`, never on `background`** |
+| `accent` | display tag chips, step numbers, accent buttons, the "you are here" pill. **Never a success state**: amber reads as a warning |
+| `destructive` / `-soft` | delete actions, error text and banners; the text clears 4.5:1 on `destructive-soft` and `surface-elevated` in both themes |
+| `plan-soft` / `plan-foreground` | a plan stamp and the plan marks beside it: honey, apart from `accent`, which marks what is selected |
+| `success-soft` / `success-foreground` | success banners and a success line, always with a check icon (`CircleCheckIcon`); **green buttons are success only** ([Controls](/architecture/design-controls#buttons)) |
+| `success` | small success marks (a status dot, the password meter's strong end); theme-independent, never a text color |
+| `field-label` | a label written into a field's top border; mixed from `text-muted` and `border`, so it follows both themes |
+| `inverse` / `-foreground` / `-muted` | something laid over the page that has to invert with the theme: toasts, active filter chips, the author popover |
+| `handle` | drop slots, inactive icons, scrollbar thumbs, the cancel ring |
+| `tint-1` to `tint-3` | placeholder tiles for a recipe without a photo |
+| `lightbox` / `-foreground` / `-primary` | the lightbox and marks set on a photo; theme-independent, since it sits behind a photo, not the page. On it `primary` is below 3:1, so a mark takes `lightbox-primary` |
+| `overlay` | the scrim behind dialogs and sheets; black in dark, or a sheet and a dialog read as the page around them |
+| `scene-ink` / `scene-muted` | text set on a painting (the wordmark on the kitchen scene); theme-independent |
+
+**`primary` text on `background` is below 4.5:1 in light**, so on a phone sheet's `background` a label takes `text`. Skeletons, border and the `--color-art-*` cover tokens are named for what they are.
+
+## Time and AI colors
+
+**`--color-time-foreground` marks a duration in a step's text and `--color-time` the ground of a time chip and the timers** (`.time-link`, `.time-proposal` in `app.css`; [Step times](/features/step-times)); the timer dock wears the pair and turns `primary` while ringing. Their values equal `user-teal`'s pair on purpose and stay separate tokens: `user-teal` belongs to people and may be retuned, and no component outside a person's mark may use a `user-*` token.
+
+**`--color-ai-1` to `--color-ai-5` mark that an AI is working, and nothing else**: a conic glow around whatever shows an AI's running work, never a state, a kind, a button or text. The glow goes once the work is done or failed. The palette is one list, `--ai-palette` in `app.css`, taken by the `ai-glow` and `ai-ring` utilities and `flow-line-ai`; under reduced motion the glow stands still. The one standing use is `AiSparkle.svelte` beside a model's name.
+
+## Typography
+
+**Display and headings are `font-display` (Literata, variable, weights 400 to 600, italic for ingredient-group headings), UI and body `font-sans` (Karla), literals people copy `font-mono`.** The type scale is the `--text-*` tokens in `app.css`, and a class names a role; the tokens for one caller (`text-initial`, `text-placeholder-*`, `text-empty-title`, `text-ticket-*`) say theirs in a comment there. Cook mode's five step sizes are [Cooking](/features/cooking)'s.
+
+| Class | Used for |
+| --- | --- |
+| `text-display-xl` / `text-display-md` | recipe title, desktop / mobile |
+| `text-display-lg` / `text-display-sm` | overview headline, desktop / mobile |
+| `text-heading-lg` / `text-heading` | section and dialog titles |
+| `text-card` / `text-card-sm` | card title, desktop / mobile |
+| `text-body-lg` | recipe description |
+| `text-body` | default |
+| `text-body-sm` | meta, chips, buttons |
+| `text-caption` | notes, tag rows |
+| `text-micro` | badges |
+| `text-label` | uppercase table heads and group labels |
+
+**Every text input takes the `text-input` utility**: 16px below `md`, because iOS Safari zooms into a focused field set smaller, and `text-body` from `md` up. Numbers are `tabular-nums` everywhere (`body` sets it), fractions Unicode (½ ¼ ¾ ⅓ ⅔) or "1 ½".
+
+## Radii and shadows
+
+**Radii run `rounded-pill` (buttons, chips, search, stepper, bottom nav) down through `rounded-4xl` to `sm`**, from cards to list options; avatars and icon buttons are circles. Tokens named for their one caller sit outside the scale: `rounded-toast`, `rounded-dock` (the floating phone nav), `rounded-word`, `rounded-time`, `rounded-index-card`, `--radius-tape`, `--radius-segment` and `--radius-5xl` (the large recipe card's corners). A control in a rounded corner follows the [concentric rule](/architecture/design-layout#cards).
+
+**Shadows are warm and brown-based.** `shadow-card`, `shadow-lift` (hovered or picked up), `shadow-cover`, `shadow-dialog` (dialogs and floating lists) and `shadow-sheet` are the grounds' own. `shadow-float` with `dark:shadow-float-dark` lifts a colored person card, `shadow-halo` the top bar's avatar while its menu is pointed at or open, and `shadow-chip` a chip on a card's photo, black in both themes. `drop-shadow-lift` and `drop-shadow-figure` are for a shape with holes, which a box-shadow would lose.
+
+**Liftable cards on the page ground carry `shadow-card`** (`ListCard`, `PlanCard`, `PlanEntryCard`, `DayRow`, `AddItemCard`, banners); a page-body panel, the page's own sheet of paper, is flat (`SettingsCard`, `IngredientList`, `ShareCard`).
+
+**`shadow-cta` is a screen's one call to action**: the overview's New recipe, the empty lists' create, the cook-mode start, the bottom bar's "+" and a chosen segment or tile. Never a page head's or a dialog's primary, and none in dark.
+
+**A recessed row uses `inset-shadow-hole`; Tailwind's own `shadow-inner` and every default Tailwind shadow are not allowed.** They are black-based and read as a smudge on the warm grounds.
+
+## Theming
+
+**The display face is `'Literata Variable'`, not `'Literata'`.** `@fontsource-variable/literata` declares that family name and CSS matches names exactly, so both stylesheets lead with `--font-display: 'Literata Variable', Literata, Georgia, serif`. Written without `Variable`, every heading renders in Georgia and nothing looks broken. Measure it: `document.fonts.load("64px 'Literata Variable'")` first, then compare the width with the same text in Georgia. `frontend/src/app.css` and `docs/user/app/global.css` each declare the stack for themselves.
+
+**A `@theme` shadow cannot be re-themed per mode.** Tailwind v4 compiles it into each utility as a literal `--tw-shadow`, so `--shadow-card: none` in a dark block sets a property no rule reads. A shadow that differs per mode takes a `dark:` utility or an `@utility` that reads a live custom property, as `shadow-cta` reads `--cta-lift`.
+
+**`data-theme` on `<html>` is absent for "system".** An explicit choice sets `light` or `dark` and is stored in `localStorage` under `rezepte-theme`; an inline script in `app.html` mirroring `#lib/theme.ts` applies it before paint. There is no `data-theme="system"`.
+
+**The dark tokens are declared twice**, under `:root[data-theme='dark']` and inside `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { … } }`, because CSS cannot share one block between a selector and a media query. `@custom-variant dark` follows the same rule, so `dark:` respects an explicit `light` choice. `--image-squiggle` is repeated in both blocks, since an SVG in `url()` cannot read a custom property.
+
+**`light-dark()` breaks in a built component.** Lightning CSS rewrites it into a `--lightningcss-light`/`-dark` fallback that only works under its own `color-scheme` rules, so an SVG `fill` comes out black while the dev server looks right. A per-theme color is a token with a value in both dark blocks; check a built demo.
+
+## The user docs wear the same palette
+
+**`docs/user/` maps the app's tokens onto Fumadocs' `--color-fd-*` variables** in `docs/user/app/global.css`, with the app's radius scale and its shadows mapped onto Fumadocs' four steps; `docs/memory/` deliberately stays neutral. The values are a copy, so a change in `frontend/src/app.css` is repeated there; [Documentation sites](/architecture/docs) owns why the two share no file.
+
+**Three deltas are intentional and survive any sync**, and these are the only values written in the memory. The figures are against the docs' light `background`.
+
+| Docs token | Docs value | App value | Why |
+| --- | --- | --- | --- |
+| `fd-muted-foreground` | `#6f6152` | `text-muted` `#756554` | it carries body text, so the docs keep a 5.15:1 margin over the app's 4.82:1 |
+| `fd-primary` | `#9a4707` | `primary` `#b45309` | it marks the active entry at body size, where the app's 4.32:1 is below AA; the docs value is 5.51:1 |
+| `fd-accent` | the app's `skeleton` | `accent` | in Fumadocs it is the hover surface, not a chip |
+
+**Every callout color clears 3:1 on `fd-card`**, since Fumadocs fills the callout icon with it; `success` is the app's sage darkened for that reason. Dark mode needs no delta.

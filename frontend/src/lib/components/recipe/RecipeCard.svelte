@@ -845,25 +845,6 @@
 		);
 	}
 
-	/* The photo's telling color (`--photo-color`, photo-tint.ts)
-	   in the scrim, at one dark lightness so the title keeps its contrast, its
-	   chroma capped and only a share of it mixed into the lightbox
-	   (`--photo-tint-chroma`, `--photo-tint` in app.css): on the light paper a
-	   full deep tint reads muddy, in dark it glows. No glow around the card: on
-	   pale photos (milk, dough, a gray table) the color is near neutral, and a
-	   glow in it drew a light seam along the card's edge. */
-	/* A browser without relative colors keeps the plain scrim: its invalid
-	   `--scrim-base` would paint no scrim at all. */
-	@supports (color: oklch(from red l c h)) {
-		.tinted {
-			--scrim-base: color-mix(
-				in oklab,
-				oklch(from var(--photo-color) 0.3 min(c, var(--photo-tint-chroma)) h) var(--photo-tint),
-				var(--color-lightbox)
-			);
-		}
-	}
-
 	/* The cloth under a text card: one of three weaves, none with vertical
 	   stripes that would fight the cutlery, in the primary at a low strength
 	   (`--weave`); the band under the title carries it at 40%. */

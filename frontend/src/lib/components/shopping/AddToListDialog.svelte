@@ -150,7 +150,7 @@
 
 {#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.add_to_list_title()}</Dialog.Title>
-	{#if title}<p class="mt-1 text-caption text-text-muted">{title}</p>{/if}
+	{#if title}<p class="mt-2 text-body text-text-muted">{title}</p>{/if}
 	<div class="mt-5 space-y-5">
 		<ListPicker
 			bind:lists
@@ -171,15 +171,13 @@
 			<ServingsStepper value={chosen} onchange={(next) => (chosen = clampServings(next))} />
 		</div>
 		<div>
-			<div class="mb-2 flex items-baseline justify-between">
-				<span class={label}>{m.add_to_list_ingredients({ selected: count, total })}</span>
-				<button
-					type="button"
-					onclick={toggleAll}
-					class="-mx-2 -mt-4 -mb-2 rounded-md px-2 pt-4 pb-2 text-caption font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			<div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
+				<span class="{label} text-balance"
+					>{m.add_to_list_ingredients({ selected: count, total })}</span
 				>
+				<Button variant="text" size="sm" class="ml-auto" onclick={toggleAll}>
 					{allPicked() ? m.add_to_list_select_none() : m.add_to_list_select_all()}
-				</button>
+				</Button>
 			</div>
 			<!-- The frame is rounded and clips; on a computer the ingredients scroll
 			     inside its padding, so the scrollbar runs on the straight part of the
@@ -189,7 +187,7 @@
 					{#each groups as group, g (g)}
 						{#if group.name}
 							<h3
-								class="mt-3 mb-1 font-display text-card-sm font-medium text-primary italic first:mt-1"
+								class="mt-3 mb-1 font-display text-body-lg font-medium text-primary italic first:mt-1"
 							>
 								{group.name}
 							</h3>
@@ -208,7 +206,7 @@
 										label={ingredient.name}
 									/>
 								</span>
-								<span class="min-w-0 break-words">
+								<span class="min-w-0 wrap-break-word hyphens-auto [hyphenate-limit-chars:12_6_6]">
 									{formatQuantityFor(ingredient.quantity, baseServings, chosen)}
 									{ingredient.unit ?? ''}
 									{ingredient.name}
@@ -224,24 +222,16 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="cancel" class="px-3 max-[340px]:px-2.5 md:px-5" onclick={() => (open = false)}
-		>{m.common_cancel()}</Button
-	>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<Button
 		type="submit"
 		busy={saving}
 		disabled={!canSubmit}
-		class="min-w-0 grow px-3 whitespace-nowrap md:grow-0 md:px-5"
+		class="min-w-0 max-md:h-auto! max-md:min-h-11 max-md:max-w-full max-md:py-2 max-md:text-center max-md:text-balance max-md:whitespace-normal!"
 	>
 		<ShoppingBasket class="size-4 shrink-0 max-[340px]:hidden" aria-hidden="true" />
 		{count === 1 ? m.add_to_list_submit_one() : m.add_to_list_submit({ count })}
 	</Button>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	onsubmit={submit}
-	footerClass="flex gap-2 px-4 pt-3.5 min-[340px]:px-5"
-	{body}
-	{footer}
-/>
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-6" {body} {footer} />

@@ -88,11 +88,6 @@ export const MAX_SENTENCE_WORDS = 40;
 const NEARLY_FULL = 0.9;
 /** This many consecutive words shared by two paragraphs are a copy, never a coincidence. */
 export const COPIED_RUN = 12;
-/**
- * TEMPORARY: the design system is rewritten to the same budgets on its own
- * branch. Delete this entry when that branch lands; nothing else belongs here.
- */
-const BUDGET_EXEMPT = new Set(['architecture/design-system.mdx']);
 
 // ---- end of config -------------------------------------------------------------
 
@@ -378,7 +373,6 @@ function report(root: string): { pages: Map<string, PageReport>; copies: Copy[];
 		const src = readFileSync(file, 'utf8');
 		const r = budget(page, src);
 		total += r.words;
-		if (BUDGET_EXEMPT.has(page)) continue;
 		pages.set(page, r);
 		blocks.set(page, blocksOf(src));
 	}

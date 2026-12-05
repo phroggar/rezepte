@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** The circle itself, for a menu trigger that cannot be an `IconButton`; the caller adds `bg-*` and `text-*`. */
 	export const iconCircle =
-		'inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-border hover-tint transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]';
+		'inline-flex size-10 shrink-0 max-md:size-11 items-center justify-center rounded-full border border-border hover-tint transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]';
 </script>
 
 <script lang="ts">

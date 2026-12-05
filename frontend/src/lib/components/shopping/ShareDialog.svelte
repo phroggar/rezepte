@@ -176,7 +176,7 @@
 </script>
 
 {#snippet body()}
-	<Dialog.Title class="font-display text-heading-lg font-medium text-pretty">
+	<Dialog.Title class="font-display text-heading font-medium text-pretty">
 		{title}
 	</Dialog.Title>
 	<Dialog.Description class="mt-2 text-caption text-text-muted">
@@ -255,9 +255,9 @@
 			type="button"
 			aria-label={m.list_share_remove({ name: person.displayName })}
 			onclick={() => ask(person, pending)}
-			class="-mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="-mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:size-11"
 		>
-			<X class="size-[18px]" aria-hidden="true" />
+			<X class="size-4" aria-hidden="true" />
 		</button>
 	</li>
 {/snippet}

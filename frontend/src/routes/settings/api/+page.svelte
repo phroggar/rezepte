@@ -201,12 +201,12 @@
 	<!-- Always there for an admin, empty or not, so "Create token" has one
 		 fixed home; the card above points down here. -->
 	{#if data.isAdmin}
-		<section class="rounded-2xl bg-surface p-6 md:p-8" aria-labelledby="settings-tokens">
-			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+		<section class="rounded-2xl bg-surface p-6 md:p-7" aria-labelledby="settings-tokens">
+			<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
 				<h2 id="settings-tokens" class="font-display text-heading font-medium">
 					{m.tokens_title()}
 				</h2>
-				<Button class="whitespace-nowrap" onclick={() => (createOpen = true)}>
+				<Button class="w-full whitespace-nowrap md:w-auto" onclick={() => (createOpen = true)}>
 					<Plus aria-hidden="true" class="size-4" />
 					{m.tokens_create()}
 				</Button>
@@ -247,7 +247,9 @@
 			{:else if loadFailed}
 				<div class="flex flex-col items-start gap-3">
 					<p class="text-body-sm text-text-muted">{m.tokens_load_error()}</p>
-					<Button variant="ghost" onclick={() => void load()}>{m.common_retry()}</Button>
+					<Button variant="secondary" class="max-md:w-full" onclick={() => void load()}
+						>{m.common_retry()}</Button
+					>
 				</div>
 			{:else if visible.length === 0}
 				<p

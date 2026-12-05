@@ -1,0 +1,36 @@
+---
+title: Design system - user colors
+description: The closed palette that marks a person and nothing else - where it appears, the rules that keep it a mark, and the three places it is written
+---
+
+A second, closed palette gives each person one pair, `--color-user-<name>` and `--color-user-<name>-foreground`, redefined in the dark blocks like every token ([Tokens](/architecture/design-tokens)). **It marks a person and nothing else.** The components that draw it are in [Components](/architecture/design-components#people).
+
+<Callout type="warn" title="Traps">
+
+- Tailwind cannot compose `bg-user-${color}`, so the palette is written in three places and an edit touches all three ([The rules](#the-rules)).
+- A color the API's `enum` does not hold is a `422`, and a frontend that meets one renders `bg-accent` ([The rules](#the-rules)).
+- A stranger's page never carries a picture: the APIs behind it have no `avatarId` ([The rules](#the-rules)).
+
+</Callout>
+
+## Where it appears
+
+- **Large, only at a person's own places:** `ProfileHead`, `AuthorBand`, the recipe page's author ribbon (`PersonRibbon`) and `PersonCard` with `colored`, only where the peek shows that one person (the colophon, a card with one author, the people list). Author and editor together and "Tasty for" stay a neutral list, since stacked colored blocks read as a status board.
+- **Elsewhere at most a small mark (`PersonMark`, `lg` at most), one person per row:** a card's authors, the "Added by" chip, a shopping row's adder or ticker, never both in one row.
+- **Beyond the app's pages, always a small circle beside the name:** a push's icon (`avatar.Service.Mark`, [Notifications](/features/notifications)), the mail circle (`mail.Circle`, [Email](/features/email)), `/welcome` and a public page's "Shared by" ribbon ([Public shares](/features/public-shares)). Every comment sits on its writer's paper ([Recipe comments](/features/recipe-comments)).
+- **The signed-in person, as a mark and never as a tint:** the top bar's avatar (`PersonMark ringed`), shopping mode's head ([Shopping lists](/features/shopping-lists)) and the arrival splash. The app's chrome never takes their color (the browser's `theme-color`, the running head's leader, a focused field), and nothing that acts does: buttons, links and focus stay `primary`.
+- **A ring around a photo**, from `md` up: the photo, a gap, a ring in the person's color, so a picture still says whose color it is. Initials under `md` get none, since at that size a ring eats the face.
+
+## The rules
+
+**Color only answers "which person".** Never state, time, priority, kind or ownership: those keep the main palette. A token's or shared link's card keeps a neutral edge though it has an issuer; the issuer is their mark and name.
+
+**Color is never the only signal.** Every circle keeps the face or the initial, and the name stands beside it or is the control's accessible name (the mark `aria-hidden`); the picker marks the chosen swatch with a check, not a ring alone.
+
+**Where a stranger can look, it is the initial on color, never a photo.** A public share page, the sign-in pages, `/welcome` (whoever holds the link has no session yet) and the mails that reach an unconfirmed address carry no `avatarId`, and `/avatars/...` answers only a session or token (`get-avatar-file` is `auth.Protected`). The one exception is a public share's "Shared by" ribbon while the owner's "Name who shared it" switch is on, from `/public-images/{token}/sharer.jpg` ([Public shares](/features/public-shares)); `public-shares.test.ts` checks that a share page renders no `/avatars/` image otherwise.
+
+**Each color carries its own foreground.** The author circle's initial needs 4.5:1 against its own background, and no single ink holds that across eight hues in two themes. The tones stay muted and warm so a grid of cards reads as cards, not as a status board.
+
+**The palette is written in three places; adding or renaming a color edits all three.** `user.Colors` in `service/internal/user/profile.go` owns the order, `frontend/src/app.css` what each name looks like, and `USER_COLOR_CLASSES` in `frontend/src/lib/user/color.ts` the class pair. The API's `enum` is the tie-breaker: a color outside it is a `422`, and a frontend that meets one anyway renders `bg-accent` rather than a circle with no background.
+
+**Color names are read only through `userColorLabel`** in `frontend/src/lib/user/color-label.ts`: the `user_color_*` keys must each be called by name for Paraglide, so the table lives there once.

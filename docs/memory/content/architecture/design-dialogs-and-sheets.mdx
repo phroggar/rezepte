@@ -1,0 +1,87 @@
+---
+title: Design system - dialogs and sheets
+description: Which dialog to use, the dialog wrappers, scroll lock, toasts over a dialog, bottom sheets on a phone, the keyboard, and Back and focus
+---
+
+This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmDialog`, `BottomSheet`, the lightbox and the command palette. The buttons at a dialog's foot follow [Rows of buttons](/architecture/design-controls#rows-of-buttons); the fields inside follow [Forms](/architecture/design-forms).
+
+<Callout type="warn" title="Traps">
+
+- An Escape handler inside a covering layer that does not call `preventDefault()` lets Chromium's close request close the layer too ([Back and focus](#back-and-focus)).
+- Chrome on Android skips every `CloseWatcher` right after a full load, so a full load that ends a flow replaces its entry ([Back and focus](#back-and-focus)).
+- Bits UI's scroll lock takes the scrollbar away and the page jumps sideways, so a new dialog passes `preventScroll={false}` ([Scroll lock](#scroll-lock)).
+- A toast over an open sheet takes the tap meant for Done, so toasts move to the top while a layer is open ([Toasts over a dialog](#toasts-over-a-dialog)).
+- A sheet that compacts while a field has focus flickers between two layouts ([Inside a sheet](#inside-a-sheet)).
+
+</Callout>
+
+## Which dialog
+
+**Anything that asks for input or shows a result to act on is a `ResponsiveDialog`**, so the phone has one pattern, the bottom sheet. A yes-or-no question is input too: `ConfirmDialog` is a sheet on the phone, and so are the small forms behind a menu (rename a list or plan, an entry's servings). `BaseDialog` alone stays only where a sheet would hurt, the token reveal, which must not close by a pull or a tap on the handle (`dismissible={false}`). The photo focus and the scan's region dialog read `narrow` and draw their own `BottomSheet`, since their stage needs its own layout.
+
+### The wrappers
+
+- **`BaseDialog`** is the centered dialog, capped to the viewport and scrolling inside so a tall form keeps title and buttons. A dialog that scrolls on a desktop is the signal for `wide`. `bleed` lets a side panel reach the rounded edge; `top` anchors it near the top for a live search whose results would re-center it.
+- **`ResponsiveDialog`** is a `BottomSheet` below `md` and a `BaseDialog` from there, read from `narrow` (`#lib/ui/narrow.ts`, by width alone). Given `body` and `footer` it lays both out: a `data-sheet-body` scroller over a bordered footer on the phone, `DialogActions` under a hairline on the computer, one form when `onsubmit` is set.
+- **`ResponsiveDialog`'s footer is pinned to the foot of `BaseDialog`'s scroller on the computer**, so a body taller than the window scrolls under the hairline and the buttons stay in reach. Given `children` the caller lays out both; given `actions` the footer is a `DialogActions` row on both, and `problems` adds the problem bar. On a viewport under `32rem` tall (200% text on a phone) the footer is unpinned: the sheet or dialog scrolls as one, or the buttons would eat the height.
+- **`ConfirmDialog` is a `ResponsiveDialog` with a `cancel` Cancel and a primary or `destructive` confirm.** On the computer the first control takes the focus (Cancel, or a child before it such as `Details`), never the confirm, so Enter does not confirm unasked.
+- **`DialogActions` is every dialog's buttons**: they wrap instead of squeezing, never break a label, fill their line below `md` and sit at the end from `md`. A dialog of several fields passes `problems` from the start (`{ count: v.submitted ? v.open : 0, onnext }`), and the `ProblemBar` stands above the buttons once the count is above zero.
+- **`Overlay` is the dim every dialog and sheet fades in behind it**, `z-50` like the dialogs, so dims and dialogs stack by DOM order: a confirmation opened from a sheet dims and blocks the sheet below it. Menus, selects and toasts opened over a dialog come later in the DOM or higher.
+- **A dialog's title is `text-heading` (22px), the line under it `text-body text-text-muted mt-2`**, as `ConfirmDialog` sets it. A hint under an image tool's canvas and `ShareDialog`'s long paragraph stay `text-caption`, which at 15px would run a line longer; `ContentsSheet` keeps its 24px cookbook title.
+- **Cook mode's `IngredientSheet` is a hand-built panel**, a collapsed card that opens in place under its own header ([Rejected](/features/cooking#rejected)).
+- **`CommandPalette`** sits near the top on desktop and is a sheet on the keyboard below `md`. A navigation closes it only if it was open when the navigation began (`beforeNavigate`).
+- **`Lightbox`** uses the `lightbox` tokens and no overlay; arrows and swipe are the component's. It alone keeps Bits UI's scroll lock ([Images](/features/images) owns how it sizes around the gutter).
+
+## Scroll lock
+
+**Every dialog except the lightbox leaves the page's scroll alone; on a touch screen `app.css` locks it.** `BaseDialog`, `BottomSheet`, `CommandPalette`, `FilterPanel` and the menus pass `preventScroll={false}`. On a coarse pointer `app.css` sets `overflow: hidden` on the root while any `aria-modal='true'` element is open, since a swipe past the end of a sheet's list scrolls the page behind it. The mobile e2e test "the page stays put under an open sheet" covers it.
+
+**Of Bits UI's floating parts only `Dialog`, `AlertDialog` and the menus lock scroll by default.** `Popover`, `Select`, `Combobox`, `Tooltip` and `LinkPreview` already default to `false`. A dialog built on `Dialog.Root` directly (`FilterPanel`, `CommandPalette`) passes `preventScroll={false}`, calls `closeOnBack` and counts itself open, which only the palette at the top skips.
+
+## Toasts over a dialog
+
+**On a phone, toasts move to the top while a dialog or sheet is open.** At the bottom they stack over a sheet's actions. `BaseDialog`, `BottomSheet` and the filter panel count themselves open (`countWhileOpen`, `#lib/ui/open-dialogs.svelte.ts`), and the layout's `Toaster` switches to `top-center` below `md` while `openDialogs.any` holds. The command palette does not count itself, since it sits at the top.
+
+**A toast's action keeps a dialog open.** `BaseDialog` and `BottomSheet` prevent their close on an outside press that lands in the toaster (`keepForToasts`), so an Undo for something the dialog shows (`StaplesDialog`) works without closing it (`e2e/meal-plan.test.ts`, "a plan shows its staples and takes one off").
+
+## Sheets
+
+### Phone, scroll and keyboard
+
+**"Phone" has three definitions.** A layout asks the width ("below `md`", `lg` for the sign-in scene, `desk:` for the recipe card). Whether a spot opens a sheet or a card at the pointer asks `phone` (`#lib/ui/phone.svelte.ts`: a coarse pointer and a small window), since a narrow window with a mouse has no taps. A field that makes room for the software keyboard asks `softKeyboard` (`#lib/visible-area.ts`: below `md`, or a coarse pointer at any width).
+
+**The keyboard shrinks the layout on Android and only the visual viewport on iOS.** `interactive-widget=resizes-content` in the viewport meta of `app.html` makes Chromium shrink the layout, so every `fixed` or `100dvh` box ends at the keyboard. iOS ignores the key, so a box that must end at the keyboard follows `followVisibleArea` (`#lib/visible-area.ts`). It measures against a zero-width fixed probe, reads no keyboard unless a text field has focus, and reads 0 on Android. It measures a focusout a microtask late, since a focused button that leaves the page sends its focusout while Svelte takes the DOM down.
+
+**`BottomSheet` is the phone's one sheet.** It rests on the keyboard through `followVisibleArea`, sits on `background` in both themes, and its grip is the close button, named Close by default (`closeLabel`). A footer's Cancel or Done already takes its own word, so two buttons named alike never reach a screen reader or `getByRole`; only a sheet without such a footer passes a more specific Close (the contents, a step photo). `fill` holds a sheet at its height whatever the content, for a search while typing, and `TypingFold` folds the parts above its field.
+
+**A sheet is as tall as its content and grows to just under the top** (`--sheet-height` in `app.css`). There is no shorter cap and no taller variant; cook mode's ingredient sheet and the filter panel take the same height. `SheetHandle` is the grip, also the login sheet's: a tap, a long enough pull or a flick runs `onclose`, and the click that ends a pull is swallowed. The e2e tests "…closes when its handle is pulled down" measure the handle after the sheet's rise.
+
+### Inside a sheet
+
+**A sheet never restructures while typing.** Its header, gaps and padding stay the same whatever the keyboard's height, since Gboard adds a number row in a password field. A collapse is decided as the keyboard opens and held while a field has focus.
+
+**A sheet taller than its room scrolls inside** (`max-height`, `overscroll-behavior: contain`, the body `min-h-0 flex-1`), and the focused field scrolls into view within it (`block: 'nearest'`). Its foot pads itself, since `env(safe-area-inset-bottom)` is 0 ([Phone bottom nav](/architecture/design-app-shell#phone-bottom-nav)). A form whose button must stay reachable puts it after the body, at the sheet's foot.
+
+**A field never scrolls inside a scrolling sheet.** Two scrollers in one another move whichever the finger lands on, so the import fields grow with their text (`field-sizing-content`) and only the sheet's body scrolls. `BottomSheet` then does not scroll a focused field taller than the body into view, which would hide the caret.
+
+**A sheet that scrolls always shows its thumb.** The caller marks the scrolling body `data-sheet-body`, and `BottomSheet` draws a `handle` thumb over its right edge while it overflows, because a phone shows a scrollbar only during a swipe. The thumb follows a `ResizeObserver` and a `MutationObserver`, since unfolding content changes the height without resizing the body.
+
+**Motion starts from what is drawn.** A move with the keyboard runs from the drawn position (FLIP), and one still running is taken over, never restarted, since Chrome fires a burst of resizes while its keyboard slides.
+
+**A sheet about a spot on the page keeps the spot in sight.** `spotlight` leaves the spot out of the dim through a clip-path hole, which leaves the hit test too (a tap there closes the sheet unless the caller answers it first), cut flat at the bars marked `data-covers-top`. `revealAbove` scrolls the spot's last line clear of the sheet, never its first under those bars, and a caller runs it again once the keyboard has gone. `expectSpotlight` (`frontend/e2e/helpers.ts`) checks both on the mobile project.
+
+**`pinWhileTyping` starts only at `TypingFold`'s `transitionend`** (at once under reduced motion). A `scrollIntoView` pin while a search sheet's top still folds scrolls the field out of view, so before that moment `TypingFold` scrolls the sheet body to its top.
+
+## Back and focus
+
+**Back closes the top covering layer, never the page under it.** Every covering layer calls `closeOnBack(isOpen, close)` (`#lib/ui/close-on-back.svelte.ts`) during init: while it is open it holds one `CloseWatcher`, so Android's Back closes the newest layer first and only an empty stack steps back in history. `BaseDialog` and `BottomSheet` get it for free. A layer that refuses the close (a busy image-focus dialog) gets a fresh watcher, since a used one is spent. Anchored popups get none: they are part of the page.
+
+**A non-dismissible dialog holds a watcher that refuses**, so Back cannot leave the page and lose what the token reveal shows. Browsers without `CloseWatcher` behave as before.
+
+**Every Escape handler inside a layer calls `preventDefault()`**, because Chromium turns an unhandled Escape into a close request and the layer's watcher closes the layer too (the to-list dialog's calendar does).
+
+**A full load that ends a flow replaces its entry** (`location.replace`). Chrome on Android skips every `CloseWatcher` when the entry Back reaches belongs to another document, so right after the arrival from a sign-in or switch Back would leave the page with the layer open. No Playwright project can play Android's Back, so only a phone shows it.
+
+**`e2e/back-gesture.test.ts` plays Back as the newest watcher's `requestClose()`.** The stub follows creation order, not the platform's grouping, which joins a watcher made without user activation to the one before it; only a busy image-focus dialog over another layer meets that.
+
+**Focus.** Opening focuses the grip unless typing is the point (the palette's field). Closing returns focus to the opener unless that is a text field, which would raise the keyboard; then a stable neighbor takes it.

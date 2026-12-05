@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/components/ui/Button.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { collapse } from './collapse.js';
@@ -51,12 +52,6 @@
 				<p class="text-caption text-text-muted">{m.install_banner_detail()}</p>
 			</div>
 		</div>
-		<button
-			type="button"
-			onclick={() => void startInstall()}
-			class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-pill bg-primary hover-tint text-body-sm font-semibold text-primary-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]"
-		>
-			{m.install_button()}
-		</button>
+		<Button onclick={() => void startInstall()} class="mt-4 w-full">{m.install_button()}</Button>
 	</div>
 {/if}

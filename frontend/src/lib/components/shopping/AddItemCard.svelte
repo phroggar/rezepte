@@ -118,8 +118,8 @@
 
 	/** A field's look, red in focus too while it is wrong: one focus color, never two competing. */
 	const fieldClass = (k: Key) =>
-		`h-11 w-full min-w-0 rounded-md border bg-surface-elevated px-3 text-body outline-none transition placeholder:text-text-muted ${
-			invalid(k) ? 'field-invalid' : 'border-border focus:border-primary'
+		`h-11 w-full min-w-0 rounded-md border bg-surface-elevated px-3 text-input transition placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+			invalid(k) ? 'field-invalid' : 'border-border'
 		}`;
 
 	async function submit(event: SubmitEvent) {

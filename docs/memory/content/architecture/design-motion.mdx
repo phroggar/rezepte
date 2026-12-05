@@ -1,0 +1,90 @@
+---
+title: Design system - motion
+description: Reduced motion, view transitions, page and theme changes, lists that move, and the six icons that answer an action
+---
+
+This page owns how the UI moves: the reduced-motion rule, document and element view transitions, the page change, list and editor motion, and the animated icons. Timings live in the code. Motion answers an action and never plays on load.
+
+<Callout type="warn" title="Traps">
+
+- Svelte's `transition:`, `animate:flip` and smooth scrolling ignore `prefers-reduced-motion`, so every duration has to ask ([Reduced motion](#reduced-motion)).
+- A component's view-transition keyframes must be `@keyframes -global-name`, or the animation matches nothing ([View transitions](#view-transitions)).
+- Asked inside a document transition's update to scroll past the page's end, Safari goes there later and stays ([View transitions](#view-transitions)).
+- A running view transition takes every click inside its scope, and Playwright's `click()` waits it out and passes ([View transitions](#view-transitions)).
+- A page's `+page.ts` preload is reused however old it is, so a write before a `goto` needs `refreshAll` ([Page change](#page-change)).
+- `animate-fade-in` fills `both`, so a later opacity class snaps instead of transitioning ([Lists that move](#lists-that-move)).
+- A flash of a skeleton, a fade or a bare page cannot be caught by `expect(…).toHaveCount(0)` at the end ([Lists that move](#lists-that-move)).
+
+</Callout>
+
+## Reduced motion
+
+**Respect `prefers-reduced-motion`: nothing travels, scales, turns or pulses, and the state still changes.** Nothing in Svelte does this on its own, since `transition:`, `animate:flip`, svelte-dnd-action's `flipDurationMs` and `scrollIntoView({ behavior: 'smooth' })` all move regardless. Every duration is `$derived(prefersReducedMotion.current ? 0 : n)`, every smooth scroll asks the same, and a moving utility carries `motion-reduce:transition-none` or `motion-safe:`. A color or opacity transition on hover may stay.
+
+**Components ask `prefersReducedMotion.current` from `svelte/motion`, never their own `MediaQuery` or `matchMedia`.** A plain `.ts` module asks `matchMedia('(prefers-reduced-motion: reduce)')` instead, because `svelte/motion` calls `window.matchMedia` on import, which fails in a unit test without a DOM.
+
+**Check it with a frozen clock under `reducedMotion: 'reduce'`** ([Inspect motion](/howtos/inspect-motion)): `document.getAnimations()` lists nothing after the action.
+
+## View transitions
+
+**Scope a transition to what changes, never to `<html>`.** Call `element.startViewTransition` on the changing wrapper, falling back to `document.startViewTransition`, since only Chromium has the element method and Safari throws on `<html>`'s (only the WebKit e2e projects catch it). A change that keeps a place (a size change, "Done" on the overview) runs document-wide, because Chromium holds a scoped transition's scope at its old size. A scope taller than 1.5 windows, measured without the room a held card keeps (`ownHeight`), runs document-wide too. Catch a jump in a CDP screencast (`Page.startScreencast`), not in element boxes, and delete `Element.prototype.startViewTransition` in an init script to see Safari's path in Chromium.
+
+**A click during a glide ends it and goes on.** The hit lands on the scope itself, and `pointer-events: none` on `::view-transition` does not pass it on. `takeClick` on the overview skips the running glide, waits for its update (`updateCallbackDone`), and dispatches the click again at `elementFromPoint`. Test it with `page.mouse.click` at the target's box.
+
+**Name every fixed layer, and lift it.** A fixed element is part of the page's picture unless it carries a `view-transition-name` (`top-bar`, `bottom-nav`, `timers`). Named groups stack in their own order: the bars' groups get `z-index: 2`, and a dialog or menu open over a document-wide glide is named `layer-<n>` (`z-index: 1`). A named layer also paints over unnamed labels above it, so the settings nav's pill glides by a FLIP of its own.
+
+**A scroll in an update stays within the page.** `glide` clamps its place-keeping scroll to `scrollHeight - innerHeight`, since the update can shorten the page.
+
+**No animation frame runs while an update is pending**, so an update callback that waits (a fetched card, a `decode()`) polls with timers. Nothing is hit-tested either: `elementFromPoint` lands on the document, so whether a photo is covered is measured from boxes (`sheetOver` in `frontend/src/lib/page-transition.ts`).
+
+**Root rules hang off an attribute set only for that transition** (`html[data-page-transition]`, `[data-theme-transition]`, `[data-switching]`). A component's styles stay loaded after it is left, and an unscoped root rule switches off every later cross-fade. A glide does not start while another's attribute is set.
+
+**A component's keyframes for the pseudo-elements are `@keyframes -global-name`, referenced as `name`**; written `-global-` in `animation`, the name silently matches nothing.
+
+**A transition Chromium aborts ("Prepaint layout check failed") rejects `ready` as well as `finished`.** Catch both, or the abort surfaces as an uncaught error while the change itself still lands.
+
+## Page change
+
+**`pageTransition` in `#lib/page-transition.ts` runs every route change as a view transition**, from the root layout's `onNavigate`: old page out before the new one in, the `top-bar` swapped at once, a card's photo becoming the detail cover (`recipe-cover`). A same-route query change, reduced motion and a touch screen's back go without, except the app's own back buttons, which call `back` from the same module.
+
+**A navigation that starts while a transition still holds the previous one waits for it and goes without (`held`).** SvelteKit renders a held navigation once its `onNavigate` promise resolves and only then drops it as superseded. Remove `held` once SvelteKit drops a superseded navigation before rendering it; `back while the recipe still opens shows the list` in `frontend/e2e/recipes.test.ts` holds that gap open.
+
+**A page's `+page.ts` preload is reused however old it is**, because SvelteKit keeps it until the next navigation consumes it. A write before a `goto` to that page needs `{ refreshAll: true }` (`leaveTo` drops it itself), and links that lead back to a loaded place preload on `tap`, never on hover.
+
+**Lists and plans have no page transition between them.** They are the two sides of one place under one head, and a fade takes the head along and reads as a reload. The swap is instant, so both sides read their data in `+page.ts`, and the old side stays until the new one's data is there, with no skeleton. `/lists` returns `failed` for the page to say, since a load also preloads and never toasts. `e2e/meal-plan.test.ts` ("the switch swaps the sides in place") records every DOM change through a `MutationObserver` and asserts that no skeleton, bare `main` or `data-page-transition` showed.
+
+**Settings pages have none either**: a change of tab. The current pill glides by its own FLIP (`pill` in `SettingsLayout`), measured in `beforeNavigate` while the old page is still laid out.
+
+**`setTheme` opens the new colors as a circle from the focused control** with `mix-blend-mode: normal` (crossed over, light and dark meet in gray) and every other `view-transition-name` off (`html[data-theme-transition] *`). The arrival after a switch or sign-in is [Who's cooking?](/features/sign-in-arrival)'s.
+
+## Lists that move
+
+**A grid change glides the cards through a view transition.** A new card size, filter or order moves them; a leaving card fades out before a joining one fades in, so a slot never shows two titles. "Load more", search while typing and the first list go without ([Recipe overview](/features/recipe-overview)).
+
+**`card-hover` lifts and tips a recipe card, every card the same way**, arriving timed apart from leaving, or a pointer crossing a row reads as a seesaw. The title's wave lives on a transparent `aria-hidden` copy of the title, since the clamp leaves no room. `ListCard` is the link itself, so it uses plain `hover:`, not `hover-tint`, whose veil grays the paper.
+
+**Live results grow at once and shrink only after a pause** (`settleHeight` and `STALE_ROW` in `#lib/ui/settle-height.ts`). The list keeps the last answer's rows that still match, dimmed after 300ms, until the next is in. A row that fades in and then dims takes `animation-fill-mode: backwards`, since `animate-fade-in` fills `both` and its opacity outlives the fade. The staples search and the add sheet use it ([Meal plan](/features/meal-plan)).
+
+**A picked tag glides to the front with `animate:flip`**, and `measure()` assigns `folded` only when the set of names changes, or the keyed each has nothing to move. Active filter chips have no `out:`, because `keepFocus` hands focus on once the removed button is out of the document, and a tag chip in the editor does not flip, since the field after it reflows at once.
+
+**Settings lists slide only the viewer's own add or remove** (`rowMotion()` in `#lib/settings/row-motion.svelte.ts`). Rows are spaced by margins, not `gap`, which jumps at the end of a slide, and carry no `animate:flip`, which takes a leaving row out of the flow.
+
+**Editor lists open only ids in `fresh` and fold removals** (`#lib/components/editor/motion.ts`); loaded rows and svelte-dnd-action's shadow are simply there.
+
+- **Removal is not an `out:`.** Under `animate:flip` Svelte pins a leaving item `position: absolute`; `collapse` animates the height and the caller splices after, focus moving to the neighbor first.
+- **No flip while a row is added**, since Svelte measures with the new row at full height; the duration is 0 while `fresh` is not empty.
+- **The height is read every frame**, since a step's parts mount after the reveal starts; check it in slow motion, because a tick-driven transition stops under a paused clock.
+- **`overflow: clip`, not `hidden`**, which is a scroll container and scrolls a focused step's top row away.
+- **The last item takes its neighbor's gap along** in a `space-y-*` list, or the list jumps.
+
+**A Save turns green at once** (`EditorBar`, `SaveBar`, every `SaveButton`), since amber tweened to green passes through olive. The recipe editor runs its save and uploads through `Save.run` and leaves after the pause, with the editor `inert` and `handleSave` returning unless `idle`. To see its frames, pause the button's own animations, not the page's.
+
+**`sheet-depth` dims and zooms the phone's recipe photo as the page scrolls over it**, driven by the scroll itself (`animation-timeline: scroll(root)`), so it plays with the reader's hand; under reduced motion it only dims. Cook-step text and countdown digits stay still, and a mark taken back snaps.
+
+**A flash cannot be caught by `expect(…).toHaveCount(0)` at the end**, which retries until the flash is gone. Record it while it happens (a `MutationObserver` setting a flag) and assert the flag.
+
+## Icons that answer
+
+**Six icons move, each its own component in `frontend/src/lib/components/icons/`** with Lucide's paths and plain CSS: `HeartIcon` beats when a recipe is marked tasty and `StarIcon` turns on a favorite. `CopyIcon` draws a check once a copy landed, `SendIcon` flies out when a test mail goes, and `CircleCheckIcon` draws itself when a success message appears. `SavedCheck` draws on a Save that went through and on a finished scan's "Open recipe". `Checkbox`'s tick is drawn inline, its path reversed so it draws from the short stroke; Bits UI's `onCheckedChange` sets the cue, so a box mounted checked never draws.
+
+**Motion here answers an action, never decorates.** The caller plays an icon through its `play()` export (`bind:this`) the moment the thing happened, so nothing moves on hover, on load or when a mark is taken back. `CopyIcon` plays only when the copy succeeded, which is why `copyText` resolves to whether the text reached the clipboard. `CircleCheckIcon` needs no call because its message mounts on success; a message that stays mounted keys the icon on its result. The icons are `aria-hidden`, and the button carries the name.

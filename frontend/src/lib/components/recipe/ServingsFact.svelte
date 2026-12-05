@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Minus from '@lucide/svelte/icons/minus';
+	import Button from '#lib/components/ui/Button.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { formatServings } from '#lib/recipe/format.js';
 	import { SERVINGS_MAX, SERVINGS_MIN } from '#lib/recipe/servings.js';
@@ -56,18 +57,17 @@
 			>
 				{m.servings_as_written()}
 			</span>
-			<button
-				type="button"
+			<Button
+				variant="text"
+				size="sm"
 				tabindex={servings.scaled ? 0 : -1}
 				aria-hidden={!servings.scaled}
-				aria-label={m.servings_back_to_name({ servings: formatServings(servings.base) })}
+				label={m.servings_back_to_name({ servings: formatServings(servings.base) })}
 				onclick={reset}
-				class="relative justify-self-center font-semibold whitespace-nowrap text-primary underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {servings.scaled
-					? ''
-					: 'invisible'}"
+				class="justify-self-center {servings.scaled ? '' : 'invisible'}"
 			>
 				{m.servings_back_to({ count: servings.base })}
-			</button>
+			</Button>
 		</span>
 	</div>
 	<button

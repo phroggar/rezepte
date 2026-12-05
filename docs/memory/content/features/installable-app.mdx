@@ -3,7 +3,7 @@ title: Installable app
 description: The web app manifest, Share → Rezepte, the hints that offer installing and, inside the app, the note that offers notifications
 ---
 
-Rezepte installs as an app on Android and in Chrome or Edge on a computer and, through Safari's own steps, on an iPhone or iPad. The installed app has its own icon and window, three shortcuts and an entry in the system share menu. `service/internal/httpserver/manifest.go` serves the manifest; `frontend/src/lib/install.ts` and `install.svelte.ts` hold the install decision; `frontend/src/lib/components/install/` and `components/settings/AppCard.svelte` draw the hints. The page that receives a share is owned by [Recipe import](/features/recipe-import), the icon by [Design system](/architecture/design-system), and the service worker and the device box by [Push](/features/push).
+Rezepte installs as an app on Android and in Chrome or Edge on a computer and, through Safari's own steps, on an iPhone or iPad. The installed app has its own icon and window, three shortcuts and an entry in the system share menu. `service/internal/httpserver/manifest.go` serves the manifest; `frontend/src/lib/install.ts` and `install.svelte.ts` hold the install decision; `frontend/src/lib/components/install/` and `components/settings/AppCard.svelte` draw the hints. The page that receives a share is owned by [Recipe import](/features/recipe-import), the icon by [Brand](/architecture/design-brand), and the service worker and the device box by [Push](/features/push).
 
 <Callout type="warn" title="Traps">
 
@@ -18,7 +18,7 @@ Rezepte installs as an app on Android and in Chrome or Edge on a computer and, t
 
 **There is one manifest file per locale, chosen by the instance's language.** `//frontend:brand` generates `frontend/static/manifest.webmanifest` (English) and `manifest.de.webmanifest` from the message catalogs, so the description and shortcut names (`app_shortcut_*`) are localized. `ManifestHandler` serves the file for `REZEPTE_LOCALE`, falls back to English, and sends it `no-cache` so changed shortcuts arrive. It declares `display: standalone`, three shortcuts, a `share_target` to `/import` and `launch_handler: focus-existing`. An installed app sees a change only when Chrome updates its WebAPK (on launch, about daily) or on a reinstall.
 
-**The manifest has no `theme_color`; the `theme-color` metas carry the bar colors.** Chrome paints the navigation bar with `theme_color`, which holds one color for both themes; without it the bar follows the phone. `background_color` stays for the splash. The two metas in `app.html` follow the member's light or dark choice through `applyThemeColor` (`frontend/src/lib/theme.ts`), never the person's own color ([User colors](/architecture/design-system#user-colors)); `auth.test.ts` holds that after sign-in.
+**The manifest has no `theme_color`; the `theme-color` metas carry the bar colors.** Chrome paints the navigation bar with `theme_color`, which holds one color for both themes; without it the bar follows the phone. `background_color` stays for the splash. The two metas in `app.html` follow the member's light or dark choice through `applyThemeColor` (`frontend/src/lib/theme.ts`), never the person's own color ([User colors](/architecture/design-user-colors)); `auth.test.ts` holds that after sign-in.
 
 ### Sharing into the app
 

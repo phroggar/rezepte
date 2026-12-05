@@ -1,0 +1,97 @@
+---
+title: Design system - brand
+description: The painted mascot, wordmark and lockups, the sign-in scene, the export and check tasks, error page poses, scenes and the copies in the docs
+---
+
+This page owns the logo and everything drawn from it: the mascot painting, the lockups, the favicon and home screen icons, the kitchen scene behind the sign-in pages and the poses on the error page. Colors and type are on the [hub](/architecture/design-tokens#color-roles).
+
+<Callout type="warn" title="Traps">
+
+- sharp and librsvg render `favicon.svg` and the lockups blank, since neither decodes the WebP inside; look at them in a browser ([Export and check](#export-and-check)).
+- A lockup is generated, never edited by hand, and never recolored ([Wordmark and lockups](#wordmark-and-lockups)).
+- `//frontend:brand:check` never reads the masters, so it proves a file's shape and not its pixels ([Export and check](#export-and-check)).
+- A vector copy of the mascot loses the brush texture and with it the warmth ([Mascot](#mascot)).
+- A view too flat for the whole figure hides the painting rather than showing a letterboxed stamp ([Sign-in scene](#sign-in-scene)).
+
+</Callout>
+
+## Mascot
+
+**The logo is a painted mascot: a well-used hardcover cookbook that waves and holds a wooden spoon, with a sage ribbon bookmark, in vintage-cookbook gouache.** Its face is friendly with a hint of mischief and grown-up rather than cute: no blush, no sparkle in the eyes. It belongs to the family of the demo accounts' ingredient creatures without being one of them: the people are the ingredients, the book is what holds them.
+
+**The master is the painting itself**: `assets/brand/mascot/rezepte-mascot-original.jpg` exactly as generated, and `rezepte-mascot.png`, the same picture cut out of its cream ground and trimmed. Both are in Git LFS; `prompts.md` beside them records the generator, its settings and the prompts, so a variant (a pose for an empty state) is generated as an edit of the same figure.
+
+**Wherever there is room, the painting is used as it is, never redrawn.** A vector copy lost the brush texture and with it the warmth, and simplified small versions lost the character. **The favicon has a painting of its own**, `rezepte-mascot-favicon-original.jpg`: the same face as a close-up in a circle, with the page edges and the ribbon peeking in so it still reads as a book. It is tuned for 32px, the size every phone and high-density screen draws a tab icon at; at 16px it only has to keep a face. "Add to home screen" shows the whole figure, since a home screen icon is large enough for it.
+
+## Wordmark and lockups
+
+**The wordmark is "Rezepte" in Literata Bold at its display optical size, one outlined path in the ink** (`assets/brand/lockups/rezepte-wordmark.svg`). Bold, because the Medium weight looks thin beside the painted figure.
+
+**Mascot and wordmark always share one rounded cream box with a hairline edge**: the mascot's own ground and the app's light border. The box carries its ground with it, like a label on a cover, so a lockup looks the same in both themes and there are no `-dark` or `-mono` files; without the hairline it would dissolve into the cream background. The desktop top bar is the one exception, putting mascot and wordmark on the bar's `surface` tab with the wordmark as a mask in `accent-foreground` ([Desktop top bar](/architecture/design-app-shell#desktop-top-bar)).
+
+| File | Used for |
+| --- | --- |
+| `rezepte-lockup-horizontal.svg` | the public share page's header and card, the docs navigation |
+| `rezepte-mascot.webp` | the app's top bar, the credit bar on the public share page |
+| `rezepte-mascot-not-found.webp`, `-error.webp` | the error page |
+| `rezepte-mascot-link-expired.webp` | a dead public link (`/s/[token]`) |
+| `rezepte-mascot-shopping.webp`, `-first-recipe.webp`, `-plan.webp` | `NoteEmptyState` on the lists and the overview, an empty plan's hint |
+| `rezepte-mascot-switch.webp` | the header of "Who's cooking?" |
+
+**A lockup SVG embeds the mascot as a WebP data URI**, so it is one self-contained file an `<img>` can load on GitHub, the docs site and in the app. It is generated, never edited by hand. Never recolor a lockup, set the mascot without its box on a busy picture, stretch it, or redraw the figure as a vector.
+
+**The wordmark stands without the box only on the kitchen scene**, and there it is the one piece of the logo that may change color: `scene-ink` on the painting, `accent-foreground` on the narrow text page, where the ink would vanish in dark. `AuthScene` sets it as a CSS mask over that color, so the file itself stays in the ink.
+
+## Sign-in scene
+
+**Login, `/welcome`, `/forgot-password` and `/confirm-email` share the kitchen scene of `AuthScene.svelte`.** From `lg` the scene covers the window with the form on its right; below `lg` it is a plate above a text page, where the "Sign in" heading stays for screen readers only. The pages pass only the wordmark's line and the card's contents, so scene, card motion and frame cannot drift apart.
+
+**`frame` makes `main` a fixed frame below `lg`**, following the visible area's insets, with `<html>` not scrolling while it is mounted: `"sheet"` on `/forgot-password` and `/welcome`, `"cover"` on the login. `/confirm-email` and `/unsubscribe` pass none and scroll as any page. It follows the [sheet rules](/architecture/design-dialogs-and-sheets#sheets).
+
+**In sheet state the text page is the sheet** (`main[data-sheet]`), lying over the plate with no grip and no close. With `frame="cover"` the paper is a cover until `open`, and the form opens as the page's dialog ([Users and auth](/features/users-and-auth#the-login-form)).
+
+**Below `lg` the plate frames the painting on the mascot, never on the picture's middle**: the mascot stands whole and centered, or the painting is not shown at all. The mascot's place in `rezepte-kitchen.webp` lives once, as custom properties in `AuthScene`'s style block; a new painting changes them there and in the figure box of `frontend/e2e/logo.test.ts`.
+
+**The plate gives way first.** Too flat for the whole figure (`FLAT`), it collapses (`data-flat`) and the sheet's heading becomes a small header with the mascot cutout. `measure()` decides from the frame and the sheet's contents, never `scrollHeight` or the plate, or a collapsed plate would stay collapsed; `flat` is sticky while typing. Without a frame a container query hides the painting.
+
+**Nothing moves as the page opens.** `data-ready` comes with the first key or pointer press; fields are `Input`'s `floating` ones, the submit is a `busy` `Button`. Playwright raises no keyboard, so `e2e/auth-sheet.test.ts` shrinks the viewport and checks the field against the sheet's box, since `toBeInViewport` counts a field the sheet clips as in view.
+
+## Export and check
+
+**`mise run //frontend:brand:export` writes everything from the masters** (it needs the LFS files, so pull them first if a clone skipped them). Into `assets/brand/lockups/` go the lockups, `rezepte-kitchen.webp`, the empty-state and error poses, `rezepte-favicon-192.png` and the cut-out poses (`CUTOUTS` in `brand-export.ts`). Into `frontend/static/` go the favicon (`favicon.svg` as a WebP inside an SVG, and `favicon.ico`), the home screen icons, the manifests and `og.png`; `assets/brand/social-preview.png` is the same picture as `og.png`.
+
+**The manifests are one per locale**: `manifest.webmanifest` for the base locale and one `manifest.<locale>.webmanifest` for every other locale in `service/internal/i18n/locales.json`. The service serves the instance locale's at `/manifest.webmanifest`; what it declares belongs to [Installable app](/features/installable-app).
+
+**`//frontend:brand:check`, part of `check`, never reads the masters, since CI does not fetch LFS.** It holds the committed outputs to their shape. That means the wordmark is one path in the ink, each lockup is a cream box with the hairline and one WebP, the favicon is a square SVG, the manifests match `manifest(locale)` and the rasters keep their sizes. It does not hold them to their pixels, because sharp may encode differently on another platform. `frontend/scripts/brand-palette.ts` is the one list of these colors; the ink is also the `scene-ink` token and light `accent-foreground`.
+
+**In the app, `#lib/components/brand/Lockup.svelte` loads a lockup as an `<img>` through the `$brand` alias** (a Vite `resolve.alias` in `vite.config.ts`), so Vite fingerprints it. The top bar's home link carries the name through `aria-label` while picture and masked wordmark stay silent; the login's masked wordmark is a `role="img"` named by `aria-label`.
+
+**`app.html` carries the Open Graph and Twitter Card tags** link-preview crawlers read; [Link previews](/features/link-previews) owns when a recipe carries its own. The service makes their URLs absolute each time it serves the app shell (`renderLinkPreview` in `service/internal/httpserver/spa.go`), since most crawlers drop a relative URL. The host is the request's `Host`, and the scheme is `https` when `REZEPTE_SECURE_COOKIES` is set, the connection is TLS or `X-Forwarded-Proto` says so. `robots.txt` allows every crawler, because Slack's, X's and LinkedIn's honor it.
+
+## Error page poses
+
+**`+error.svelte` shows the mascot in one of two poses**, both edits of the master with their prompts in `assets/brand/mascot/prompts.md` ([App shell](/architecture/design-app-shell#error-page)). On a 404 the book leafs through its own pages with a shrug; on anything else it sits sooty beside a smoking saucepan with "Try again".
+
+**The poses are illustrations, not the logo.** They are not cut out, since their smoke and page edges are the ground's color, and `brand:export` moves their ground onto the app's background (`PAGE` in `brand-palette.ts`, `reground` in `brand-export.ts`). `brand.test.ts` holds `PAGE` to `--color-background`, so a new background color cannot leave the poses on the old one. The card a pose lies on, a small stack of pages that drops in and fans out, is `PoseCard`; a public link that serves nothing uses it too ([Public share page](/features/public-share-page)).
+
+## Scenes and copies
+
+**Four wide paintings show the mascot at home**, each generated as an edit of the mascot so the figure stays the same; originals and prompts are in `assets/brand/scenes/` (Git LFS): `kitchen` (the README header and the login), `guests` (the docs overview), `laptop` ("Tour of the app") and `phone` ("Cook mode"). `laptop` and `phone` carry a chroma-green screen, and `mise run //docs/user:hero-images` puts the current docs screenshot on it, light and dark, so the pictures follow the app.
+
+**The user docs hold copies of the brand files**, because Next cannot import from outside `docs/user` at build time. They are the lockup in the navigation, the tab and touch icons in `docs/user/app/` (a raster beside the SVG, since search results show an icon reliably only as a raster), and the social preview as `og:image` through `OG_IMAGES` in `docs/user/lib/shared.ts`. `mise run //docs/user:brand-assets` refreshes them, and `docs/user/scripts/brand-assets.test.ts` fails when one drifts.
+
+**The README's images in `assets/readme/` have their corners and borders baked in**, since GitHub strips a README's CSS; `mise run //docs/user:readme-images` makes them, and `//docs/user:screenshots` runs it after regenerating the screenshots. The GitHub repository's social preview is the same `og.png`, uploaded by hand, since GitHub does not read it from the tree.
+
+## Why it is this way
+
+**The logo is a painted mascot rather than a drawn mark.** A drawn mark with a face reads as generic clip art, and a friendly character only carries once it is painted in the same gouache as the demo avatars. Keeping the painting everywhere, the favicon included, follows from that.
+
+## Rejected
+
+- **A vector trace of the mascot for small sizes.** Traced flat, cropped to a bust or with thicker outlines, it keeps the pose and loses the charm.
+- **A faceless book as the favicon.** It reads at 16px but has nothing of the mascot; tabs draw 32px on every high-density screen, where the painted face carries.
+- **Retouching the face for small sizes.** Bold eyes, brows and grin read at 16px but turn the character into a different, slightly manic one.
+- **A sage or amber box, or a dark box in the dark theme.** Cream is the painting's own ground, so the box and the picture are one surface.
+- **A drawn mark with a face**, such as a painted onion with a sprout, which reads as clip art.
+- **Book-culture words as visible copy**, such as "Ex libris" on the login: they mean nothing to most cooks.
+- **A face in the phone's dock.** The dock's You keeps a line icon, so the bar reads as one set.

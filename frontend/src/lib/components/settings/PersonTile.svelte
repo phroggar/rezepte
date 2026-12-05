@@ -98,10 +98,10 @@
 		emailVerified ? m.users_email_confirmed() : m.users_email_unconfirmed()
 	);
 
-	// The role pill: one word, never broken; below a narrow card it takes
+	// The role badge, like every other badge: one word, never broken; below a narrow card it takes
 	// its own line, which holds it even at 200% text on a phone.
 	const pill =
-		'ml-auto inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-pill px-3 text-body-sm font-semibold whitespace-nowrap';
+		'ml-auto inline-flex max-w-full items-center gap-1 rounded-pill px-2 py-0.5 text-label font-bold whitespace-nowrap uppercase';
 
 	// The number in bold, the words around it as the catalog has them.
 	function split(text: string, count: number): [string, string, string] {
@@ -266,7 +266,7 @@
 			</span>
 			{#if person.role === 'superadmin'}
 				<span class="{pill} bg-accent text-accent-foreground">
-					<Crown class="size-3.5 shrink-0" aria-hidden="true" />
+					<Crown class="size-3 shrink-0" aria-hidden="true" />
 					<span class="min-w-0">{m.users_role_owner()}</span>
 				</span>
 			{:else}

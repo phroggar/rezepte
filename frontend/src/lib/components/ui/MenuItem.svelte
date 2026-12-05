@@ -3,13 +3,13 @@
 
 	let {
 		variant = 'default',
-		class: className = 'h-10 gap-2',
+		class: className = 'h-11 gap-2 md:h-10',
 		children,
 		...rest
 	}: Omit<DropdownMenu.ItemProps, 'class'> & {
 		/** `destructive` for the one item that deletes or leaves, set apart below a separator. */
 		variant?: 'default' | 'primary' | 'destructive';
-		/** Height and gap: `h-10 gap-2` unless given, so a caller never fights them. */
+		/** Height and gap: `h-11 gap-2 md:h-10` (44px on a phone) unless given, so a caller never fights them. */
 		class?: string;
 	} = $props();
 

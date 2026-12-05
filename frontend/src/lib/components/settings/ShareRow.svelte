@@ -116,10 +116,11 @@
 		</div>
 	{/if}
 
-	<div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+	<div class="mt-4 flex flex-wrap items-center justify-between gap-2 *:grow md:*:grow-0">
 		<Button
 			variant="secondary"
-			class="h-11 px-4 text-caption whitespace-nowrap md:h-9"
+			size="sm"
+			class="whitespace-nowrap"
 			onclick={async () => {
 				if (await copyLink(url)) copyIcon?.play();
 			}}
@@ -127,13 +128,14 @@
 			<CopyIcon bind:this={copyIcon} class="size-4" />
 			{m.settings_shares_copy()}
 		</Button>
-		<button
-			type="button"
+		<Button
+			variant="destructive-quiet"
+			size="sm"
 			onclick={() => (revokeOpen = true)}
-			class="-mr-2 ml-auto inline-flex h-11 items-center rounded-pill px-3 text-caption font-semibold whitespace-nowrap text-text-muted transition hover:bg-destructive-soft hover:text-destructive focus-visible:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-8"
+			class="shrink-0 whitespace-nowrap md:ml-auto"
 		>
 			{m.public_share_revoke()}
-		</button>
+		</Button>
 	</div>
 </li>
 

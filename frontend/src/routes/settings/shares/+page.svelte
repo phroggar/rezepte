@@ -180,7 +180,7 @@
 			</h2>
 			{#if isAdmin}
 				<Button
-					variant="secondary"
+					variant="destructive-quiet"
 					onclick={() => (revokeAllOpen = true)}
 					class="w-full whitespace-nowrap md:w-auto"
 				>

@@ -817,7 +817,7 @@
 							variant="cancel"
 							onclick={backToField}
 							disabled={reading}
-							class="max-md:h-12 max-md:w-full md:mr-auto"
+							class="max-md:w-full md:mr-auto"
 						>
 							{m.import_duplicate_back()}
 						</Button>
@@ -828,7 +828,7 @@
 								if (scanDuplicate) refuseScan();
 								ondone();
 							}}
-							class="max-md:h-12 max-md:w-full"
+							class="max-md:w-full"
 						>
 							{m.import_duplicate_view()}
 						</Button>
@@ -836,7 +836,7 @@
 							variant="primary"
 							onclick={importAnyway}
 							disabled={reading}
-							class="max-md:h-12 max-md:w-full"
+							class="max-md:w-full"
 						>
 							{m.import_duplicate_anyway()}
 						</Button>
@@ -870,12 +870,12 @@
 									{m.import_detected_link_host({ host: input.host })}
 								</p>
 							{:else}
-								<button
-									type="button"
+								<Button
+									variant="text"
+									size="sm"
 									aria-expanded={exampleOpen}
 									aria-controls="import-example"
 									onclick={() => (exampleOpen = !exampleOpen)}
-									class="relative -mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold before:absolute before:inset-x-0 before:-inset-y-3 hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
 								>
 									{m.import_example_toggle()}
 									<ChevronDown
@@ -884,7 +884,7 @@
 											: ''}"
 										aria-hidden="true"
 									/>
-								</button>
+								</Button>
 								{#if fallback}
 									<p class="ms-auto flex items-center gap-1.5">
 										{m.import_source()}<span class={chip}>{fallback.host}</span>
@@ -933,14 +933,12 @@
 				>
 					<p>
 						{m.import_zip_hint()}
-						<!-- Resolved; the rule only loses track of it once `#import` follows. -->
-						<!-- eslint-disable svelte/no-navigation-without-resolve -->
-						<a
+						<Button
+							variant="text"
+							size="sm"
 							href={`${resolve('/settings/transfer')}#import`}
-							onclick={ondone}
-							class="font-semibold whitespace-nowrap text-primary">{m.import_zip_link()}</a
+							onclick={ondone}>{m.import_zip_link()}</Button
 						>
-						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					</p>
 					<span
 						class="shrink-0 rounded-pill bg-accent px-2 text-label font-bold text-accent-foreground uppercase"

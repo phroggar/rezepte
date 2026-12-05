@@ -18,7 +18,8 @@
 		<Plus class="size-6 transition group-hover:rotate-90" aria-hidden="true" />
 	</span>
 	<span class="flex min-w-0 flex-col gap-1">
-		<span class="font-display text-body-lg font-medium min-[360px]:text-heading"
+		<span
+			class="font-display text-body-lg font-medium wrap-break-word hyphens-auto min-[360px]:text-heading"
 			>{m.switch_add()}</span
 		>
 		<span class="truncate text-caption">{m.switch_add_hint()}</span>

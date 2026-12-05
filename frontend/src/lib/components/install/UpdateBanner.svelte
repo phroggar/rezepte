@@ -3,6 +3,7 @@
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import X from '@lucide/svelte/icons/x';
 	import { session } from '#lib/auth.svelte.js';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { UPDATES_GUIDE_URL } from '#lib/docs.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -28,9 +29,6 @@
 		folding = true;
 		dismissUpdate();
 	}
-
-	const pill =
-		'inline-flex h-11 items-center justify-center gap-2 rounded-pill text-body-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] @min-[40rem]:px-5';
 </script>
 
 <!--
@@ -38,7 +36,7 @@
 	and on every width: the installed version, the new one, and two links out
 	to its release notes and the update guide. × hides it until a newer
 	version comes; the menu's version band stays. Both links leave the SPA,
-	so `resolve()` does not apply and the navigation rule is lifted for them.
+	so they are `Button`s with `external`.
 -->
 {#if visible && update.status?.latest}
 	{@const latest = update.status.latest}
@@ -108,26 +106,14 @@
 				<div
 					class="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2.5 @min-[40rem]:grid-cols-[auto_auto]"
 				>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -->
-					<a
-						href={latest.changelogUrl}
-						target="_blank"
-						rel="noopener external"
-						class="{pill} bg-primary hover-tint text-primary-foreground"
-					>
+					<Button href={latest.changelogUrl as `https://${string}`} external>
 						{m.update_note_whats_new()}
 						<ArrowUpRight class="size-4" aria-hidden="true" />
-					</a>
-					<a
-						href={UPDATES_GUIDE_URL}
-						target="_blank"
-						rel="noopener external"
-						class="{pill} border border-border bg-surface-elevated hover:bg-background"
-					>
+					</Button>
+					<Button href={UPDATES_GUIDE_URL} external variant="secondary">
 						{m.update_note_instructions()}
 						<ArrowUpRight class="size-4" aria-hidden="true" />
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</Button>
 				</div>
 			</div>
 		</div>

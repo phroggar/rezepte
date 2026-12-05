@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import { Dialog, RadioGroup } from 'bits-ui';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import Check from '@lucide/svelte/icons/check';
@@ -259,21 +260,14 @@
 					onmousedown={(event) => {
 						if (!phone.value) event.preventDefault();
 					}}
-					class="flex min-h-11 items-center gap-2.5 rounded-md border bg-surface-elevated px-2.5 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:py-1.5 {on
-						? 'border-primary ring-1 ring-primary'
-						: 'border-border hover:border-primary'}"
+					class="flex min-h-11 items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:py-1.5 {on
+						? 'border-border bg-accent'
+						: 'border-border bg-surface-elevated hover:border-primary'}"
 				>
 					{#snippet child({ props })}
 						<!-- A desktop card never takes focus; a phone's sheet roves as Bits UI sets it. -->
 						<button {...props} tabindex={phone.value ? (props.tabindex as number) : -1}>
-							<span
-								aria-hidden="true"
-								class="grid size-4.5 shrink-0 place-items-center rounded-pill border-2 {on
-									? 'border-primary'
-									: 'border-text-muted'}"
-							>
-								{#if on}<span class="size-2 rounded-pill bg-primary"></span>{/if}
-							</span>
+							<RadioMark checked={on} />
 							<span class="min-w-0 flex-1">
 								<span class="flex items-baseline justify-between gap-3">
 									<span class="line-clamp-2 text-body-sm font-semibold text-text">

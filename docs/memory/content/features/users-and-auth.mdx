@@ -66,7 +66,7 @@ Signing in, staying signed in and signing out, in `service/internal/auth` and `s
 
 ### The login form
 
-**On a phone the login is a cover, and the one `<form>` waits in a sheet** (`AuthScene`, [Design system](/architecture/design-system#app-shell)). The cover's tap sets `open`, calls `flushSync()` and focuses inside the tap ([User activation](/conventions/svelte#user-activation)), or no keyboard comes up; `e2e/auth.test.ts` reads `document.activeElement` in one synchronous `evaluate`. While the sheet is open, the plate's view (`[data-auth-view]`) is `inert` and the plate itself is not: an inert plate takes no hits, so the tap that closes the sheet would land on `main`.
+**On a phone the login is a cover, and the one `<form>` waits in a sheet** (`AuthScene`, [Design system](/architecture/design-brand#sign-in-scene)). The cover's tap sets `open`, calls `flushSync()` and focuses inside the tap ([User activation](/conventions/svelte#user-activation)), or no keyboard comes up; `e2e/auth.test.ts` reads `document.activeElement` in one synchronous `evaluate`. While the sheet is open, the plate's view (`[data-auth-view]`) is `inert` and the plate itself is not: an inert plate takes no hits, so the tap that closes the sheet would land on `main`.
 
 - The form is never re-created and is `display: none` on the cover, so iOS autofills no hidden form and a manager sees stable fields.
 - `MediaQuery('width >= 64rem')` is the exact complement of `AuthScene`'s breakpoint, so no width shows neither.

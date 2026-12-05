@@ -41,13 +41,14 @@
 			</div>
 		</div>
 		{#if action}
-			<!-- On phones the button is as wide as the box and its label may
-			     not fit: "Auf diesem Gerät aktivieren" needs 184px, a 320px
-			     screen leaves 200. Below 232px of box it drops its icon and
-			     may wrap to a second line rather than spill out of the pill. -->
+			<!-- On phones the button is as wide as the box, so its padding only
+			     matters at the limit: "Auf diesem Gerät aktivieren" needs 184px
+			     and a 320px screen leaves 198, so below 232px of box it drops its
+			     icon. A label that still wraps (large text) grows the button past
+			     Button's 44px instead of spilling out of it. -->
 			<div class="shrink-0 max-md:@container">
 				<div
-					class="flex *:w-full *:max-md:h-auto *:max-md:min-h-9 *:max-md:px-3 *:max-md:py-1.5 *:max-md:text-center md:*:w-auto [&_svg]:hidden md:[&_svg]:block @min-[14.5rem]:[&_svg]:block"
+					class="flex *:w-full *:max-md:h-auto *:max-md:min-h-11 *:max-md:px-1.5 *:max-md:py-1.5 *:max-md:text-center md:*:w-auto [&_svg]:hidden md:[&_svg]:block @min-[14.5rem]:[&_svg]:block"
 				>
 					{@render action()}
 				</div>

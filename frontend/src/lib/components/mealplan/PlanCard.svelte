@@ -13,6 +13,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { listHref } from '#lib/shopping/href.js';
+	import Button from '#lib/components/ui/Button.svelte';
+	import { resolve } from '$app/paths';
 
 	/**
 	 * One plan on the overview: its name and people, this week as a strip of
@@ -120,7 +122,7 @@
 	<!-- At the row's foot: when a neighbor's name wraps, the room goes above
 	     this title, and the meta stays on the strip it describes. -->
 	<div class="min-w-0 self-end">
-		<div class="flex items-start justify-between gap-3">
+		<div class="flex min-h-7 items-start justify-between gap-3">
 			<h3
 				id={titleId}
 				class="min-w-0 font-display text-card font-medium wrap-break-word hyphens-auto"
@@ -225,13 +227,15 @@
 			{/if}
 		</a>
 	{:else}
-		<a
-			href="{href}?add#today"
-			class="relative z-10 mt-3 flex items-center gap-1.5 self-start justify-self-start rounded-md text-body-sm font-medium text-text-muted hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-3"
+		<!-- Above the card's stretched link (`z-10`). -->
+		<Button
+			variant="text"
+			href="{resolve('/plans/[id]', { id: plan.id })}?add#today"
+			class="z-10 mt-3 self-start justify-self-start"
 		>
 			<Plus class="size-4 shrink-0" aria-hidden="true" />
 			{m.plans_card_today_add()}
-		</a>
+		</Button>
 	{/if}
 
 	<!-- The lists this week went to; the row passes taps between its stamps to the card. -->

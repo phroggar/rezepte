@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import { refusedWith } from '#lib/validation/server-errors.js';
 	import { RadioGroup } from 'bits-ui';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -107,11 +108,14 @@
 	const switchable = $derived(sharingOff && session.user?.role === 'superadmin');
 	// The chosen row's detail unfolds, the other one's folds away.
 	const unfold = $derived(prefersReducedMotion.current ? 0 : 240);
-	// The two details' footers: the perforation and the links behind it.
+	// The two details' footers: the perforation and the links behind it,
+	// each 34px tall, so both details keep one height.
 	const footer =
-		'flex flex-wrap items-center justify-between gap-x-2 border-t-2 border-dashed border-border pt-1 text-caption font-semibold whitespace-nowrap';
+		'flex flex-wrap items-center justify-between gap-x-2 border-t-2 border-dashed border-border pt-1 text-caption *:h-8.5 font-semibold whitespace-nowrap';
+	// Revoke, in the destructive ink: 34px to see, 44px to hit through the
+	// `::after`, grown only up and down.
 	const footerLink =
-		'inline-flex h-8.5 items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-primary';
+		'relative inline-flex h-8.5 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-primary';
 
 	const everyone = $derived(offered && audience === 'everyone');
 	// The link as it stands, or as Create would make it.
@@ -375,16 +379,16 @@
 		aria-describedby="{uid}-{value}-hint"
 		class="group flex w-full items-center gap-3 px-3.5 py-[9px] text-left text-body/[1.3] text-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
 	>
-		<span
-			class="size-5 shrink-0 rounded-pill border-2 border-handle transition-[border] group-data-[state=checked]:border-6 group-data-[state=checked]:border-primary"
-		></span>
-		<span class="min-w-0 flex-1">
-			<span id="{uid}-{value}" class="block font-semibold">{title}</span>
-			<span id="{uid}-{value}-hint" class="mt-0.5 block text-caption text-pretty text-text-muted">
-				{@render hint()}
+		{#snippet children({ checked })}
+			<RadioMark {checked} />
+			<span class="min-w-0 flex-1">
+				<span id="{uid}-{value}" class="block font-semibold">{title}</span>
+				<span id="{uid}-{value}-hint" class="mt-0.5 block text-caption text-pretty text-text-muted">
+					{@render hint()}
+				</span>
 			</span>
-		</span>
-		<Icon class="size-4.5 shrink-0 text-text-muted" aria-hidden="true" />
+			<Icon class="size-4.5 shrink-0 text-text-muted" aria-hidden="true" />
+		{/snippet}
 	</RadioGroup.Item>
 {/snippet}
 
@@ -421,11 +425,11 @@
 			{m.share_us_detail()}
 		</p>
 		<div class={footer}>
-			<a href={resolve('/settings/users')} class="{footerLink} text-text-muted">
+			<Button variant="text" size="sm" href={resolve('/settings/users')}>
 				<Users class="size-3.5" aria-hidden="true" />
 				{m.settings_nav_users()}
 				<ChevronRight class="-ml-0.75 size-3.5" aria-hidden="true" />
-			</a>
+			</Button>
 		</div>
 	</div>
 {/snippet}
@@ -450,20 +454,17 @@
 		</div>
 		<div class="px-3.5 pb-0.5">
 			<div class={footer}>
-				<a href={resolve('/settings/users')} class="{footerLink} text-text-muted">
+				<Button variant="text" size="sm" href={resolve('/settings/users')}>
 					<Users class="size-3.5" aria-hidden="true" />
 					{m.settings_nav_users()}
 					<ChevronRight class="-ml-0.75 size-3.5" aria-hidden="true" />
-				</a>
+				</Button>
 				{#if switchable}
-					<a
-						href="{resolve('/settings/users')}#public-sharing"
-						class="{footerLink} text-text-muted"
-					>
+					<Button variant="text" size="sm" href="{resolve('/settings/users')}#public-sharing">
 						<GlobeOff class="size-3.5" aria-hidden="true" />
 						{m.share_public_off()}
 						<ChevronRight class="-ml-0.75 size-3.5" aria-hidden="true" />
-					</a>
+					</Button>
 				{/if}
 			</div>
 		</div>
@@ -480,11 +481,11 @@
 			onpick={pick}
 		/>
 		<div class={footer}>
-			<a href={resolve('/settings/shares')} class="{footerLink} text-text-muted">
+			<Button variant="text" size="sm" href={resolve('/settings/shares')}>
 				<Tickets class="size-3.5" aria-hidden="true" />
 				{m.settings_nav_shares()}
 				<ChevronRight class="-ml-0.75 size-3.5" aria-hidden="true" />
-			</a>
+			</Button>
 			{#if share}
 				<button
 					type="button"
@@ -567,7 +568,7 @@
 			<Button
 				id="{uid}-primary"
 				size="lg"
-				class="flex-1 px-3! shadow-cta {creatable
+				class="flex-1 px-3! {creatable
 					? 'h-auto! min-h-12 py-2 text-center text-balance max-sm:min-h-14'
 					: 'whitespace-nowrap'}"
 				busy={creating}

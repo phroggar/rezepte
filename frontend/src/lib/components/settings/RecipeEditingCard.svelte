@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { toast } from 'svelte-sonner';
 	import { setRecipesLockedByDefault, type Settings } from '#lib/api/settings.js';
 	import { session } from '#lib/auth.svelte.js';
@@ -57,22 +58,10 @@
 			</p>
 		{/if}
 	{/if}
-	<!--
-		The guide lives on GitHub Pages, outside the SPA router, so `resolve()`
-		does not apply and the navigation rule is lifted for this anchor only.
-		Styled like the API card's secondary link, with the arrow its docs
-		button uses for "leaves the app".
-	-->
-	<!-- eslint-disable svelte/no-navigation-without-resolve -->
-	<a
-		href={`${USER_GUIDE_URL}editing-rights/`}
-		target="_blank"
-		rel="noopener external"
-		class="mt-3 inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-pill text-body-sm text-text-muted underline decoration-border underline-offset-4 transition hover:text-text hover:decoration-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-	>
+	<!-- The guide lives on GitHub Pages, outside the app. -->
+	<Button variant="text" href={`${USER_GUIDE_URL}editing-rights/`} external class="mt-3">
 		{m.settings_recipe_editing_guide()}
 		<ArrowUpRight aria-hidden="true" class="size-4" />
 		<span class="sr-only">({m.settings_help_new_tab()})</span>
-	</a>
-	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</Button>
 </SettingsCard>

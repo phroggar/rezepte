@@ -1,0 +1,54 @@
+---
+title: Design system - saving, canceling, deleting
+description: SaveButton and its states, the cancel variant, the three kinds of delete, red for deletes, undo toasts
+---
+
+This page owns the three flows every form and list ends in: a Save, a Cancel and a delete. The variants themselves are on [Design system - controls](/architecture/design-controls#buttons); the role table is on the [hub](/architecture/design-system#controls-at-a-glance).
+
+## Saving
+
+**Every Save button is `SaveButton`, and it alone says the save went through.** It is `primary` at rest, a spinner with "Saving…" while the request runs, then `success` with `SavedCheck` and "Saved". All three labels share one grid cell, so no state changes its width, and the rest label is held while a save runs.
+
+**The caller keeps one `Save` (`#lib/ui/save.svelte.ts`) and sends through `save.run(request)`**, which spins, turns green, waits `savedPause` and resolves `true`. A dialog or inline form closes after the pause, and no toast says "saved" again. A request that answers `false` or throws puts the button back at rest.
+
+**The button stays green until the next opening calls `save.reset()`**, so a closing dialog never flashes "Save". A dialog whose refill effect tracks the stored settings hands the answer to its page only after the pause, or the refill resets it (`MailSettingsDialog`).
+
+**A failure never turns the button red.** It is Save again, and the error stays on the field through `v.server` or `problem`, or in a toast that gives the reason; a 401 says nothing, since the client is already on its way to the login. A toast after a save is kept only for what the button cannot say, such as the address a confirmation mail went to. `e2e/shopping-lists.test.ts` ("a rename shows Saved…") holds the success half, `e2e/settings.test.ts` ("a wrong current password…") the failure.
+
+**A dialog that saves stays open until the server answered.** The servings dialogs of a list or plan entry wait for it; the plan still shows the new count at once and takes it back on a failure (`e2e/meal-plan.test.ts`, "an entry's servings show Saved…").
+
+## Canceling
+
+**Every cancel or back beside a primary action is `variant="cancel"`.** A dialog's or sheet's Cancel, the editor's, the scan's, a new list's, a duplicate's Back and an invitation's Decline all wear it. It holds on `background` and `surface` in both themes and lines up with the primary beside it.
+
+**The label is full `text`, since a dimmed label reads as disabled.** Ghost reads as a link and secondary as a second action of equal weight, so neither is the cancel. A Cancel that leaves a page keeps its `href`.
+
+**Not this variant:** a cancel that is itself the confirm (the scan's "Cancel scan" stays destructive), an icon-only close or back arrow, and a text link inside a field's label row or under a sign-in form.
+
+## Deleting
+
+**What a delete costs decides how it asks, never taste.**
+
+| Kind | When | Examples |
+| --- | --- | --- |
+| Confirm (`ConfirmDialog`) | a whole thing with content goes, others lose access, or the user cannot bring it back | a recipe, a list, a plan, a user, a kitchen-diary entry; a public link, an API token, the calendar feed; removing a member, withdrawing an invitation, leaving a list or plan; turning mail or sign-in off, disconnecting a sign-in identity, an AI model, an account on "Who's cooking?" |
+| Undo toast | one item leaves something | a list item, a recipe on a list, "Remove done", a plan entry, an editor photo, a staple, an avatar |
+| Neither | only unsaved form state goes, or one click reverses it | a switch, favorite, tasty, declining an invitation, turning public sharing off, revoking a setup link |
+
+### Red follows the delete
+
+- **Solid `destructive` is the final yes and nothing else**: `ConfirmDialog`'s confirm, or a question that is itself the confirm.
+- **A labeled button that starts a delete, revoke, turn-off or disconnect is `destructive-quiet`.**
+- **In a menu the delete is the last row**, `MenuItem variant="destructive"` under a `MenuSeparator`.
+- **A row's x is muted and turns red on hover** where it opens a confirm; where a whole mode is about removing ("Who's cooking?") it is a `destructive-soft` circle with the quiet red's ring.
+- **A neutral way out is never red**: Cancel, Keep running, Close and Back keep [`cancel`](#canceling).
+
+**Three places are red without `destructive-quiet`.** Sign out is red wherever it appears (`UserMenu`, `YouSheet`, `SettingsLayout`), since leaving the app should stand out. The public-link panel's Revoke is a red text link (`ShareLinkPanel`), among footer links where a pill would stand out of the row. The editor `ActionBar`'s Remove is red text, because the bar is one row of equal text cells that a pill would break.
+
+### Undo toasts
+
+- **Every undo goes through `heldDeletes`** (`#lib/ui/undo.ts`): the caller hides the thing at once, Undo shows it and sends nothing, and the toast's close (timer or swipe) sends the delete. Leaving the component commits what is held, and a page unload commits at once with `keepalive`. A new undo brings no toast or label of its own.
+- **A live list hides held items in its state, not its value**, so a refetch cannot bring them back ([Live updates](/features/live-updates)), and a failed delete shows them again. "Remove done" sends the ids it hid (`removeItems`), less any another device unticked meanwhile, never `clear-checked`, which would take items ticked after the tap.
+- **A delete the server can restore exactly may go at once**, with Undo calling the restore (a plan entry, a staple).
+- **A picture removed behind its toast is committed before a new upload**, or the late delete takes the new one (`AvatarControl`).
+- **A confirm whose trigger leaves with the thing passes `returnFocus={false}`** and places the focus itself ("Who's cooking?").

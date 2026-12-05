@@ -33,7 +33,7 @@ The recipe editor proposes ingredient links in each step, lets the author accept
 
 **`placeCard` keeps a card inside `visibleArea()`.** The arithmetic is `cardPlacement` in `popup-position.ts`. Cards are sized in `rem` and measured, never assumed, so they grow with the reader's text size.
 
-**On a phone a tap on a marked word opens the card as the app's `BottomSheet`; the caret opens nothing.** `tap.ts` tells a tap from a scroll. How the sheet keeps the word in sight and leaves it out of the dim is [Sheets](/architecture/design-system#sheets).
+**On a phone a tap on a marked word opens the card as the app's `BottomSheet`; the caret opens nothing.** `tap.ts` tells a tap from a scroll. How the sheet keeps the word in sight and leaves it out of the dim is [Sheets](/architecture/design-dialogs-and-sheets#sheets).
 
 **The sheet's keyboard button and "Change" act inside the tap**, or iOS raises no keyboard ([User activation](/conventions/svelte#user-activation)).
 

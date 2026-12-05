@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { Popover, RadioGroup } from 'bits-ui';
+	import { Popover } from 'bits-ui';
 	import Check from '@lucide/svelte/icons/check';
 	import Timer from '@lucide/svelte/icons/timer';
 	import type { StepTime } from '#lib/api/recipes.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDuration, manualTime, type TimeUnit } from '#lib/recipe/times.js';
+	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
 	import ActionBar from './ActionBar.svelte';
 	import { POPUP_GAP, POPUP_MARGIN } from './popup-position';
 
@@ -89,29 +90,20 @@
 			// focus scope; the popover is open then, and focus stays in it.
 			if (!closedOutside && phrase === null) onreturn();
 		}}
-		class="z-50 w-72 overflow-hidden rounded-md border border-time-foreground bg-surface-elevated p-3 shadow-card"
+		class="z-50 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-md border border-time-foreground bg-surface-elevated p-3 shadow-card"
 	>
 		{#if phrase !== null}
 			{@const preview = manualTime(phrase, unit)}
 			<p class="mb-2 text-caption text-text-muted">
 				{m.editor_time_card({ phrase })}
 			</p>
-			<RadioGroup.Root
-				value={unit}
-				onValueChange={(value) => (unit = value as TimeUnit)}
-				orientation="horizontal"
-				aria-label={m.editor_time_unit()}
-				class="flex rounded-pill bg-background p-1"
-			>
-				{#each UNITS as option (option.value)}
-					<RadioGroup.Item
-						value={option.value}
-						class="h-8 min-w-0 flex-1 truncate rounded-pill px-2 text-caption font-semibold text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=checked]:bg-surface data-[state=checked]:text-text data-[state=checked]:shadow-card"
-					>
-						{option.label()}
-					</RadioGroup.Item>
-				{/each}
-			</RadioGroup.Root>
+			<SegmentedControl
+				bind:value={unit}
+				options={UNITS.map((o) => ({ value: o.value, label: o.label() }))}
+				label={m.editor_time_unit()}
+				size="sm"
+				fill
+			/>
 			<p
 				class="mt-2.5 flex min-h-5 items-center gap-1.5 text-body-sm font-medium text-time-foreground tabular-nums"
 			>

@@ -133,7 +133,6 @@
 					onclick={leaveOnClick(resolve('/lists'))}
 					class="max-md:hidden"
 				>
-					<X class="size-4" aria-hidden="true" />
 					{m.common_cancel()}
 				</Button>
 				<Button type="submit" busy={saving} disabled={!name.trim()} label={m.lists_new_create()}>

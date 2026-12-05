@@ -109,20 +109,25 @@
 			/>
 			{#if current.source === 'env'}
 				<p class="mt-3 text-caption text-text-muted">{m.settings_mail_env_hint()}</p>
-			{:else if current.source === 'none'}
-				<p class="mt-3 text-body-sm text-text-muted">{m.settings_mail_off_hint()}</p>
 			{/if}
+			<!-- The AI cards' rule: actions at the end of their row, the main one
+			     last; on a phone as wide as the card, stacked, the main one on top. -->
 			{#if current.source === 'none'}
-				<div class="mt-4">
-					<Button onclick={() => (editOpen = true)}>{m.settings_mail_set_up()}</Button>
+				<div class="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+					<p class="min-w-0 flex-1 text-body-sm text-text-muted">{m.settings_mail_off_hint()}</p>
+					<Button class="max-md:w-full md:shrink-0" onclick={() => (editOpen = true)}
+						>{m.settings_mail_set_up()}</Button
+					>
 				</div>
 			{:else if current.source === 'settings'}
-				<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-					<Button variant="secondary" onclick={() => (editOpen = true)}
-						>{m.settings_mail_edit()}</Button
+				<div class="mt-4 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+					<Button
+						variant="destructive-quiet"
+						class="max-md:w-full"
+						onclick={() => (turnOffOpen = true)}>{m.settings_mail_turn_off()}</Button
 					>
-					<Button variant="ghost" onclick={() => (turnOffOpen = true)}
-						>{m.settings_mail_turn_off()}</Button
+					<Button variant="secondary" class="max-md:w-full" onclick={() => (editOpen = true)}
+						>{m.settings_mail_edit()}</Button
 					>
 				</div>
 			{/if}

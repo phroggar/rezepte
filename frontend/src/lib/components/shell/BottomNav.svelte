@@ -124,7 +124,7 @@
 			{#if invitations.count > 0}
 				<span
 					aria-hidden="true"
-					class="absolute top-2.5 left-1/2 ml-1.5 size-2.5 rounded-full bg-primary ring-2 ring-surface"
+					class="absolute top-2.75 left-1/2 ml-1.75 size-2 rounded-full bg-primary ring-2 ring-surface"
 				></span>
 			{/if}
 		</a>

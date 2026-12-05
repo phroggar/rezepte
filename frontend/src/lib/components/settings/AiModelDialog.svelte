@@ -177,18 +177,16 @@
 {#snippet keyState()}
 	{#if removeKey}
 		{m.settings_ai_field_key_removed()} ·
-		<button
-			type="button"
-			class="relative text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-			onclick={() => (removeKey = false)}>{m.settings_ai_field_key_keep()}</button
+		<Button variant="text" size="sm" onclick={() => (removeKey = false)}
+			>{m.settings_ai_field_key_keep()}</Button
 		>
 	{:else}
 		{m.settings_ai_field_key_set()} ·
-		<button
-			type="button"
-			class="relative text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+		<Button
+			variant="text"
+			size="sm"
 			onclick={() => ((removeKey = true), (key = ''), v.input('key'))}
-			>{m.settings_ai_field_key_remove()}</button
+			>{m.settings_ai_field_key_remove()}</Button
 		>
 	{/if}
 {/snippet}
@@ -204,10 +202,9 @@
 		<div role="group" aria-labelledby="{uid}-model" class="space-y-4">
 			<h3
 				id="{uid}-model"
-				class="flex flex-1 items-center gap-3 text-caption font-semibold text-text-muted"
+				class="flex-1 font-display text-body-lg font-medium text-text italic md:text-primary"
 			>
 				{m.settings_ai_line_model()}
-				<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
 			</h3>
 			<!-- Side by side from md, the model ID first: the name defaults to it. -->
 			<div class="grid gap-4 md:grid-cols-2">
@@ -245,10 +242,9 @@
 			<div class="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
 				<h3
 					id="{uid}-connection"
-					class="flex flex-1 items-center gap-3 text-caption font-semibold text-text-muted"
+					class="flex-1 font-display text-body-lg font-medium text-text italic md:text-primary"
 				>
 					{m.settings_ai_group_connection()}
-					<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
 				</h3>
 				{#if offer}
 					<Button variant="quiet" size="sm" class="max-md:w-full" onclick={takeOver}>
@@ -336,7 +332,7 @@
 	bind:open
 	onsubmit={save}
 	wide
-	actions="mt-4 border-t border-border pt-4"
+	actions="mt-4"
 	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
 	{body}
 	{footer}

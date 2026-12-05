@@ -13,9 +13,9 @@ description: Token classes, Bits UI wrapping, svelte-autofixer
   <Step>
 
     ### Wrap a Bits UI primitive when one exists
-    Give the wrapper the shape of `Button.svelte`: typed `Variant` and `Size` unions, props destructured inline in `$props()`, and the caller's `class` appended last so it can override.
+    Give the wrapper the shape of `Button.svelte`: typed `Variant` and `Size` unions, props destructured inline in `$props()`, and the caller's `class` appended last. There is no tailwind-merge, so it does not override a property the component already sets: an unprefixed `h-*` or `px-*` loses to the size's own classes, and a variant or size is a prop instead ([Controls](/architecture/design-controls#targets)).
 
-    **A new dialog or sheet wraps `ui/ResponsiveDialog.svelte`, `ui/BaseDialog.svelte` or `ui/BottomSheet.svelte`**, never Bits UI's `Dialog` directly. They hold the `forceMount` pattern, because Bits UI's own unmount runs no svelte transitions, and they close on Android's Back. A layer that is not a dialog or sheet may use `Dialog` directly (`ui/Lightbox.svelte`); it then mounts `Dialog.Content` with `forceMount`, calls `closeOnBack`, and its Escape handler calls `preventDefault()` ([Back and focus](/architecture/design-system#back-and-focus)).
+    **A new dialog or sheet wraps `ui/ResponsiveDialog.svelte`, `ui/BaseDialog.svelte` or `ui/BottomSheet.svelte`**, never Bits UI's `Dialog` directly. They hold the `forceMount` pattern, because Bits UI's own unmount runs no svelte transitions, and they close on Android's Back. A layer that is not a dialog or sheet may use `Dialog` directly (`ui/Lightbox.svelte`); it then mounts `Dialog.Content` with `forceMount`, calls `closeOnBack`, and its Escape handler calls `preventDefault()` ([Back and focus](/architecture/design-dialogs-and-sheets#back-and-focus)).
 
   </Step>
   <Step>

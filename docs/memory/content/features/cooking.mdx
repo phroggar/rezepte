@@ -19,11 +19,13 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 **The detail page is one two-column grid, so its parts share their edges.** `RecipeView` places head and photo in the first row, ingredients and method in the second. The photo stands over the ingredients and the facts card over the method on the same column lines. The head comes first in the source, so a screen reader meets the title before the photo; the grid lines place them. `e2e/cooking.test.ts` ("shared column edges") measures the edges with and without photos.
 
-**On a phone the photo runs full-bleed and the page slides over it as a sheet.** `RecipeView`'s `sheet` prop cancels the page's gutter and top padding with negative margins, so changing that padding breaks the bleed. Only the recipe page sets it; the share page keeps the rounded band. The photo dims as the sheet rises (`sheet-depth`, [Motion in feature components](/architecture/design-system#motion-in-feature-components)), and the card-to-photo glide takes the photo only while the sheet has not covered it ([View transitions](/architecture/design-system#view-transitions)).
+**On a phone the photo runs full-bleed and the page slides over it as a sheet.** `RecipeView`'s `sheet` prop cancels the page's gutter and top padding with negative margins, so changing that padding breaks the bleed. Only the recipe page sets it; the share page keeps the rounded band. The photo dims as the sheet rises (`sheet-depth`, [Motion](/architecture/design-motion#lists-that-move)), and the card-to-photo glide takes the photo only while the sheet has not covered it ([View transitions](/architecture/design-motion#view-transitions)).
 
 **Servings and times sit in one card, `RecipeFacts.svelte`, and the servings cell never moves on a tap.** `ServingsFact.svelte` stacks every form of its value and label in one grid cell. A reset link appearing never pushes + away from the next tap. The ingredient rows, `IngredientList.svelte`, tick on a tap anywhere on the row (a `<label for>` the checkbox), on the detail page, the share page and in cook mode's sheet. The component comments own the rest of the look.
 
 ### Step text
+
+**Ingredient checks are visual only**, kept per session in `sessionStorage` under `rezepte:checked-ingredients` (`#lib/recipe/checked.svelte.ts`).
 
 **A step renders through `StepText.svelte` on both the detail page and in cook mode.** It scales [ingredient references](/features/ingredient-references) with the servings, marks [step times](/features/step-times) (tappable only in cook mode) and photo phrases. Each page mounts one `StepPhotoPreview` ([Step photos](/features/step-photos)); while it is open the cook route's key handler stands down, so `Escape` closes the preview before it leaves cook mode.
 
@@ -35,7 +37,7 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 **The step on screen is `?step=N` (1-based).** The page opens there through `clampStep`; a missing or invalid value means the first step. Every step change rewrites it with `replaceState` and no history entry, so a reload, a shared link and a timer's push all land on that step. Read it from `page.shallow?.url ?? page.url`: `replaceState` leaves `page.url` at the address the page loaded with ([Navigation](/conventions/svelte#navigation)). `back and forward return to the step the cook was on` holds it.
 
-**Leaving goes back, not forward.** "Back to the recipe" and "Done" call `leaveTo` ([Interaction rules](/architecture/design-system#interaction-rules)), so the browser's Back never drops the cook into cook mode again.
+**Leaving goes back, not forward.** "Back to the recipe" and "Done" call `leaveTo` ([Interaction rules](/architecture/design-app-shell#leaving-a-finished-page)), so the browser's Back never drops the cook into cook mode again.
 
 ### Type size and long steps
 
@@ -47,7 +49,7 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 **A `svelte:window` handler takes `ArrowRight`, `ArrowLeft` and `Escape`, and stands down when someone else owns the key.** It skips an event already `defaultPrevented` and one with `Alt`, `Meta` or `Control` (`Cmd+Left` is the browser's Back). It ignores every key while the ingredient sheet or the type specimen is open or focus is inside the timer dock. Bits UI's own `Escape` needs no extra guard ([Bits UI](/conventions/bits-ui)).
 
-**A swipe needs `SWIPE_THRESHOLD` of horizontal travel from `pointerdown` to `pointerup`**, and `pointercancel` or `pointerleave` forgets the start. Both the group and the scrolling step `section` carry `touch-pan-y`, or the section's scroll takes the pan and cancels the pointer ([Touch and iOS](/conventions/svelte#touch-and-ios), [Scrolling](/architecture/design-system#scrolling)). `swipes between steps on touch` therefore runs on the mobile project only. Step changes animate except under `prefersReducedMotion`.
+**A swipe needs `SWIPE_THRESHOLD` of horizontal travel from `pointerdown` to `pointerup`**, and `pointercancel` or `pointerleave` forgets the start. Both the group and the scrolling step `section` carry `touch-pan-y`, or the section's scroll takes the pan and cancels the pointer ([Touch and iOS](/conventions/svelte#touch-and-ios), [Scrolling](/architecture/design-layout#scrolling)). `swipes between steps on touch` therefore runs on the mobile project only. Step changes animate except under `prefersReducedMotion`.
 
 ### Wake lock and the ingredient sheet
 

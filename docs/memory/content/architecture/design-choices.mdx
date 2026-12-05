@@ -1,0 +1,36 @@
+---
+title: Design system - choices
+description: Switch, SegmentedControl, Select, Slider, AccessLadder, TagChip and Details, what marks a chosen option, and the one RadioMark
+---
+
+This page owns the controls that pick a value or flip a setting. Buttons, hover, focus and targets are [Controls](/architecture/design-controls); the role-to-control table is on the [hub](/architecture/design-system#controls-at-a-glance).
+
+<Callout type="warn" title="Traps">
+
+- A `Switch` reports `role="switch"`, so Playwright's `check()` does not drive it ([Switch or checkbox](#switch-or-checkbox)).
+
+</Callout>
+
+## Switch or checkbox
+
+**A setting that takes effect when flipped is a `Switch`; a checkbox marks an item in a list.** `Switch` reports `role="switch"`, so click it and read `aria-checked`. `Checkbox` is the square form checkbox, and the ingredient list draws a round one on the same primitive. `TickMark` is the round tick of a shopping row and the search's tick row; the button around it carries the state, and only the check is `aria-hidden`.
+
+## One of a few, one of many
+
+**One of a few values is a `SegmentedControl`, one of many a `Select`.** A setting's value (theme, an import's source) is the raised `primary` pill. The `view` prop is the flat `accent` pill of the bars' current item, unringed, their "you are here": `PlaceSwitch` sets it, and `ViewSwitch` and `CardSizeControl` draw the same pill by hand on a `rounded-md` track. `track="surface"` is the bolder track for a choice a whole sheet hangs on. Labels never truncate: the track wraps. `disabled` is `aria-disabled` plus Bits UI's `readonly`, so the checked segment stays focusable, and `size="sm"` is every `SettingsRow` control's height.
+
+## What marks the chosen option
+
+**A chosen option in a boxed choice list is flat sand (`bg-accent`) with the full `primary` `RadioMark`, and no `primary` border or ring** (`CreateUserDialog`, `ScanModeChoice`, `StepRefCard`): unmistakable and calmer than a ring. A plain-row list shows the mark alone (`ItemSheet`, `ShareLinkPanel`, whose opened content wears sand itself). A picked value in a bar or calendar is `primary`, because sand there already means today or the span between (`AddToPlanDialog`); `LifetimePicker`'s value is sand on purpose, like the ticket's stub. `RadioMark` is the one mark, 20px, ringed like `Checkbox`; no radio draws its own.
+
+## Other pickers
+
+**`Select`'s list is never narrower than its trigger**, and the caller sets its background one step above its ground. `variant` is the shape (`field` or `pill`), and `align="end"` is for a trigger at a `SettingsRow`'s end. A value that cannot change gets no pill.
+
+**`Slider` has two kinds of scale.** With `ticks`, `value` is a position on fixed stops and the caller maps it; without, it is the quantity. A filter refetches from `oncommit`, and `role="slider"` sits on the thumb, so `aria-label` and `aria-valuetext` go there. A step button at an end is `aria-disabled`, never `disabled`, which would drop the focus of whoever pressed up to it.
+
+**`AccessLadder` is for levels where each includes the ones below** (a token's access), with a sentence under it that says what the chosen step allows. It and the other hand-made radio groups (`CardSizeControl`, `ViewSwitch`) take their keys from `rovingRadio` (`#lib/ui/roving-radio.ts`): the arrows step and wrap, Home and End jump.
+
+**`TagChip` with `onclick` is a filter chip (`aria-pressed`), without one a display chip**; a chip that only removes takes `ariaLabel`, which drops `aria-pressed`.
+
+**Extra explanation goes into a `Details`, never a visible paragraph.** It is native `<details>` with a pill summary over a list of short lines, looks the same everywhere, and a caller sets only its spacing.

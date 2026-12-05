@@ -191,6 +191,7 @@
 	}
 </script>
 
+<!-- eslint-disable-next-line design/dialog-root -- its phone sheet and desktop card sit at their own anchors, which BaseDialog's centered shape cannot give; closeOnBack is wired above and preventScroll is off on purpose -->
 <Dialog.Root bind:open>
 	<!-- On a phone the trigger is the 44px icon square in every state, so the
 	     field keeps its room; SearchBar's suggestions (`max-md:-right-14`)
@@ -387,7 +388,7 @@
 								</Button>
 							{/if}
 							<Button
-								variant="secondary"
+								variant="primary"
 								class="whitespace-nowrap max-md:w-full"
 								onclick={() => (open = false)}
 							>

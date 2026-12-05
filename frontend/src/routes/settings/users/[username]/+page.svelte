@@ -3,6 +3,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Activity from '@lucide/svelte/icons/activity';
@@ -694,7 +695,8 @@
 												<MenuItem onSelect={() => askSetupLink()}>
 													{m.person_setup_link_new()}
 												</MenuItem>
-												<MenuItem onSelect={() => revokeLink()}>
+												<MenuSeparator />
+												<MenuItem onSelect={() => revokeLink()} variant="destructive">
 													{m.person_setup_link_revoke()}
 												</MenuItem>
 											</MenuContent>
@@ -718,7 +720,7 @@
 								{#snippet value()}{m.oidc_linked({ name })}{/snippet}
 								{#snippet control()}
 									<Button
-										variant="quiet"
+										variant="destructive-quiet"
 										size="sm"
 										label={m.users_identity_unlink({ name })}
 										onclick={() => (unlinkOpen = true)}

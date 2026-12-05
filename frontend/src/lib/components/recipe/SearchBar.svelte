@@ -484,7 +484,7 @@
 <div
 	bind:this={wrapperNode}
 	bind:clientHeight={wrapperHeight}
-	class="relative flex min-h-12 w-full min-w-0 scroll-mt-4 flex-wrap items-center gap-x-1.5 gap-y-3 bg-surface py-1.5 pl-4 [@media(max-height:30rem)]:scroll-mt-0 {value
+	class="relative flex min-h-12 w-full min-w-0 scroll-mt-4 flex-wrap items-center gap-x-1.5 gap-y-3 bg-surface py-1.5 pl-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary [@media(max-height:30rem)]:scroll-mt-0 {value
 		? 'pr-10 md:pointer-fine:pr-[92px]'
 		: 'pr-4 md:pointer-fine:pr-12'} {wrapperHeight > 56
 		? 'rounded-3xl'
@@ -567,7 +567,7 @@
 		aria-autocomplete="list"
 		aria-activedescendant={listboxOpen && current >= 0 ? `${id}-option-${current}` : undefined}
 		aria-describedby={listboxOpen && query && atCap ? `${id}-cap` : undefined}
-		class="h-[34px] min-w-16 flex-1 bg-transparent pl-1 text-body outline-none placeholder:text-text-muted md:min-w-[120px]"
+		class="h-[34px] min-w-16 flex-1 bg-transparent pl-1 text-input outline-none placeholder:text-text-muted md:min-w-[120px]"
 	/>
 	{#if value}
 		<!-- 32x44px, centered on the first line. -->
@@ -575,7 +575,7 @@
 			type="button"
 			onclick={clear}
 			aria-label={m.common_remove()}
-			class="absolute top-0.5 right-2 grid h-11 w-8 place-items-center md:pointer-fine:right-[52px]"
+			class="absolute top-0.5 right-2 grid h-11 w-8 place-items-center rounded-pill focus-visible:outline-2 focus-visible:outline-primary md:pointer-fine:right-[52px]"
 		>
 			<X class="size-4 text-text-muted" aria-hidden="true" />
 		</button>
@@ -609,7 +609,11 @@
 		     moved on by then, and a list fading out under the next tap would
 		     still catch it. Under reduced motion it only fades. -->
 		<div
-			in:fly={{ y: prefersReducedMotion.current ? 0 : -4, duration: 140, easing: cubicOut }}
+			in:fly={{
+				y: prefersReducedMotion.current ? 0 : -4,
+				duration: prefersReducedMotion.current ? 0 : 140,
+				easing: cubicOut
+			}}
 			class="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-popover-border bg-popover px-1.5 py-2 shadow-dialog max-md:-right-14"
 		>
 			{#if query && atCap}

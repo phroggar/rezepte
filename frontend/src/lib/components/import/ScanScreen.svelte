@@ -532,7 +532,7 @@
      after half a minute asks first, in place of them; done, the result
      stays until "Open recipe". -->
 {#snippet buttons(compact: boolean)}
-	{@const size = compact ? 'h-12 min-w-0 flex-1 px-3 whitespace-nowrap' : 'shrink-0'}
+	{@const size = compact ? 'min-w-0 flex-1 whitespace-nowrap' : 'shrink-0'}
 	{#if done}
 		<!-- Done is success: green with its check, like a saved recipe, and
 		     still the button to press. The check's room is always there;
@@ -559,14 +559,14 @@
 			>
 		</Button>
 	{:else if asking}
-		<Button variant="secondary" onclick={() => (confirming = false)} class={size}
+		<Button variant="cancel" onclick={() => (confirming = false)} class={size}
 			>{m.scan_keep_running()}</Button
 		>
 		<Button variant="destructive" onclick={oncancel} class={size}
 			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 	{:else if run.phase === 'writing'}
-		<Button variant="cancel" onclick={cancel} class={compact ? 'h-12 shrink-0 px-3' : 'shrink-0'}
+		<Button variant="cancel" onclick={cancel} class="shrink-0"
 			>{compact ? m.import_cancel() : cancelLabel}</Button
 		>
 		<Button variant="secondary" onclick={leave} class={size}
@@ -692,6 +692,7 @@
 
 {#snippet sizeSwitch()}
 	{#if run.mode && !failed && switchable}
+		<!-- eslint-disable-next-line design/raw-button-look -- an icon toggle floating over the photo, translucent for contrast on any image -->
 		<button
 			type="button"
 			onclick={toggle}
@@ -921,7 +922,7 @@
 			data-scan-actions
 		>
 			{#if failed}
-				<Button variant="cancel" onclick={oncancel} class="h-12 min-w-0 flex-1"
+				<Button variant="cancel" onclick={oncancel} class="min-w-0 flex-1"
 					>{m.import_cancel()}</Button
 				>
 			{:else}

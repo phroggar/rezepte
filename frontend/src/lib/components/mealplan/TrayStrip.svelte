@@ -12,7 +12,7 @@
 	 * plans straight onto it, as a day's "+" does for the day.
 	 *
 	 * From `md` its cards sit 6px in, so its radius is theirs plus 6
-	 * (concentric, [Design system]); the "+" sits 10px in, its radius 14.
+	 * (concentric, the memory's design-layout page); the "+" sits 10px in, its radius 14.
 	 */
 	let { empty, onadd, children }: { empty: boolean; onadd: () => void; children: Snippet } =
 		$props();

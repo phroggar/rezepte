@@ -250,7 +250,7 @@
 			{#if shareable}
 				<Button
 					size="lg"
-					class="flex-1 px-3! whitespace-nowrap shadow-cta"
+					class="flex-1 px-3! whitespace-nowrap"
 					busy={pending === 'share'}
 					disabled={sending}
 					onclick={share}
@@ -277,7 +277,7 @@
 			{:else}
 				<Button
 					size="lg"
-					class="flex-1 px-3! whitespace-nowrap shadow-cta"
+					class="flex-1 px-3! whitespace-nowrap"
 					busy={pending === 'download'}
 					onclick={download}
 				>

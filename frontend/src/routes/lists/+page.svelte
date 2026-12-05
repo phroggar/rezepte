@@ -68,7 +68,7 @@
 				[m.lists_empty_step_share(), m.lists_empty_step_share_hint()]
 			]}
 		>
-			<Button variant="primary" size="lg" onclick={startList} class="group shadow-cta md:h-12">
+			<Button variant="primary" size="lg" onclick={startList} class="group shadow-cta">
 				<Plus
 					aria-hidden="true"
 					strokeWidth={2.5}

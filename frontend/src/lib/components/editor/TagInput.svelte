@@ -359,7 +359,11 @@
 			     does; under reduced motion it only fades. -->
 			<div
 				{@attach revealList}
-				in:fly={{ y: prefersReducedMotion.current ? 0 : -4, duration: 140, easing: cubicOut }}
+				in:fly={{
+					y: prefersReducedMotion.current ? 0 : -4,
+					duration: prefersReducedMotion.current ? 0 : 140,
+					easing: cubicOut
+				}}
 				class="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-2xl border border-popover-border bg-popover px-1.5 py-2 shadow-dialog"
 			>
 				<!-- Out of the tab order: Chromium makes a scrolling box a Tab stop

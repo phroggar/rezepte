@@ -8,12 +8,15 @@
 	// A dialog that is a bottom sheet below `md` (`narrow`) and a `BaseDialog`
 	// from there. Given `body`, it lays the two out: on the phone the body
 	// scrolls (`data-sheet-body`) above a bordered footer that stays put, on
-	// the computer the footer is the `DialogActions` row under a hairline.
+	// the computer the footer is the `DialogActions` row under a hairline,
+	// pinned to the foot of `BaseDialog`'s scroller, as the editor's
+	// `ActionBar` is in its panel: a body taller than the window scrolls
+	// under it instead of taking the buttons along.
 	// Given `children` instead, the caller lays out both itself and reads
 	// `narrow` to tell which it is in.
 	// Given `actions`, the footer is a `DialogActions` row on both: buttons
-	// that share the sheet's row, and on the computer placed by `actions`
-	// instead of the hairline, so a form's buttons follow its fields.
+	// that share the sheet's row, and on the computer `actions` sets the gap
+	// above the hairline, so a form's buttons follow its fields.
 	let {
 		open = $bindable(false),
 		onsubmit,
@@ -46,7 +49,7 @@
 		top?: boolean;
 		/** The computer's dialog 720px wide, or 960px for `'stage'` (`BaseDialog`'s `wide`). */
 		wide?: boolean | 'stage';
-		/** The footer as `DialogActions` on both layouts, with this class on the computer. */
+		/** The footer as `DialogActions` on both layouts; on the computer this is its top margin. */
 		actions?: string;
 		/** `DialogActions`' problem bar, with `actions`. */
 		problems?: { count: number; onnext: () => void };
@@ -57,7 +60,10 @@
 </script>
 
 {#snippet sheet()}
-	<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-5 {bodyClass}">
+	<div
+		data-sheet-body
+		class="min-h-0 flex-1 overflow-y-auto px-5 [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible {bodyClass}"
+	>
 		{@render body?.()}
 	</div>
 	{#if footer && actions !== undefined}
@@ -65,14 +71,21 @@
 			{@render footer()}
 		</DialogActions>
 	{:else if footer}
-		<div class="border-t border-border pb-5 {footerClass}">{@render footer()}</div>
+		<div class="flex-wrap border-t border-border pb-5 {footerClass}">
+			{@render footer()}
+		</div>
 	{/if}
 {/snippet}
 
 {#snippet dialog()}
 	{@render body?.()}
 	{#if footer}
-		<DialogActions class={actions ?? 'mt-6 border-t border-border pt-4'} {problems}>
+		<!-- The offset and margin reach over the scroller's bottom padding. -->
+		<DialogActions
+			class="sticky -bottom-(--dialog-pad) -mb-(--dialog-pad) border-t border-border bg-surface pt-4 pb-(--dialog-pad) [@media(max-height:32rem)]:static [@media(max-height:32rem)]:mb-0 {actions ??
+				'mt-6'}"
+			{problems}
+		>
 			{@render footer()}
 		</DialogActions>
 	{/if}
@@ -90,7 +103,10 @@
 
 {#if narrow.current}
 	<BottomSheet bind:open {onOpenAutoFocus} {onCloseAutoFocus} {fill}>
-		{@render laidOut(sheet, 'flex min-h-0 flex-1 flex-col')}
+		{@render laidOut(
+			sheet,
+			'flex min-h-0 flex-1 flex-col [@media(max-height:32rem)]:overflow-y-auto'
+		)}
 	</BottomSheet>
 {:else}
 	<BaseDialog bind:open {onOpenAutoFocus} {onCloseAutoFocus} {top} {wide}>

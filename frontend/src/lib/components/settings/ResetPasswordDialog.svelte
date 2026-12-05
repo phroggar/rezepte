@@ -100,4 +100,4 @@
 	<Button type="submit" busy={saving}>{m.users_reset_submit()}</Button>
 {/snippet}
 
-<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4" {body} {footer} />

@@ -71,7 +71,7 @@
 			disabled={busy}
 			label={m.lists_invite_decline_named({ title })}
 			onclick={() => answer(false)}
-			class="max-md:h-11 max-md:flex-1"
+			class="max-md:flex-1"
 		>
 			{m.lists_invite_decline()}
 		</Button>
@@ -80,7 +80,7 @@
 			{busy}
 			label={m.lists_invite_accept_named({ title })}
 			onclick={() => answer(true)}
-			class="max-md:h-11 max-md:flex-1"
+			class="max-md:flex-1"
 		>
 			<Check class="size-4" aria-hidden="true" />
 			{m.lists_invite_accept()}

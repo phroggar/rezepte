@@ -99,21 +99,26 @@
 		<!-- A group heading starts its column without a top margin, so the hint keeps the gap. -->
 		<p
 			class="text-caption font-medium text-text-muted {groups[0]?.name ? 'mb-5' : 'mb-3'}"
-			in:fade={{ duration: 150 }}
+			in:fade={{ duration: grow }}
 		>
-			{m.servings_scaled_hint({
-				servings: formatServings(servings),
-				factor: formatFactor(baseServings, servings)
-			})}
+			{@render scaledHint(formatFactor(baseServings, servings))}
 		</p>
 	{/if}
+	<!-- The factor is the hint's one figure: orange and semibold, as an amount. -->
+	{#snippet scaledHint(factor: string)}
+		{@const hint = m.servings_scaled_hint({ servings: formatServings(servings), factor })}
+		{@const at = hint.lastIndexOf(`×${factor}`)}
+		{#if at < 0}{hint}{:else}{hint.slice(0, at)}<span class="font-semibold text-primary"
+				>×{factor}</span
+			>{hint.slice(at + factor.length + 1)}{/if}
+	{/snippet}
 	{#snippet column(parts: ColumnPart[], right: boolean)}
 		{#each parts as part (part.group)}
 			{@const group = groups[part.group]}
 			{@const groupIndex = part.group}
 			{#if part.heading}
 				<h3
-					class="col-span-full mt-5 mb-2 font-display text-card-sm font-medium text-primary italic {right
+					class="col-span-full mt-5 mb-2 font-display text-body-lg font-medium text-primary italic {right
 						? 'min-[600px]:max-[840px]:first:mt-0'
 						: 'first:mt-0'}"
 				>
@@ -133,19 +138,20 @@
 						 The number gets the shared column; the unit leads the name, so a
 					     long unit wraps with the text instead of widening every row. -->
 					<li
-						class="col-span-full grid min-h-11 grid-cols-subgrid content-center items-baseline border-dashed border-border py-2 md:min-h-10 {rowRule(
+						class="group/tick col-span-full grid min-h-11 grid-cols-subgrid content-center items-baseline border-dashed border-border py-2 md:min-h-10 {rowRule(
 							part,
 							ingredientIndex
 						)}"
 					>
 						<!-- On the first line, beside the amount, however far the name wraps.
-						     The `::after` takes the tap to 44px; the border is outside it. -->
+						     The `::after` takes the tap to 44px; the border is outside it.
+						     A pointer over the row (hover-capable only) rings it in primary. -->
 						<Checkbox.Root
 							id="{uid}-tick-{groupIndex}-{ingredientIndex}"
 							checked={rowChecked}
 							onCheckedChange={() => toggle(key)}
 							aria-label={ingredient.name}
-							class="relative mt-[calc((1lh_-_20px)/2)] flex size-5 items-center justify-center self-start rounded-full border-[1.5px] border-handle text-body transition after:absolute after:-inset-3.5 after:content-[''] data-[state=checked]:border-primary data-[state=checked]:bg-primary"
+							class="relative mt-[calc((1lh_-_20px)/2)] flex size-5 items-center justify-center self-start rounded-full border-[1.5px] border-handle text-body transition after:absolute after:-inset-3.5 after:content-[''] data-[state=checked]:border-primary data-[state=checked]:bg-primary group-hover/tick:data-[state=unchecked]:border-primary group-hover/tick:data-[state=unchecked]:bg-primary/10"
 						>
 							{#snippet children({ checked: isRowChecked })}
 								{#if isRowChecked}

@@ -61,7 +61,7 @@
 	]);
 	// Cut out of whatever ground the segment has, so it never touches the strokes.
 	const badge = (current: boolean) =>
-		`absolute -top-px -right-0.5 size-1.5 rounded-full bg-primary ring-[1.5px] ${current ? 'ring-accent' : 'ring-surface'}`;
+		`absolute -top-0.5 -right-1 size-2 rounded-full bg-primary ring-2 ${current ? 'ring-accent' : 'ring-surface'}`;
 	// The ticket folds only as far as it must to fit beside the centered
 	// segments: first the import stub drops its label, then "new" does.
 	// Measured rather than set at a width, so it holds for every language and
@@ -116,16 +116,17 @@
 		<BrandTab label={m.app_name()} href={resolve('/')} wordmarkClass="max-lg:hidden" />
 		{#if breadcrumb}
 			<!-- Beside the segments it only fits from lg. -->
-			<span class="truncate text-body-sm text-text-muted {showNav ? 'max-lg:hidden' : ''}">
+			<span class="min-w-0 truncate text-body-sm text-text-muted {showNav ? 'max-lg:hidden' : ''}">
 				{#if shell.parent}
 					<!-- Narrower than xl the parent alone, as a way back: the page's
 					     heading names the rest, and a cut name would only repeat it. -->
 					<a
 						href={shell.parent.href}
 						data-sveltekit-preload-data="tap"
-						class="inline-flex items-center gap-0.5 rounded-sm underline-offset-2 hover:text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-						><ChevronLeft class="size-4 shrink-0 xl:hidden" aria-hidden="true" />{shell.parent
-							.label}</a
+						class="inline-flex max-w-full items-center gap-0.5 rounded-sm align-bottom underline-offset-2 hover:text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+						><ChevronLeft class="size-4 shrink-0 xl:hidden" aria-hidden="true" /><span
+							class="truncate">{shell.parent.label}</span
+						></a
 					><span class="max-xl:hidden"><span class="px-1">·</span>{breadcrumb}</span>
 				{:else}{breadcrumb}{/if}
 			</span>

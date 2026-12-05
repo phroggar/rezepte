@@ -449,20 +449,15 @@
 
 				{#if done.length > 0}
 					<section class="mt-5">
-						<div class="flex flex-wrap items-center justify-between gap-x-2">
-							<h2 class="font-display text-body-lg font-medium text-text-muted italic">
+						<!-- The heading's text wraps, never the action alone. Not red:
+						     Undo brings the items back ([Deleting]). -->
+						<div class="flex items-baseline justify-between gap-x-3">
+							<h2 class="min-w-0 font-display text-body-lg font-medium text-text-muted italic">
 								{m.list_done_heading({ count: done.length })}
 							</h2>
-							<!-- A 44px target grown upward: the first done row's target starts right below.
-								     Its padding is given back on the right, so its text ends where the
-								     counts above end; with 200% text it wraps to its own line, at the end. -->
-							<button
-								type="button"
-								onclick={clearDone}
-								class="relative -mr-1 ml-auto h-8 rounded-pill px-1 text-body-sm font-semibold whitespace-nowrap text-primary transition after:absolute after:inset-x-0 after:-top-[13px] after:bottom-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-							>
+							<Button variant="text" onclick={clearDone}>
 								{m.list_clear_checked()}
-							</button>
+							</Button>
 						</div>
 						<ul>
 							{#each done as row (row.key)}

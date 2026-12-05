@@ -23,7 +23,11 @@
 	</div>
 	<h2 class="font-display text-empty-title font-medium">{title}</h2>
 	<p class="max-w-sm text-body text-text-muted">{text}</p>
-	<div class="mt-2 flex flex-wrap items-center justify-center gap-3">
+	<!-- On a phone the ways out fill the text's measure: side by side when
+	     they fit, else one per line, never one stranded beside nothing. -->
+	<div
+		class="mt-2 flex w-full max-w-sm flex-wrap items-center justify-center gap-3 *:grow md:w-auto md:max-w-none md:*:grow-0"
+	>
 		{@render children()}
 	</div>
 </div>

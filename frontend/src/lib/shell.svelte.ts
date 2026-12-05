@@ -127,7 +127,7 @@ export type NavPlace = 'recipes' | 'lists' | 'you';
  * ("one bar per phone screen"), and the bare routes - login, cook mode, a
  * public share - render no shell at all. `shell.test.ts` fails when a route
  * is missing here, so a new one has to decide. See
- * `docs/memory/content/architecture/design-system.mdx`.
+ * `docs/memory/content/architecture/design-app-shell.mdx`.
  */
 export const NAV_PLACES: Record<string, NavPlace | null> = {
 	'/': 'recipes',

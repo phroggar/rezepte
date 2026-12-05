@@ -93,7 +93,9 @@
 					     padding, so a scrollbar runs on the straight part of the edge
 					     (as SearchBar's list): 12px down the 24px corner curves 3px
 					     in, which the 6px side clears. The padding is split between
-					     the two, 20px (28px from md) in all. -->
+					     the two, 20px (28px from md) in all. The scroller's own
+					     vertical padding is `--dialog-pad`, which a footer pinned to
+					     its foot reaches over (`ResponsiveDialog`). -->
 					<div
 						{...props}
 						class="fixed left-1/2 z-50 flex w-[calc(100%-2rem)] {top
@@ -109,8 +111,8 @@
 					>
 						<div
 							class="min-h-0 overflow-y-auto overscroll-contain wrap-break-word [&_h2]:hyphens-auto {bleed
-								? 'p-7'
-								: 'px-3.5 py-2 md:px-[22px] md:py-4'}"
+								? 'p-7 [--dialog-pad:--spacing(7)]'
+								: 'px-3.5 py-(--dialog-pad) [--dialog-pad:--spacing(2)] md:px-[22px] md:[--dialog-pad:--spacing(4)]'}"
 						>
 							{@render children()}
 						</div>

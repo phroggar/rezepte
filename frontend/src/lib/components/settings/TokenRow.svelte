@@ -2,6 +2,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { slide } from 'svelte/transition';
 	import type { ApiToken } from '#lib/api/tokens.js';
+	import Button from '#lib/components/ui/Button.svelte';
 	import LifetimeBar from '#lib/components/ui/LifetimeBar.svelte';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import Stamp from '#lib/components/ui/Stamp.svelte';
@@ -68,8 +69,8 @@
 		class="absolute top-6 left-2.5 size-3 rounded-full bg-background inset-shadow-hole md:left-3.5"
 	></span>
 
-	<!-- On a phone "Revoke" moves below the plaques, so the name keeps the
-		 tag's full width instead of breaking inside its words. -->
+	<!-- On a phone "Revoke" moves below the plaques and fills that line, so the
+		 name keeps the tag's full width instead of breaking inside its words. -->
 	<div class="col-span-2 min-w-0 md:col-span-1 {expired ? 'opacity-60' : ''}">
 		<h3 class="font-display text-card leading-snug font-medium hyphens-auto">{token.name}</h3>
 		<p class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -89,14 +90,15 @@
 			{/if}
 		</p>
 	</div>
-	<button
-		type="button"
-		aria-label={m.tokens_revoke_aria({ name: token.name })}
+	<Button
+		variant="destructive-quiet"
+		size="sm"
+		label={m.tokens_revoke_aria({ name: token.name })}
 		onclick={() => onrevoke(token)}
-		class="order-last col-span-2 mt-2 -mr-2 -mb-2 inline-flex h-11 shrink-0 items-center justify-self-end rounded-pill px-3 text-caption font-semibold whitespace-nowrap text-text-muted transition hover:bg-destructive-soft hover:text-destructive focus-visible:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:order-none md:col-span-1 md:col-start-2 md:row-start-1 md:-mt-1 md:mb-0 md:h-8"
+		class="order-last col-span-2 mt-3 shrink-0 justify-self-stretch whitespace-nowrap md:order-none md:col-span-1 md:col-start-2 md:row-start-1 md:-mt-1 md:justify-self-end"
 	>
 		{m.tokens_revoke()}
-	</button>
+	</Button>
 
 	<div class="relative col-span-2 mt-3">
 		<LifetimeBar item={token} faded={expired} />

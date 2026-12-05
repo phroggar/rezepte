@@ -120,7 +120,7 @@
 					oninput={(event) => picker.narrow(event.currentTarget.value)}
 					onkeydown={manualKeys}
 					onblur={manualBlur}
-					class="h-8 w-full rounded-md border border-border bg-surface px-2 text-body-sm outline-none focus:border-primary"
+					class="h-11 w-full rounded-md border border-border bg-surface px-2 text-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				/>
 			</div>
 		{/if}

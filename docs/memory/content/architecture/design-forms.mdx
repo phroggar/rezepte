@@ -1,0 +1,74 @@
+---
+title: Design system - forms
+description: Fields, limits and counts, problem bubbles and the problem bar, when a problem shows, jumping to a field, required marks and tag inputs
+---
+
+This page owns how a field looks and speaks: `Input`, `Textarea`, `LimitEdge`, `FieldBubble`, `ProblemBar` and `FormValidation`. Adding a field step by step is [Add a validated field](/howtos/add-a-validated-field); a field's rule itself lives in `frontend/src/lib/validation/fields.ts`.
+
+<Callout type="warn" title="Traps">
+
+- A field never takes native `maxlength` or `required`: text is not cut and the browser's own bubble would preempt the form's ([Fields](#fields)).
+- A ProseMirror field scrolls its caret into view on focus, which cuts a smooth scroll short ([Jumping to a field](#jumping-to-a-field)).
+- `ProblemBar`'s `role="status"` line must be in the page before its text changes, so it is mounted for the form's whole life ([Problems](#problems)).
+- A disabled field drops the focus of whoever just filled it, so a tag field at its limit is `readonly` with `aria-disabled` ([Tag and unit inputs](#tag-and-unit-inputs)).
+- A bubble that ends short of its field next to one that does not reads as a mistake ([Problems](#problems)).
+
+</Callout>
+
+## Fields
+
+**A field's limit is its schema `rule`, never a number typed in the component.** `Input` and `Textarea` take `rule` from `rules.*` and never native `maxlength`: text is not cut, its excess is marked and the save refused. A `maxLength` draws `LimitEdge` on the box marked `data-limit-box`, and a value over it shows its bubble at once, whatever the form passes.
+
+**`problem` is what the form shows now** (`FormValidation.problem`; `shownProblem` in `frontend/src/lib/validation/check.ts` puts it before the value's own length problem). An app message with no how passes `how: ''`. It sets `aria-invalid`, the `field-invalid` utility's `destructive` border and halo, and `aria-describedby` to the bubble (`<id>-error`).
+
+**`required` puts a `RequiredMark` beside the `<label>`**, so the label stays the field's name for `getByLabel`, password managers and autofill, and sets `aria-required`, never native `required`. The mark turns to a check once satisfied, which is "not blank" unless the field passes `satisfied` (`servingsValid`, `hasNamedIngredient` in `#lib/recipe/form`), so a check never stands on a value the save would reject. Only forms that mix required and optional fields mark anything.
+
+**`floating` is the sign-in pages' field, inside `AuthScene` only.** `:-webkit-autofill` has a rule of its own, since one unknown pseudo-class drops a whole selector list. Every move waits for `data-ready` ([Sign-in scene](/architecture/design-brand#sign-in-scene)). `prefix` is measured, not a fixed inset, because its length is the reader's language's.
+
+**`Textarea` scrolls inside an inset**, so the thin `handle` thumb never meets a rounded corner, the line or the count, and its text fades at the top and bottom only while more is out of sight (`scroll-fades`, `scrollFades` in `#lib/ui/scroll-fades.svelte.ts`).
+
+**Every multi-line counted field marks its excess; a single-line one does not**, its how says to shorten the text. A text area marks it with `ExcessTwin`, a twin behind the transparent text with the same box, font and wrapping (`Textarea`, `DiaryField`, `PasteForm`); the step editor uses a ProseMirror decoration. Both start at `excessStart` (`#lib/validation/check.ts`), wear `limit-excess`, and pass `marked` to the bubble.
+
+**A value someone cannot change sits in a `bg-background` block sized to its content**, never to the column, so it is not mistaken for a field.
+
+## Limits and counts
+
+**`LimitEdge` is the fill line in a field's bottom edge and the remaining count at its tip, and it takes no room from the text.** It counts code points of the text as the form sends it (`ruleLength`): trimmed like the server's runes, or as typed for a rule with `trim: false` (the password), so count and check agree. The line is muted, `primary` from 90%, `destructive` over the limit; limits of 100 or more show it from the first character, shorter ones from two thirds.
+
+**`quiet` fields show nothing without the focus.** The ingredient rows' name, unit and note carry no stubs; the focused box shows its line and its count only over the limit, and over the limit line, count and bubble show focused or not. Every other field shows its line unfocused. The count is `aria-hidden`; a `role="status"` region says the room left once at 90% and once over, never per keystroke.
+
+**The count's right edge is always the line's tip.** A box with a control at its bottom right (the diary composer's Send, `UnitInput`'s chevron) sets `--limit-tip-inset` so the track ends short of it. A box on a ground of its own sets `--limit-ring`, which `BottomSheet`, menus and popovers set once for everything inside them. A box whose border is its own sets `--limit-border`, and one rounder than `radius-md` sets `--limit-radius`, or the line pokes past the box; `LimitEdge.svelte`'s header lists all four. The idle line hides while the box holds an `aria-invalid` control, so a format or server problem never shows a gray stub.
+
+**A counted box keeps the room its count hangs into from the first render**, never only once the count shows, so nothing below moves while someone types. A base-layer rule in `app.css` gives every `data-limit-box` holding a count a bottom margin; a box whose room comes from around it overrides the margin with a utility. A bubble under a counted field stands clear of the count, and a suggestion list inside the box (`UnitInput`) opens below it.
+
+## Problems
+
+**`FieldBubble` is the one look of a field's problem**: a card under the field with an arrow, the why in bold, the how muted (`describe` in `#lib/validation/messages`), and a `primary` fix button when the problem carries a `fix`. An `info` problem (a list is full) takes the plan stripe and icon. A length's how points at "the marked part" only where the field marks its excess.
+
+**The name lead ("Unit: …") shows exactly when the bubble does not sit directly under its own labeled field alone.** A field in a row of several passes `bubble={false}`; the row renders its `FieldBubble` with the `<id>-error` id the field's `aria-describedby` names, its arrow at that field's column and `name` set. `arrow="none"` is for a bubble that points at no one field.
+
+**A bubble is always as wide as its wrapper**, so it ends under the right edge of what it belongs to. Under one field it is the field's width; under a row it spans from the first field's left edge to the last one's right. Only its text stops at a reading measure (`max-w-prose`), never the card. An ingredient group's bubble stands inside its card, never narrower than 16rem. A bubble's text never breaks inside a word.
+
+**A bubble between fields has as much room below as above**, the arrow not counted, within 2px at every width; the row that holds it pads its foot for that (`IngredientRow`'s `bubbled`), and stacked bubbles keep the same gap. A step's bubbles keep a fixed gap to the links line ([Add a validated field](/howtos/add-a-validated-field#the-field-gallery) shows every case).
+
+**`ProblemBar` says "3 things to fix · Next" after a save attempt found problems** and stays until the count reaches zero; the form focuses the next field in `onnext`. It is mounted for the form's whole life with `count` 0 before a save attempt, since its `role="status"` line must exist before its text changes. A container that spaces children with `space-y` gives that line a margin, so the editor's form is a flex column with a gap. Neither the count nor the button ever breaks, and the `validation_*` copy joins a number to its unit with a no-break space.
+
+## When a problem shows
+
+**`FormValidation` (`frontend/src/lib/validation/form-state.svelte.ts`) decides when.** A value over its length limit shows at once; a format, range, pattern or app problem once the field is left with it; a missing or blank value only after a save attempt. From then on the field follows every keystroke, so its bubble leaves exactly when the value passes. A server refusal joins through `v.server(...)` and stays until its field changes.
+
+**In the recipe editor the fields come and go with the rows**, so `RecipeForm` hands the state a live view over `fieldsOf(form)` and checks the whole form with `validate`. Its fields name their keys with `data-error-key`, and one `oninput` and one `onfocusout` on the form report edits and leaves.
+
+## Jumping to a field
+
+**Every jump to a field's anchor, from the bar or a save, goes through `reveal`** (`frontend/src/lib/validation/reveal.ts`, used by `revealAnchor` and `focusNext`). The field with its count and bubble is centered in the band no bar covers, or, taller than that band, its bottom stands just above the bar. Once the scroll rests (`scrollend`, a quiet moment in Safari) it is measured again and corrected once. A field in a dialog or sheet scrolls only inside it, since a `position: fixed` ancestor ends the search for a scroller.
+
+**A ProseMirror field scrolls its caret into view when it takes the focus**, and that instant scroll cuts a smooth one short; a step returns `handleScrollToSelection` true while it carries `data-revealing`.
+
+## Tag and unit inputs
+
+**`UnitInput` and `TagInput` are the app's own comboboxes** in `editor/`, their lists looking like `Select`'s. Enter or a comma takes the highlighted row (`preferred` from `tagSuggestions`: the first match, creating only when nothing matches).
+
+**A tag goes on only by a choice** (`tagToCommit`): Tab, a tap elsewhere, closing the keyboard and Save commit nothing and leave the text in the field. Only a real pointer move moves the highlight, and the listbox is `tabindex="-1"`, since Chromium makes a scrolling box a Tab stop and Tab into it drops focus to `<body>`.
+
+**At the tag limit the field stays, `readonly` with `aria-disabled`, never `disabled`**, since a disabled field drops the focus of whoever just added the last tag. A typed tag over its length is not taken and its suggestion list stays closed, which would cover the bubble saying why. The editor's add buttons for groups and rows are `disabled` at their limits instead, each with an info `FieldBubble` saying why.

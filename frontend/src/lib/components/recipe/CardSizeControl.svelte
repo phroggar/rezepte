@@ -47,6 +47,8 @@
 	(instant under reduced motion). The track has the shape
 	of "Filters" beside it, and each option the corner concentric with the
 	track's: its radius less the border and the padding.
+	The phone's small one is 44px to hit in height through an `::after`,
+	and reaches 8px past its outer edges; the squares share their inner one.
 	Only keyboard focus opens the tooltip: a tap focuses the button after the
 	finger has lifted, so every switch on a phone opened it, and it stayed.
 -->
@@ -84,7 +86,7 @@
 							onclick={() => onchange(option.value)}
 							onkeydown={(event) => handleKey(event, i)}
 							class="relative inline-flex items-center justify-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {small
-								? 'size-7 rounded-sm'
+								? 'size-7 rounded-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 first-of-type:after:-left-2 last-of-type:after:-right-2'
 								: 'size-9 rounded-segment'} {checked
 								? 'text-accent-foreground'
 								: 'hover-tint text-text-muted'}"

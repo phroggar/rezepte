@@ -47,13 +47,13 @@
 	}
 
 	const option =
-		'flex min-h-13 w-full flex-col items-start justify-center rounded-lg border border-border bg-surface-elevated px-3.5 py-1.5 text-left transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:border-primary disabled:bg-accent disabled:text-accent-foreground';
+		'flex min-h-13 w-full flex-col items-start justify-center rounded-lg border border-border bg-surface-elevated px-3.5 py-1.5 text-left transition hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:border-border disabled:bg-accent disabled:text-accent-foreground';
 </script>
 
 {#snippet body()}
 	<Dialog.Title class="font-display text-heading font-medium">{m.plan_move_title()}</Dialog.Title>
 	{#if entry}
-		<Dialog.Description class="mt-1 text-body-sm [hyphens:none] text-text-muted"
+		<Dialog.Description class="mt-2 text-body [hyphens:none] text-text-muted"
 			>{entry.title}</Dialog.Description
 		>
 	{/if}

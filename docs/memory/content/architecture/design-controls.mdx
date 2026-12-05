@@ -1,0 +1,97 @@
+---
+title: Design system - controls
+description: Which Button variant fits which role, hover and focus, 44px targets, rows of buttons, text actions, menus and icons
+---
+
+This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`, menus and icons; [Choices](/architecture/design-choices) owns the controls that pick a value. The role-to-variant table is on the [hub](/architecture/design-system#controls-at-a-glance); this page holds the reasons and the exceptions. Values live in `frontend/src/lib/components/ui/Button.svelte`.
+
+<Callout type="warn" title="Traps">
+
+- There is no tailwind-merge, so a caller's unprefixed `h-*` or `px-*` loses to the size's own classes ([Targets](#targets)).
+- `outline-none` switches off a later `focus-visible:outline-2` unless `focus-visible:outline-solid` joins it ([Hover and focus](#hover-and-focus)).
+- A hit-area inset counts from the padding box, so a border takes from it; measure hits, never add up classes ([Targets](#targets)).
+- iOS Safari applies `:active` only where a touch listener sits on the element or an ancestor ([Hover and focus](#hover-and-focus)).
+
+</Callout>
+
+## Buttons
+
+**Every labeled action is a `Button` and every icon-only action an `IconButton`; the variant names the role.** `Button` renders an `<a>` when it has an `href`, which also takes a `webcal:` or `https:` address; an `https:` address never sends the page as referrer, and `external` opens a new tab. Sizes are `sm`, `md` and `lg`.
+
+| Variant | Role |
+| --- | --- |
+| `primary` | the one main action of a screen, dialog or form; every Done that closes a panel or sheet |
+| `secondary` | a second action of its own (Edit, Retry, Share); Copy beside a code box or link field |
+| `accent` | a pale call beside a primary |
+| `cancel` | Cancel, Back or Decline beside a primary ([Canceling](/architecture/design-save-cancel-delete#canceling)) |
+| `quiet` | the one control at a settings row's end |
+| `destructive` | a confirm's final yes of a delete ([Deleting](/architecture/design-save-cancel-delete#deleting)) |
+| `destructive-quiet` | a labeled button that starts a delete, revoke, turn-off or disconnect |
+| `success` | a finished action; the state of `SaveButton` once saved |
+| `text` | the orange action of a heading or a line ([Text actions](#text-actions)) |
+
+**`Button` has no `ghost` variant.** A gray or underlined text action reads as a link and hides the way out, so what can be tapped has one look. A raw `<button>` is for what is not a labeled action: a card, a tile, a chip, a row or a segment. A hand-made filled pill or orange text action is a deviation and says why in a comment; cook mode's Next, an ink pill so that only Finish is orange, is the named exception.
+
+**The `design/raw-button-look` lint reads literal class attributes only**, so a class string built in script passes unseen. A primary icon circle is `AddItemCard`'s add or the bottom nav's "+", which alone carries `shadow-cta` and a ring.
+
+**`busy` marks a request still out with `aria-busy`, never `disabled`**, which would dim the one thing that is working; the caller ignores a second press. Create, add, send, sign in and `ConfirmDialog` use it, since they are not a Save.
+
+**A green button is `success`, only for a finished action or a Save**, never `accent`, because amber reads as a warning; banners and small marks may be green too ([Colors](/architecture/design-tokens#color-roles)).
+
+### Pale fills carry a ring
+
+**Every pale-fill button carries a faint inset ring in its own tint.** `cancel` and `quiet` take a `handle` ring, `accent` and the editor's `AddButton` a faint `accent-foreground` one, `destructive-quiet` a faint `destructive` one. A resting pill keeps its ring and mutes only its label. Unringed, a pale pill reads as a stray patch of the ground beside the outlined Cancel.
+
+**The ring is an inset ring, never a border**: a border makes a Cancel 2px wider and wraps the neighbor beside it. A hand-made pale control copies the ring. Notices, chips and badges are not buttons and stay unringed.
+
+### Hover and focus
+
+**A control's hover is the `hover-tint` utility, never `hover:brightness-*`.** It veils the control in its own `currentColor`, so a light button darkens and a dark one lightens in both themes with no color per variant, and it leaves a `disabled` or `aria-disabled` control bare. `hover:bg-*` and `hover:text-*` belong only to controls with no fill of their own, such as the text action's underline.
+
+**Hover exists only where hover is real.** Tailwind's `hover:` sits under `@media (hover: hover)`, and the hand-written `hover-tint` and `card-hover` do the same, so a tap never leaves a hover stuck. A control revealed on hover stays visible on touch; a pointer-only hint is `pointer-fine:`.
+
+**A tooltip only repeats a name the control already has**, and its provider sets `ignoreNonKeyboardFocus`, or a tap focuses the trigger and opens it (`CardSizeControl`). An explanation is a `Popover` on a wide screen and a `BottomSheet` on a phone, or a [`Details`](/architecture/design-choices).
+
+**Focus-visible is a `primary` outline everywhere, text fields included, and only that: the border keeps its color**; only `Input`'s `floating` field keeps its own ring. `outline-none` and `outline-hidden` set `--tw-outline-style: none`, so a `focus-visible:outline-2` beside them draws nothing until `focus-visible:outline-solid` joins it. `toBeFocused` passes either way, so assert the computed `outline-style` (`e2e/meal-plan.test.ts`, the plan stamp jump). A ring on `::after` or a child is not affected, since the variable does not inherit. A ring drawn on a wrapper uses `has-[input:focus-visible]`, never `focus-within`, which also lights it for the buttons inside (`SearchBar`, `PasteForm`, `InvitePicker`). The underline name fields of a new list or plan and `IngredientRow` show focus as a `primary` border instead.
+
+**A plan day's focus sits outside today's outline**: today's ring in `DayColumn` and `DayRow` is `-outline-offset-2`, so both add `focus-visible:outline-offset-2` for a focused day.
+
+**A press effect that is the touch path carries an empty `ontouchstart`**, because iOS Safari applies `:active` only then (`ActionTicket`, the bottom nav's "+"). `app.css` restores `cursor: pointer` on `button:not(:disabled)` and `[role="button"]` in `@layer base`, so a `cursor-*` class still wins.
+
+## Targets
+
+**Every button is 44px tall on a phone, and `Button` alone makes it so.** `sm` and `md` are 44px below `md`; `lg` is the full-width call-to-action height; the `text` variant reaches 44px through its own `::after`, so its line never moves. A caller never sets a button's height or padding, since a wrapper that does drifts and an unprefixed `h-*` loses anyway. An exception says why in a comment: a button as tall as the field it ends, a label that wraps (`FieldBubble`), `pointer-coarse:h-11` under any finger.
+
+**`IconButton` (with `iconCircle`), `MenuItem` and `Select`'s rows carry 44px themselves.** A smaller control (`TagChip`, the card-size squares, a row's x) keeps its look and reaches 44px through a centered `::after` or an absolute span with `-inset-*`; a row's x is borderless with `hover-tint`, and its visible size follows its row. That inset counts from the padding box, so check it with `elementFromPoint` around the center.
+
+**A hit area that overhangs inside running text grows only vertically** (`after:-inset-y-*`), because a sideways overhang widens the line past its column on a narrow phone (`StepText.svelte`, [Cook timers](/features/cook-timers)).
+
+## Rows of buttons
+
+**A button never breaks into two lines.** It carries `whitespace-nowrap`; when its row is too narrow it takes its own full-width line (`w-full md:w-auto`).
+
+**A row never strands one button on a line of its own.** Where a row's buttons do not fit side by side on a phone, every button in it fills its line, as a stack (`DialogActions`). A lone action at the foot of a form, dialog or section fills its line too. A button beside a field or heading stays content-sized and fills the line once it wraps. Desktop keeps content-sized buttons. Compare the tops of a row's buttons at 320, 360, 390 and 430px.
+
+**A card's actions sit at its end**: buttons in a card, a note or a dialog follow `DialogActions`, content-sized at the end from `md`, the full line below it.
+
+## Text actions
+
+**An action that belongs to a heading or a line of text is `variant="text"`**, sized to its line (`sm` a caption, `md` small body text, `lg` body text) with an optional leading icon. An action that stands on its own (a settings row's end, a dialog's foot, a form, an empty state, an error's Retry) is a pill.
+
+**A text action never wraps onto a line alone.** Beside a heading, the heading's text wraps and the action keeps its place; a pair in running text wraps as one.
+
+**Small orange text stands on `surface`, never on `background`.** Light `primary` misses 4.5:1 on the page ground at caption and small-body size; on a phone sheet's `background` a label takes `text`, or the action moves onto a card.
+
+**Copy has two looks.** Beside a label or heading it is a text action with `CopyIcon`; beside a code box or link field (a token, a setup link, the calendar feed) it is a `secondary` pill. A link inside a sentence is a plain `<a>` in `primary`, underlined, the one text link that is not a `Button`; an outbound link with an arrow underlines on hover.
+
+## Menus
+
+**Every menu is `MenuContent`, `MenuItem` and `MenuSeparator`** inside the caller's `DropdownMenu.Root`. The card is portaled on `z-50` and never locks page scroll; the caller adds its width. A row's `class` replaces the default height and gap rather than adding to them. A disabled row stays at half strength, readable.
+
+**The editor's step tools are one family apart from the menus**: `StepRefCard`, `IngredientPicker`, `StepPhotoPicker` and `TimeMarkPopover` are `rounded-md` with `shadow-card` and a border tinted by what they edit (orange link, teal time), so they read as the step's own cards; `IngredientPicker`'s active option is `bg-accent` on that card. Cook mode's font picker (`TypeSpecimen`) keeps its own popover look, and the lightbox's round buttons wear `lightbox` tokens, not `IconButton`'s.
+
+## Icons
+
+**Reuse the icon that already stands for the action**: `ellipsis` for a row's menu, `circle-alert` for an error, `chef-hat` for cooking mode. Icons are per-icon imports from `@lucide/svelte/icons/<name>`, so the imports are the list in use. An icon that moves is one of six components ([Icons that answer](/architecture/design-motion#icons-that-answer)).
+
+**`IconButton` is a circle named by `label`**, a link with `href`; a menu trigger that cannot be one takes its `iconCircle` class. Its default `bg-surface` steps aside when the caller passes a `bg-*` class, since no tailwind-merge would decide. The share button of a page's head is `ShareButton`, so the glyph sits alike on every page.

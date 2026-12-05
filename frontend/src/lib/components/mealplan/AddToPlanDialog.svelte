@@ -628,25 +628,16 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="cancel" class="px-3 md:px-5" onclick={() => (open = false)}
-		>{m.common_cancel()}</Button
-	>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<Button
 		type="submit"
 		busy={saving}
 		disabled={!planId || saving}
-		class="min-w-0 grow px-3 whitespace-nowrap md:grow-0 md:px-5"
+		class="min-w-0 max-md:h-auto! max-md:min-h-11 max-md:max-w-full max-md:py-2 max-md:text-center max-md:text-balance max-md:whitespace-normal!"
 	>
 		<CalendarPlus class="size-4 shrink-0" aria-hidden="true" />
 		{m.plan_add_from_recipe()}
 	</Button>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	{wide}
-	onsubmit={submit}
-	footerClass="flex gap-2 px-4 pt-3.5 min-[340px]:px-5"
-	{body}
-	{footer}
-/>
+<ResponsiveDialog bind:open {wide} onsubmit={submit} actions="mt-6" {body} {footer} />

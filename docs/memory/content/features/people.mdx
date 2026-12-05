@@ -20,7 +20,7 @@ Every account carries a display name, a palette color, an optional picture and a
 **`username` is the only identity; `display_name` and `color` are neither unique nor identities.** `user.Create` is the single writer of a user row and owns both defaults. They are the trimmed username, and the least-used palette color with ties in palette order (`leastUsed` in `service/internal/user/profile.go`). `CreateFromIdentity` runs it too ([OIDC](/features/oidc)).
 
 - `normalizeDisplayName` trims, falls back to the username, and refuses more than `MaxDisplayName` runes or a control character, so no client invents a fallback.
-- `ParseColor` accepts the palette exactly; the API declares it as an `enum`. [Design system](/architecture/design-system#user-colors) owns what a color resolves to.
+- `ParseColor` accepts the palette exactly; the API declares it as an `enum`. [Design system](/architecture/design-user-colors) owns what a color resolves to.
 - Self-service is `PATCH /api/v1/auth/me/profile` for every role. Writing someone else's profile is the owner's alone (`user.GuardProfileEdit`), checked in `update-user` before anything is written, so a body mixing a rename with a reset changes neither.
 - `users.show_plan_dates` travels as `showPlanDates` on `/auth/me` and the profile `PATCH`; nil keeps the stored value. [Plan dates on a recipe](/features/recipe-plan-dates#the-switch) owns what it hides and the `/settings?show=plan-dates` link to the switch.
 

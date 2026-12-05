@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import MailQuestionMark from '@lucide/svelte/icons/mail-question-mark';
 	import { Dialog, RadioGroup } from 'bits-ui';
 	import { ApiError } from '#lib/api/client.js';
@@ -130,13 +131,7 @@
 	</Button>
 {/snippet}
 
-<ResponsiveDialog
-	bind:open
-	onsubmit={submit}
-	actions="mt-6 border-t border-border pt-4"
-	{body}
-	{footer}
-/>
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-6" {body} {footer} />
 
 {#snippet option(value: 'mail' | 'self', label: string)}
 	<RadioGroup.Item
@@ -144,12 +139,7 @@
 		class="flex items-center gap-2 border-border bg-surface-elevated px-4 py-3 text-left text-body-sm font-semibold transition not-first:border-t data-[state=checked]:bg-accent"
 	>
 		{#snippet children({ checked })}
-			<span
-				aria-hidden="true"
-				class="size-4 shrink-0 rounded-full border {checked
-					? 'border-[5px] border-primary bg-surface'
-					: 'border-border bg-surface-elevated'}"
-			></span>
+			<RadioMark {checked} />
 			{label}
 		{/snippet}
 	</RadioGroup.Item>

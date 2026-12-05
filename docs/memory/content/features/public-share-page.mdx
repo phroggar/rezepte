@@ -22,7 +22,7 @@ A public link opens `/s/[token]` (`frontend/src/routes/s/[token]`): the recipe r
 
 **Images load through `publicImageUrl`.** `RecipeView`, `ImageGallery` and `Lightbox` take an optional `src` override that defaults to the session-authenticated `imageUrl`. The public page passes `publicImageUrl`, which points at `/public-images/{token}/…`.
 
-**A token that serves nothing renders the page's own "This link has expired" state, never SvelteKit's error page.** Every dead case reads the same, because the API's `404` is the same ([Design system](/architecture/design-system#wordmark-and-lockups) owns the pose). `e2e/public-shares-stateless.test.ts` holds it.
+**A token that serves nothing renders the page's own "This link has expired" state, never SvelteKit's error page.** Every dead case reads the same, because the API's `404` is the same ([Design system](/architecture/design-brand#wordmark-and-lockups) owns the pose). `e2e/public-shares-stateless.test.ts` holds it.
 
 **A stranger gets two theme states, light and dark, starting from the device's.** The button calls the app's `setTheme`, so an owner opening their own link keeps the theme chosen in the app.
 
@@ -42,7 +42,7 @@ A public link opens `/s/[token]` (`frontend/src/routes/s/[token]`): the recipe r
 
 ## Why it is this way
 
-**The sharer switch is the owner's consent to the name and to the face.** It is the one exception to "no photo where a stranger looks" ([Design system](/architecture/design-system#user-colors)). The credit switch did not fit, since it names the project, not a person, and is on by default.
+**The sharer switch is the owner's consent to the name and to the face.** It is the one exception to "no photo where a stranger looks" ([Design system](/architecture/design-user-colors)). The credit switch did not fit, since it names the project, not a person, and is on by default.
 
 **The page reuses the recipe page's components**, fed by the narrow `PublicRecipe`, so one place draws a recipe.
 

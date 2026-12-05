@@ -121,7 +121,7 @@
 					<!-- A long name wraps: cut, it would lose the "öffnen" that says what the item does. -->
 					<MenuItem
 						onSelect={() => goto(listEntryHref(list.id, entry.id))}
-						class="min-h-10 gap-2 py-2"
+						class="min-h-11 gap-2 py-2 md:min-h-10"
 					>
 						<ShoppingBasket class="size-4 shrink-0 text-success-foreground" aria-hidden="true" />
 						<span class="min-w-0 flex-1 break-words"

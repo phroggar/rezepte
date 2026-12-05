@@ -28,6 +28,7 @@
 	import Switch from '#lib/components/ui/Switch.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import ExcessTwin from '#lib/components/ui/ExcessTwin.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import LimitEdge from '#lib/components/ui/LimitEdge.svelte';
@@ -215,7 +216,7 @@
 			'scroll-fades relative mt-4 rounded-md border-2 border-dashed bg-surface-elevated pt-1 pr-1 pb-3 transition',
 			invalid
 				? 'border-destructive shadow-[0_0_0_3px_var(--color-destructive-soft)]'
-				: 'border-handle focus-within:border-primary'
+				: 'border-handle has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-primary'
 		]}
 	>
 		<div class="relative">
@@ -223,7 +224,7 @@
 				{value}
 				{rule}
 				{area}
-				class="pt-2 pr-2.5 pb-1.5 pl-3.5 text-body-sm wrap-break-word"
+				class="pt-2 pr-2.5 pb-1.5 pl-3.5 text-input wrap-break-word"
 			/>
 			<textarea
 				id={fieldId}
@@ -239,7 +240,7 @@
 				style:max-height={sheet && !value ? '30svh' : undefined}
 				class="{sheet && value
 					? 'field-sizing-content resize-none'
-					: 'resize-y'} relative block w-full [scrollbar-gutter:stable] bg-transparent pt-2 pr-2.5 pb-1.5 pl-3.5 text-body-sm outline-none disabled:opacity-60"
+					: 'resize-y'} relative block w-full [scrollbar-gutter:stable] bg-transparent pt-2 pr-2.5 pb-1.5 pl-3.5 text-input outline-none disabled:opacity-60"
 			></textarea>
 		</div>
 		{#if ai?.model}
@@ -257,9 +258,10 @@
 {/snippet}
 
 <!-- On a phone the sheet's handle closes it, so the submit stands alone and
-     spans the sheet. -->
+     spans the sheet. In a dialog the foot sits under a hairline, as every
+     form dialog's does. -->
 {#snippet buttons()}
-	<div class="flex justify-end gap-2 {sheet ? '' : 'mt-4'}">
+	<DialogActions class={sheet ? '' : 'mt-4 border-t border-border pt-3.5'}>
 		<Button variant="cancel" onclick={oncancel} class="max-md:hidden">{cancelLabel}</Button>
 		{#if submitLabel && ai?.model}
 			<!-- The AI's rainbow glow around the one submit, as on the capsule and
@@ -270,7 +272,7 @@
 					? 'ai-glow [--ai-halo-blur:10px] [--ai-halo-inset:0]'
 					: ''}"
 			>
-				<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
+				<Button type="submit" {busy} disabled={!canSubmit} class="max-md:w-full">
 					<span class="grid justify-items-center">
 						<span class="flex items-center gap-2 [grid-area:1/1] {ai.on ? '' : 'invisible'}">
 							<Sparkles class="size-4" aria-hidden="true" />{copyAi.submit}
@@ -280,11 +282,11 @@
 				</Button>
 			</span>
 		{:else if submitLabel}
-			<Button type="submit" {busy} disabled={!canSubmit} class="max-md:h-12 max-md:w-full">
+			<Button type="submit" {busy} disabled={!canSubmit} class="max-md:w-full">
 				{submitLabel}
 			</Button>
 		{/if}
-	</div>
+	</DialogActions>
 {/snippet}
 
 {#snippet row()}

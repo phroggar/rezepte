@@ -71,7 +71,8 @@
 	screen width: a phone showing one card per row shows the desktop card):
 	the star's and the tasty mark's size, with their edge too - the chips'
 	shadow on a photo, their hairline and shadow on a text card - so the
-	three read as one set. -->
+	three read as one set. The trigger's `::after` makes it 44px to hit on a
+	phone, as the star's does. -->
 {#snippet circles()}
 	{#each people as person, index (person.id)}
 		<PersonMark
@@ -116,7 +117,7 @@
 	{label}
 	{anchor}
 	lifted={!edited}
-	class="relative flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+	class="relative flex shrink-0 items-center rounded-full after:absolute after:-inset-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:after:hidden desk:after:-inset-2 roomy:after:-inset-1"
 	panelClass="w-[var(--bits-floating-anchor-width)] text-caption {edited
 		? 'bg-inverse p-3.5 text-inverse-foreground'
 		: ''}"

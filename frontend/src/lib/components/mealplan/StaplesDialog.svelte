@@ -1,6 +1,7 @@
 <script lang="ts">
 	import House from '@lucide/svelte/icons/house';
 	import Plus from '@lucide/svelte/icons/plus';
+	import AddButton from '#lib/components/editor/AddButton.svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import X from '@lucide/svelte/icons/x';
@@ -14,6 +15,7 @@
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import LimitEdge from '#lib/components/ui/LimitEdge.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import TypingFold from '#lib/components/ui/TypingFold.svelte';
 	import { narrow } from '#lib/ui/narrow.js';
 	import { phone } from '#lib/ui/phone.svelte.js';
@@ -75,6 +77,7 @@
 			req++;
 			view = { kind: 'ready', staples };
 			toast.success(m.plan_staples_removed({ name: staple.name }), {
+				duration: 7000,
 				action: { label: m.common_undo(), onClick: () => void restore(staple.name) }
 			});
 			// The keyboard stays where it was: in the search while it is open (a
@@ -280,14 +283,14 @@
 {#snippet body()}
 	<TypingFold shut={onPhone} field={input} bind:held>
 		<Dialog.Title class="font-display text-heading font-medium">{m.plan_staple()}</Dialog.Title>
-		<Dialog.Description class="mt-2 pb-5 text-body-sm text-text-muted">
+		<Dialog.Description class="mt-2 pb-5 text-body text-text-muted">
 			{m.plan_staples_text()}
 		</Dialog.Description>
 	</TypingFold>
 
 	<div aria-busy={view.kind === 'loading'}>
 		{#if view.kind === 'loading'}
-			<div class="h-14 animate-pulse rounded-2xl bg-surface-elevated"></div>
+			<Skeleton class="h-14 rounded-2xl" />
 		{:else if view.kind === 'failed'}
 			<button
 				type="button"
@@ -300,176 +303,179 @@
 				>
 			</button>
 		{:else}
-			<!-- One frame: the way to add one first, which unfolds into the search
-			     with its names hanging under it, then the staples. First, so the
-			     field stays near the top however long the list, and a phone's
-			     keyboard leaves its names in view. -->
-			<div class="rounded-2xl border border-border bg-surface-elevated px-1.5 py-1">
-				{#if !searching}
-					<button
-						bind:this={addButton}
-						type="button"
-						onclick={unfold}
-						class="flex min-h-11 w-full items-center gap-3 rounded-lg hover-tint pl-2.5 text-left text-body-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-					>
-						<Plus class="size-4 shrink-0" aria-hidden="true" />
-						{m.plan_staples_add()}
-					</button>
-				{:else}
-					<!-- Escape anywhere in here, the close button too, folds the search. -->
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div onkeydown={escape}>
-						<!-- The row is the field: its hairline foot is the line's track, on the
+			<!-- The way to add one first, which unfolds into the search with its
+			     names hanging under it, then the staples. First, so the field
+			     stays near the top however long the list, and a phone's keyboard
+			     leaves its names in view. The frame holds the search and the
+			     staples, so it is drawn only when it has something in it; the
+			     button alone has none. -->
+			{#if !searching}
+				<AddButton bind:ref={addButton} onclick={unfold} class="h-11 md:h-10">
+					{m.plan_staples_add()}
+				</AddButton>
+			{/if}
+			{#if searching || view.staples.length > 0}
+				<div
+					class="rounded-2xl border border-border bg-surface-elevated px-1.5 py-1 {searching
+						? ''
+						: 'mt-3'}"
+				>
+					{#if searching}
+						<!-- Escape anywhere in here, the close button too, folds the search. -->
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div onkeydown={escape}>
+							<!-- The row is the field: its hairline foot is the line's track, on the
 						     frame's ground. The count stops short of the close button at its end. -->
-						<div
-							data-limit-box
-							style:--limit-radius="0px"
-							style:--limit-border="1px"
-							style:--limit-ring="var(--color-surface-elevated)"
-							class="relative flex min-h-11 items-center gap-3 border-b border-border pl-2.5 [--limit-tip-inset:3rem] md:[--limit-tip-inset:2.75rem]"
-						>
-							<Search class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-							<input
-								id="staple-search"
-								bind:this={input}
-								bind:value={text}
-								onkeydown={keydown}
-								onfocus={() => (typing = true)}
-								onblur={() => (typing = false)}
-								type="text"
-								role="combobox"
-								aria-label={m.plan_staples_search()}
-								aria-expanded={options.length > 0}
-								aria-controls="staple-options"
-								aria-autocomplete="list"
-								aria-activedescendant={current ? optionId(current.key) : undefined}
-								placeholder={m.plan_staples_search_placeholder()}
-								autocomplete="off"
-								enterkeyhint="done"
-								aria-invalid={problem?.severity === 'error' ? 'true' : undefined}
-								aria-describedby={problem ? 'staple-search-error' : undefined}
-								class="h-11 min-w-0 flex-1 scroll-mt-4 bg-transparent text-input text-text outline-none placeholder:text-text-muted"
-							/>
-							<button
-								type="button"
-								aria-label={m.plan_staples_search_close()}
-								onpointerdown={keepField}
-								onclick={() => void fold()}
-								class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:size-10"
+							<div
+								data-limit-box
+								style:--limit-radius="0px"
+								style:--limit-border="1px"
+								style:--limit-ring="var(--color-surface-elevated)"
+								class="relative flex min-h-11 items-center gap-3 border-b border-border pl-2.5 [--limit-tip-inset:3rem] md:[--limit-tip-inset:2.75rem]"
 							>
-								<ChevronUp class="size-4" aria-hidden="true" />
-							</button>
-							<LimitEdge value={text} {rule} id="staple-search" />
-						</div>
-						{#if problem}
-							<div class="px-1 pt-2 pb-2">
-								<FieldBubble id="staple-search-error" {problem} />
+								<Search class="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+								<input
+									id="staple-search"
+									bind:this={input}
+									bind:value={text}
+									onkeydown={keydown}
+									onfocus={() => (typing = true)}
+									onblur={() => (typing = false)}
+									type="text"
+									role="combobox"
+									aria-label={m.plan_staples_search()}
+									aria-expanded={options.length > 0}
+									aria-controls="staple-options"
+									aria-autocomplete="list"
+									aria-activedescendant={current ? optionId(current.key) : undefined}
+									placeholder={m.plan_staples_search_placeholder()}
+									autocomplete="off"
+									enterkeyhint="done"
+									aria-invalid={problem?.severity === 'error' ? 'true' : undefined}
+									aria-describedby={problem ? 'staple-search-error' : undefined}
+									class="h-11 min-w-0 flex-1 scroll-mt-4 bg-transparent text-input text-text outline-none placeholder:text-text-muted"
+								/>
+								<button
+									type="button"
+									aria-label={m.plan_staples_search_close()}
+									onpointerdown={keepField}
+									onclick={() => void fold()}
+									class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:size-10"
+								>
+									<ChevronUp class="size-4" aria-hidden="true" />
+								</button>
+								<LimitEdge value={text} {rule} id="staple-search" />
 							</div>
-						{/if}
-						<!-- A press keeps the focus in the field, so the keyboard stays up for the next name.
+							{#if problem}
+								<div class="px-1 pt-2 pb-2">
+									<FieldBubble id="staple-search-error" {problem} />
+								</div>
+							{/if}
+							<!-- A press keeps the focus in the field, so the keyboard stays up for the next name.
 						     The names keep 18px below, as above (the field's count room and 8px):
 						     to the staples' dashed line, or with the frame's 4px to its edge.
 						     The box settles: it grows with the names at once and shrinks only once they rest. -->
-						<div
-							{@attach settleHeight(
-								() => pending,
-								() => text
-							)}
-							class="overflow-y-clip transition-[height] duration-200 ease-out motion-reduce:transition-none"
-						>
 							<div
-								id="staple-options"
-								role="listbox"
-								tabindex="-1"
-								aria-label={m.plan_staples_search()}
-								aria-busy={pending}
-								onpointerdown={(event) => event.preventDefault()}
-								class={rows.length > 0
-									? view.staples.length > 0
-										? 'pt-2 pb-4.5'
-										: 'pt-2 pb-3.5'
-									: ''}
+								{@attach settleHeight(
+									() => pending,
+									() => text
+								)}
+								class="overflow-y-clip transition-[height] duration-200 ease-out motion-reduce:transition-none"
 							>
-								<!-- The typed row keyed by '' (no name's key): it changes its text in place. -->
-								{#each rows as option (option.typed ? '' : option.key)}
-									{@const have = stored.get(option.key)}
-									{@const stale = !options.includes(option)}
-									<!-- svelte-ignore a11y_click_events_have_key_events -->
-									<div
-										id={optionId(option.key)}
-										role="option"
-										tabindex="-1"
-										aria-selected={current === option}
-										aria-disabled={stale || have !== undefined || busy !== ''}
-										onclick={() => void add(option)}
-										style:animation-fill-mode="backwards"
-										class="flex min-h-11 items-center gap-3 rounded-lg pr-3 pl-2.5 text-body transition-opacity {option.typed
-											? ''
-											: 'animate-fade-in'} {stale ? STALE_ROW : ''} {have !== undefined
-											? 'text-text-muted'
-											: 'cursor-pointer hover:bg-popover-highlight'} {current === option &&
-										have === undefined
-											? 'bg-popover-highlight'
-											: ''}"
-									>
-										{#if option.typed && have === undefined}
-											<Plus class="size-4 shrink-0 text-primary" aria-hidden="true" />
-										{:else}
-											<House
-												class="size-4 shrink-0 {have !== undefined
-													? 'text-primary'
-													: 'text-text-muted'}"
-												fill={have !== undefined ? 'currentColor' : 'none'}
-												fill-opacity={have !== undefined ? 0.18 : 0}
-												aria-hidden="true"
-											/>
-										{/if}
-										<!-- One already in reads as stored: "Zwiebel" for a typed "Zwiebeln". -->
-										<span class="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">
-											{have ??
-												(option.typed
-													? m.plan_staples_add_typed({ name: option.name })
-													: option.name)}
-										</span>
-										{#if have !== undefined}
-											<span class="shrink-0 text-caption">{m.plan_staples_have()}</span>
-										{/if}
-									</div>
-								{/each}
+								<div
+									id="staple-options"
+									role="listbox"
+									tabindex="-1"
+									aria-label={m.plan_staples_search()}
+									aria-busy={pending}
+									onpointerdown={(event) => event.preventDefault()}
+									class={rows.length > 0
+										? view.staples.length > 0
+											? 'pt-2 pb-4.5'
+											: 'pt-2 pb-3.5'
+										: ''}
+								>
+									<!-- The typed row keyed by '' (no name's key): it changes its text in place. -->
+									{#each rows as option (option.typed ? '' : option.key)}
+										{@const have = stored.get(option.key)}
+										{@const stale = !options.includes(option)}
+										<!-- svelte-ignore a11y_click_events_have_key_events -->
+										<div
+											id={optionId(option.key)}
+											role="option"
+											tabindex="-1"
+											aria-selected={current === option}
+											aria-disabled={stale || have !== undefined || busy !== ''}
+											onclick={() => void add(option)}
+											style:animation-fill-mode="backwards"
+											class="flex min-h-11 items-center gap-3 rounded-lg pr-3 pl-2.5 text-body transition-opacity {option.typed
+												? ''
+												: 'animate-fade-in'} {stale ? STALE_ROW : ''} {have !== undefined
+												? 'text-text-muted'
+												: 'cursor-pointer hover:bg-popover-highlight'} {current === option &&
+											have === undefined
+												? 'bg-popover-highlight'
+												: ''}"
+										>
+											{#if option.typed && have === undefined}
+												<Plus class="size-4 shrink-0 text-primary" aria-hidden="true" />
+											{:else}
+												<House
+													class="size-4 shrink-0 {have !== undefined
+														? 'text-primary'
+														: 'text-text-muted'}"
+													fill={have !== undefined ? 'currentColor' : 'none'}
+													fill-opacity={have !== undefined ? 0.18 : 0}
+													aria-hidden="true"
+												/>
+											{/if}
+											<!-- One already in reads as stored: "Zwiebel" for a typed "Zwiebeln". -->
+											<span class="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">
+												{have ??
+													(option.typed
+														? m.plan_staples_add_typed({ name: option.name })
+														: option.name)}
+											</span>
+											{#if have !== undefined}
+												<span class="shrink-0 text-caption">{m.plan_staples_have()}</span>
+											{/if}
+										</div>
+									{/each}
+								</div>
 							</div>
 						</div>
-					</div>
-				{/if}
-				{#if view.staples.length > 0}
-					<ul class="border-t border-dashed border-border">
-						{#each view.staples as staple, i (staple.nameKey)}
-							<li
-								class="flex min-h-11 items-center gap-3 border-b border-dashed border-border pl-2.5 last:border-b-0"
-							>
-								<House
-									class="size-4 shrink-0 text-primary"
-									fill="currentColor"
-									fill-opacity={0.18}
-									aria-hidden="true"
-								/>
-								<span class="min-w-0 flex-1 py-2 text-body break-words">{staple.name}</span>
-								<button
-									type="button"
-									data-staple-remove
-									aria-label={m.plan_staples_remove({ name: staple.name })}
-									aria-busy={busy === staple.nameKey}
-									disabled={busy !== ''}
-									onpointerdown={keepField}
-									onclick={() => void remove(staple, i)}
-									class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 md:size-10"
+					{/if}
+					{#if view.staples.length > 0}
+						<ul class={searching ? 'border-t border-dashed border-border' : ''}>
+							{#each view.staples as staple, i (staple.nameKey)}
+								<li
+									class="flex min-h-11 items-center gap-3 border-b border-dashed border-border pl-2.5 last:border-b-0"
 								>
-									<X class="size-4" aria-hidden="true" />
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
+									<House
+										class="size-4 shrink-0 text-primary"
+										fill="currentColor"
+										fill-opacity={0.18}
+										aria-hidden="true"
+									/>
+									<span class="min-w-0 flex-1 py-2 text-body break-words">{staple.name}</span>
+									<button
+										type="button"
+										data-staple-remove
+										aria-label={m.plan_staples_remove({ name: staple.name })}
+										aria-busy={busy === staple.nameKey}
+										disabled={busy !== ''}
+										onpointerdown={keepField}
+										onclick={() => void remove(staple, i)}
+										class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 md:size-10"
+									>
+										<X class="size-4" aria-hidden="true" />
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			{/if}
 			<!-- How else they get here, also once there are some: the sheet is where people tend the list. -->
 			<p class="mt-3 flex items-start gap-2 px-1 text-caption text-text-muted">
 				<House class="mt-px size-3.5 shrink-0" aria-hidden="true" />
@@ -481,7 +487,7 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button class="grow max-md:h-11 md:grow-0" data-staples-done onclick={() => (open = false)}
+	<Button class="grow md:grow-0" data-staples-done onclick={() => (open = false)}
 		>{m.item_sheet_done()}</Button
 	>
 {/snippet}

@@ -75,11 +75,11 @@ test('a Delete recipes token carries the delete scope', async ({ page }) => {
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 
 	const reveal = page.getByRole('dialog');
-	await expect(reveal.getByRole('tab', { name: 'Claude Code' })).toBeVisible();
+	await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toBeVisible();
 	await expect(
 		reveal.getByText(/claude mcp add --transport http rezepte http:\/\/.+\/mcp/)
 	).toBeVisible();
-	await reveal.getByRole('tab', { name: 'JSON' }).click();
+	await reveal.getByRole('radio', { name: 'JSON' }).click();
 	await expect(reveal.getByText('"mcpServers"')).toBeVisible();
 
 	await page.getByRole('dialog').getByRole('button', { name: 'I have saved it' }).click();
@@ -115,7 +115,7 @@ test('a users-only token gets no MCP snippet', async ({ page }) => {
 
 	const reveal = page.getByRole('dialog');
 	await expect(reveal.getByText(/^rzp_/)).toBeVisible();
-	await expect(reveal.getByRole('tab', { name: 'Claude Code' })).toHaveCount(0);
+	await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toHaveCount(0);
 	await reveal.getByRole('button', { name: 'I have saved it' }).click();
 });
 

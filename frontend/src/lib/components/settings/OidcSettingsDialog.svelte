@@ -158,29 +158,22 @@
 </script>
 
 {#snippet section(title: string)}
-	<!-- The add-account dialog's heading: italic display face in primary,
-	     run out to the column's edge by a dotted leader. -->
-	<div class="flex items-baseline gap-3">
-		<h3 class="font-display text-body-lg font-medium text-primary italic">{title}</h3>
-		<span aria-hidden="true" class="min-w-6 flex-1 border-b-2 border-dotted border-border"></span>
-	</div>
+	<!-- A section heading in the settings groups' voice, serif italic with no
+	     leader: primary in the dialog's surface, the text color on the phone
+	     sheet's page background, where small primary misses AA. -->
+	<h3 class="font-display text-body-lg font-medium text-text italic md:text-primary">{title}</h3>
 {/snippet}
 
 {#snippet secretState()}
 	{#if removeSecret}
 		{m.settings_sign_in_field_secret_removed()} ·
-		<button
-			type="button"
-			class="relative text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-			onclick={() => (removeSecret = false)}>{m.settings_sign_in_field_secret_keep()}</button
+		<Button variant="text" size="sm" onclick={() => (removeSecret = false)}
+			>{m.settings_sign_in_field_secret_keep()}</Button
 		>
 	{:else}
 		{m.settings_sign_in_field_secret_set()} ·
-		<button
-			type="button"
-			class="relative text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-			onclick={() => ((removeSecret = true), (secret = ''))}
-			>{m.settings_sign_in_field_secret_remove()}</button
+		<Button variant="text" size="sm" onclick={() => ((removeSecret = true), (secret = ''))}
+			>{m.settings_sign_in_field_secret_remove()}</Button
 		>
 	{/if}
 {/snippet}
@@ -298,7 +291,7 @@
 	bind:open
 	onsubmit={submit}
 	wide
-	actions="mt-4 border-t border-border pt-4"
+	actions="mt-4"
 	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
 	{body}
 	{footer}

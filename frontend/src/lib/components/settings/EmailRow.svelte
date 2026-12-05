@@ -10,6 +10,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/recipe/format.js';
 	import { emailAction, emailState } from '#lib/user/email-state.js';
+	import Button from '#lib/components/ui/Button.svelte';
 
 	let {
 		email,
@@ -102,8 +103,10 @@
 					? m.email_action_send()
 					: undefined}
 	<div class="rounded-md bg-background p-3">
-		<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-caption">
-			<span>
+		<!-- The note grows a thousandfold: the button stays its own size beside
+		     it and fills the line once it wraps. -->
+		<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-caption">
+			<span class="grow-999">
 				{status.kind === 'pending'
 					? m.email_card_sent()
 					: status.kind === 'expired'
@@ -115,14 +118,15 @@
 								: m.email_card_mail_off()}
 			</span>
 			{#if action}
-				<button
-					type="button"
-					aria-busy={sending || undefined}
+				<Button
+					variant="secondary"
+					size="sm"
+					busy={sending}
+					class="grow whitespace-nowrap md:grow-0"
 					onclick={send}
-					class="relative ml-auto font-semibold whitespace-nowrap text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-busy:opacity-50"
 				>
 					{action}
-				</button>
+				</Button>
 			{/if}
 		</div>
 		{#if 'window' in status}

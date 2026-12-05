@@ -30,12 +30,6 @@ export function listenForPushToasts(): () => void {
 			id: msg.tag,
 			description: msg.body,
 			duration,
-			// A pill, not the muted text of the other toasts' actions: this one
-			// is the way to the page, so it has to read as a button.
-			classes: {
-				actionButton:
-					'rounded-pill! border! border-inverse-muted! bg-transparent! px-3.5! py-1.5! font-semibold! text-inverse-foreground! hover:bg-inverse-foreground/10!'
-			},
 			action: {
 				label: m.push_toast_open(),
 				onClick: () => {

@@ -62,7 +62,7 @@ Recipes carry photos: a cover on the card, a gallery and lightbox on the detail 
 
 ### Gallery and lightbox
 
-**A picture swap waits until the next one is decoded.** The desktop cover and the lightbox keep `shownId` apart from the pick and move it once `decoded()` resolves, so a crossfade never shows an empty frame. The cover's grid row is `grid-rows-[100%]`: an `auto` row grows to the picture, and nothing gets cropped. The cover keeps the one `data-cover` the [page transition](/architecture/design-system#view-transitions) names.
+**A picture swap waits until the next one is decoded.** The desktop cover and the lightbox keep `shownId` apart from the pick and move it once `decoded()` resolves, so a crossfade never shows an empty frame. The cover's grid row is `grid-rows-[100%]`: an `auto` row grows to the picture, and nothing gets cropped. The cover keeps the one `data-cover` the [page transition](/architecture/design-motion#view-transitions) names.
 
 **The phone carousel pages one photo per swipe.** Chrome's fling runs on the compositor and skips photos despite `scroll-snap-stop`. `ImageGallery.svelte` therefore takes the pan (`touch-pan-y`, the [touch rule](/conventions/svelte#touch-and-ios)), follows the finger and settles on the neighbor `swipeDirection` names. Its e2e in `e2e/images.test.ts` flicks with CDP `Input.synthesizeScrollGesture` and `preventFling: false`, because only a fling that keeps its momentum reproduces the skip. That synthesized finger travels the touch slop on top of the distance asked for.
 
@@ -70,7 +70,7 @@ Recipes carry photos: a cover on the card, a gallery and lightbox on the detail 
 
 **The lightbox's swipe area carries `select-none`.** A selection left by a mouse swipe turns the next press into a drag, whose `pointercancel` cancels the swipe. The e2e test asserts no selection remains, since only Linux and Windows Chromium show the bug.
 
-**The lightbox alone locks the page's scroll** ([Sheets](/architecture/design-system#sheets) has every other dialog). It takes its width from `innerWidth`, the one measure that includes the emptied `scrollbar-gutter`. `e2e/lightbox-window.test.ts` needs classic scrollbars, so it has its own file.
+**The lightbox alone locks the page's scroll** ([Sheets](/architecture/design-dialogs-and-sheets#sheets) has every other dialog). It takes its width from `innerWidth`, the one measure that includes the emptied `scrollbar-gutter`. `e2e/lightbox-window.test.ts` needs classic scrollbars, so it has its own file.
 
 ### Comment photos
 

@@ -61,7 +61,7 @@ Every member reads and writes comments on every recipe, locked ones included, si
 
 **`?tab=comments` opens the tab** for a comment mail, push or toast ([Notifications](/features/notifications)). `diaryFirst` opens the comments, the page calls `openDiary` as if the reader had chosen the tab, and an `afterNavigate` scrolls `#recipe-diary` to the top.
 
-**Writing.** `KitchenDiary.svelte` groups comments by day (`#lib/recipe/diary.ts`) and holds the composer; `DiaryEntry.svelte` is one comment, edited in place on its writer's paper ([User colors](/architecture/design-system#user-colors)). `DiaryField.svelte` counts against `rules.diary.body` on the untrimmed text, as the schema does. Enter sends with a fine pointer and breaks the line on a touch-first device; Cmd/Ctrl+Enter sends everywhere, an IME's Enter never.
+**Writing.** `KitchenDiary.svelte` groups comments by day (`#lib/recipe/diary.ts`) and holds the composer; `DiaryEntry.svelte` is one comment, edited in place on its writer's paper ([User colors](/architecture/design-user-colors)). `DiaryField.svelte` counts against `rules.diary.body` on the untrimmed text, as the schema does. Enter sends with a fine pointer and breaks the line on a touch-first device; Cmd/Ctrl+Enter sends everywhere, an IME's Enter never.
 
 ### MCP
 

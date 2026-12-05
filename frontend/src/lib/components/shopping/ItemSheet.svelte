@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import House from '@lucide/svelte/icons/house';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { Dialog, RadioGroup } from 'bits-ui';
@@ -86,8 +87,7 @@
 
 {#snippet body()}
 	{#if row}
-		<Dialog.Title class="font-display text-heading-lg font-medium text-pretty"
-			>{row.name}</Dialog.Title
+		<Dialog.Title class="font-display text-heading font-medium text-pretty">{row.name}</Dialog.Title
 		>
 		<p class="mt-1 flex flex-wrap gap-x-3 text-caption text-text-muted">
 			{#each row.sources as source (source.itemId)}
@@ -173,12 +173,7 @@
 					class="flex w-full items-center gap-3 border-b border-dashed border-border py-2.5 text-left text-body last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=checked]:font-semibold"
 				>
 					{#snippet children({ checked })}
-						<span
-							aria-hidden="true"
-							class="size-5 shrink-0 rounded-full {checked
-								? 'border-[6px] border-primary'
-								: 'border-[1.5px] border-text-muted'}"
-						></span>
+						<RadioMark {checked} />
 						{departmentLabel(d)}
 					{/snippet}
 				</RadioGroup.Item>
@@ -190,18 +185,11 @@
 
 {#snippet footer()}
 	<!-- One line where both fit; on the narrowest phones "Fertig" wraps below, never cutting the label. -->
-	<!-- Button's secondary look in the destructive ink (its own text-text would compete). -->
-	<button
-		type="button"
-		onclick={onremove}
-		class="inline-flex h-10 grow items-center justify-center gap-2 rounded-pill border border-border bg-surface hover-tint px-4 text-body-sm font-semibold whitespace-nowrap text-destructive transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] max-md:h-11 md:grow-0"
-	>
+	<Button variant="destructive-quiet" onclick={onremove} class="grow whitespace-nowrap md:grow-0">
 		<Trash2 class="size-4 shrink-0" aria-hidden="true" />
 		{m.item_sheet_remove()}
-	</button>
-	<Button onclick={() => (open = false)} class="grow max-md:h-11 md:grow-0"
-		>{m.item_sheet_done()}</Button
-	>
+	</Button>
+	<Button onclick={() => (open = false)} class="grow md:grow-0">{m.item_sheet_done()}</Button>
 {/snippet}
 
 <ResponsiveDialog bind:open {body} {footer} />

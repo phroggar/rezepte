@@ -130,7 +130,7 @@
 		focus ring, which a scroll box clips at its edge.
 	-->
 	<div
-		class="overflow-hidden rounded-md border border-border bg-surface-elevated py-0.5 pr-1 pl-2 transition focus-within:border-primary"
+		class="overflow-hidden rounded-md border border-border bg-surface-elevated py-0.5 pr-1 pl-2 transition has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary"
 	>
 		<div
 			class="flex max-h-[8.5rem] min-h-10 flex-wrap items-center gap-1.5 overflow-y-auto overscroll-contain py-1 pr-1"
@@ -159,7 +159,7 @@
 						aria-label={m.list_share_unpick({ name: person.displayName })}
 						onclick={() => unpick(person.id)}
 						{disabled}
-						class="inline-flex size-6 shrink-0 items-center justify-center rounded-full hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+						class="relative inline-flex size-6 shrink-0 items-center justify-center rounded-full hover-tint after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:after:-inset-x-2.5 max-md:after:-inset-y-[5px]"
 					>
 						<X class="size-3.5" aria-hidden="true" />
 					</button>

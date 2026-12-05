@@ -4,6 +4,7 @@ import js from '@eslint/js';
 import svelte from 'eslint-plugin-svelte';
 import { defineConfig, includeIgnoreFile } from 'eslint/config';
 import ts from 'typescript-eslint';
+import designGate from './eslint/design-gate.js';
 
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
@@ -29,6 +30,28 @@ export default defineConfig(
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser
 			}
+		}
+	},
+	{
+		// The design language's mechanical rules; ui/ is where the language is defined.
+		files: ['src/**/*.svelte'],
+		plugins: { design: designGate },
+		rules: {
+			'design/banned-utilities': 'error',
+			'design/button-geometry': 'error',
+			'design/dialog-root': 'error',
+			'design/outline-trap': 'error',
+			'design/no-media-query': 'error',
+			'design/native-field-limits': 'error',
+			'design/raw-button-look': 'error'
+		}
+	},
+	{
+		files: ['src/lib/components/ui/**'],
+		rules: {
+			'design/dialog-root': 'off',
+			'design/raw-button-look': 'off',
+			'design/no-media-query': 'off'
 		}
 	}
 );

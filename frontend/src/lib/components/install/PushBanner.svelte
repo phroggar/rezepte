@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/components/ui/Button.svelte';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
@@ -74,13 +75,9 @@
 				<p class="mt-2 text-body-sm font-medium">{m.push_banner_lead()}</p>
 				<p class="text-caption text-text-muted">{m.push_banner_detail()}</p>
 			</div>
-			<button
-				type="button"
-				onclick={enable}
-				class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-pill bg-primary hover-tint text-body-sm font-semibold text-primary-foreground transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] md:mt-1 md:w-auto md:shrink-0 md:px-6"
-			>
+			<Button onclick={enable} class="mt-4 w-full md:mt-1 md:w-auto md:shrink-0">
 				{m.push_banner_button()}
-			</button>
+			</Button>
 		</div>
 	</div>
 {/if}

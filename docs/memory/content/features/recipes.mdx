@@ -47,6 +47,10 @@ A recipe is a document, not a row: one `recipes` row plus ordered ingredient gro
 
 **Tags are implicit: no endpoint creates one.** `NormalizeTags` trims, lower-cases, drops blanks and dedupes in first-seen order; `writeTags` upserts each name (`UpsertTag`) and links it. `DeleteOrphanTags` runs on every update and delete, so `tags` holds exactly the names some recipe carries.
 
+### Editor keys
+
+**The editor warns before it loses edits and walks an ingredient row by Enter.** A `beforeunload` prompt appears while the form is dirty. Enter (`enterkeyhint="next"`) walks an ingredient row (name, amount, unit) and from the unit or the note adds the next row; a unit picked from its list with Enter takes that Enter (`defaultPrevented`). Backspace in an empty row deletes it.
+
 ## Why it is this way
 
 **Whole-document writes remove a class of bugs.** The editor always submits the whole form, so a partial update would have to rebuild the document anyway; re-deriving positions from the submitted order means none is ever patched wrong. With one write path, the search index cannot drift in shape from the rows; at worst one entry is stale until the next save.

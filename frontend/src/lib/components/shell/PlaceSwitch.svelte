@@ -44,10 +44,7 @@
      a segment for each side, so the switch goes and the title names the
      side instead of the place. -->
 <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
-	<!-- One step smaller below 360px, where "Einkauf & Pläne" would break. -->
-	<h1
-		class="font-display text-display-sm font-medium hyphens-auto min-[360px]:text-display-md md:text-display-lg"
-	>
+	<h1 class="font-display text-display-sm font-medium hyphens-auto md:text-display-lg">
 		<span class="md:hidden">{m.nav_lists()}</span>
 		<span class="max-md:hidden">{side === 'week' ? m.plans_title() : m.lists_title()}</span>
 	</h1>
@@ -56,6 +53,7 @@
 			value={side}
 			label={m.place_switch()}
 			track="surface"
+			view
 			onchange={pick}
 			options={[
 				{

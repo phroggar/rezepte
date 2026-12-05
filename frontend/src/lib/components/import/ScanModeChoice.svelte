@@ -1,5 +1,7 @@
 <script lang="ts">
+	import RadioMark from '#lib/components/ui/RadioMark.svelte';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { RadioGroup } from 'bits-ui';
 	import { resolve } from '$app/paths';
@@ -92,19 +94,14 @@
 					value={option}
 					aria-labelledby="{id}-{option}-title"
 					aria-describedby="{id}-{option}-hint {id}-{option}-model"
-					class="flex w-full flex-col overflow-hidden rounded-md border text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {chosen
-						? 'border-primary bg-accent shadow-[inset_0_0_0_1px_var(--color-primary)]'
+					class="flex w-full flex-col overflow-hidden rounded-md border text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid {chosen
+						? 'border-border bg-accent'
 						: 'border-border bg-surface-elevated'}"
 				>
 					<ScanStrip page={cover} mode={option} />
 					<span class="flex w-full items-start gap-3.5 px-4 pt-2 pb-2.5">
 						{@render body(option, chosen)}
-						<span
-							aria-hidden="true"
-							class="mt-0.5 size-4 shrink-0 rounded-full {chosen
-								? 'border-[5px] border-primary bg-surface'
-								: 'border-[1.5px] border-text-muted/70 bg-surface-elevated'}"
-						></span>
+						<RadioMark checked={chosen} />
 					</span>
 				</RadioGroup.Item>
 			{/each}
@@ -132,11 +129,11 @@
 		<p class="px-4 text-caption text-pretty text-text-muted">
 			{m.scan_mode_photo_missing()}
 			{#if isOwner}
-				<a
+				<Button
+					variant="text"
+					size="sm"
 					href={resolve('/settings/ai')}
-					onclick={() => (importDialog.open = false)}
-					class="font-semibold whitespace-nowrap text-primary underline underline-offset-2"
-					>{m.scan_mode_set_up()}</a
+					onclick={() => (importDialog.open = false)}>{m.scan_mode_set_up()}</Button
 				>
 			{:else}
 				{m.scan_mode_ask_owner()}

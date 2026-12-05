@@ -20,7 +20,7 @@ In the recipe editor an author marks a phrase of a step and picks one of the rec
 
 ### The picker
 
-**`StepPhotoPicker.svelte` holds the choice by tile key.** It is a `BottomSheet` on a phone and the editor's popup elsewhere, opens on the linked photo or the first, and a photo restored, reloaded or moved meanwhile leaves the choice in place. On a phone it keeps the phrase in sight with `revealPhrase`, which shares `revealAbove` with the word sheets ([Sheets](/architecture/design-system#sheets)). Its button sits in a footer that never scrolls; `step-photos-edit.test.ts` measures it on a short phone.
+**`StepPhotoPicker.svelte` holds the choice by tile key.** It is a `BottomSheet` on a phone and the editor's popup elsewhere, opens on the linked photo or the first, and a photo restored, reloaded or moved meanwhile leaves the choice in place. On a phone it keeps the phrase in sight with `revealPhrase`, which shares `revealAbove` with the word sheets ([Sheets](/architecture/design-dialogs-and-sheets#sheets)). Its button sits in a footer that never scrolls; `step-photos-edit.test.ts` measures it on a short phone.
 
 ### Links by tile key
 

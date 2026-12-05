@@ -258,6 +258,7 @@
 					<!-- The picked day, in the chips' picked style. A press keeps the
 					     field's focus until the click moves it on: a blur at the press
 					     would unfold the chips under the finger. Named by what it shows. -->
+					<!-- eslint-disable-next-line design/raw-button-look -- a chip inside the field row that opens its options, chip-sized on purpose -->
 					<button
 						bind:this={dayChip}
 						type="button"

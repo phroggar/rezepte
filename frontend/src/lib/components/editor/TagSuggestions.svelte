@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import X from '@lucide/svelte/icons/x';
 	import { cubicOut } from 'svelte/easing';
@@ -8,7 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_TAGS } from '#lib/recipe/form.js';
 	import { acceptSuggestion } from '#lib/recipe/tag-suggestions-import.js';
-	import { ACCEPT, ACTION, ACTIONS, REMOVE, LIST, ROW, TOGGLE } from './link-list';
+	import { ACCEPT, ACTION, ACTIONS, REMOVE, LIST, ROW } from './link-list';
 
 	/**
 	 * An import's keywords that would be new tags, under the tag field the way
@@ -33,12 +34,12 @@
 
 {#if suggestions.length > 0}
 	<div class="mt-1 flex min-h-8 items-center justify-end">
-		<button
-			type="button"
+		<Button
 			aria-expanded={open}
 			aria-controls="tag-suggestions"
 			onclick={() => (open = !open)}
-			class={TOGGLE}
+			variant="text"
+			size="sm"
 		>
 			{suggestions.length === 1
 				? m.editor_reference_summary_suggestions_one()
@@ -49,7 +50,7 @@
 					: ''}"
 				aria-hidden="true"
 			/>
-		</button>
+		</Button>
 	</div>
 	<!-- Open, the disabled ✓ need their reason beside them, not only in a title. -->
 	{#if open && atLimit}

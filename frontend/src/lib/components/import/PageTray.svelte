@@ -70,7 +70,7 @@
 		aria-label={m.scan_region_open({ number: index + 1 })}
 		data-region-open={index + 1}
 		onclick={() => choose(page)}
-		class="peer absolute inset-0 rounded-[inherit] transition-colors outline-none hover:bg-lightbox/12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+		class="peer absolute inset-0 rounded-[inherit] transition-colors outline-none hover:bg-lightbox/12 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid"
 	></button>
 {/snippet}
 
@@ -82,7 +82,7 @@
 		data-sortable-ignore
 		aria-label={m.scan_page_remove({ number: index + 1 })}
 		onclick={() => onremove(page.id)}
-		class="group/x absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-surface/90 text-text shadow-card transition-colors outline-none group-data-resizing:opacity-0 before:absolute before:-inset-2 before:content-[''] hover:bg-destructive-soft hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		class="group/x absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-surface/90 text-text shadow-card transition-colors outline-none group-data-resizing:opacity-0 before:absolute before:-inset-2 before:content-[''] hover:bg-destructive-soft hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid"
 	>
 		<X class="size-4" aria-hidden="true" />
 	</button>

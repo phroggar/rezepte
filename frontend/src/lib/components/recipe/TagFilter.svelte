@@ -260,6 +260,7 @@
 		     of its own; the chevron is what says it unfolds something rather
 		     than filtering by one more name, and it turns with the state. -->
 		{#if hiddenCount > 0}
+			<!-- eslint-disable-next-line design/raw-button-look -- the more-tags toggle is a chip in the tag row, muted so it does not read as a tag -->
 			<button
 				type="button"
 				onclick={() => (expanded = !expanded)}
@@ -321,6 +322,7 @@
 		     above escape this because they sit in a flex row, where a flex
 		     item keeps its natural width; the button has no such row, so it
 		     has to be told. -->
+		<!-- eslint-disable-next-line design/raw-button-look -- the off-screen twin that measures the real more-tags toggle, so it must match its chip look -->
 		<button
 			{@attach registerMoreButton}
 			type="button"

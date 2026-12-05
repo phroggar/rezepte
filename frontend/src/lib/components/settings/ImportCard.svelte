@@ -57,10 +57,6 @@
 		rows.filter((r) => ticked[r.folder] && status[r.folder]?.kind !== 'done')
 	);
 	const anyDone = $derived(rows.some((r) => status[r.folder]?.kind === 'done'));
-	// A text action in running text: an `::after` grows the target to 44px
-	// tall without moving the line (RecipeColophon's trigger).
-	const textAction =
-		'relative rounded-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary underline';
 
 	async function open(file: File) {
 		for (const url of Object.values(thumbs)) URL.revokeObjectURL(url);
@@ -191,13 +187,9 @@
 				}}
 			>
 				{m.settings_transfer_drop()}
-				<button
-					type="button"
-					class="{textAction} font-semibold text-text"
-					onclick={() => input?.click()}
-				>
+				<Button variant="text" onclick={() => input?.click()}>
 					{m.settings_transfer_choose_file()}
-				</button>
+				</Button>
 			</div>
 			<!-- Under the drop zone, pointing into it, like any field's bubble. -->
 			{#if fileError}
@@ -285,14 +277,9 @@
 				<span>
 					{m.settings_transfer_import_summary({ ticked: pending.length, total: rows.length })}
 					·
-					<button
-						type="button"
-						class="{textAction} hover:text-text"
-						disabled={running}
-						onclick={() => input?.click()}
-					>
+					<Button variant="text" size="sm" disabled={running} onclick={() => input?.click()}>
 						{m.settings_transfer_other_file()}
-					</button>
+					</Button>
 				</span>
 				<Button variant="primary" disabled={pending.length === 0 || running} onclick={run}>
 					{#if anyDone}

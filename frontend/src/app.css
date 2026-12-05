@@ -7,6 +7,8 @@
 /* Rezepte – Design Tokens (Tailwind CSS v4) */
 
 @theme {
+	/* No Tailwind default palette (bg-white, text-red-500): only the tokens below. */
+	--color-*: initial;
 	/* @fontsource-variable/literata declares the family as 'Literata Variable';
 	   plain 'Literata' matches no @font-face and falls through to Georgia.
 	   Plain Literata stays in the stack for a system install. */
@@ -168,7 +170,6 @@
 	--shadow-float: 0 2px 6px rgb(80 50 20 / 0.18), 0 24px 48px -12px rgb(80 50 20 / 0.45);
 	--shadow-float-dark: 0 2px 6px rgb(0 0 0 / 0.28), 0 24px 48px -12px rgb(0 0 0 / 0.55);
 	--shadow-sheet: 0 -12px 40px -20px rgb(80 50 20 / 0.4);
-	--shadow-cta: 0 8px 20px -8px rgb(180 83 9 / 0.5);
 	/* The punched hole of a key tag (token and share rows): warm, like
 	   every shadow here, where Tailwind's shadow-inner is black. */
 	--inset-shadow-hole: inset 0 2px 4px rgb(80 50 20 / 0.12);
@@ -416,6 +417,9 @@
 	/* The tallest a phone's sheet grows: up to just under the top, a strip
 	   of the page left showing above it (BottomSheet, the cook sheet). */
 	--sheet-height: calc(100dvh - env(safe-area-inset-top) - 1rem);
+	/* The warm lift under a screen's one call to action (`shadow-cta`); the
+	   dark blocks set it to none. */
+	--cta-lift: 0 8px 20px -8px rgb(180 83 9 / 0.5);
 	--image-squiggle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='6'%3E%3Cpattern id='w' width='12' height='6' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 3 Q3 0.6 6 3 T12 3' fill='none' stroke='%23b45309' stroke-width='1.6' stroke-linecap='round'/%3E%3C/pattern%3E%3Crect width='100%25' height='6' fill='url(%23w)'/%3E%3C/svg%3E");
 }
 
@@ -488,7 +492,7 @@
 	--color-ai-5: #d4ab5a;
 	--shadow-card: none;
 	--shadow-cover: none;
-	--shadow-cta: none;
+	--cta-lift: none;
 	--image-squiggle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='6'%3E%3Cpattern id='w' width='12' height='6' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 3 Q3 0.6 6 3 T12 3' fill='none' stroke='%23d97a2b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/pattern%3E%3Crect width='100%25' height='6' fill='url(%23w)'/%3E%3C/svg%3E");
 }
 
@@ -556,7 +560,7 @@
 		--color-ai-5: #d4ab5a;
 		--shadow-card: none;
 		--shadow-cover: none;
-		--shadow-cta: none;
+		--cta-lift: none;
 		--image-squiggle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='6'%3E%3Cpattern id='w' width='12' height='6' patternUnits='userSpaceOnUse'%3E%3Cpath d='M0 3 Q3 0.6 6 3 T12 3' fill='none' stroke='%23d97a2b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/pattern%3E%3Crect width='100%25' height='6' fill='url(%23w)'/%3E%3C/svg%3E");
 	}
 }
@@ -651,6 +655,19 @@
  * shadow and radius, and needs no color per variant. Only where a pointer
  * hovers, so a tap on a phone leaves no stuck hover behind.
  */
+/*
+ * The call to action's lift: a utility of its own rather than an @theme
+ * shadow, which Tailwind bakes into the utility as a literal, so the dark
+ * blocks could not take it away. Composed like Tailwind's shadows, so a
+ * ring beside it still draws.
+ */
+@utility shadow-cta {
+	--tw-shadow: var(--cta-lift);
+	box-shadow:
+		var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+		var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
 @utility hover-tint {
 	@media (hover: hover) {
 		&:hover:not(:disabled, [aria-disabled='true']) {
@@ -845,6 +862,27 @@
 	&[data-above]::before,
 	&[data-below]::after {
 		opacity: 1;
+	}
+}
+
+@layer components {
+	/* The scrim of a photo card (`.tinted`, RecipeCard) takes the photo's
+	   telling color (`--photo-color`, photo-tint.ts), at one dark lightness so the title keeps its contrast, its
+	   chroma capped and only a share of it mixed into the lightbox
+	   (`--photo-tint-chroma`, `--photo-tint`): on the light paper a
+	   full deep tint reads muddy, in dark it glows. No glow around the card: on
+	   pale photos (milk, dough, a gray table) the color is near neutral, and a
+	   glow in it drew a light seam along the card's edge. */
+	/* A browser without relative colors keeps the plain scrim: its invalid
+	   `--scrim-base` would paint no scrim at all. */
+	@supports (color: oklch(from red l c h)) {
+		.tinted {
+			--scrim-base: color-mix(
+				in oklab,
+				oklch(from var(--photo-color) 0.3 min(c, var(--photo-tint-chroma)) h) var(--photo-tint),
+				var(--color-lightbox)
+			);
+		}
 	}
 }
 

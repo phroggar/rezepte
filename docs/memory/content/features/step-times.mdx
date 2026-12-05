@@ -27,7 +27,7 @@ The other limits are huma schema tags on `StepTime` and `Step.Times`, checked be
 
 ### Rendering
 
-**Rendering looks stored times up and detects nothing.** `segmentStep` splits a step's text at the first occurrence of each stored reference word and phrase; if two overlap the earlier one wins. `StepText.svelte` draws a time as one unbreakable mark with a `data-time` attribute the e2e tests find it by; its comments carry the wrapping, sizing and hyphenation constraints, and the visible text is the accessible text. The color is the `time-foreground` token in [Design system](/architecture/design-system). Cook mode shows nothing beyond that.
+**Rendering looks stored times up and detects nothing.** `segmentStep` splits a step's text at the first occurrence of each stored reference word and phrase; if two overlap the earlier one wins. `StepText.svelte` draws a time as one unbreakable mark with a `data-time` attribute the e2e tests find it by; its comments carry the wrapping, sizing and hyphenation constraints, and the visible text is the accessible text. The color is the `time-foreground` token in [Tokens](/architecture/design-tokens). Cook mode shows nothing beyond that.
 
 ### The detector
 

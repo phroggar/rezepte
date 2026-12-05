@@ -88,9 +88,10 @@
 	// The height steps aside the same way, for a pill set in a settings row
 	// beside 36px buttons.
 	const height = $derived(/\bh-/.test(className) ? '' : variant === 'pill' ? 'h-8' : 'h-11');
+	// The pill wears `quiet`'s faint inset ring, as every pale-fill control does.
 	const shape = $derived(
 		variant === 'pill'
-			? `${height} rounded-pill px-3`
+			? `${height} rounded-pill px-3 ring-1 ring-handle ring-inset`
 			: `${height} rounded-md border border-border px-4`
 	);
 	const size = $derived(
@@ -149,7 +150,7 @@
 				<BitsSelect.Item
 					value={option.value}
 					label={option.label}
-					class="flex h-10 cursor-default items-center justify-between gap-8 rounded-sm px-3 text-body-sm text-text outline-none data-highlighted:bg-popover-highlight"
+					class="flex h-11 cursor-default items-center justify-between gap-8 rounded-sm px-3 text-body-sm text-text outline-none data-highlighted:bg-popover-highlight md:h-10"
 				>
 					{#snippet children({ selected })}
 						<span class="flex min-w-0 items-baseline gap-2">

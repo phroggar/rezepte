@@ -31,7 +31,7 @@
 </script>
 
 {#snippet body()}
-	<Dialog.Title class="font-display text-heading-lg font-medium"
+	<Dialog.Title class="font-display text-heading font-medium"
 		>{kind === 'plan' ? m.plan_people() : m.list_side_people()}</Dialog.Title
 	>
 	<div class="mt-2"><PeopleList {owner} {members} {kind} /></div>

@@ -53,7 +53,7 @@
 	<div
 		data-timer-dock
 		in:fly={{ y: 16, duration: rise, easing: backOut }}
-		out:fade={{ duration: 150 }}
+		out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 		class="flex shrink-0 flex-col items-center gap-1.5 px-5 pb-2.5 md:px-8"
 	>
 		{#if !expanded}

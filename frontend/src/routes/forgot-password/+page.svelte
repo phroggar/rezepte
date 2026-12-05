@@ -98,11 +98,8 @@
 		</div>
 	{/if}
 	{#if available !== null}
-		<a
-			href={resolve('/login')}
-			class="self-center text-caption font-semibold text-text-muted underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-		>
+		<Button variant="text" size="sm" href={resolve('/login')} class="self-center">
 			{m.forgot_back()}
-		</a>
+		</Button>
 	{/if}
 </AuthScene>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Globe from '@lucide/svelte/icons/globe';
+	import Button from '#lib/components/ui/Button.svelte';
 	import Lock from '@lucide/svelte/icons/lock';
 	import type { Person, Recipe } from '#lib/api/recipes.js';
 	import type { PublicShare } from '#lib/api/shares.js';
@@ -134,13 +135,9 @@
 			<span class="font-semibold text-text">{shareLine}</span>
 			{#if onmanageshare}
 				<span aria-hidden="true">·</span>
-				<button
-					type="button"
-					onclick={onmanageshare}
-					class="relative font-semibold text-primary underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				>
+				<Button variant="text" size="sm" onclick={onmanageshare}>
 					{m.detail_public_share_manage()}
-				</button>
+				</Button>
 			{/if}
 		</p>
 	{/if}

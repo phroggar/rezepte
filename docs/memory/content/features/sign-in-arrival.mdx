@@ -17,7 +17,7 @@ A switch on "Who's cooking?" and a sign-in through the login form end the same w
 
 ### The greeting
 
-**The pick is a view transition named `chosen-card`, started by `grow` in `HelloSplash.svelte`.** The picked card, or the login's sheet or card, carries the name and grows into the splash, which takes the name over while the transition runs (`named`). [View transitions](/architecture/design-system#view-transitions) owns the general rules.
+**The pick is a view transition named `chosen-card`, started by `grow` in `HelloSplash.svelte`.** The picked card, or the login's sheet or card, carries the name and grows into the splash, which takes the name over while the transition runs (`named`). [View transitions](/architecture/design-motion#view-transitions) owns the general rules.
 
 **The transition's root rules hang off `html[data-switching]`**, which `grow` sets only for this transition, so the app's own page transitions keep their cross-fade.
 

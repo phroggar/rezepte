@@ -119,21 +119,27 @@
 		{#if current.source === 'env'}
 			<p class="mt-3 text-caption text-text-muted">{m.settings_sign_in_env_hint()}</p>
 		{:else if current.source === 'none'}
-			<p class="mt-3 text-body-sm text-text-muted">{m.settings_sign_in_off_hint()}</p>
-			<div class="mt-4">
-				<Button onclick={() => (editOpen = true)}>{m.settings_sign_in_set_up()}</Button>
+			<!-- The AI cards' rule: actions at the end of their row, the main one
+			     last; on a phone as wide as the card, stacked, the main one on top. -->
+			<div class="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+				<p class="min-w-0 flex-1 text-body-sm text-text-muted">{m.settings_sign_in_off_hint()}</p>
+				<Button class="max-md:w-full md:shrink-0" onclick={() => (editOpen = true)}
+					>{m.settings_sign_in_set_up()}</Button
+				>
 			</div>
 		{:else}
-			<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+			<div class="mt-4 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+				<!-- Always asks: the stored secret cannot be read back. -->
+				<Button
+					variant="destructive-quiet"
+					class="max-md:w-full"
+					onclick={() => (turnOffOpen = true)}>{m.settings_sign_in_turn_off()}</Button
+				>
 				{#if !current.publicUrlMissing}
-					<Button variant="secondary" onclick={() => (editOpen = true)}
+					<Button variant="secondary" class="max-md:w-full" onclick={() => (editOpen = true)}
 						>{m.settings_sign_in_edit()}</Button
 					>
 				{/if}
-				<!-- Always asks: the stored secret cannot be read back. -->
-				<Button variant="ghost" onclick={() => (turnOffOpen = true)}
-					>{m.settings_sign_in_turn_off()}</Button
-				>
 			</div>
 		{/if}
 		<!-- In every state: the address is registered at the provider before
@@ -143,11 +149,12 @@
 				<p class="text-caption font-semibold">{m.settings_sign_in_redirect_label()}</p>
 				<div class="mt-2 flex flex-wrap items-center gap-2.5">
 					<code
-						class="min-w-0 flex-1 basis-60 rounded-md border border-border bg-background px-4 py-2.5 font-mono text-body-sm wrap-anywhere"
+						class="min-w-0 grow-999 basis-60 rounded-md border border-border bg-background px-4 py-2.5 font-mono text-body-sm wrap-anywhere"
 						>{#each urlSegments(current.redirectUri) as segment, i (i)}{segment}<wbr />{/each}</code
 					>
 					<Button
 						variant="secondary"
+						class="grow"
 						label={m.settings_sign_in_redirect_copy()}
 						onclick={() => void copy(current!.redirectUri)}
 					>

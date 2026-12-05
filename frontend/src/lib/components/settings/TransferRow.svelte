@@ -100,12 +100,13 @@
 		</span>
 	</label>
 	{#if href}
+		<!-- eslint-disable-next-line design/raw-button-look -- a small icon link at a row end, not a labeled pill -->
 		<a
 			{href}
 			target="_blank"
 			rel="noopener"
 			aria-label={hrefLabel}
-			class="flex size-7 shrink-0 items-center justify-center rounded-pill border border-border bg-surface-elevated text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+			class="relative flex size-8 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition after:absolute after:-inset-1.5 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
 			<ArrowUpRight class="size-4" aria-hidden="true" />
 		</a>

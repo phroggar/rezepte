@@ -645,13 +645,14 @@
 				class="flex flex-col gap-1.5 text-body-sm font-medium text-text-muted"
 			>
 				{#each sections as section (section.id)}
+					<!-- eslint-disable-next-line design/raw-button-look -- a section nav item, selected by fill like a tab, not an action -->
 					<button
 						type="button"
 						onclick={() => scrollToSection(section.id)}
 						aria-current={activeSection === section.id ? 'true' : undefined}
 						class="flex items-center gap-2 rounded-pill px-3.5 py-2 text-left transition {activeSection ===
 						section.id
-							? 'bg-surface font-semibold text-text'
+							? 'bg-accent font-semibold text-accent-foreground'
 							: 'hover:text-text'}"
 					>
 						{section.label}
@@ -675,7 +676,7 @@
 			onsubmit={(event) => event.preventDefault()}
 			oninput={(event) => keysOf(event).forEach((key) => v.input(key))}
 			onfocusout={(event) => keysOf(event).forEach((key) => v.blur(key))}
-			class="flex flex-col gap-3 max-md:-mx-2 md:gap-5"
+			class="flex flex-col gap-5 max-md:-mx-2 md:gap-8"
 		>
 			<section id="editor-section-basics" class={sectionCard}>
 				<!-- The legend sits once, by the first section, where the first
@@ -704,12 +705,7 @@
 					<h2 class="font-display text-heading font-medium">{m.editor_section_images()}</h2>
 					<div class="flex items-center gap-3">
 						{#if images?.canFocus()}
-							<Button
-								variant="accent"
-								size="sm"
-								class="h-8 gap-1.5 px-3"
-								onclick={() => images?.focusAll()}
-							>
+							<Button variant="accent" size="sm" class="gap-1.5" onclick={() => images?.focusAll()}>
 								<Focus class="size-4" aria-hidden="true" />
 								{m.images_focus_open()}
 							</Button>

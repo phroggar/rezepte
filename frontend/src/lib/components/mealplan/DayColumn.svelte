@@ -42,8 +42,8 @@
 	aria-current={today ? 'date' : undefined}
 	id={today ? 'today' : undefined}
 	class="flex w-full min-w-0 flex-col gap-2 rounded-2xl pb-2 -outline-offset-2 {today
-		? 'outline-2 outline-primary'
-		: 'outline-none focus-visible:outline-2 focus-visible:outline-primary/60 focus-visible:outline-solid'}"
+		? 'outline-2 outline-primary focus-visible:outline-offset-2'
+		: 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid'}"
 >
 	<!-- The "+" sits 6px in from the top and the side: radius 14, concentric
 	     with today's 20 (the outline draws inside it). -->

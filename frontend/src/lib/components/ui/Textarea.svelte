@@ -54,9 +54,7 @@
 		data-limit-box
 		class={[
 			'scroll-fades relative rounded-md border bg-surface-elevated pt-1 pr-1 pb-3 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2',
-			invalid
-				? 'field-invalid outline-destructive'
-				: 'border-border outline-primary focus-within:border-primary'
+			invalid ? 'field-invalid outline-destructive' : 'border-border outline-primary'
 		]}
 		style:--limit-border={invalid ? '1.5px' : '1px'}
 		style:--fade-top="4px"

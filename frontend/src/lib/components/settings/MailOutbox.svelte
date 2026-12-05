@@ -2,6 +2,7 @@
 	import { isSignedOut } from '#lib/api/client.js';
 	import { getOutbox, type Outbox, type SentMail } from '#lib/api/mail.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import TagChip from '#lib/components/ui/TagChip.svelte';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -109,8 +110,6 @@
 
 	const chip =
 		'relative inline-flex h-7 items-center gap-1.5 rounded-pill border border-border bg-surface-elevated px-2.5 text-caption font-semibold whitespace-nowrap';
-	const pressable =
-		'transition after:absolute after:inset-x-0 after:-inset-y-2.5 hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-inverse aria-pressed:bg-inverse aria-pressed:text-inverse-foreground';
 </script>
 
 {#snippet address(value: string)}
@@ -134,7 +133,7 @@
 			id="mail-outbox"
 			bind:this={heading}
 			tabindex="-1"
-			class="font-display text-card font-medium focus:outline-none"
+			class="font-display text-body-lg font-medium text-primary italic focus:outline-none"
 		>
 			{m.settings_mail_outbox_title()}
 		</h3>
@@ -143,26 +142,26 @@
 		{#if box.total > 0}
 			<div class="mt-3 flex flex-wrap gap-2">
 				{#if box.failed > 0 || filter === 'failed'}
-					<button
-						type="button"
-						class="{chip} {pressable}"
-						aria-pressed={filter === 'failed'}
+					<TagChip
+						active={filter === 'failed'}
 						onclick={() => toggle('failed')}
+						label={m.settings_mail_outbox_failed({ count: box.failed })}
 					>
-						<span aria-hidden="true" class="size-2 rounded-full bg-destructive"></span>
-						{m.settings_mail_outbox_failed({ count: box.failed })}
-					</button>
+						{#snippet leading()}
+							<span aria-hidden="true" class="size-2 rounded-full bg-destructive"></span>
+						{/snippet}
+					</TagChip>
 				{/if}
 				{#if box.queued > 0 || filter === 'queued'}
-					<button
-						type="button"
-						class="{chip} {pressable}"
-						aria-pressed={filter === 'queued'}
+					<TagChip
+						active={filter === 'queued'}
 						onclick={() => toggle('queued')}
+						label={m.settings_mail_outbox_queued({ count: box.queued })}
 					>
-						<span aria-hidden="true" class="size-2 rounded-full bg-primary"></span>
-						{m.settings_mail_outbox_queued({ count: box.queued })}
-					</button>
+						{#snippet leading()}
+							<span aria-hidden="true" class="size-2 rounded-full bg-primary"></span>
+						{/snippet}
+					</TagChip>
 				{/if}
 				{#if box.failed === 0 && box.queued === 0 && filter === null}
 					<span class={chip}>
@@ -183,7 +182,9 @@
 			>
 				{#each days as day (day.key)}
 					<div class="mt-4.5 flex items-baseline gap-2.5 first:mt-3">
-						<h4 class="shrink-0 font-display text-body-lg whitespace-nowrap text-primary italic">
+						<h4
+							class="shrink-0 font-display text-body-lg font-medium whitespace-nowrap text-primary italic"
+						>
 							{day.label}
 						</h4>
 						<span

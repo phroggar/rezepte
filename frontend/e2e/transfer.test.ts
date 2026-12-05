@@ -60,7 +60,7 @@ test('an export of more recipes than the service takes is held back', async ({ p
 		await route.fulfill({ json: { ...real, items, page: 1, limit: 501, total: 501 } });
 	});
 	await page.goto('/settings/transfer');
-	await page.getByRole('button', { name: 'Tick all shown' }).click();
+	await page.getByRole('button', { name: 'Tick all' }).click();
 	await expect(page.getByText('At most 500 recipes at once. Tick fewer.')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Export .zip' })).toBeDisabled();
 	await page.getByRole('checkbox').first().uncheck();
@@ -148,7 +148,7 @@ async function tickThreeForPdf(page: Page): Promise<string[]> {
 	await page.goto('/settings/transfer');
 	await page.getByRole('searchbox').fill(token);
 	await expect(page.getByRole('checkbox', { name: titles[0] })).toBeVisible();
-	await page.getByRole('button', { name: 'Tick all shown' }).click();
+	await page.getByRole('button', { name: 'Tick all' }).click();
 	return titles;
 }
 

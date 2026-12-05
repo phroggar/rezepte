@@ -78,7 +78,7 @@
 			onclick={copy}
 			disabled={!text}
 			aria-describedby={explainId}
-			class="mt-2.5 gap-1.5"
+			class="mt-2.5 w-full gap-1.5 md:w-auto"
 		>
 			{#if copied}
 				<Check class="size-4 text-success" aria-hidden="true" />

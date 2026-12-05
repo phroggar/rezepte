@@ -63,7 +63,7 @@ A reader picks the ingredients they have as chips in the overview's search field
 
 ### Tests
 
-**`describe('ingredient search')` in `frontend/e2e/recipes.test.ts` holds the flows**, on fixture recipes tagged per test. A test that measures a card after a stamp click moves the mouse away first: the hover tilt ([Recipe card](/architecture/design-system#recipe-card)) shifts the box. How the WebKit phone projects and a slow renderer are handled is in [Testing](/conventions/testing#end-to-end-tests); the focus tests are on [Focusing a card](/features/ingredient-search-page#tests).
+**`describe('ingredient search')` in `frontend/e2e/recipes.test.ts` holds the flows**, on fixture recipes tagged per test. A test that measures a card after a stamp click moves the mouse away first: the hover tilt ([Recipe card](/architecture/design-overview-card)) shifts the box. How the WebKit phone projects and a slow renderer are handled is in [Testing](/conventions/testing#end-to-end-tests); the focus tests are on [Focusing a card](/features/ingredient-search-page#tests).
 
 ## Why it is this way
 
@@ -83,7 +83,7 @@ A reader picks the ingredients they have as chips in the overview's search field
 - **Fewest missing first.** It rewards short recipes and buries the one that uses everything.
 - **A staples list**, in code, per instance or per person: the reader ticks as needed.
 - **Ticking in a popover or an expanding card**: the opener was invisible, content was covered, the grid jumped, and small targets sat inside the card's link.
-- **The plain wheel moving the narrow row sideways**: the row is sticky, so a page scroll over it moved the pills first ([Scrolling](/architecture/design-system#scrolling)).
+- **The plain wheel moving the narrow row sideways**: the row is sticky, so a page scroll over it moved the pills first ([Scrolling](/architecture/design-layout#scrolling)).
 - **Only one global tick row**: on a phone one recipe's item sat screens away; the focused mode answers that.
 
 ## Limits

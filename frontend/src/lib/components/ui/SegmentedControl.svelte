@@ -20,6 +20,7 @@
 		size = 'md',
 		track = 'background',
 		fill = false,
+		view = false,
 		onchange
 	}: {
 		value: T;
@@ -49,6 +50,11 @@
 		 * form field of its own line rather than a control in a row.
 		 */
 		fill?: boolean;
+		/**
+		 * A view switch on a `surface` track: the checked segment wears the
+		 * accent's "you are here" sand, flat; a setting's value keeps the primary pill.
+		 */
+		view?: boolean;
 		/** Fires after the user picks a different segment. */
 		onchange?: (value: T) => void;
 	} = $props();
@@ -155,7 +161,9 @@
 					bind:this={pillEl}
 					aria-hidden="true"
 					class="absolute top-0 left-0 rounded-pill {onSurface
-						? 'bg-primary shadow-cta'
+						? view
+							? 'bg-accent'
+							: 'bg-primary shadow-cta'
 						: 'bg-surface shadow-card'} {pill ? '' : 'hidden'}"
 					style:translate="{pill?.x ?? 0}px {pill?.y ?? 0}px"
 					style:width="{pill?.w ?? 0}px"
@@ -173,13 +181,18 @@
 							? 'h-9 text-body-sm md:h-11 md:text-body'
 							: size === 'sm'
 								? 'h-7 text-body-sm'
-								: 'h-9 text-body-sm'} min-w-fit flex-1 items-center justify-center gap-2 rounded-pill px-2 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1 {onSurface
+								: 'h-9 text-body-sm'} min-w-fit flex-1 items-center justify-center gap-2 rounded-pill px-2 font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:after:absolute max-md:after:inset-x-0 {size ===
+							'sm' && !onSurface
+							? 'max-md:after:-inset-y-2'
+							: 'max-md:after:-inset-y-1'} {onSurface
 							? 'duration-300 ease-glide motion-reduce:duration-0'
 							: fill
 								? 'md:px-4'
 								: 'md:flex-none md:px-4'} {checked
 							? onSurface
-								? 'text-primary-foreground'
+								? view
+									? 'text-accent-foreground'
+									: 'text-primary-foreground'
 								: 'text-text'
 							: disabled
 								? 'text-text-muted'
@@ -197,7 +210,7 @@
 						{#if option.dot}
 							<span
 								aria-hidden="true"
-								class="size-2 shrink-0 rounded-full {checked && onSurface
+								class="size-2 shrink-0 rounded-full {checked && onSurface && !view
 									? 'bg-primary-foreground'
 									: 'bg-primary'}"
 							></span>

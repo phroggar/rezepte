@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ScanPage } from '#lib/scan/pages.svelte.js';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { resolve } from '$app/paths';
 	import { session } from '#lib/auth.svelte.js';
@@ -41,11 +42,10 @@
 			<p class="text-caption text-pretty text-text-muted">{m.scan_no_ai_with()}</p>
 			<p class="mt-2 text-body-sm text-pretty">
 				{#if isOwner}
-					<a
+					<Button
+						variant="text"
 						href={resolve('/settings/ai')}
-						onclick={() => (importDialog.open = false)}
-						class="font-semibold text-primary underline underline-offset-2"
-						>{m.scan_no_ai_set_up()}</a
+						onclick={() => (importDialog.open = false)}>{m.scan_no_ai_set_up()}</Button
 					>
 				{:else}
 					<span class="text-text-muted">{m.scan_mode_ask_owner()}</span>

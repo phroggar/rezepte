@@ -117,11 +117,12 @@
 <style>
 	/* Two 8px notches centered on the perforation, at the top and bottom edge:
 	   the stub is 64px wide and its dashed edge, 2px, runs from 64px to 62px
-	   off the right, so its middle is 63px. */
+	   off the right, so its middle is 63px. A mask keeps any opaque
+	   color, so `currentcolor`. */
 	.ticket {
 		--notch:
-			radial-gradient(circle 8px at calc(100% - 63px) 0, transparent 7.5px, #000 8px),
-			radial-gradient(circle 8px at calc(100% - 63px) 100%, transparent 7.5px, #000 8px);
+			radial-gradient(circle 8px at calc(100% - 63px) 0, transparent 7.5px, currentcolor 8px),
+			radial-gradient(circle 8px at calc(100% - 63px) 100%, transparent 7.5px, currentcolor 8px);
 		-webkit-mask-image: var(--notch);
 		mask-image: var(--notch);
 		-webkit-mask-composite: source-in;

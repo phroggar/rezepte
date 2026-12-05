@@ -236,4 +236,4 @@
 	<Button type="submit" busy={saving}>{m.tokens_create_submit()}</Button>
 {/snippet}
 
-<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />
+<ResponsiveDialog bind:open onsubmit={submit} actions="mt-4" {body} {footer} />

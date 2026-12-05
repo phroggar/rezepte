@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cubicOut } from 'svelte/easing';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import { ApiError } from '#lib/api/client.js';
@@ -13,7 +14,6 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Clock from '@lucide/svelte/icons/clock';
 	import { tick, untrack } from 'svelte';
-	import { TOGGLE } from '#lib/components/editor/link-list.js';
 	import { AiText } from '#lib/components/import/ai-text.svelte.js';
 	import PasteForm, { focusField } from '#lib/components/import/PasteForm.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
@@ -257,12 +257,12 @@
 			{/if}
 			{#if mode.kind === 'new'}
 				<div class="mt-2 flex justify-end">
-					<button
-						type="button"
+					<Button
 						aria-expanded={naming}
 						aria-controls="list-import-naming"
 						onclick={openNaming}
-						class={TOGGLE}
+						variant="text"
+						size="sm"
 					>
 						{m.list_import_name_toggle()}
 						<ChevronDown
@@ -271,7 +271,7 @@
 								: ''}"
 							aria-hidden="true"
 						/>
-					</button>
+					</Button>
 				</div>
 				{#if naming}
 					<div

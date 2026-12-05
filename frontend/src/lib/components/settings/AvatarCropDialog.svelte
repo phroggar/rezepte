@@ -206,4 +206,4 @@
 	<SaveButton onclick={confirm} {status} disabled={!natural} />
 {/snippet}
 
-<ResponsiveDialog bind:open actions="pt-5" {body} {footer} />
+<ResponsiveDialog bind:open actions="" {body} {footer} />

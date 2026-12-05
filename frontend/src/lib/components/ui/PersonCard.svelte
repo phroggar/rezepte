@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
+	import Button from '#lib/components/ui/Button.svelte';
 	import { resolve } from '$app/paths';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -87,14 +88,15 @@
 			{#if details.loaded && count === 0}
 				<p class="text-caption">{m.person_card_recipes({ count })}</p>
 			{:else if details.loaded}
-				<a
+				<Button
+					variant="text"
+					size="sm"
 					href="{resolve('/')}?author={encodeURIComponent(person.username)}"
-					class="-mx-2 flex min-h-11 items-center rounded-md hover-tint px-2 py-1 text-caption underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary"
 					onclick={onnavigate}
 				>
 					{count === 1 ? m.person_card_recipes_one() : m.person_card_recipes({ count })}
 					&ensp;→&ensp;{m.person_card_recipes_by({ name: person.displayName })}
-				</a>
+				</Button>
 			{/if}
 		</div>
 	</div>

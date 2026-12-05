@@ -1,0 +1,76 @@
+---
+title: Design system - layout
+description: Rules that keep layouts from breaking - text and wrapping, grids and rows, scrolling, bars and stacking, cards and concentric corners
+---
+
+This page owns the rules that keep a layout intact at 320px, at 200% text and in a longer language. Verify them at 360px and 200% text ([Verify UI](/howtos/verify-ui)); a check that walks the DOM is a [probe](/howtos/verify-ui#running-a-probe).
+
+<Callout type="warn" title="Traps">
+
+- A `1fr` grid track stops at its min-content and pushes its rigid neighbor out of the box, in a width band no Playwright project checks ([Grids and rows](#grids-and-rows)).
+- An `@container` hides its content's width from its parents, so the floor goes on the container ([Grids and rows](#grids-and-rows)).
+- `touch-action` combines only up to the nearest scroll container ([Scrolling](#scrolling)).
+- `data-bare` anywhere in the page turns off the root's stable scrollbar gutter, so it belongs to the root layout alone ([Scrolling](#scrolling)).
+- A rounded box that scrolls itself draws its scrollbar through the corners ([Scrolling](#scrolling)).
+
+</Callout>
+
+## Text and wrapping
+
+**A title that identifies something wraps; it does not truncate.** Recipe card titles take `line-clamp-3`, since a cut-off name is a card nobody recognizes. `truncate` stays right for secondary lines and a title inside a fixed-height bar.
+
+**Long words wrap inside their box, at 200% text too.** Prose that names something is `wrap-break-word hyphens-auto`, which hyphenates by `<html lang>` (the account's locale) and still breaks a word with no hyphenation point. A value that is not prose (an address, a URL) is `wrap-break-word`, or `wrap-anywhere` where its min-content must shrink. Never use `overflow-wrap: break-word` beside a float, which breaks a word mid-letter. The `hyphenate-limit-chars` triples sit with their callers. A title never clamps to two lines to hide a squeezed column (the shop title), and a bar of a title plus its controls wraps (the plan's week bar).
+
+**Sizes that grow with the text are `rem` or `em`, and container thresholds are `rem`.** Android's font size grows px text alone, so a px box keeps its size while its text doubles.
+
+**A field has to be able to show its own placeholder.** Give it the full line (`w-full md:flex-1`) and let the meta items wrap under it. What a field shares its line with follows the length of its value, not its kind: the source name and URL each own a line, while the servings and two times share one.
+
+## Page heads
+
+**A page's H1 has two tiers**: a tab page (`PlaceSwitch`, settings, the overview, the error page) is `text-display-sm` (30px), a detail page (a list, a plan, a recipe) `text-display-md` (34px), and both are `text-display-lg` from `md`. Lists, plans and settings start the H1 at one offset (80px on a desktop, 24px on a phone), so the title never jumps between tabs; `SettingsLayout` pads `md:pt-4` for it. The overview opens with its search and has its own head.
+
+## Grids and rows
+
+**A `1fr` grid track stops at its own min-content, so the rigid track beside it overflows.** Give the rigid track a `minmax(0, …)` and let it yield; on the flexible one the overflow only moves inside the column. It shows only between the Playwright projects' viewports, so measure such a row at the widths where its tracks meet their floors.
+
+**A field that shares a row needs `min-w-0` on the item in the row**, not on the input: a flex item's minimum is its min-content, and an `<input>` contributes its `size="20"` default. A `fieldset` sizes to its content's min width too, so one in a grid or dialog carries `min-w-0` (`AddToPlanDialog`).
+
+**Rows with several fields align on one baseline** (`items-center`), a status hint belongs under its action, and separators go between entries (`last:border-b-0`).
+
+**A component that can sit in boxes of different widths decides by container query, not by screen breakpoint.** `@container` plus `@min-[…]:` measures the box it lives in, where `md:` guesses from the device. The container needs a definite inline size: a content-sized one, or one in an `items-center` column, measures 0 and everything takes its narrowest form.
+
+**A container hides its content's width from its parents.** A grid track sized by content no longer sees a `min-w-*` inside it and shrinks under it, so the container carries that floor itself or holds content that needs none (`RecipeFacts.svelte` stacks below its threshold rather than squeezing). A container that caps a child's height by its width (`cqw`) measures the column it sizes.
+
+## Scrolling
+
+**Scrollbars are themed once, globally.** `app.css` gives every scroll box a thin `handle` thumb in `@layer base`, so no component carries a scrollbar class and a utility still wins (`[scrollbar-width:none]`, `[scrollbar-gutter:stable]` on lists whose rows must not shift). `FilterPanel` alone draws its own thumb, because iOS and macOS show the system bar only while the list moves.
+
+**`data-bare` belongs to the root layout alone.** Anywhere in the page it turns off `:root`'s stable scrollbar gutter, so the page widens by the scrollbar and everything centered slides sideways on the next navigation.
+
+**A rounded box never scrolls itself.** The rounded box is a clipping frame with padding and a plain child scrolls, the padding clearing the corner's curve where the scroller starts. Every `BaseDialog` is built this way except with `bleed`, which puts all padding on the scroller. A scroll box also clips focus rings at its edge, so whatever sits flush with it keeps the ring's width inside.
+
+**`touch-action` combines only up to the nearest scroll container.** An element that handles a gesture itself (a swipe) carries its `touch-pan-*` on every scroll box between it and that element too, or the browser takes the pan and cancels the pointer. Cook mode's step `section` is the case ([Cooking](/features/cooking#keyboard-pointer-and-motion)), and only the mobile project's real touches show it.
+
+**A sideways row without a scrollbar gets `ScrollFade`'s `arrows` where a mouse must reach it.** A desktop window narrowed below `md` gets the phone's swipe row, which a mouse moves only with shift and the wheel. With `arrows`, a fine pointer (`pointer-fine:`) gets a round `surface` button over each end while the row continues that way. The buttons stay out of the Tab order, because `ScrollFade` scrolls a focused item in whole. The tick row uses it; the thumbnail rows keep their themed scrollbar.
+
+**Two scroll containers inside each other are a guessing game.** The same flick moves one or the other depending on where it lands, so a section that wants its own scrollbar inside a dialog belongs somewhere else.
+
+## Bars, menus and stacking
+
+**On desktop a page's own actions go in its rail, not in a bar over its content.** A sticky bar over a scrolling form hides a band of what is being read. The editor's rail stacks its actions primary on top, with the status line under them so its appearing never moves a button under the pointer. Phones keep their own top bar ([App shell](/architecture/design-app-shell)).
+
+**A bar that floats over content is the width of its column, never the shell's**, and its sticky offset matches the padding under it, or it detaches from the viewport edge at the page's end.
+
+**A menu or popover never runs past the window.** `app.css` caps every `[data-dropdown-menu-content]`, `[data-popover-content]` and `[data-select-content]` at `100vw - 2rem` in the base layer, so a caller's `max-w-*` still wins: a wider menu grows the layout viewport on a phone and the fixed bar reflows.
+
+**Round controls stay round when squeezed.** `IconButton` and menu triggers are `shrink-0`; where a bar has no room at 200% text they shrink as circles (`aspect-square`, `h-auto`).
+
+**Stacking:** dialogs and the lightbox own `z-50`, the mobile header `z-40`, and the arrival splash `z-60` above all of them. A floating menu that has to clear a fixed bar needs a `z-50` of its own, since Bits UI copies the content's computed z-index onto its floating wrapper, and a `sideOffset` that clears the whole bar, not just its trigger.
+
+## Cards
+
+**A card that carries its own controls is a stretched link.** The anchor holds the title and grows an `::after` over the card; the star and the author initials are its siblings, since a `<button>` inside an `<a>` is invalid and a focus trap. The wrapper is an `<article>` labeled by the title, and hover and focus hang off it via `card-hover` (`:has(a:hover)`) and `has-[a:focus-visible]`, so the effect covers the card but answers to the link alone.
+
+**A card that shares a grid row with others lines up its parts by subgrid, never by stretching.** Its parts are rows of the grid (`row-span-N grid-rows-subgrid`), each keeps one height, and every card renders all of them, so no card stretches into an empty block (`PlanCard`, [Meal plan](/features/meal-plan-week#the-plans-overview)). Things with nothing to show are not cards.
+
+**A control in a rounded corner is concentric with it: corner radius = control radius + inset**, the inset measured from the corner's outer edge, border included, the same on both sides. A control cannot be concentric in a corner whose radius is smaller than its own, so the corner grows or the control shrinks. In a one-line pill, center the control and set its side inset to its top inset. Measure both radii in a [probe](/howtos/verify-ui#running-a-probe), since padding, a bottom border or `self-center` shift it by a pixel; a hover fill that touches the edge breaks the rule.

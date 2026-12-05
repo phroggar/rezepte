@@ -32,7 +32,7 @@ Rezepte is one repository with a Go service in `service/`, a SvelteKit SPA in `f
 
 **Docker and Ollama are not in `[tools]`:** nothing else needs them, so a contributor who never starts Dex, Mailpit or a model never installs them. The Dex and Mailpit specs skip themselves locally when the service is down, but CI runs both and fails without them ([Test OIDC sign-in](/howtos/test-oidc#on-ci)).
 
-**`//frontend:build` restores `service/internal/web/dist/.gitkeep`** after it empties the directory, so a clean checkout still has the directory the Go build embeds. The brand, README and hero image tasks live in `frontend/mise.toml` and `docs/user/mise.toml` with their descriptions ([Design system](/architecture/design-system#logo)).
+**`//frontend:build` restores `service/internal/web/dist/.gitkeep`** after it empties the directory, so a clean checkout still has the directory the Go build embeds. The brand, README and hero image tasks live in `frontend/mise.toml` and `docs/user/mise.toml` with their descriptions ([Design system](/architecture/design-brand#export-and-check)).
 
 ### Writing a task
 

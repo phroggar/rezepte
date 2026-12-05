@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import { fetchOperationCount } from '#lib/api/spec.js';
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';
@@ -56,15 +57,10 @@
 	<li class="border-b border-border py-2.5 last:border-b-0">
 		<div class="flex items-center justify-between gap-2">
 			<span>{label}</span>
-			<button
-				type="button"
-				aria-label={copyLabel}
-				onclick={() => void copy(url, copied)}
-				class="relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface-elevated px-3 text-micro font-semibold text-text-muted transition after:absolute after:inset-x-0 after:-inset-y-2 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			>
+			<Button variant="text" size="sm" label={copyLabel} onclick={() => void copy(url, copied)}>
 				<CopyIcon bind:this={copyIcons[url]} class="size-3.5" />
 				{m.access_copy()}
-			</button>
+			</Button>
 		</div>
 		<p class="mt-1.5 font-mono text-caption [overflow-wrap:anywhere]">
 			<!-- A phone has room for about 35 monospace characters: a URL breaks
@@ -114,11 +110,12 @@
 	 routes, and none of these paths is one. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 {#snippet external(href: string, label: string)}
+	<!-- eslint-disable-next-line design/raw-button-look -- an inline link inside a help sentence, sized to the sentence -->
 	<a
 		{href}
 		target="_blank"
 		rel="noreferrer"
-		class="inline-flex items-center gap-0.5 font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		class="relative inline-flex items-center gap-0.5 font-semibold text-primary underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 	>
 		{label}<ArrowUpRight aria-hidden="true" class="size-3.5" />
 	</a>
@@ -129,7 +126,7 @@
 	 its own method, side by side from `lg` and one after the other below it:
 	 next to the settings sidebar a tablet leaves each column too narrow for
 	 its headings and addresses. -->
-<section class="rounded-2xl bg-surface p-6 md:p-8" aria-labelledby="settings-access">
+<section class="rounded-2xl bg-surface p-6 md:p-7" aria-labelledby="settings-access">
 	<h2 id="settings-access" class="font-display text-heading font-medium">{m.access_title()}</h2>
 	<p class="mt-1 max-w-[60ch] text-caption text-text-muted">{m.access_intro()}</p>
 
@@ -138,7 +135,9 @@
 			aria-labelledby="access-mcp"
 			class="border-t border-border pt-6 lg:border-t-0 lg:border-r lg:pt-0 lg:pr-7"
 		>
-			<h3 id="access-mcp" class="font-display text-card font-medium">{m.access_mcp_title()}</h3>
+			<h3 id="access-mcp" class="font-display text-body-lg font-medium text-primary italic">
+				{m.access_mcp_title()}
+			</h3>
 			<!-- Both recipes list their ingredients in one order - the address,
 				 then what signs in - so the rows line up side by side. -->
 			<ul class="mt-3 text-body-sm">
@@ -177,7 +176,9 @@
 			aria-labelledby="access-api"
 			class="border-t border-border pt-6 lg:border-t-0 lg:pt-0 lg:pl-7"
 		>
-			<h3 id="access-api" class="font-display text-card font-medium">{m.access_api_title()}</h3>
+			<h3 id="access-api" class="font-display text-body-lg font-medium text-primary italic">
+				{m.access_api_title()}
+			</h3>
 			<ul class="mt-3 text-body-sm">
 				{@render address(
 					m.access_api_address(),

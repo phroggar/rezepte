@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { isSignedOut } from '#lib/api/client.js';
@@ -101,14 +103,14 @@
 	<div class="mb-2 flex items-baseline justify-between">
 		<span class="eyebrow text-text-muted">{m.add_to_list_list_label()}</span>
 		{#if choices.length > 0 && !failed}
-			<!-- A 44px target that keeps the line's height: padding out, margin back. -->
-			<button
-				type="button"
-				onclick={() => (creating = !creating)}
-				class="-mx-2 -mt-4 -mb-2 rounded-md px-2 pt-4 pb-2 text-caption font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			>
-				{creating ? m.common_cancel() : m.add_to_list_new_list()}
-			</button>
+			<Button variant="text" size="sm" onclick={() => (creating = !creating)}>
+				{#if creating}
+					{m.add_to_list_pick_list()}
+				{:else}
+					<Plus class="size-3.5" aria-hidden="true" />
+					{m.add_to_list_new_list()}
+				{/if}
+			</Button>
 		{/if}
 	</div>
 	{#if failed}

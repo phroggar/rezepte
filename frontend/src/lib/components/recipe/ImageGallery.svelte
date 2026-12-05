@@ -60,7 +60,7 @@
 	// svelte-ignore state_referenced_locally
 	let shownId = $state(images[active].id);
 	const shown = $derived(images.find((image) => image.id === shownId) ?? images[active]);
-	const swap = 160;
+	const swap = $derived(prefersReducedMotion.current ? 0 : 160);
 	// The outgoing picture's "fade" stays at full opacity until it is removed:
 	// an outro runs from 1 down by the eased progress, held here at none.
 	const opaque = () => 0;

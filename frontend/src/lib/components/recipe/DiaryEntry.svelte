@@ -3,7 +3,10 @@
 	import { DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { toast } from 'svelte-sonner';
 	import { commentImageUrl, type Comment } from '#lib/api/comments.js';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -176,7 +179,7 @@
 				<time datetime={entry.createdAt}>{entryTime(entry.createdAt)}</time>
 				{#if entry.editedAt}<span>· {m.diary_edited()}</span>{/if}
 				{#if entry.new}
-					<span class="size-[7px] rounded-full bg-primary" aria-hidden="true"></span>
+					<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
 					<span class="sr-only">{m.diary_new()}</span>
 				{/if}
 				{#if entry.canEdit || entry.canDelete}
@@ -184,18 +187,21 @@
 						<DropdownMenu.Trigger
 							bind:ref={trigger}
 							aria-label={m.diary_entry_menu()}
-							class="-my-1 -mr-2 ml-auto rounded-full p-1 focus-visible:outline-2 focus-visible:outline-primary"
+							class="relative -my-1 -mr-2 ml-auto rounded-full p-1 after:absolute after:-inset-y-2.5 after:right-0 after:-left-5 focus-visible:outline-2 focus-visible:outline-primary"
 						>
 							<Ellipsis class="size-4" aria-hidden="true" />
 						</DropdownMenu.Trigger>
 						<MenuContent sideOffset={4} align="end" onCloseAutoFocus={closeMenu} class="w-44">
 							{#if entry.canEdit}
 								<MenuItem onSelect={startEdit}>
+									<Pencil class="size-4" aria-hidden="true" />
 									{m.diary_edit()}
 								</MenuItem>
 							{/if}
 							{#if entry.canDelete}
+								{#if entry.canEdit}<MenuSeparator />{/if}
 								<MenuItem onSelect={ondelete} variant="destructive">
+									<Trash2 class="size-4" aria-hidden="true" />
 									{m.common_delete()}
 								</MenuItem>
 							{/if}

@@ -51,6 +51,7 @@
      card the chip is smaller and its `::after` grows the target to 44px
      below `md`, whichever look the card has there. A toggle: the name
      stays, `aria-pressed` carries the state. -->
+<!-- eslint-disable-next-line design/raw-button-look -- an icon toggle on a card or cover, sized to its host rather than to a button size -->
 <button
 	type="button"
 	onclick={toggle}

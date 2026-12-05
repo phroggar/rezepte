@@ -141,7 +141,7 @@
 <ResponsiveDialog
 	bind:open
 	onsubmit={submit}
-	actions="mt-4 pt-2"
+	actions="mt-4"
 	problems={{ count: v.submitted ? v.open : 0, onnext: () => focusNext(v, ids) }}
 	{body}
 	{footer}

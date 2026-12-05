@@ -390,8 +390,8 @@
      focus, and the foot keeps its shape. -->
 {#snippet wholePage(className: string)}
 	<Button
-		variant="ghost"
-		class="aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent {className}"
+		variant="secondary"
+		class="aria-disabled:cursor-default aria-disabled:opacity-40 {className}"
 		aria-disabled={whole}
 		onclick={reset}
 	>

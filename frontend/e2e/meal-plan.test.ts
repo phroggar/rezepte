@@ -1905,7 +1905,7 @@ test('creates a named plan and invites someone', async ({ page, browser }, testI
 		await expect(dialog.getByText('Waiting for an answer')).toBeVisible();
 		// The answer replaced the plan; the focus stays in the dialog.
 		await expect(dialog.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
-		await expect(page.locator('[data-plan-share]')).not.toBeFocused();
+		await expect(page.locator('[data-plan-share]').filter({ visible: true })).not.toBeFocused();
 		await dialog.getByRole('button', { name: 'Done' }).filter({ visible: true }).first().click();
 		await expect(dialog).toBeHidden();
 

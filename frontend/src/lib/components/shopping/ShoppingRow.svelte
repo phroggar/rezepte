@@ -156,10 +156,14 @@
 							: ''}"
 					>
 						{#if pair.amount}
+							<!-- One orange figure per row: under a total the
+							     breakdown stays muted, bold still. -->
 							<span
 								class="flex-none font-bold {row.checked || pair.checked
 									? 'text-text-muted line-through'
-									: 'text-primary'}">{pair.amount}</span
+									: total
+										? ''
+										: 'text-primary'}">{pair.amount}</span
 							>
 						{/if}
 						{#if pair.origin && pair.adder}

@@ -205,9 +205,10 @@
 				<h1 class="font-display text-heading font-medium">{m.welcome_invalid()}</h1>
 				<p class="text-body text-text-muted">
 					{#if resetAvailable}
+						<!-- eslint-disable-next-line design/raw-button-look -- an inline link inside a sentence, sized to the sentence -->
 						{m.welcome_invalid_hint_reset_before()}<a
 							href={resolve('/forgot-password')}
-							class="font-semibold text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+							class="relative font-semibold text-primary underline after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>{m.welcome_invalid_hint_reset_link()}</a
 						>{m.welcome_invalid_hint_reset_after()}
 					{:else}
@@ -215,12 +216,9 @@
 					{/if}
 				</p>
 			</div>
-			<a
-				href={resolve('/login')}
-				class="self-center text-caption font-semibold text-text-muted underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			>
+			<Button variant="text" size="sm" href={resolve('/login')} class="self-center">
 				{m.forgot_back()}
-			</a>
+			</Button>
 		{:else if loadError}
 			<p class="text-center text-body text-text-muted lg:text-left">{m.login_error_generic()}</p>
 			<Button variant="secondary" onclick={loadInvite}>{m.common_retry()}</Button>

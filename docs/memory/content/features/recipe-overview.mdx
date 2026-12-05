@@ -54,17 +54,25 @@ The overview at `/` shows the recipe list as a grid and keeps the search, the fi
 
 **Placement only looks back, so "Load more" never moves a card already shown.** A card is measured by its computed height, never by `getBoundingClientRect`, which the hover tilt inflates. The grid keeps its old height until the new one is known, or the browser would clamp the scroll of a reader far down the list.
 
-**A new size, filter or order glides the cards.** `glide` in `+page.svelte` runs the change inside a view transition; the rules it follows are [View transitions](/architecture/design-system#view-transitions).
+**A new size, filter or order glides the cards.** `glide` in `+page.svelte` runs the change inside a view transition; the rules it follows are [View transitions](/architecture/design-motion#view-transitions).
+
+### Search and filter chips
+
+**The search field waits 250ms before it queries (`SearchBar.svelte`), and the page shows a skeleton only after 300ms of loading** (`skeletonTimer`), so a quick answer never flashes one. **A filter has one home**: the tags are not in the filter panel, and what the panel sets stands on the page as chips (`ActiveFilters`) that only open the panel or drop their filter. The Filters button carries no count, since the chips already say it.
+
+**`clearFilters` ("All ×") leaves the order and search text, which the bar does not show; the panel's `resetFilters` clears the text too.** They are two functions because an `onclick` handler receives the event as its first argument. A control that removes itself hands focus to what took its place; the last hands it to `focusfallback`, never the search field, whose focus opens suggestions.
+
+**`AuthorBand` heads the overview while `?author=` names a known person.** On a phone it replaces the person's chip and carries its ×; from `md` the chip keeps the ×, so each screen has one way to drop a filter. Wherever `softKeyboard` holds, focus lifts the search field to the top and the list ends above the keyboard (`fitAboveKeyboard`, shared with `TagInput`).
 
 ### Card size
 
-**The reader sets the card size per device.** `frontend/src/lib/recipe/card-size.svelte.ts` keeps it in `localStorage`, as the order is kept: two or one cards per row on a phone, `small`, `medium` or `large` from `md` up. There a size is the minimum width of `auto-fill` tracks in `RecipeGrid.svelte`, so the window decides the column count; `large` never drops below two columns, where one would stand a portrait photo almost screen-tall. One card per row on a phone sets `data-wide` on the grid, and that is what switches the card's `desk:` look on below `md` ([Recipe card](/architecture/design-system#recipe-card)).
+**The reader sets the card size per device.** `frontend/src/lib/recipe/card-size.svelte.ts` keeps it in `localStorage`, as the order is kept: two or one cards per row on a phone, `small`, `medium` or `large` from `md` up. There a size is the minimum width of `auto-fill` tracks in `RecipeGrid.svelte`, so the window decides the column count; `large` never drops below two columns, where one would stand a portrait photo almost screen-tall. One card per row on a phone sets `data-wide` on the grid, and that is what switches the card's `desk:` look on below `md` ([Recipe card](/architecture/design-overview-card)).
 
 ### Back lands where the reader left
 
 **The overview restores its own scroll position.** The router restores the scroll the moment the page mounts, before `onMount`'s fetch has filled the grid, so the browser clamps it to the short page. The page's `snapshot` therefore keeps `scrollY` with the history entry, and `fetchPage` scrolls back to it (`restoreY`) once the first list is laid out.
 
-**The recipe's back button steps back to the overview rather than pushing a fresh `/`**, which would drop the filters; that is `leaveTo` ([Interaction rules](/architecture/design-system#interaction-rules)). The e2e test `back from a recipe returns to the same place in the list` covers both halves.
+**The recipe's back button steps back to the overview rather than pushing a fresh `/`**, which would drop the filters; that is `leaveTo` ([Interaction rules](/architecture/design-app-shell#leaving-a-finished-page)). The e2e test `back from a recipe returns to the same place in the list` covers both halves.
 
 ## Why it is this way
 

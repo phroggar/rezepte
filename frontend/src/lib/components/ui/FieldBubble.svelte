@@ -75,9 +75,10 @@
 		{#if problem.fix}
 			<!-- In a bubble as narrow as a phone's row of two fields the label
 			     may need two lines; the button grows with them, never spilling. -->
+			<!-- eslint-disable-next-line design/button-geometry -- the fix label may wrap to two lines, so the button grows past the size's fixed height -->
 			<Button
 				size="sm"
-				class="mt-2 h-auto min-h-9 max-w-full py-1.5 text-center leading-tight text-balance"
+				class="mt-2 h-auto min-h-11 max-w-full py-1.5 text-center leading-tight text-balance md:h-auto md:min-h-9"
 				label={field ? m.validation_field_lead({ name: field }) + problem.fix.label : undefined}
 				onclick={problem.fix.apply}>{problem.fix.label}</Button
 			>

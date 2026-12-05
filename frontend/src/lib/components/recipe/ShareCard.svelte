@@ -80,7 +80,7 @@
 			{#each recipe.ingredientGroups as group, groupIndex (groupIndex)}
 				{#if group.name}
 					<h3
-						class="mt-4 mb-1 font-display text-card-sm font-medium text-primary italic first:mt-0"
+						class="mt-4 mb-1 font-display text-body-lg font-medium text-primary italic first:mt-0"
 					>
 						{group.name}
 					</h3>

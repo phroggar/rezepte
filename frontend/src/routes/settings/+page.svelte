@@ -317,7 +317,7 @@
 							{#snippet control()}
 								{#if linkedAt}
 									<Button
-										variant="quiet"
+										variant="destructive-quiet"
 										size="sm"
 										label={m.profile_signin_disconnect_label({ name })}
 										disabled={unlinking || !hasPassword}

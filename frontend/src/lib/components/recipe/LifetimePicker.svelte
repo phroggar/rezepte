@@ -36,11 +36,7 @@
 
 	function cellClass(current: boolean): string {
 		return `flex h-11 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius-md)-3px)] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-			current
-				? 'bg-accent text-accent-foreground shadow-card'
-				: disabled
-					? 'text-text-muted'
-					: 'text-text'
+			current ? 'bg-accent text-accent-foreground' : disabled ? 'text-text-muted' : 'text-text'
 		}`;
 	}
 </script>

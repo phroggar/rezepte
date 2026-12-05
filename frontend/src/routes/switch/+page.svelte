@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/components/ui/Button.svelte';
 	import { refusedWith } from '#lib/validation/server-errors.js';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import X from '@lucide/svelte/icons/x';
@@ -170,14 +171,14 @@
 	inert={!!pending}
 >
 	<div class="mx-auto flex w-full max-w-[560px] flex-col px-5 pt-5 pb-12 md:pt-8">
-		<header class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4">
+		<header class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<img
 				src={mascot}
 				alt=""
-				class="mascot size-14 object-contain min-[360px]:size-16 md:size-20"
+				class="mascot size-14 shrink-0 object-contain min-[360px]:size-16 md:size-20"
 			/>
 			<!-- The close shares the heading's row, so it centers on its first line. -->
-			<div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
+			<div class="grid min-w-40 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
 				<h1
 					bind:this={heading}
 					tabindex="-1"
@@ -206,13 +207,12 @@
 		<div class="mt-7 mb-3 flex min-h-10 items-center justify-between gap-3 md:mt-9">
 			<p class="text-body-sm font-medium text-text-muted">{m.switch_on_device()}</p>
 			{#if canEdit}
-				<button
-					type="button"
+				<Button
+					variant={isEditing ? 'primary' : 'secondary'}
+					size="sm"
+					class="shrink-0"
 					onclick={() => (editing = !editing)}
 					aria-pressed={isEditing}
-					class="press flex h-10 shrink-0 items-center gap-2 rounded-pill px-4 text-body-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {isEditing
-						? 'bg-primary text-primary-foreground shadow-cta'
-						: 'border border-border bg-surface text-text hover:border-primary hover:text-primary'}"
 				>
 					{#if isEditing}
 						{m.switch_done()}
@@ -220,7 +220,7 @@
 						<Pencil class="size-4" aria-hidden="true" />
 						{m.switch_edit()}
 					{/if}
-				</button>
+				</Button>
 			{/if}
 		</div>
 

@@ -226,10 +226,7 @@
 				<div bind:clientHeight={textHeight}>{@render alert()}</div>
 			</div>
 		</div>
-		<div
-			class="grid gap-2 border-t border-border p-3 [&>button]:h-11"
-			bind:clientHeight={actionsHeight}
-		>
+		<div class="grid gap-2 border-t border-border p-3" bind:clientHeight={actionsHeight}>
 			{@render actions()}
 		</div>
 	</div>

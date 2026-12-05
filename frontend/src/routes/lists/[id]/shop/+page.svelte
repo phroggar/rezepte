@@ -49,11 +49,13 @@
 <!-- S1: the list without the app's bars; the top stays, the rows scroll below it. -->
 <main aria-label={m.list_shop_title()} class="flex h-dvh flex-col bg-surface text-text">
 	<header class="shrink-0 pt-4">
-		<div class={column}>
+		<div class="@container {column}">
 			<!-- Three columns, the outer two equal while they fit, so the name
 			     stays centered between the close button and the faces; the button sits
 			     on the title's first line however many lines the title takes. -->
-			<div class="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-start gap-3">
+			<div
+				class="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-start gap-3 @max-[15rem]:flex @max-[15rem]:flex-wrap @max-[15rem]:justify-between"
+			>
 				<a
 					href={listHref(list.id)}
 					aria-label={m.list_shop_close()}
@@ -61,8 +63,8 @@
 				>
 					<X class="size-5" aria-hidden="true" />
 				</a>
-				<div class="min-w-0 text-center">
-					<h1 class="line-clamp-2 font-display text-card font-medium wrap-break-word hyphens-auto">
+				<div class="min-w-0 text-center @max-[15rem]:order-last @max-[15rem]:basis-full">
+					<h1 class="font-display text-card font-medium wrap-break-word hyphens-auto">
 						{list.name}
 					</h1>
 					<p class="text-caption font-semibold text-text-muted">

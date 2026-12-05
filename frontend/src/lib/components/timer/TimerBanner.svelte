@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '#lib/components/ui/Button.svelte';
 	import Bell from '@lucide/svelte/icons/bell';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Timer } from '#lib/recipe/timers.js';
@@ -24,11 +25,7 @@
 			<p class="truncate text-micro font-medium opacity-90">{timer.recipeTitle}</p>
 		{/if}
 	</div>
-	<button
-		type="button"
-		onclick={() => timers.stop(timer.id)}
-		class="h-11 shrink-0 rounded-pill bg-primary-foreground hover-tint px-5 text-body font-semibold text-primary transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground active:scale-[.98]"
-	>
+	<Button variant="accent" class="shrink-0" onclick={() => timers.stop(timer.id)}>
 		{m.timer_off()}
-	</button>
+	</Button>
 </div>

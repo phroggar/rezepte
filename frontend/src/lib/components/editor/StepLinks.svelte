@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import ImageOff from '@lucide/svelte/icons/image-off';
@@ -95,7 +96,7 @@
 	} = $props();
 
 	let open = $state(false);
-	let toggle = $state<HTMLButtonElement | null>(null);
+	let toggle = $state<HTMLElement | null>(null);
 	let list = $state<HTMLElement | null>(null);
 	/** What the last button in the list did, for a screen reader. */
 	const said = new Announcement();
@@ -196,18 +197,18 @@
 	Icon: typeof Check,
 	full: string,
 	short: string,
-	run: (trigger: HTMLElement) => void,
-	extra: string
+	run: (trigger: HTMLElement) => void
 )}
-	<button
-		type="button"
+	<Button
+		variant="text"
+		size="sm"
 		onmousedown={(event) => event.preventDefault()}
-		onclick={(event) => run(event.currentTarget)}
-		class="relative flex items-center gap-1 rounded-pill px-1 py-1 text-caption text-text-muted transition after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {extra}"
+		onclick={(event) => run(event.currentTarget as HTMLElement)}
+		class="py-1"
 	>
 		<Icon class="size-3.5" aria-hidden="true" />
 		{@render actionLabel(full, short)}
-	</button>
+	</Button>
 {/snippet}
 
 {#snippet action(a: Action)}
@@ -325,31 +326,28 @@
 
 {#if editing || listed > 0}
 	<!-- `data-links-line`: StepEditor hands back the space it reserves for this line. -->
-	<div data-links-line class="mt-1 flex min-h-8 flex-wrap items-center gap-x-2">
+	<!-- The tools and the summary share a line where both fit, the summary at
+	     its end: the tools grow into the gap rather than the summary taking an
+	     auto margin. While editing, a phone keeps only the summary's chevron
+	     (its words stay for a screen reader), so the line is one row whether it
+	     holds the tools, the summary or both, and the step never changes height.
+	     The tools stay one row, so a "·" never ends a line. -->
+	<div data-links-line class="mt-1 flex min-h-8 flex-wrap items-center gap-x-3">
 		{#if editing}
-			{@render tool(
-				Link2,
-				m.editor_reference_link_word(),
-				m.editor_reference_link_word_short(),
-				onlinkword,
-				'-ml-1 hover:text-primary'
-			)}
-			{@render tool(
-				Timer,
-				m.editor_time_mark(),
-				m.editor_time_mark_short(),
-				onmarktime,
-				'hover:text-time-foreground'
-			)}
-			{#if canLinkPhoto}
+			<div class="flex min-h-8 shrink-0 grow items-center gap-x-2 whitespace-nowrap">
 				{@render tool(
-					ImageIcon,
-					m.editor_photo_link(),
-					m.editor_photo_link_short(),
-					onlinkphoto,
-					'hover:text-primary'
+					Link2,
+					m.editor_reference_link_word(),
+					m.editor_reference_link_word_short(),
+					onlinkword
 				)}
-			{/if}
+				<span aria-hidden="true" class="text-text-muted">·</span>
+				{@render tool(Timer, m.editor_time_mark(), m.editor_time_mark_short(), onmarktime)}
+				{#if canLinkPhoto}
+					<span aria-hidden="true" class="text-text-muted">·</span>
+					{@render tool(ImageIcon, m.editor_photo_link(), m.editor_photo_link_short(), onlinkphoto)}
+				{/if}
+			</div>
 		{/if}
 		{#if listed > 0}
 			<!--
@@ -357,28 +355,25 @@
 				would start editing, the buttons above would push it onto the
 				next line of a phone, and the click would land beside it.
 			-->
-			<button
-				bind:this={toggle}
+			<Button
+				variant="text"
+				size="sm"
+				bind:ref={toggle}
 				id="step-links-toggle-{stepId}"
-				type="button"
 				aria-expanded={open}
 				aria-controls="step-links-{stepId}"
 				onmousedown={(event) => event.preventDefault()}
 				onclick={() => (open = !open)}
-				class="relative -mr-1 ml-auto flex items-center gap-1 rounded-pill px-1 py-1 text-caption transition after:absolute after:inset-x-0 after:-inset-y-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {suggested +
-					waiting >
-				0
-					? 'text-primary'
-					: 'text-text-muted'}"
+				class="min-h-8 shrink-0 py-1 {editing ? '' : 'ml-auto'}"
 			>
-				{summary}
+				<span class={editing ? 'sr-only md:not-sr-only' : ''}>{summary}</span>
 				<ChevronDown
 					class="size-3.5 transition-transform motion-reduce:transition-none {open
 						? 'rotate-180'
 						: ''}"
 					aria-hidden="true"
 				/>
-			</button>
+			</Button>
 		{/if}
 	</div>
 {/if}

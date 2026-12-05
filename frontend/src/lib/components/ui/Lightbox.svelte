@@ -212,8 +212,8 @@
 										decoding="async"
 										class="col-start-1 row-start-1 max-h-full max-w-full rounded-2xl object-contain select-none"
 										draggable="false"
-										in:fly={{ x: way * shift, duration: 160 }}
-										out:fly={{ x: -way * shift, duration: 160 }}
+										in:fly={{ x: way * shift, duration: prefersReducedMotion.current ? 0 : 160 }}
+										out:fly={{ x: -way * shift, duration: prefersReducedMotion.current ? 0 : 160 }}
 									/>
 								{/key}
 							</div>

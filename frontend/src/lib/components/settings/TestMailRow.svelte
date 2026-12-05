@@ -56,7 +56,7 @@
 
 <div>
 	<div class="flex flex-wrap items-end gap-2.5">
-		<div class="min-w-0 flex-1 basis-56">
+		<div class="min-w-0 grow-999 basis-56">
 			<Input
 				id={config ? 'mail-test-to-unsaved' : 'mail-test-to'}
 				type="email"
@@ -66,9 +66,12 @@
 				{onkeydown}
 			/>
 		</div>
+		<!-- As tall as the field it ends on every width; wrapped below it, it
+		     fills the line (the field grows a thousandfold, so beside it the
+		     button keeps its own width). -->
 		<Button
 			variant="secondary"
-			class="h-11"
+			class="grow md:h-11"
 			disabled={to.trim() === ''}
 			busy={sending}
 			onclick={() => void send()}

@@ -131,14 +131,14 @@
 				</div>
 			{/if}
 			<SwitchRow
-				class="mt-5 border-t border-border pt-5"
+				class="mt-5 border-t border-dashed border-border pt-5"
 				title={m.settings_public_sharing_attribution()}
 				hint={m.settings_public_sharing_attribution_hint()}
 				checked={current.publicShareAttribution}
 				onchange={(on) => save({ publicShareAttribution: on })}
 			/>
 			<SwitchRow
-				class="mt-5 border-t border-border pt-5"
+				class="mt-5 border-t border-dashed border-border pt-5"
 				title={m.settings_public_sharing_sharer()}
 				hint={m.settings_public_sharing_sharer_hint()}
 				checked={current.publicShareSharer}

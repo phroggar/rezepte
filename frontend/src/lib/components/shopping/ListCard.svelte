@@ -58,7 +58,7 @@
 	href={listHref(list.id)}
 	class="group block rounded-2xl bg-surface px-5 py-4.5 shadow-card transition-[translate,scale,box-shadow,background-color] duration-160 ease-out hover:shadow-lift hover:delay-60 hover:duration-420 hover:ease-spring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.985] motion-safe:hover:-translate-y-1 motion-reduce:transition-none dark:hover:bg-surface-elevated"
 >
-	<div class="flex items-start justify-between gap-3">
+	<div class="flex min-h-7 items-start justify-between gap-3">
 		<h3
 			class="min-w-0 font-display text-card font-medium transition-colors group-hover:text-primary"
 		>

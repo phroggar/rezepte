@@ -15,6 +15,7 @@ description: What to test and how, per package
 - Display names repeat between test accounts ([Picking a person](#picking-a-person)).
 - A Sonner toast stack can stay expanded for good under Playwright ([Toasts](#toasts)).
 - `vi.mock('#lib/paraglide/messages.js')` changes nothing ([Frontend unit tests](#frontend-unit-tests)).
+- A green design gate does not mean the UI conforms ([Design gate](#design-gate)).
 
 </Callout>
 
@@ -32,7 +33,7 @@ Go tests have a page of their own: [Go tests](/conventions/go-tests).
 - **`pinLocale` sets the language before the first navigation.** The account's stored language wins after sign-in, so a German page for the shared `admin` answers `GET /auth/me` through `page.route` with `locale: 'de'` (`update.test.ts`).
 - **A `leaveTo` from a page opened with `page.goto` starts the app over**: wait for `getByRole('main')` before the next key.
 - **A timing window under a second (a debounce) is driven inside the page on its own timers**, never with Playwright key presses, which arrive late on a loaded runner.
-- **The WebKit phone projects run at `deviceScaleFactor: 1`**: Linux WebKit paints on the CPU.
+- **The WebKit phone projects run at `deviceScaleFactor: 1`** (Linux WebKit paints on the CPU).
 - **A slow renderer must not fail a motion test**: Linux WebKit can paint nothing between a glide's ends, so a card also counts as moved when its `::view-transition-group` animation starts where the card was; a long test sets `test.setTimeout`.
 - **Wait on the Owner group in the people list**, the one group every instance shows.
 
@@ -75,15 +76,15 @@ Each instance-wide setting is flipped by one owning spec file only, listed on [I
 
 **Before every commit `check` runs in full, with only the e2e specs that cover the change.** The full e2e runs once, on a branch's rebased tip before it lands. `check` does not regenerate `openapi.json`, so a change to the API or a Go limit runs `mise run //docs/user:openapi` and `mise run //frontend:limits` and commits the output ([Regenerate the API reference](/howtos/regenerate-api-reference)).
 
-| When | `check` | e2e |
-|---|---|---|
-| Before each commit | full | the touched specs, plus `-- --only-changed=develop` |
-| Before a branch lands | full, on the tip | full, on the tip ([Tidy the branch](/conventions/commits#tidy-the-branch-before-it-lands)) |
-| Parallel agents | each bundle as above | the controller runs the full suite once on the integrated branch |
+| When                  | `check`              | e2e                                                                                        |
+| --------------------- | -------------------- | ------------------------------------------------------------------------------------------ |
+| Before each commit    | full                 | the touched specs, plus `-- --only-changed=develop`                                        |
+| Before a branch lands | full, on the tip     | full, on the tip ([Tidy the branch](/conventions/commits#tidy-the-branch-before-it-lands)) |
+| Parallel agents       | each bundle as above | the controller runs the full suite once on the integrated branch                           |
 
 **Find the touched specs by grepping `frontend/e2e/` for what the change reaches** (a route, a button's name). `--only-changed` sees only specs and their imports, never app code, and a change to `frontend/e2e/helpers.ts` makes it select every spec.
 
-**`check` is never narrowed by path.** Warm it takes about a minute, and a change that crosses folders (a catalog change reaching the audits) would be missed.
+**`check` is never narrowed by path.** Warm it takes about a minute, and a change that crosses folders would be missed.
 
 ### A test that fails once
 
@@ -104,6 +105,23 @@ Each instance-wide setting is flipped by one owning spec file only, listed on [I
 ### Toasts
 
 **A Sonner stack expanded under a still mouse stays open, with every timer paused**: Sonner ignores a `mouseleave` at the same coordinates. Before clicking under it, hover a toast, move off and wait for the toasts to go (`settings.test.ts`).
+
+## Design gate
+
+**`frontend/eslint/design-gate.js` runs inside `lint`.** It reads literal `class` attributes and props in `.svelte` files:
+
+- banned utilities (`hover:brightness-*`, `shadow-inner`, default Tailwind shadows, arbitrary and raw colors);
+- `Button` with an unprefixed `h-*`, `px-*` or `max-md:h-*`;
+- `Dialog.Root` outside `ui/`;
+- `outline-none` beside `focus-visible:outline-*` without `outline-solid`;
+- reduced motion read through `matchMedia` or `MediaQuery`, and native `maxlength` on `Input`;
+- a raw `<button>` or `<a>` styled as a pill (`rounded-pill` plus a fill) or as the orange text action.
+
+**Exempt a hit with `<!-- eslint-disable-next-line design/<rule> -- <why> -->` above the element**, with the real reason (an inline link, a chip in a row, an icon toggle), never "it looked close".
+
+**The eslint cache path carries a hash of `eslint.config.js` and `eslint/*.js`**, so a rule edit re-lints.
+
+**The gate cannot see roles, footers, wrapping, 44px targets or a class string built in `<script>`;** review owns them.
 
 ## Frontend unit tests
 

@@ -3,6 +3,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { onMount } from 'svelte';
 	import { backOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
 	import { openScan } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -57,7 +58,7 @@
 	<div
 		data-scan-capsule={job.state}
 		in:fly={{ y: 16, duration: player.rise, easing: backOut }}
-		out:fade={{ duration: 150 }}
+		out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 		class="fixed z-30 transition-[left,right,bottom] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] [view-transition-name:scan-capsule] motion-reduce:transition-none {player.place} {player.springs
 			? ''
 			: 'transition-none'} md:inset-x-auto md:right-6 md:bottom-6 {timers.list.length
@@ -69,6 +70,7 @@
 				? 'ai-glow p-0.5 [--ai-halo-blur:10px] [--ai-halo-inset:0]'
 				: 'bg-border p-px'}"
 		>
+			<!-- eslint-disable-next-line design/raw-button-look -- the whole capsule is the control: a row with a thumbnail and progress, not a labeled pill -->
 			<button
 				type="button"
 				onclick={() => openScan(job)}

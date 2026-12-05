@@ -39,7 +39,7 @@ A list's creator invites other people on the instance. An invitee accepts or dec
 
 **A new invitation notifies once.** `SetInviteNotifier` takes the notify service, and `Invite` calls it only when the insert added a row, so a repeated invite sends nothing. The kind is `list_invite` ([Notifications](/features/notifications)). The demo seed sets no notifier, so seeding invitations mails nobody.
 
-**An invitation dots the navigation.** `frontend/src/lib/shopping/invitations.svelte.ts` holds the count of list and plan invitations together, and the overview and the shell keep it in step ([App shell](/architecture/design-system#app-shell)).
+**An invitation dots the navigation.** `frontend/src/lib/shopping/invitations.svelte.ts` holds the count of list and plan invitations together, and the overview and the shell keep it in step ([App shell](/architecture/design-app-shell#one-place-two-sides)).
 
 ### The components know no list
 

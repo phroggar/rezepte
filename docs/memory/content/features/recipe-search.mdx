@@ -47,6 +47,7 @@ The overview searches title, description, ingredient names and tags, and narrows
 ### Time, favorites, author
 
 - **`maxMinutes`** keeps recipes whose prep plus cook (each `COALESCE`d to 0) lies `BETWEEN 1 AND` the bound, so a recipe without times is excluded rather than instant. `0` is off; the API caps it at 1440.
+- **The time filter snaps up to its scale.** `query.ts` rounds `maxMinutes` up onto the fixed stops of `#lib/recipe/time-filter`: rounded down it would drop recipes the caller asked to see, and a value between stops would leave the slider naming another bound than the grid answers.
 - **`favorites=true`** narrows to the caller's stars ([Favorites](/features/favorites)).
 - **`author=<username>`** matches `created_by` only: `updated_by` moves on any photo upload. The filter takes the username, so a link survives a rename. `GET /api/v1/authors` lists writers only.
 

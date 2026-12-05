@@ -27,6 +27,7 @@
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import ListPicker from '#lib/components/shopping/ListPicker.svelte';
+	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import Switch from '#lib/components/ui/Switch.svelte';
 	import type { PlanState } from '#lib/mealplan/plan-state.svelte.js';
 	import { dayLabel, dayNames, spanLabel } from '#lib/mealplan/week.js';
@@ -260,7 +261,7 @@
 			if (event.key !== 'Escape') return;
 			event.stopPropagation();
 			// Every Escape handler inside a covering layer calls preventDefault()
-			// (design-system, Sheets: Back and focus).
+			// (design-dialogs-and-sheets, Back and focus).
 			event.preventDefault();
 			picking = false;
 			void tick().then(() => document.getElementById(`${uid}-days`)?.focus());
@@ -545,7 +546,7 @@
 			{:else if previewFailed}
 				{@render retry(m.plan_to_list_load_error(), () => loadPreview())}
 			{:else if !previewLoaded}
-				<div class="h-28 animate-pulse rounded-2xl bg-skeleton" aria-hidden="true"></div>
+				<Skeleton class="h-28 rounded-2xl" />
 			{:else}
 				{#if fresh.length > 0}
 					<!-- The frame rounds and clips; on a computer the recipes scroll inside
@@ -625,7 +626,9 @@
 																label={ing.name}
 															/>
 														</span>
-														<span class="min-w-0 break-words">
+														<span
+															class="min-w-0 wrap-break-word hyphens-auto [hyphenate-limit-chars:12_6_6]"
+														>
 															{ing.quantity === undefined ? '' : formatQuantity(ing.quantity)}
 															{ing.unit ?? ''}
 															{ing.name}
@@ -690,15 +693,13 @@
 {/snippet}
 
 {#snippet footer()}
-	<Button variant="cancel" class="px-3 max-[340px]:px-2.5 md:px-5" onclick={() => (open = false)}
-		>{m.common_cancel()}</Button
-	>
+	<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>
 	<Button
 		type="submit"
 		busy={saving}
 		disabled={!canSubmit}
-		class="min-w-0 grow px-3 md:grow-0 md:px-5 {only
-			? 'max-md:h-auto! max-md:min-h-12 max-md:py-2 max-md:text-center max-md:text-balance md:whitespace-nowrap'
+		class="min-w-0 grow md:grow-0 {only
+			? 'max-md:h-auto! max-md:min-h-11 max-md:py-2 max-md:text-center max-md:text-balance md:whitespace-nowrap'
 			: 'whitespace-nowrap'}"
 	>
 		<ShoppingBasket class="size-4 shrink-0 {only ? '' : 'max-[340px]:hidden'}" aria-hidden="true" />

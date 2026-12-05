@@ -87,7 +87,7 @@
 
 {#snippet noActions()}{/snippet}
 
-<div class="pt-6 pb-8 md:pt-10">
+<div class="pt-6 pb-8 md:pt-4">
 	<h1
 		class="font-display text-display-sm font-medium wrap-break-word hyphens-auto md:text-display-lg"
 	>
@@ -143,6 +143,7 @@
 				</div>
 			{/each}
 			<div class="mx-3.5 my-1 h-px bg-border" aria-hidden="true"></div>
+			<!-- eslint-disable-next-line design/raw-button-look -- a nav row in the settings list, matching its sibling links -->
 			<button
 				type="button"
 				onclick={() => void signOut()}
