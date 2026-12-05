@@ -64,17 +64,20 @@ UPDATE instance_settings SET recipe_digest_last_day = sqlc.arg(day)
 WHERE id = 1 AND recipe_digest_last_day != sqlc.arg(day);
 
 -- name: GetOIDCSettings :one
-SELECT oidc_issuer, oidc_client_id, oidc_client_secret, oidc_name
+SELECT oidc_issuer, oidc_client_id, oidc_client_secret, oidc_name,
+       oidc_create_accounts, oidc_allow_unverified_email
 FROM instance_settings WHERE id = 1;
 
 -- name: SetOIDCSettings :exec
 UPDATE instance_settings
-SET oidc_issuer = ?, oidc_client_id = ?, oidc_client_secret = ?, oidc_name = ?
+SET oidc_issuer = ?, oidc_client_id = ?, oidc_client_secret = ?, oidc_name = ?,
+    oidc_create_accounts = ?, oidc_allow_unverified_email = ?
 WHERE id = 1;
 
 -- name: ClearOIDCSettings :exec
 UPDATE instance_settings
-SET oidc_issuer = '', oidc_client_id = '', oidc_client_secret = '', oidc_name = ''
+SET oidc_issuer = '', oidc_client_id = '', oidc_client_secret = '', oidc_name = '',
+    oidc_create_accounts = 0, oidc_allow_unverified_email = 0
 WHERE id = 1;
 
 -- The one query that reads the AI keys.

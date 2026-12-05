@@ -244,6 +244,7 @@ func run() error {
 	oidcSettings := oidc.NewSettings(conn, oidc.Config{
 		PublicURL: cfg.PublicURL, Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID,
 		ClientSecret: cfg.OIDCClientSecret, Name: cfg.OIDCName,
+		CreateAccounts: cfg.OIDCCreateAccounts, AllowUnverifiedEmail: cfg.OIDCAllowUnverifiedEmail,
 	})
 	sessions.SetMail(mailer, oidcSettings.Provider)
 	// Only log lines: both are resolved again on every request.

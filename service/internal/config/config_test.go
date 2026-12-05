@@ -225,6 +225,41 @@ func TestLoadFromOIDC(t *testing.T) {
 	}
 }
 
+func TestOIDCCreateAccountsParsed(t *testing.T) {
+	cfg, err := LoadFrom(map[string]string{
+		"REZEPTE_OIDC_ISSUER": "https://id.example", "REZEPTE_OIDC_CLIENT_ID": "rezepte",
+		"REZEPTE_PUBLIC_URL": "https://rezepte.example", "REZEPTE_OIDC_CREATE_ACCOUNTS": "true",
+		"REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL": "true",
+	})
+	if err != nil || !cfg.OIDCCreateAccounts || !cfg.OIDCAllowUnverifiedEmail {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	if off, _ := LoadFrom(map[string]string{}); off.OIDCCreateAccounts || off.OIDCAllowUnverifiedEmail {
+		t.Error("on by default")
+	}
+	_, err = LoadFrom(map[string]string{"REZEPTE_OIDC_CREATE_ACCOUNTS": "yes"})
+	if err == nil || !strings.Contains(err.Error(), "bool") {
+		t.Errorf("invalid bool: %v", err)
+	}
+}
+
+func TestOIDCCreateAccountsNeedsIssuer(t *testing.T) {
+	_, err := LoadFrom(map[string]string{"REZEPTE_OIDC_CREATE_ACCOUNTS": "true"})
+	if err == nil || !strings.Contains(err.Error(), "REZEPTE_OIDC_CREATE_ACCOUNTS") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestOIDCAllowUnverifiedNeedsCreateAccounts(t *testing.T) {
+	_, err := LoadFrom(map[string]string{
+		"REZEPTE_OIDC_ISSUER": "https://id.example", "REZEPTE_OIDC_CLIENT_ID": "rezepte",
+		"REZEPTE_PUBLIC_URL": "https://rezepte.example", "REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL": "true",
+	})
+	if err == nil || !strings.Contains(err.Error(), "REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL") || !strings.Contains(err.Error(), "REZEPTE_OIDC_CREATE_ACCOUNTS") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestLoadFromSMTP(t *testing.T) {
 	cfg, err := LoadFrom(map[string]string{
 		"REZEPTE_PUBLIC_URL":    "https://rezepte.example.org",

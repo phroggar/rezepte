@@ -40,6 +40,9 @@ type Config struct {
 	OIDCClientSecret string // REZEPTE_OIDC_CLIENT_SECRET, optional
 	OIDCName         string // REZEPTE_OIDC_NAME, default "single sign-on"
 
+	OIDCCreateAccounts       bool // REZEPTE_OIDC_CREATE_ACCOUNTS, default false
+	OIDCAllowUnverifiedEmail bool // REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL, default false; needs create accounts
+
 	// SMTP is the mail server the environment pins; its zero value means
 	// the owner configures mail in the UI instead (see package mail).
 	SMTP mail.Config
@@ -96,6 +99,19 @@ func load(getenv func(string) string) (Config, error) {
 		errs = append(errs, fmt.Errorf(`parse error on field "UpdateCheck" of type "bool": %w`, err))
 	}
 	cfg.UpdateCheck = updateCheck
+	for _, f := range []struct {
+		env, field string
+		dst        *bool
+	}{
+		{"REZEPTE_OIDC_CREATE_ACCOUNTS", "OIDCCreateAccounts", &cfg.OIDCCreateAccounts},
+		{"REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL", "OIDCAllowUnverifiedEmail", &cfg.OIDCAllowUnverifiedEmail},
+	} {
+		v, err := strconv.ParseBool(get(f.env, "false"))
+		if err != nil {
+			errs = append(errs, fmt.Errorf(`parse error on field %q of type "bool": %w`, f.field, err))
+		}
+		*f.dst = v
+	}
 	if len(errs) > 0 {
 		format := "parse environment: env: %w" + strings.Repeat("; %w", len(errs)-1)
 		return Config{}, fmt.Errorf(format, errs...)
@@ -130,6 +146,12 @@ func load(getenv func(string) string) (Config, error) {
 	if (cfg.OIDCIssuer != "" || cfg.OIDCClientID != "") &&
 		(cfg.OIDCIssuer == "" || cfg.OIDCClientID == "" || cfg.PublicURL == "") {
 		return Config{}, fmt.Errorf("REZEPTE_OIDC_ISSUER, REZEPTE_OIDC_CLIENT_ID and REZEPTE_PUBLIC_URL must be set together")
+	}
+	if cfg.OIDCCreateAccounts && cfg.OIDCIssuer == "" {
+		return Config{}, fmt.Errorf("REZEPTE_OIDC_CREATE_ACCOUNTS needs REZEPTE_OIDC_ISSUER")
+	}
+	if cfg.OIDCAllowUnverifiedEmail && !cfg.OIDCCreateAccounts {
+		return Config{}, fmt.Errorf("REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL needs REZEPTE_OIDC_CREATE_ACCOUNTS")
 	}
 	if host := getenv("REZEPTE_SMTP_HOST"); host != "" {
 		port, err := strconv.Atoi(get("REZEPTE_SMTP_PORT", "587"))

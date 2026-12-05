@@ -118,7 +118,8 @@ func (s *Settings) stored(ctx context.Context) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("get oidc settings: %w", err)
 	}
-	return Config{Issuer: row.OidcIssuer, ClientID: row.OidcClientID, ClientSecret: row.OidcClientSecret, Name: row.OidcName}, nil
+	return Config{Issuer: row.OidcIssuer, ClientID: row.OidcClientID, ClientSecret: row.OidcClientSecret, Name: row.OidcName,
+		CreateAccounts: row.OidcCreateAccounts, AllowUnverifiedEmail: row.OidcAllowUnverifiedEmail}, nil
 }
 
 // active returns the provider in force and whether sign-in through it is
@@ -184,8 +185,10 @@ func (s *Settings) Save(ctx context.Context, actor user.User, c Config, secret *
 		}
 		c.ClientSecret = st.ClientSecret
 	}
+	c.AllowUnverifiedEmail = c.AllowUnverifiedEmail && c.CreateAccounts
 	if err := s.q.SetOIDCSettings(ctx, sqlc.SetOIDCSettingsParams{
 		OidcIssuer: c.Issuer, OidcClientID: c.ClientID, OidcClientSecret: c.ClientSecret, OidcName: c.Name,
+		OidcCreateAccounts: c.CreateAccounts, OidcAllowUnverifiedEmail: c.AllowUnverifiedEmail,
 	}); err != nil {
 		return fmt.Errorf("set oidc settings: %w", err)
 	}

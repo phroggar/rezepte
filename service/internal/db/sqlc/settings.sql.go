@@ -60,7 +60,8 @@ func (q *Queries) ClearMailSettings(ctx context.Context) error {
 
 const clearOIDCSettings = `-- name: ClearOIDCSettings :exec
 UPDATE instance_settings
-SET oidc_issuer = '', oidc_client_id = '', oidc_client_secret = '', oidc_name = ''
+SET oidc_issuer = '', oidc_client_id = '', oidc_client_secret = '', oidc_name = '',
+    oidc_create_accounts = 0, oidc_allow_unverified_email = 0
 WHERE id = 1
 `
 
@@ -187,15 +188,18 @@ func (q *Queries) GetMailSettings(ctx context.Context) (GetMailSettingsRow, erro
 }
 
 const getOIDCSettings = `-- name: GetOIDCSettings :one
-SELECT oidc_issuer, oidc_client_id, oidc_client_secret, oidc_name
+SELECT oidc_issuer, oidc_client_id, oidc_client_secret, oidc_name,
+       oidc_create_accounts, oidc_allow_unverified_email
 FROM instance_settings WHERE id = 1
 `
 
 type GetOIDCSettingsRow struct {
-	OidcIssuer       string
-	OidcClientID     string
-	OidcClientSecret string
-	OidcName         string
+	OidcIssuer               string
+	OidcClientID             string
+	OidcClientSecret         string
+	OidcName                 string
+	OidcCreateAccounts       bool
+	OidcAllowUnverifiedEmail bool
 }
 
 func (q *Queries) GetOIDCSettings(ctx context.Context) (GetOIDCSettingsRow, error) {
@@ -206,6 +210,8 @@ func (q *Queries) GetOIDCSettings(ctx context.Context) (GetOIDCSettingsRow, erro
 		&i.OidcClientID,
 		&i.OidcClientSecret,
 		&i.OidcName,
+		&i.OidcCreateAccounts,
+		&i.OidcAllowUnverifiedEmail,
 	)
 	return i, err
 }
@@ -276,15 +282,18 @@ func (q *Queries) SetMailSettings(ctx context.Context, arg SetMailSettingsParams
 
 const setOIDCSettings = `-- name: SetOIDCSettings :exec
 UPDATE instance_settings
-SET oidc_issuer = ?, oidc_client_id = ?, oidc_client_secret = ?, oidc_name = ?
+SET oidc_issuer = ?, oidc_client_id = ?, oidc_client_secret = ?, oidc_name = ?,
+    oidc_create_accounts = ?, oidc_allow_unverified_email = ?
 WHERE id = 1
 `
 
 type SetOIDCSettingsParams struct {
-	OidcIssuer       string
-	OidcClientID     string
-	OidcClientSecret string
-	OidcName         string
+	OidcIssuer               string
+	OidcClientID             string
+	OidcClientSecret         string
+	OidcName                 string
+	OidcCreateAccounts       bool
+	OidcAllowUnverifiedEmail bool
 }
 
 func (q *Queries) SetOIDCSettings(ctx context.Context, arg SetOIDCSettingsParams) error {
@@ -293,6 +302,8 @@ func (q *Queries) SetOIDCSettings(ctx context.Context, arg SetOIDCSettingsParams
 		arg.OidcClientID,
 		arg.OidcClientSecret,
 		arg.OidcName,
+		arg.OidcCreateAccounts,
+		arg.OidcAllowUnverifiedEmail,
 	)
 	return err
 }

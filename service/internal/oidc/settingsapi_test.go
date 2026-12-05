@@ -199,3 +199,37 @@ func TestSignInRefusesAPITokens(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveOmittedSwitchesAreOff(t *testing.T) {
+	e := newServer(t, nil)
+	idp := newFakeIdP(t)
+	owner := e.ownerSession(t)
+	on := strings.TrimSuffix(signInBody(idp.URL, "s"), "}") + `,"createAccounts":true,"allowUnverifiedEmail":true}`
+	if rec := api(e.h, http.MethodPut, signInPath, on, owner); rec.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := getSignIn(t, e, owner); got["createAccounts"] != true || got["allowUnverifiedEmail"] != true {
+		t.Fatalf("on: %v", got)
+	}
+	if rec := api(e.h, http.MethodPut, signInPath, signInBody(idp.URL, ""), owner); rec.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := getSignIn(t, e, owner); got["createAccounts"] != false || got["allowUnverifiedEmail"] != false {
+		t.Fatalf("omitted: %v", got)
+	}
+}
+
+func TestGetEnvReportsCreateAccounts(t *testing.T) {
+	idp := newFakeIdP(t)
+	e := newServer(t, &oidc.Config{
+		PublicURL: publicURL, Issuer: idp.URL, ClientID: idp.clientID, CreateAccounts: true, AllowUnverifiedEmail: true,
+	})
+	owner := e.ownerSession(t)
+	if got := getSignIn(t, e, owner); got["createAccounts"] != true || got["allowUnverifiedEmail"] != true {
+		t.Fatalf("env: %v", got)
+	}
+	on := strings.TrimSuffix(signInBody(idp.URL, "s"), "}") + `,"createAccounts":true}`
+	if rec := api(e.h, http.MethodPut, signInPath, on, owner); rec.Code != http.StatusConflict {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+	}
+}

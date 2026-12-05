@@ -251,3 +251,53 @@ func TestDiscoverConfirmsIssuer(t *testing.T) {
 		t.Error("discovery succeeded where no provider answers")
 	}
 }
+
+func TestSaveStoresCreateAccounts(t *testing.T) {
+	ctx := context.Background()
+	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
+	c := stored
+	c.CreateAccounts, c.AllowUnverifiedEmail = true, true
+	if err := s.Save(ctx, owner, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.Effective(ctx); !got.CreateAccounts || !got.AllowUnverifiedEmail {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestSaveDropsUnverifiedWithoutCreate(t *testing.T) {
+	ctx := context.Background()
+	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
+	c := stored
+	c.AllowUnverifiedEmail = true
+	if err := s.Save(ctx, owner, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := s.Effective(ctx); got.CreateAccounts || got.AllowUnverifiedEmail {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestClearResetsCreateAccounts(t *testing.T) {
+	ctx := context.Background()
+	s := newSettings(t, dbtest.Open(t), Config{PublicURL: testPublicURL})
+	c := stored
+	c.CreateAccounts, c.AllowUnverifiedEmail = true, true
+	if err := s.Save(ctx, owner, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Clear(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.stored(ctx); err != nil || got.CreateAccounts || got.AllowUnverifiedEmail {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestEnvSourceReportsCreateAccounts(t *testing.T) {
+	env := Config{PublicURL: testPublicURL, Issuer: "https://env.example", ClientID: "env", CreateAccounts: true, AllowUnverifiedEmail: true}
+	got, src, err := newSettings(t, dbtest.Open(t), env).Effective(context.Background())
+	if err != nil || src != SourceEnv || !got.CreateAccounts || !got.AllowUnverifiedEmail {
+		t.Fatalf("got %+v from %q, %v", got, src, err)
+	}
+}

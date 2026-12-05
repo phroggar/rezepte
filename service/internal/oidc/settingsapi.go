@@ -24,15 +24,19 @@ type SignInSettings struct {
 	RedirectURI              string `json:"redirectUri" doc:"The redirect URI to register at the provider; empty while REZEPTE_PUBLIC_URL is unset"`
 	PublicURLMissing         bool   `json:"publicUrlMissing" doc:"REZEPTE_PUBLIC_URL is unset, so there is no redirect URI and sign-in cannot be turned on"`
 	Connected                int    `json:"connected" doc:"Accounts connected at the issuer in force"`
+	CreateAccounts           bool   `json:"createAccounts" doc:"A first sign-in through the provider creates an account"`
+	AllowUnverifiedEmail     bool   `json:"allowUnverifiedEmail" doc:"Accept an email address the provider has not verified; only with createAccounts"`
 	ConnectedWithoutPassword int    `json:"connectedWithoutPassword" doc:"Of those, the accounts without a password, who lose their way in when the issuer changes or sign-in is turned off"`
 }
 
 // SignInConfig is a configuration as the edit dialog sends it.
 type SignInConfig struct {
-	Issuer       string  `json:"issuer" minLength:"1"`
-	ClientID     string  `json:"clientId" minLength:"1"`
-	ClientSecret *string `json:"clientSecret,omitempty" doc:"Omitted keeps the stored secret, empty removes it"`
-	Name         string  `json:"name,omitempty"`
+	Issuer               string  `json:"issuer" minLength:"1"`
+	ClientID             string  `json:"clientId" minLength:"1"`
+	ClientSecret         *string `json:"clientSecret,omitempty" doc:"Omitted keeps the stored secret, empty removes it"`
+	Name                 string  `json:"name,omitempty"`
+	CreateAccounts       bool    `json:"createAccounts,omitempty" doc:"A first sign-in creates an account; omitted means off"`
+	AllowUnverifiedEmail bool    `json:"allowUnverifiedEmail,omitempty" doc:"Accept an unverified email; needs createAccounts, omitted means off"`
 }
 
 type signInOutput struct{ Body SignInSettings }
@@ -73,7 +77,7 @@ func signInBody(ctx context.Context, s *Settings) (SignInSettings, error) {
 		return SignInSettings{}, err
 	}
 	b := SignInSettings{Source: src, Issuer: c.Issuer, ClientID: c.ClientID, SecretSet: c.ClientSecret != "", Name: c.Name,
-		PublicURLMissing: c.PublicURL == "", Connected: total, ConnectedWithoutPassword: without}
+		PublicURLMissing: c.PublicURL == "", CreateAccounts: c.CreateAccounts, AllowUnverifiedEmail: c.AllowUnverifiedEmail, Connected: total, ConnectedWithoutPassword: without}
 	if c.PublicURL != "" {
 		b.RedirectURI = c.PublicURL + "/api/v1/auth/oidc/callback"
 	}
@@ -104,7 +108,8 @@ func RegisterSettings(api huma.API, s *Settings) {
 		if err != nil {
 			return nil, err
 		}
-		c := Config{Issuer: in.Body.Issuer, ClientID: in.Body.ClientID, Name: in.Body.Name}
+		c := Config{Issuer: in.Body.Issuer, ClientID: in.Body.ClientID, Name: in.Body.Name,
+			CreateAccounts: in.Body.CreateAccounts, AllowUnverifiedEmail: in.Body.AllowUnverifiedEmail}
 		if err := s.Save(ctx, u, c, in.Body.ClientSecret); err != nil {
 			return nil, mapSettingsErr(err)
 		}

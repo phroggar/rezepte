@@ -33,6 +33,9 @@ import (
 // and one person must not end up under two keys.
 type Config struct {
 	PublicURL, Issuer, ClientID, ClientSecret, Name string
+	// CreateAccounts lets a first sign-in create the account; AllowUnverifiedEmail
+	// accepts an email the provider has not verified (only with CreateAccounts).
+	CreateAccounts, AllowUnverifiedEmail bool
 }
 
 // Login runs the authorization code flow against the provider in force,
