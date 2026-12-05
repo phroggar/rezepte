@@ -1,86 +1,28 @@
 <script lang="ts">
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { backOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import type { SaveState } from '#lib/ui/save.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		dirty = false,
-		saving = false,
-		saved = false,
+		status = 'idle',
 		oncancel,
 		onsave
 	}: {
 		/** Shows the "unsaved changes" marker. */
 		dirty?: boolean;
-		/** Disables both buttons and switches the primary label while a save runs. */
-		saving?: boolean;
-		/** The save went through: the button turns success-green, its check draws itself and it says so. */
-		saved?: boolean;
+		/** The save's state: Cancel is off while it runs and once it landed. */
+		status?: SaveState;
 		oncancel: () => void;
 		onsave: () => void;
 	} = $props();
 
 	const DOT_DURATION = $derived(prefersReducedMotion.current ? 0 : 160);
 </script>
-
-<!--
-	The label that shows and, in the same grid cell, the other one as an
-	invisible stand-in, so the button is always as wide as the wider of the
-	two and the swap moves nothing. The stand-in's words are generated
-	content (`data-label`), not text: as text they were part of the
-	button's `textContent`, which read "Save Saving…". "Saved" needs no
-	stand-in: it shows for a moment before the page moves on, in a button
-	that fills the rail anyway.
--->
-{#snippet label()}
-	<span class="grid justify-items-center">
-		{#if saved}
-			<span class="col-start-1 row-start-1 inline-flex items-center gap-2">
-				<!-- Lucide's check with its path turned around, so it draws from
-				     the short stroke to the long one, the way `Checkbox` ticks. -->
-				<svg
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2.8"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-					class="size-4"
-				>
-					<path
-						d="m4 12 5 5L20 6"
-						pathLength="1"
-						class="[stroke-dasharray:1] motion-safe:animate-saved-draw"
-					/>
-				</svg>
-				{m.common_saved()}
-			</span>
-		{:else if saving}
-			<span class="col-start-1 row-start-1 inline-flex items-center gap-1.5">
-				<LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-				{m.common_saving()}
-			</span>
-			<span
-				aria-hidden="true"
-				data-label={m.common_save()}
-				class="invisible col-start-1 row-start-1 after:content-[attr(data-label)]"
-			></span>
-		{:else}
-			<span class="col-start-1 row-start-1">{m.common_save()}</span>
-			<span
-				aria-hidden="true"
-				data-label={m.common_saving()}
-				class="invisible col-start-1 row-start-1 inline-flex items-center gap-1.5 after:content-[attr(data-label)]"
-			>
-				<span class="size-4"></span>
-			</span>
-		{/if}
-	</span>
-{/snippet}
 
 <!--
 	Desktop only; a phone has `EditorBar` instead. The foot of the section
@@ -103,20 +45,8 @@
 	class="hidden w-full flex-col gap-2 border-t border-border pt-4 md:flex"
 	data-testid="save-actions"
 >
-	<Button
-		variant="primary"
-		disabled={saving}
-		onclick={onsave}
-		class="w-full {saved
-			? 'bg-success-foreground! transition-none! motion-safe:animate-saved-ring'
-			: ''}"
-	>
-		<!-- Saved switches the fill at once, with no `transition`: amber
-		     tweened into green passes through olive, which reads as dirt.
-		     The drawing check and the ring are the motion. -->
-		{@render label()}
-	</Button>
-	<Button variant="ghost" disabled={saving || saved} onclick={oncancel} class="w-full">
+	<SaveButton {status} onclick={onsave} class="w-full" />
+	<Button variant="ghost" disabled={status !== 'idle'} onclick={oncancel} class="w-full">
 		{m.common_cancel()}
 	</Button>
 	{#if dirty}

@@ -21,6 +21,7 @@
 	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import ScanTally from '#lib/components/scan/ScanTally.svelte';
+	import SavedCheck from '#lib/components/icons/SavedCheck.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { deviceState } from '#lib/push.svelte.js';
@@ -544,26 +545,12 @@
 			class="{size} {arriving ? 'done-arrive' : ''}"
 			style={arriving ? `--arrive: ${HANDOFF_MS - 40}ms` : undefined}
 		>
-			<!-- Lucide's check turned around, drawn from the short stroke as on
-			     save: in the label's color, about its cap height and weight, so it
-			     reads as part of the label. -->
-			<svg
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				class="size-[1.15em] shrink-0"
-				aria-hidden="true"
-			>
-				<path
-					d="m4 12 5 5L20 6"
-					pathLength="1"
-					class="[stroke-dasharray:1] {arriving ? 'motion-safe:animate-saved-draw' : ''}"
-					style:animation-delay={arriving ? `${HANDOFF_MS + 40}ms` : undefined}
-				/>
-			</svg>
+			<!-- The saved check, in the label's color at about its cap height. -->
+			<SavedCheck
+				class="size-[1.15em]"
+				draw={arriving}
+				delay={arriving ? `${HANDOFF_MS + 40}ms` : undefined}
+			/>
 			<span
 				class={arriving ? 'motion-safe:animate-make-room' : ''}
 				style:--room="calc(1.15em + var(--spacing) * 2)"

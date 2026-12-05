@@ -913,6 +913,43 @@ test('moves an entry to another day by menu', async ({ page, isMobile }) => {
 	).toBeVisible();
 });
 
+test("an entry's servings show Saved, and a refused change takes the count back", async ({
+	page
+}) => {
+	await page.clock.setFixedTime(new Date('2026-11-16T10:00:00'));
+	await loginFresh(page);
+	const title = `Klopse ${uniqueToken()}`;
+	const recipe = await createRecipe(page, { ...loadFixture(1), title });
+	await plan(page, { day: '2026-11-17', recipeId: recipe.id, servings: 4 });
+	await openOwn(page);
+	const card = page.locator('[data-entry-id]', { hasText: title });
+	const dialog = page.getByRole('dialog', { name: 'Servings' });
+	const change = async () => {
+		await card.getByRole('button', { name: `Actions for ${title}` }).click();
+		await page.getByRole('menuitem', { name: 'Servings' }).click();
+		await dialog.getByRole('button', { name: 'More servings' }).click();
+		await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	};
+
+	await change();
+	await expect(dialog.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+	await expect(dialog).toBeHidden();
+	await expect(card.getByText('5 servings')).toBeVisible();
+
+	// Refused, the card takes the count back and the dialog stays at Save to retry.
+	await page.route(/\/api\/v1\/meal-plans\/[^/]+\/entries\/[^/?]+/, (route) =>
+		route.request().method() === 'PATCH' ? route.fulfill({ status: 500 }) : route.fallback()
+	);
+	const refused = page.waitForResponse(
+		(r) => r.request().method() === 'PATCH' && r.status() === 500
+	);
+	await change();
+	await refused;
+	await expect(card.getByText('5 servings')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	await expect(dialog).toBeVisible();
+});
+
 test('a note typed fast and taken with Enter is the note, never a recipe', async ({ page }) => {
 	await page.clock.setFixedTime(new Date('2026-11-16T10:00:00'));
 	await loginFresh(page);
@@ -1966,6 +2003,7 @@ test('the owner renames and deletes a plan', async ({ page }) => {
 	await rename.getByLabel('Name').fill(`${name} 2`);
 	await rename.getByRole('button', { name: 'Save' }).click();
 	await expect(planTitle(page)).toHaveText(`${name} 2`);
+	await expect(rename).toBeHidden();
 
 	await page.getByRole('main').getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Delete plan' }).click();

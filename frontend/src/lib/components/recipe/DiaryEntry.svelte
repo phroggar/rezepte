@@ -7,6 +7,8 @@
 	import { toast } from 'svelte-sonner';
 	import { commentImageUrl, type Comment } from '#lib/api/comments.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import { uploadErrorMessage } from '#lib/images/pick.js';
 	import { bodyProblem, entryTime, photosRefused, sendable } from '#lib/recipe/diary.js';
@@ -51,7 +53,8 @@
 	// The server's refusal of the text sent; gone once the text changes.
 	let refusal = $state<{ body: string; problem: Problem } | null>(null);
 	let photos = $state<PendingPhoto[]>([]);
-	let busy = $state(false);
+	const saving = new Save();
+	const busy = $derived(saving.status !== 'idle');
 	let progress = $state<{ n: number; count: number } | null>(null);
 	let field = $state<HTMLTextAreaElement>();
 	let trigger = $state<HTMLButtonElement | null>(null);
@@ -63,6 +66,7 @@
 		editChosen = true;
 		draft = entry.body;
 		refusal = null;
+		saving.reset();
 		photos = entry.images.map((image) => ({
 			key: image.id,
 			preview: commentImageUrl(recipeId, image.id, 'thumb'),
@@ -92,12 +96,13 @@
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy || !sendable(draft)) return;
-		busy = true;
 		const sent = draft;
 		try {
-			const ids = await stagePhotos(recipeId, photos, (n, count) => (progress = { n, count }));
-			progress = null;
-			await onsave(sent, ids);
+			await saving.run(async () => {
+				const ids = await stagePhotos(recipeId, photos, (n, count) => (progress = { n, count }));
+				progress = null;
+				await onsave(sent, ids);
+			});
 			await stopEdit();
 		} catch (error) {
 			// A failed save has been toasted by the caller; the draft stays for another try.
@@ -108,7 +113,6 @@
 			// A picked photo's staged copy is gone; the next Save uploads them again.
 			else if (photosRefused(error)) unstage(photos);
 		} finally {
-			busy = false;
 			progress = null;
 		}
 	}
@@ -140,11 +144,15 @@
 			<DiaryPhotos bind:photos {busy} {title} />
 			<div class="ml-auto flex gap-2">
 				<Button variant="ghost" disabled={busy} onclick={stopEdit}>{m.common_cancel()}</Button>
-				<Button type="submit" disabled={busy || !sendable(draft)} class="whitespace-nowrap">
-					{progress
+				<SaveButton
+					type="submit"
+					status={saving.status}
+					savingLabel={progress
 						? m.diary_sending_photo({ n: progress.n, count: progress.count })
-						: m.common_save()}
-				</Button>
+						: undefined}
+					disabled={saving.idle && !sendable(draft)}
+					class="whitespace-nowrap"
+				/>
 			</div>
 		</form>
 	{:else}

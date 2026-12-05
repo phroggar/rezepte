@@ -7,6 +7,8 @@
 	import { saveAiModel, type AiKind, type AiModel, type AiModelInput } from '#lib/api/ai.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import Input from '#lib/components/ui/Input.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -48,7 +50,7 @@
 	// Set by taking over the other model: an empty key field then means its key.
 	let keyFrom = $state<AiKind | null>(null);
 	let result = $state<AiTestOutcome | null>(null);
-	let saving = $state(false);
+	const saving = new Save();
 
 	// Refilled from what is stored every time the dialog opens, so a canceled
 	// edit never lingers into the next one.
@@ -66,6 +68,7 @@
 			keyFrom = null;
 			v.reset();
 			result = null;
+			saving.reset();
 		});
 	});
 
@@ -143,12 +146,10 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving || v.submit().length > 0) return;
-		saving = true;
+		if (!saving.idle || v.submit().length > 0) return;
 		try {
-			await saveAiModel(kind, input());
+			await saving.run(() => saveAiModel(kind, input()));
 			onsaved();
-			toast.success(m.settings_ai_saved({ model: title }));
 			open = false;
 		} catch (error) {
 			if (isSignedOut(error)) return;
@@ -169,8 +170,6 @@
 			if (hasCode(refused.baseUrl, 'not_url')) refused.baseUrl = urlInvalid;
 			if (Object.keys(refused).length > 0) v.server(refused);
 			else toast.error(m.settings_ai_save_error());
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -330,7 +329,7 @@
 
 {#snippet footer()}
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+	<SaveButton type="submit" status={saving.status} />
 {/snippet}
 
 <ResponsiveDialog

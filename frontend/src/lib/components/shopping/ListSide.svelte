@@ -22,7 +22,7 @@
 		onshare
 	}: {
 		list: ShoppingList;
-		onservings: (entry: ShoppingEntry, servings: number) => void;
+		onservings: (entry: ShoppingEntry, servings: number) => Promise<boolean>;
 		onremove: (entry: ShoppingEntry) => void;
 		/** Given for the creator only, who alone may share. */
 		onshare?: () => void;

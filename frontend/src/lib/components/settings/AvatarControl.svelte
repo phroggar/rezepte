@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { hasCode, uploadRefusal } from '#lib/validation/server-errors.js';
 	import type { Crop } from '#lib/user/crop.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import AvatarCropDialog from './AvatarCropDialog.svelte';
 
 	let {
@@ -29,7 +30,10 @@
 	let input = $state<HTMLInputElement>();
 	let file = $state<File | null>(null);
 	let cropOpen = $state(false);
-	let busy = $state(false);
+	// The crop dialog's Save; a removal is busy on its own.
+	const saving = new Save();
+	let removing = $state(false);
+	const busy = $derived(removing || saving.status === 'saving');
 	let badge = $state<HTMLSpanElement>();
 
 	function picked(event: Event) {
@@ -41,7 +45,10 @@
 			toast.error(m.avatar_error_too_large());
 			file = null;
 		}
-		if (file) cropOpen = true;
+		if (file) {
+			saving.reset();
+			cropOpen = true;
+		}
 	}
 
 	/** By the refusal's code, in the avatar's own words where it has some. */
@@ -73,24 +80,20 @@
 	}
 
 	async function save(crop: Crop) {
-		if (!file) return;
-		busy = true;
+		const picked = file;
+		if (!picked || !saving.idle) return;
 		try {
-			const { avatarId } = await upload(file, crop);
-			onchange(avatarId);
+			await saving.run(async () => onchange((await upload(picked, crop)).avatarId));
 			cropOpen = false;
-			toast.success(m.avatar_saved());
 			void refocus(300);
 		} catch (error) {
 			if (!isSignedOut(error)) toast.error(message(error));
-		} finally {
-			busy = false;
 		}
 	}
 
 	async function clear() {
 		if (busy) return;
-		busy = true;
+		removing = true;
 		try {
 			await remove();
 			onchange(null);
@@ -99,7 +102,7 @@
 		} catch (error) {
 			if (!isSignedOut(error)) toast.error(m.avatar_error_remove());
 		} finally {
-			busy = false;
+			removing = false;
 		}
 	}
 </script>
@@ -162,4 +165,4 @@
 		onchange={picked}
 	/>
 </div>
-<AvatarCropDialog bind:open={cropOpen} {file} {busy} onconfirm={save} />
+<AvatarCropDialog bind:open={cropOpen} {file} status={saving.status} onconfirm={save} />

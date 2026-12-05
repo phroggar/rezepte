@@ -6,6 +6,7 @@
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import Details from '#lib/components/ui/Details.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import MailNotice from '#lib/components/settings/MailNotice.svelte';
@@ -15,6 +16,7 @@
 	import { check } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 
 	let {
 		open = $bindable(false),
@@ -44,7 +46,7 @@
 
 	let address = $state('');
 	let problem = $state<Problem | null>(null);
-	let saving = $state(false);
+	const saving = new Save();
 
 	const typed = $derived(address.trim());
 	const changed = $derived(typed !== email);
@@ -57,14 +59,14 @@
 			untrack(() => {
 				address = email;
 				problem = null;
-				saving = false;
+				saving.reset();
 			});
 		}
 	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving) return;
+		if (!saving.idle) return;
 		if (!changed) {
 			open = false;
 			return;
@@ -72,18 +74,18 @@
 		// Over the limit the field already says so.
 		if (check(typed, rules.settings.email)) return;
 		problem = null;
-		saving = true;
 		try {
 			// Read before saving: the caller updates the account, and with it
 			// this prop, before the save resolves.
 			const before = sentAt;
+			let sent = false;
 			// An empty address clears it.
-			const saved = await save(typed);
-			toast.success(
-				mailWentOut(before, saved.emailConfirmation)
-					? m.profile_email_saved_sent({ address: typed })
-					: m.profile_email_saved()
-			);
+			await saving.run(async () => {
+				sent = mailWentOut(before, (await save(typed)).emailConfirmation);
+			});
+			// The button says it was saved; only a mail that went out needs
+			// saying, with the address it went to.
+			if (sent) toast.success(m.profile_email_saved_sent({ address: typed }));
 			open = false;
 		} catch (failure) {
 			const refused =
@@ -98,8 +100,6 @@
 				// 401 already redirects to the login page (see #lib/api/client).
 				toast.error(m.settings_profile_error());
 			}
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -141,9 +141,12 @@
 
 {#snippet footer()}
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving} aria-describedby={notice ? `${uid}-notice` : undefined}>
-		{notice === 'send' ? m.email_save_and_send() : m.common_save()}
-	</Button>
+	<SaveButton
+		type="submit"
+		status={saving.status}
+		label={notice === 'send' ? m.email_save_and_send() : m.common_save()}
+		aria-describedby={notice ? `${uid}-notice` : undefined}
+	/>
 {/snippet}
 
 <ResponsiveDialog bind:open onsubmit={submit} actions="mt-4 pt-2" {body} {footer} />

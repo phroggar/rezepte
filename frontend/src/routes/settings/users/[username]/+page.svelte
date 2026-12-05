@@ -357,7 +357,6 @@
 		if (!person) return;
 		const updated = await updateUser(person.id, { displayName: name });
 		profileSaved(updated);
-		toast.success(m.person_renamed({ name: updated.displayName }));
 	}
 
 	async function saveEmail(email: string) {

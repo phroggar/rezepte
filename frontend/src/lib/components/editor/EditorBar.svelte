@@ -5,7 +5,9 @@
 	import { backOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, scale } from 'svelte/transition';
+	import SavedCheck from '#lib/components/icons/SavedCheck.svelte';
 	import type { ContentsEntry } from '#lib/components/nav/contents.js';
+	import type { SaveState } from '#lib/ui/save.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -13,8 +15,7 @@
 		current,
 		progress,
 		dirty,
-		saving,
-		saved = false,
+		status,
 		errorIds,
 		expanded,
 		onopen,
@@ -28,10 +29,12 @@
 		progress: number;
 		/** Shows the "unsaved changes" marks. */
 		dirty: boolean;
-		/** Disables both buttons and spins the check while a save runs. */
-		saving: boolean;
-		/** The save went through: the check turns success-green and draws itself. */
-		saved?: boolean;
+		/**
+		 * The save's state, as `SaveButton` shows it on a computer: the check
+		 * spins while it runs, and once it landed turns success-green and
+		 * draws itself.
+		 */
+		status: SaveState;
 		/** Ids of the entries holding an error: their segments turn destructive. */
 		errorIds: Set<string>;
 		/** Whether the contents sheet the middle opens is open. */
@@ -48,6 +51,8 @@
 		)
 	);
 	const label = $derived(entries[index]?.label ?? '');
+	const saving = $derived(status === 'saving');
+	const saved = $derived(status === 'saved');
 	const duration = $derived(prefersReducedMotion.current ? 0 : 160);
 
 	/** Fill of segment `i`: whole before the current one, partial on it, none after. */
@@ -161,35 +166,17 @@
 
 	<button
 		type="button"
-		disabled={saving}
 		onclick={onsave}
-		aria-label={m.common_save()}
-		class="relative grid size-11 shrink-0 place-items-center rounded-full text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] disabled:opacity-80 {saved
-			? 'bg-success-foreground motion-safe:animate-saved-ring'
-			: 'bg-primary transition'}"
+		aria-label={saved ? m.common_saved() : saving ? m.common_saving() : m.common_save()}
+		class="relative grid size-11 shrink-0 place-items-center rounded-full text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[.98] {saved
+			? 'bg-success-foreground focus-visible:outline-success-foreground motion-safe:animate-saved-ring'
+			: 'bg-primary transition focus-visible:outline-primary'}"
 	>
 		<!-- Saved switches the fill at once, with no `transition`: amber
 		     tweened into green passes through olive, which reads as dirt.
 		     The drawing check and the ring are the motion. -->
 		{#if saved}
-			<!-- Lucide's check with its path turned around, so it draws from the
-			     short stroke to the long one, the way `Checkbox` ticks. -->
-			<svg
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.8"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-				class="size-5"
-			>
-				<path
-					d="m4 12 5 5L20 6"
-					pathLength="1"
-					class="[stroke-dasharray:1] motion-safe:animate-saved-draw"
-				/>
-			</svg>
+			<SavedCheck class="size-5" />
 		{:else if saving}
 			<LoaderCircle class="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
 		{:else}

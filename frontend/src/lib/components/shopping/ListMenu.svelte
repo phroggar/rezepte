@@ -12,6 +12,7 @@
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
 	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
@@ -21,6 +22,7 @@
 	import { check } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 
 	let {
 		name,
@@ -52,36 +54,35 @@
 	let deleteOpen = $state(false);
 	let leaveOpen = $state(false);
 	let draft = $state('');
-	let saving = $state(false);
+	const saving = new Save();
 	const rule = rules.shopping.renameList;
 	const v = new FormValidation({ name: () => check(draft, rule) });
 
 	function openRename() {
 		draft = name;
 		v.reset();
+		saving.reset();
 		renameOpen = true;
 	}
 
 	async function rename(event: SubmitEvent) {
 		event.preventDefault();
 		// Over the limit Enter only points at the bubble; the dialog stays open.
-		if (v.submit().length > 0 || saving) return;
+		if (v.submit().length > 0 || !saving.idle) return;
 		const trimmed = draft.trim();
 		if (trimmed === name) {
 			renameOpen = false;
 			return;
 		}
-		saving = true;
-		try {
-			if (
-				await onrename(
+		if (
+			await saving.run(() =>
+				onrename(
 					trimmed,
 					refuseOn(v, 'name', 'name', rule, () => draft)
 				)
 			)
-				renameOpen = false;
-		} finally {
-			saving = false;
+		) {
+			renameOpen = false;
 		}
 	}
 </script>
@@ -145,7 +146,7 @@
 
 {#snippet renameFooter()}
 	<Button variant="ghost" onclick={() => (renameOpen = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving} disabled={!draft.trim()}>{m.common_save()}</Button>
+	<SaveButton type="submit" status={saving.status} disabled={!draft.trim()} />
 {/snippet}
 
 <ResponsiveDialog

@@ -138,7 +138,6 @@
 		// Straight into the shared session, so the top bar, the recipe cards
 		// and the head all change at once.
 		session.user = await updateOwnProfile({ displayName: name });
-		toast.success(m.settings_profile_saved());
 	}
 
 	async function saveEmail(email: string) {

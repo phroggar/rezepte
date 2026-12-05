@@ -5,6 +5,8 @@
 	import { saveSignInSettings, type SignInConfig, type SignInSettings } from '#lib/api/oidc.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -39,7 +41,7 @@
 	let clientId = $state('');
 	let secret = $state('');
 	let removeSecret = $state(false);
-	let saving = $state(false);
+	const saving = new Save();
 	let switchOpen = $state(false);
 	let createAccounts = $state(false);
 	let allowUnverifiedEmail = $state(false);
@@ -59,6 +61,7 @@
 		allowUnverifiedEmail = current.allowUnverifiedEmail;
 		lastIssuer = current.issuer;
 		v.reset();
+		saving.reset();
 	});
 
 	function config(): SignInConfig {
@@ -117,11 +120,12 @@
 	}
 
 	async function save() {
-		if (saving) return;
-		saving = true;
+		if (!saving.idle) return;
 		try {
-			onsaved(await saveSignInSettings(config()));
-			toast.success(m.settings_sign_in_saved());
+			// Handed over after the pause: the refill on `current` would reset the button.
+			let next: SignInSettings | undefined;
+			await saving.run(async () => (next = await saveSignInSettings(config())));
+			if (next) onsaved(next);
 			open = false;
 		} catch (error) {
 			if (isSignedOut(error)) return;
@@ -149,8 +153,6 @@
 			if (hasCode(refused.secret, 'required')) refused.secret = secretMissing;
 			if (Object.keys(refused).length > 0) v.server(refused);
 			else toast.error(m.settings_sign_in_save_error());
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -289,7 +291,7 @@
 
 {#snippet footer()}
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+	<SaveButton type="submit" status={saving.status} />
 {/snippet}
 
 <ResponsiveDialog

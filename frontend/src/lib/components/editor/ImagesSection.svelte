@@ -523,7 +523,6 @@
 	// the one whose menu opened it, or on the cover from the button below.
 	let focusStart = $state<string | null>(null);
 	let focusOpen = $state(false);
-	let focusBusy = $state(false);
 	const focusPhotos = $derived(
 		tiles
 			.filter((tile) => tile.width > 0 && tile.state !== 'failed')
@@ -557,32 +556,28 @@
 	 * A file not stored yet keeps its point on its tile, and its upload (or the
 	 * create flow) sends it. Stored photos go out one by one through the queue;
 	 * each that lands takes the server's point, so after a failure the dialog
-	 * stays open with only the rest still changed.
+	 * stays open with only the rest still changed. Resolves to whether all
+	 * went through, which closes the dialog.
 	 */
-	async function saveFocus(changes: { key: string; focus: ImageFocus }[]) {
+	async function saveFocus(changes: { key: string; focus: ImageFocus }[]): Promise<boolean> {
 		let failed: unknown = null;
-		focusBusy = true;
-		try {
-			for (const { key, focus } of changes) {
-				const tile = tiles.find((t) => t.key === key);
-				if (!tile) continue;
-				if (tile.file) {
-					tile.focus = focus;
-					syncPending();
-					continue;
-				}
-				try {
-					const image = await serial(() => setImageFocus(recipeId as string, tile.id, focus));
-					tile.focus = image.focus;
-				} catch (error) {
-					failed ??= error;
-				}
+		for (const { key, focus } of changes) {
+			const tile = tiles.find((t) => t.key === key);
+			if (!tile) continue;
+			if (tile.file) {
+				tile.focus = focus;
+				syncPending();
+				continue;
 			}
-		} finally {
-			focusBusy = false;
+			try {
+				const image = await serial(() => setImageFocus(recipeId as string, tile.id, focus));
+				tile.focus = image.focus;
+			} catch (error) {
+				failed ??= error;
+			}
 		}
 		if (failed) toast.error(refusalOr(failed, m.images_focus_error()));
-		else focusOpen = false;
+		return !failed;
 	}
 
 	function view(index: number) {
@@ -894,7 +889,6 @@
 		photos={focusPhotos}
 		start={focusStart}
 		{title}
-		busy={focusBusy}
 		onsave={saveFocus}
 	/>
 {/if}

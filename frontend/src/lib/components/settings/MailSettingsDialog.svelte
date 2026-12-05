@@ -10,6 +10,8 @@
 	} from '#lib/api/mail.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
@@ -40,7 +42,7 @@
 	let port = $state('587');
 	let security = $state<MailSecurity>('starttls');
 	let result = $state<TestMailResult | null>(null);
-	let saving = $state(false);
+	const saving = new Save();
 	// A password the server asked for: only a save can tell.
 	const v = new FormValidation({
 		from: () => fromProblem(from),
@@ -77,6 +79,7 @@
 		security = current.security;
 		result = null;
 		v.reset();
+		saving.reset();
 	});
 
 	function input(): MailConfigInput {
@@ -103,11 +106,12 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving || v.submit().length > 0) return;
-		saving = true;
+		if (!saving.idle || v.submit().length > 0) return;
 		try {
-			onsaved(await saveMailSettings(input()));
-			toast.success(m.settings_mail_saved());
+			// Handed over after the pause: the refill on `current` would reset the button.
+			let next: MailSettings | undefined;
+			await saving.run(async () => (next = await saveMailSettings(input())));
+			if (next) onsaved(next);
 			open = false;
 		} catch (error) {
 			if (isSignedOut(error)) return;
@@ -121,8 +125,6 @@
 			} else {
 				toast.error(m.settings_mail_save_error());
 			}
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -256,7 +258,7 @@
 
 {#snippet footer()}
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+	<SaveButton type="submit" status={saving.status} />
 {/snippet}
 
 <ResponsiveDialog

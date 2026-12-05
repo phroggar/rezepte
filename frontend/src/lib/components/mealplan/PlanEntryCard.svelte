@@ -32,7 +32,7 @@
 		/** `YYYY-MM-DD`, the page's today: a day before it is past. */
 		today: string;
 		onmove: () => void;
-		onservings: (servings: number) => void;
+		onservings: (servings: number) => Promise<boolean>;
 		onremove: () => void;
 	} = $props();
 

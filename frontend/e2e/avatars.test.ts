@@ -60,7 +60,9 @@ test('crops and sets the own picture, then removes it', async ({ page }) => {
 	);
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await put;
-	await expect(page.getByText('Photo saved')).toBeVisible();
+	// The button says it was saved, then the dialog closes.
+	await expect(dialog.getByRole('button', { name: 'Saved' })).toBeVisible();
+	await expect(dialog).toBeHidden();
 	// By its own file: the color picker's holders line shows other people's
 	// faces, and some of them have pictures too.
 	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { id: string };
@@ -111,7 +113,7 @@ test('a second file is cropped by its own size', async ({ page }) => {
 	expect(y).toBe(0);
 	expect(size).toBe(1);
 	expect(x).toBeCloseTo(0.375, 3);
-	await expect(page.getByText('Photo saved')).toBeVisible();
+	await expect(dialog).toBeHidden();
 });
 
 test('the magnifiers zoom in steps and stop at the ends', async ({ page }) => {
@@ -191,11 +193,9 @@ test("the owner sets another account's picture", async ({ page }) => {
 		mimeType: 'image/png',
 		buffer: tinyPng([60, 60, 200])
 	});
-	await page
-		.getByRole('dialog', { name: 'Crop the photo' })
-		.getByRole('button', { name: 'Save' })
-		.click();
-	await expect(page.getByText('Photo saved')).toBeVisible();
+	const crop = page.getByRole('dialog', { name: 'Crop the photo' });
+	await crop.getByRole('button', { name: 'Save' }).click();
+	await expect(crop).toBeHidden();
 });
 
 test('opens the author card from a recipe card and filters by author', async ({ page }) => {

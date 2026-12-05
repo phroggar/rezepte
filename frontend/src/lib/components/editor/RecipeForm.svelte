@@ -50,6 +50,7 @@
 	import { takeDraft, type ImportedDraft } from '#lib/recipe/draft.js';
 	import { currentSection, isAtBottom, nextBand, stillPinned } from '#lib/recipe/section-spy.js';
 	import { shell } from '#lib/shell.svelte.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import { leaveTo } from '#lib/history.js';
 	import { back } from '#lib/page-transition.js';
 	import BasicsSection from './BasicsSection.svelte';
@@ -116,9 +117,11 @@
 	const stepsProblem = $derived(v.problem('steps'));
 	// The fields showing an error, top to bottom.
 	const failing = $derived(keys.filter((key) => v.problem(key)?.severity === 'error'));
-	let saving = $state(false);
-	// The save went through and the save button shows it (see `SAVED_PAUSE`).
-	let saved = $state(false);
+	// The save button's state; `saved` once the save went through, for the pause.
+	const saving = new Save();
+	const saved = $derived(saving.status === 'saved');
+	// Cancel waits for the photos still going up or out, with the buttons busy.
+	let flushing = $state(false);
 	let discardOpen = $state(false);
 	// The navigation held back is a Share → Rezepte, so the question names it.
 	let discardForShare = $state(false);
@@ -434,13 +437,8 @@
 		return owned ? owned.split(' ') : [];
 	}
 
-	// How long the save button stays green before the editor moves on: the
-	// ring's 420ms (`--animate-saved-ring`), or under reduced motion, which
-	// shows the color with neither ring nor drawing, just long enough to see.
-	const SAVED_PAUSE = $derived(prefersReducedMotion.current ? 250 : 420);
-
 	async function handleSave() {
-		if (saving || saved) {
+		if (!saving.idle || flushing) {
 			return;
 		}
 		// A refusal of the last save is checked again by this one.
@@ -454,45 +452,45 @@
 		// Open proposals are not taken: only what the author accepted is
 		// linked, so nothing unreviewed reaches a cook. They come back as
 		// proposals the next time the recipe is edited.
-		saving = true;
 		// A Back during the saved pause leaves on its own; the save then stays put.
 		const here = page.url.pathname;
+		const answer: { recipe?: Awaited<ReturnType<typeof save>> } = {};
 		try {
-			// Uploads still going up first, so every link names a photo the
-			// server holds. A removal waiting for its undo toast stays undoable
-			// until the save went through: its link is not sent anyway. A
-			// queued photo of a new recipe is named by its key, which `save`
-			// resolves once it is uploaded.
-			await images?.settle();
-			await tick();
-			const ids = photoIds(photoTiles, existing === undefined);
-			// A linked photo whose upload failed, or one a retry started after
-			// the wait, stops the save under its step, so the author can retry
-			// or remove it instead of losing the link unseen.
-			const unsent = new Set([
-				...(images?.failedKeys() ?? []),
-				...photoTiles.filter((tile) => !ids.has(tile.key)).map((tile) => tile.key)
-			]);
-			v.server(photoErrors(form, ids, unsent));
-			if (failing.length > 0) {
-				await revealAnchor(anchorId(failing[0]));
-				return;
+			// Green and paused once it went through; the page turns inert with
+			// it, so nothing is typed or pressed into a recipe already saved.
+			const done = await saving.run(async () => {
+				// Uploads still going up first, so every link names a photo the
+				// server holds. A removal waiting for its undo toast stays undoable
+				// until the save went through: its link is not sent anyway. A
+				// queued photo of a new recipe is named by its key, which `save`
+				// resolves once it is uploaded.
+				await images?.settle();
+				await tick();
+				const ids = photoIds(photoTiles, existing === undefined);
+				// A linked photo whose upload failed, or one a retry started after
+				// the wait, stops the save under its step, so the author can retry
+				// or remove it instead of losing the link unseen.
+				const unsent = new Set([
+					...(images?.failedKeys() ?? []),
+					...photoTiles.filter((tile) => !ids.has(tile.key)).map((tile) => tile.key)
+				]);
+				v.server(photoErrors(form, ids, unsent));
+				if (failing.length > 0) {
+					await revealAnchor(anchorId(failing[0]));
+					return false;
+				}
+				answer.recipe = await save(toInput(form, ids), pendingFiles);
+				bypassGuard = true;
+				// A removed photo's link was left out of the save; a delete that
+				// then fails keeps the photo, and the author learns the link went.
+				const kept = (await images?.flush()) ?? [];
+				if (form.steps.some((step) => step.photos.some((photo) => kept.includes(photo.imageKey)))) {
+					toast.error(m.editor_photo_link_dropped());
+				}
+			});
+			if (done && answer.recipe && page.url.pathname === here) {
+				await leaveTo(savedHref(answer.recipe));
 			}
-			const recipe = await save(toInput(form, ids), pendingFiles);
-			bypassGuard = true;
-			toast.success(m.editor_saved());
-			// A removed photo's link was left out of the save; a delete that
-			// then fails keeps the photo, and the author learns the link went.
-			const kept = (await images?.flush()) ?? [];
-			if (form.steps.some((step) => step.photos.some((photo) => kept.includes(photo.imageKey)))) {
-				toast.error(m.editor_photo_link_dropped());
-			}
-			// The page turns inert with it, so nothing is typed or pressed
-			// into a recipe that is already saved.
-			saving = false;
-			saved = true;
-			await new Promise((done) => setTimeout(done, SAVED_PAUSE));
-			if (page.url.pathname === here) await leaveTo(savedHref(recipe));
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 422) {
 				v.server(applyServerErrors(error.errors, form));
@@ -506,8 +504,6 @@
 				// `#lib/api/client`), so a toast would only flash on the way out.
 				toast.error(refusalOr(error, m.editor_save_error()));
 			}
-		} finally {
-			saving = false;
 		}
 	}
 
@@ -525,9 +521,9 @@
 
 	/** Waits for the photos still going up or out, with the buttons busy meanwhile. */
 	async function flushImages() {
-		saving = true;
+		flushing = true;
 		await images?.flush();
-		saving = false;
+		flushing = false;
 	}
 
 	async function discardChanges() {
@@ -618,8 +614,7 @@
 		current={activeSection}
 		progress={sectionProgress}
 		dirty={dirty && !saved}
-		{saving}
-		{saved}
+		status={flushing ? 'saving' : saving.status}
 		{errorIds}
 		expanded={contentsOpen}
 		onopen={() => {
@@ -669,8 +664,7 @@
 
 			<SaveBar
 				dirty={dirty && !saved}
-				{saving}
-				{saved}
+				status={flushing ? 'saving' : saving.status}
 				oncancel={handleCancel}
 				onsave={handleSave}
 			/>

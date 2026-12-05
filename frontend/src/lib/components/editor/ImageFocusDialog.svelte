@@ -35,6 +35,8 @@
 	import BaseDialog from '#lib/components/ui/BaseDialog.svelte';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { narrow } from '#lib/ui/narrow.js';
 	import {
@@ -57,7 +59,6 @@
 		photos,
 		start,
 		title,
-		busy = false,
 		onsave
 	}: {
 		open?: boolean;
@@ -67,13 +68,17 @@
 		start: string;
 		/** The recipe's title, shown on the card and plan previews. */
 		title: string;
-		/** While the caller saves; the dialog stays open until it closes it. */
-		busy?: boolean;
-		/** Called on Save with the photos whose point changed, maybe none. */
-		onsave: (changes: { key: string; focus: ImageFocus }[]) => void;
+		/**
+		 * Called on Save with the photos whose point changed; resolves to
+		 * whether every one was stored, which closes the dialog after the
+		 * button's check. A failure is the caller's to say.
+		 */
+		onsave: (changes: { key: string; focus: ImageFocus }[]) => Promise<boolean>;
 	} = $props();
 
 	const uid = $props.id();
+	const saving = new Save();
+	const busy = $derived(saving.status === 'saving');
 
 	// The recipe page's cover at both ends of its stretch (4:3 up to 2:3),
 	// the card and the meal plan's square, for a photo of `ratio`: the card
@@ -106,6 +111,7 @@
 			touched = !isCentered(photos[index]?.focus ?? CENTER);
 			dragging = false;
 			offset = 0;
+			saving.reset();
 		});
 	});
 
@@ -397,8 +403,13 @@
 		changes.length > 1 ? m.images_focus_save_count({ count: changes.length }) : m.common_save()
 	);
 
-	function save() {
-		if (!busy) onsave(changes);
+	async function save() {
+		if (!saving.idle) return;
+		if (changes.length === 0) {
+			open = false;
+			return;
+		}
+		if (await saving.run(() => onsave(changes))) open = false;
 	}
 
 	const chip =
@@ -749,7 +760,12 @@
 			<Button variant="ghost" class="shrink-0" disabled={busy} onclick={() => (open = false)}
 				>{m.common_cancel()}</Button
 			>
-			<Button class="min-w-0 flex-1 whitespace-nowrap" {busy} onclick={save}>{saveLabel}</Button>
+			<SaveButton
+				class="min-w-0 flex-1 whitespace-nowrap"
+				status={saving.status}
+				label={saveLabel}
+				onclick={save}
+			/>
 		</div>
 	</BottomSheet>
 {:else}
@@ -815,7 +831,7 @@
 				<Button variant="ghost" disabled={busy} onclick={() => (open = false)}
 					>{m.common_cancel()}</Button
 				>
-				<Button {busy} onclick={save}>{saveLabel}</Button>
+				<SaveButton status={saving.status} label={saveLabel} onclick={save} />
 			</DialogActions>
 		</div>
 	</BaseDialog>

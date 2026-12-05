@@ -4,6 +4,7 @@
 	import { toast } from 'svelte-sonner';
 	import { ApiError, isSignedOut } from '#lib/api/client.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,6 +15,7 @@
 	import { check } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import AvatarControl from './AvatarControl.svelte';
 
 	let {
@@ -43,8 +45,8 @@
 		removeAvatar: () => Promise<void>;
 		onavatar: (avatarId: string | null) => void;
 		/**
-		 * Saves the trimmed name and says so; a rejection keeps the field
-		 * open. A refused name shows under the field.
+		 * Saves the trimmed name; the Save button says it was saved. A
+		 * rejection keeps the field open, a refused name under it.
 		 */
 		onrename: (name: string) => Promise<void>;
 		/** Toasts any other failure; by default "could not be saved". */
@@ -56,7 +58,7 @@
 	let editing = $state(false);
 	let name = $state('');
 	let nameProblem = $state<Problem | null>(null);
-	let saving = $state(false);
+	const saving = new Save();
 	let pencil = $state<HTMLButtonElement>();
 
 	// Translated whole and split where the bold login name goes, so each
@@ -68,6 +70,7 @@
 	function startRename() {
 		name = person.displayName;
 		nameProblem = null;
+		saving.reset();
 		editing = true;
 	}
 
@@ -80,12 +83,11 @@
 	async function rename(event: SubmitEvent) {
 		event.preventDefault();
 		// Over the limit Enter saves nothing: the field says why and stays open.
-		if (saving || check(name.trim(), rules.settings.displayName)) return;
+		if (!saving.idle || check(name.trim(), rules.settings.displayName)) return;
 		nameProblem = null;
-		saving = true;
 		try {
 			// An empty name is not an error: the API falls back to the login name.
-			await onrename(name.trim());
+			await saving.run(() => onrename(name.trim()));
 			stopRename();
 		} catch (failure) {
 			// Too long or a control character (a pasted newline), both located at
@@ -101,8 +103,6 @@
 			} else if (!isSignedOut(failure)) {
 				toast.error(m.settings_profile_error());
 			}
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -149,7 +149,7 @@
 					/>
 					<div class="flex justify-end gap-2">
 						<Button variant="ghost" size="sm" onclick={stopRename}>{m.common_cancel()}</Button>
-						<Button type="submit" size="sm" busy={saving}>{m.common_save()}</Button>
+						<SaveButton type="submit" size="sm" status={saving.status} />
 					</div>
 				</form>
 			{:else}

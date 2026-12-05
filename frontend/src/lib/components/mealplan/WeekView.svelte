@@ -173,7 +173,11 @@
 			...before,
 			entries: before.entries.map((e) => (e.id === entry.id ? { ...e, servings: count } : e))
 		};
-		void week.apply(setPlanServings(before.id, entry.id, count, week.range), () => before, failed);
+		return week.apply(
+			setPlanServings(before.id, entry.id, count, week.range),
+			() => before,
+			failed
+		);
 	}
 
 	async function remove(entry: PlanEntry) {

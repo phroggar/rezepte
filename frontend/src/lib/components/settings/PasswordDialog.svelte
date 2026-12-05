@@ -6,6 +6,7 @@
 	import { session } from '#lib/auth.svelte.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -16,6 +17,7 @@
 	import { focusNext } from '#lib/validation/focus-next.js';
 	import { refusedWith } from '#lib/validation/server-errors.js';
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import NewPasswordFields from './NewPasswordFields.svelte';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
@@ -27,7 +29,7 @@
 	let current = $state('');
 	let next = $state('');
 	let repeat = $state('');
-	let saving = $state(false);
+	const saving = new Save();
 
 	// An account with no password yet has nothing to confirm - the session
 	// itself is the proof, same as the profile write.
@@ -52,20 +54,19 @@
 		if (open) {
 			hadPassword = !!session.user?.hasPassword;
 			v.reset();
+			saving.reset();
 		}
 	});
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (saving) return;
+		if (!saving.idle) return;
 		if (v.submit().length > 0) return;
-		saving = true;
 		try {
-			await changePassword(hasPassword ? current : undefined, next);
+			await saving.run(() => changePassword(hasPassword ? current : undefined, next));
 			if (session.user) {
 				session.user = { ...session.user, hasPassword: true };
 			}
-			toast.success(m.settings_password_changed());
 			current = '';
 			next = '';
 			repeat = '';
@@ -85,8 +86,6 @@
 				// 401 already redirects to the login page (see #lib/api/client).
 				toast.error(m.settings_password_error());
 			}
-		} finally {
-			saving = false;
 		}
 	}
 </script>
@@ -136,7 +135,7 @@
 	<!-- The dialog's title already names the password, and a longer label
 	     would wrap beside the cancel button on a phone. -->
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button type="submit" busy={saving}>{m.common_save()}</Button>
+	<SaveButton type="submit" status={saving.status} />
 {/snippet}
 
 <ResponsiveDialog

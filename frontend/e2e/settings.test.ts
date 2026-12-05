@@ -57,7 +57,9 @@ test('a member changes the own password and logs in with it', async ({ page }) =
 	await page.getByLabel('New password', { exact: true }).fill(devPasswordNext(username));
 	await page.getByLabel('Repeat the new password').fill(devPasswordNext(username));
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText('Password changed')).toBeVisible();
+	// No toast: the button turns to "Saved", and only then the dialog closes.
+	await expect(page.getByRole('dialog').getByRole('button', { name: 'Saved' })).toBeVisible();
+	await expect(page.getByRole('dialog')).toBeHidden();
 
 	await page.context().clearCookies();
 	await login(page, username);
@@ -101,8 +103,13 @@ test('a wrong current password shows an inline error', async ({ page }) => {
 	// rejected on the current one.
 	await page.getByLabel('New password', { exact: true }).fill(devPasswordNext('admin'));
 	await page.getByLabel('Repeat the new password').fill(devPasswordNext('admin'));
-	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+	const save = page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true });
+	await save.click();
 	await expect(page.getByText('The current password is wrong')).toBeVisible();
+	// A refusal never turns the button red or green: it is Save again, the dialog stays.
+	await expect(save).toBeVisible();
+	await expect(save).toHaveClass(/\bbg-primary\b/);
+	await expect(page.getByRole('dialog').getByRole('button', { name: 'Saved' })).toHaveCount(0);
 });
 
 // huma words every 422 "validation failed"; a German reader gets the
@@ -867,9 +874,6 @@ test("an admin changes a member's address but not their name, the owner can", as
 	await emailDialog.getByLabel('Email').fill(`${member}@example.com`);
 	// Mail is on or off on the shared instance, depending on which file ran first.
 	await emailDialog.getByRole('button', { name: /^Save( and send mail)?$/ }).click();
-	await expect(
-		page.getByText(/^(Email address saved|Saved\. Confirmation mail on its way to .*)$/)
-	).toBeVisible();
 	await expect(emailDialog).toBeHidden();
 	// The new address is unconfirmed at once, on the page and on the card,
 	// without a reload.
@@ -886,7 +890,7 @@ test("an admin changes a member's address but not their name, the owner can", as
 	await page.getByRole('button', { name: 'Change name' }).click();
 	await page.getByLabel('Display name').fill(displayName);
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText(`Renamed to ${displayName}`)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	// The color is saved 400ms after the last pick; wait for that write
 	// instead of racing the toast's own timeout on a loaded machine.
 	const saved = page.waitForResponse(

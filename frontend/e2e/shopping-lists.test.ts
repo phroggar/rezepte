@@ -110,6 +110,62 @@ test('a person without lists sees the steps, and the button starts one', async (
 	await expect(page.getByRole('link', { name: /Wochenmarkt/ })).toBeVisible();
 });
 
+test('a rename shows Saved on its button before the dialog closes', async ({ page }) => {
+	const token = uniqueToken();
+	const person = `ren${token}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await newList(page, `Markt ${token}`);
+
+	await page.getByRole('main').getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Rename' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Rename' });
+	await dialog.getByLabel('Name').fill(`Samstag ${token}`);
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	// Green with its check while the dialog is still open; no toast says it again.
+	const saved = dialog.getByRole('button', { name: 'Saved', exact: true });
+	await expect(saved).toBeVisible();
+	await expect(saved).toHaveClass(/\bbg-success-foreground\b/);
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('heading', { level: 1, name: `Samstag ${token}` })).toBeVisible();
+	await expect(page.locator('[data-sonner-toaster]').getByText(/saved/i)).toHaveCount(0);
+});
+
+test("a recipe's servings show Saved, then the dialog closes on the new count", async ({
+	page
+}) => {
+	const token = uniqueToken();
+	const person = `srv${token}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	const title = `Klopse ${token}`;
+	const recipe = await createRecipe(page, { ...loadFixture(0, 'de'), title });
+	const made = await page.request.post('/api/v1/shopping-lists', { data: { name: 'Markt' } });
+	expect(made.ok(), await made.text()).toBe(true);
+	const listId = ((await made.json()) as { id: string }).id;
+	const added = await page.request.post(`/api/v1/shopping-lists/${listId}/recipes`, {
+		data: { recipeId: recipe.id, servings: 2, ingredients: [{ group: 0, index: 0 }] }
+	});
+	expect(added.ok(), await added.text()).toBe(true);
+	await page.goto(`/lists/${listId}`);
+
+	// The recipe's menu heads its group; from `lg` the side column has one too.
+	await page.getByRole('radio', { name: 'Recipe' }).click();
+	await page
+		.getByRole('button', { name: `Actions for ${title}` })
+		.first()
+		.click();
+	await page.getByRole('menuitem', { name: 'Change servings' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Change servings' });
+	await dialog.getByRole('button', { name: 'More servings' }).click();
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(dialog.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('main').getByText('3 servings').first()).toBeVisible();
+});
+
 test('a shopping list fills from a recipe and by hand', async ({ page }) => {
 	const token = uniqueToken();
 	const person = `shop${token}`.slice(0, 20);

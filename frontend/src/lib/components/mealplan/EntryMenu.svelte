@@ -14,6 +14,8 @@
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
+	import { Save } from '#lib/ui/save.svelte.js';
 	import { recipeHref } from '#lib/mealplan/entries.js';
 	import { getToList } from '#lib/mealplan/to-list.js';
 	import { listEntryHref } from '#lib/shopping/href.js';
@@ -31,7 +33,8 @@
 		/** The ⋯'s look: round on a card's photo, plain beside a row. */
 		trigger: string;
 		onmove: () => void;
-		onservings: (servings: number) => void;
+		/** Resolves to whether the server took the new servings, which closes the dialog. */
+		onservings: (servings: number) => Promise<boolean>;
 		onremove: () => void;
 	} = $props();
 
@@ -41,15 +44,23 @@
 	let servingsOpen = $state(false);
 	let removing = false;
 	let servings = $state(0);
+	const saving = new Save();
 
 	function openServings() {
 		servings = entry.servings ?? 1;
+		saving.reset();
 		servingsOpen = true;
 	}
 
-	function save() {
-		servingsOpen = false;
-		if (servings !== entry.servings) onservings(servings);
+	// The dialog stays until the server answered: the check, then it closes.
+	// A failure is said by the caller and leaves the dialog open to retry.
+	async function save() {
+		if (!saving.idle) return;
+		if (servings === entry.servings) {
+			servingsOpen = false;
+			return;
+		}
+		if (await saving.run(() => onservings(servings))) servingsOpen = false;
 	}
 
 	// A press on the ⋯ is the menu's, never the start of a drag of its card.
@@ -146,7 +157,7 @@
 
 {#snippet servingsFooter()}
 	<Button variant="ghost" onclick={() => (servingsOpen = false)}>{m.common_cancel()}</Button>
-	<Button onclick={save}>{m.common_save()}</Button>
+	<SaveButton onclick={save} status={saving.status} />
 {/snippet}
 
 <ResponsiveDialog

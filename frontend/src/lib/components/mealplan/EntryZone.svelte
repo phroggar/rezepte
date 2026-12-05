@@ -127,7 +127,7 @@
 		onconsider: (event: CustomEvent<DndEvent<PlanEntry>>) => void;
 		onfinalize: (event: CustomEvent<DndEvent<PlanEntry>>) => void;
 		onmove: (entry: PlanEntry) => void;
-		onservings: (entry: PlanEntry, servings: number) => void;
+		onservings: (entry: PlanEntry, servings: number) => Promise<boolean>;
 		onremove: (entry: PlanEntry) => void;
 		empty?: Snippet;
 		/** A card is being dragged somewhere in the week. */

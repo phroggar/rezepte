@@ -166,7 +166,7 @@ test('the owner renames a member inline', async ({ page }) => {
 	await card(page, username).getByRole('button', { name: 'Change name' }).click();
 	await page.getByLabel('Display name').fill(name);
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText(`Renamed to ${name}`)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	await expect(card(page, name).getByRole('heading', { name })).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Path' })).toContainText(name);
 });
@@ -398,9 +398,7 @@ test('the e-mail row on the person page shows no address and an unconfirmed one'
 	await dialog.getByLabel('Email').fill(`${username}@example.com`);
 	// Mail is on or off on the shared instance, depending on which file ran first.
 	await dialog.getByRole('button', { name: /^Save( and send mail)?$/ }).click();
-	await expect(
-		page.getByText(/^(Email address saved|Saved\. Confirmation mail on its way to .*)$/)
-	).toBeVisible();
+	await expect(dialog).toBeHidden();
 	await expect(head.getByText(`${username}@example.com`)).toBeVisible();
 	await expect(head.getByText('unconfirmed', { exact: true })).toBeVisible();
 });

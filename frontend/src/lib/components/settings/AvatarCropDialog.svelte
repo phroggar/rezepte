@@ -5,6 +5,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import Slider from '#lib/components/ui/Slider.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -19,17 +20,19 @@
 		type Crop,
 		type View
 	} from '#lib/user/crop.js';
+	import type { SaveState } from '#lib/ui/save.svelte.js';
 
 	let {
 		open = $bindable(false),
 		file,
-		busy = false,
+		status = 'idle',
 		onconfirm
 	}: {
 		open?: boolean;
 		/** The picked file; the dialog shows it and reports a crop of it. */
 		file: File | null;
-		busy?: boolean;
+		/** The caller's save of the crop, for the Save button. */
+		status?: SaveState;
 		onconfirm: (crop: Crop) => void;
 	} = $props();
 
@@ -134,7 +137,7 @@
 	}
 
 	function confirm() {
-		if (natural && !busy) onconfirm(toCrop(natural.w, natural.h, frame, view));
+		if (natural && status === 'idle') onconfirm(toCrop(natural.w, natural.h, frame, view));
 	}
 </script>
 
@@ -200,7 +203,7 @@
 
 {#snippet footer()}
 	<Button variant="ghost" onclick={() => (open = false)}>{m.common_cancel()}</Button>
-	<Button onclick={confirm} {busy} disabled={!natural}>{m.common_save()}</Button>
+	<SaveButton onclick={confirm} {status} disabled={!natural} />
 {/snippet}
 
 <ResponsiveDialog bind:open actions="pt-5" {body} {footer} />
