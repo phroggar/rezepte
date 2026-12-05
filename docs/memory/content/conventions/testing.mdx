@@ -77,6 +77,8 @@ After a Go upgrade, re-check that the cache still sees the links:
 
 `--only-changed` only sees spec files and what they import, never the app code under test, so it adds to the hand-picked specs and does not replace them. A change to `frontend/e2e/helpers.ts` selects every spec.
 
+**The specs for the touched part are found by grepping `frontend/e2e/` for what the change reaches - the route it calls, the dialog's or button's name - not by the spec's file name.** A flow is often covered in more than one file: the AI list dialog is driven by `shopping-lists.test.ts` and by `scan.test.ts`, and a change to it that runs only the first leaves the second red until the full run.
+
 ### A test that fails once
 
 **A test that fails once is fixed or explained before the branch lands, never rerun until green.** Locally the suite retries nothing, so a full run under its own load (the machine's load average climbs past 30) shows a race as one red test. Rerun it alone with `--repeat-each` to tell a race from a broken change, then fix the test or the page as [Races on a slow runner](/howtos/verify-ui#races-on-a-slow-runner) describes, even when the branch never touched it. CI retries each test once: a test the retry saved is listed in the job summary ("flaky e2e tests", `frontend/scripts/flaky-summary.ts`), and its failed attempt's trace is in the shard's `playwright-results` artifact. A flaky entry there is the same finding, only caught later.

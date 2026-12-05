@@ -137,17 +137,19 @@ export const createShoppingList = (name: string) =>
  * A new list from pasted text, trimmed as every form trims what it sends;
  * `name` wins over the text's name line, `defaultName` is the fallback.
  * With `ai` the owner's model writes the text as a list first (`write-shopping-list`).
+ * `signal` cancels it: the service stops writing, and creates nothing, once the request ends.
  */
 export const importShoppingList = (
 	text: string,
 	name: string | undefined,
 	defaultName: string,
-	ai = false
+	ai = false,
+	signal?: AbortSignal
 ) =>
-	send<ShoppingList>(`/shopping-lists/${ai ? 'write' : 'import'}`, 'POST', {
-		text: text.trim(),
-		name,
-		defaultName
+	api<ShoppingList>(`/shopping-lists/${ai ? 'write' : 'import'}`, {
+		method: 'POST',
+		body: JSON.stringify({ text: text.trim(), name, defaultName }),
+		signal
 	});
 
 /** Whether text is laid out as a list already (one short item per line), as the import reads it. */
@@ -168,9 +170,21 @@ export async function checkListText(text: string, signal?: AbortSignal): Promise
 export const pastedLine = (line: number, text: string): number =>
 	line + (text.match(/^\s*/)?.[0].split('\n').length ?? 1) - 1;
 
-/** Appends the pasted text's items, with `ai` written by the owner's model first; the list keeps its name. */
-export const importIntoShoppingList = (id: string, text: string, ai = false) =>
-	send<ShoppingList>(`${base(id)}/${ai ? 'write' : 'import'}`, 'POST', { text: text.trim() });
+/**
+ * Appends the pasted text's items, with `ai` written by the owner's model first; the list keeps its name.
+ * `signal` cancels it, as `importShoppingList`'s does.
+ */
+export const importIntoShoppingList = (
+	id: string,
+	text: string,
+	ai = false,
+	signal?: AbortSignal
+) =>
+	api<ShoppingList>(`${base(id)}/${ai ? 'write' : 'import'}`, {
+		method: 'POST',
+		body: JSON.stringify({ text: text.trim() }),
+		signal
+	});
 
 export const getShoppingList = (id: string) => api<ShoppingList>(base(id));
 

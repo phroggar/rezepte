@@ -100,11 +100,14 @@
 	// Closed, it forgets the paste, as the recipe import does: the new-list
 	// one lives in the layout for the whole visit. An answer still on its
 	// way (a model writes for a while) then belongs to no opening: it must
-	// neither open a list unasked nor show its error in the next one.
+	// neither open a list unasked nor show its error in the next one. The
+	// request is aborted too, so the service writes and creates nothing.
 	let sent = 0;
+	let request: AbortController | undefined;
 	$effect(() => {
 		if (open) return;
 		sent++;
+		request?.abort();
 		sending = false;
 		text = '';
 		name = '';
@@ -176,15 +179,17 @@
 		// first; the service reads its answer as it reads a paste.
 		const written = ai.on;
 		const mine = ++sent;
+		request = new AbortController();
 		try {
 			const list =
 				mode.kind === 'add'
-					? await importIntoShoppingList(mode.list.id, text, written)
+					? await importIntoShoppingList(mode.list.id, text, written, request.signal)
 					: await importShoppingList(
 							text,
 							(naming && name.trim()) || undefined,
 							m.list_import_default_name(),
-							written
+							written,
+							request.signal
 						);
 			if (mine !== sent) return;
 			open = false;

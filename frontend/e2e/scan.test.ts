@@ -1414,7 +1414,9 @@ test('a page without recipe data and no AI empties the field for typing', async 
 	await expect(page.locator('#editor-sourceUrl')).toHaveValue('https://example.com/apfelkuchen');
 });
 
-test('a list the AI finishes after its dialog closed opens nothing', async ({ page }) => {
+test('closing the dialog while the AI writes a list leaves the next one fresh', async ({
+	page
+}) => {
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
 	const held: Route[] = [];
@@ -1427,13 +1429,12 @@ test('a list the AI finishes after its dialog closed opens nothing', async ({ pa
 	await text.fill('we need milk and two packs of butter, and something for pasta tonight');
 	await d.getByRole('button', { name: 'List with AI' }).click();
 	await expect.poll(() => held.length).toBe(1);
+	// Closing ends the request, so no list opens later, and the next opening
+	// is a fresh form, not one still sending.
+	const ended = page.waitForEvent('requestfailed', (r) => r === held[0].request());
 	await page.keyboard.press('Escape');
 	await expect(d).toBeHidden();
-	// The model answers into the closed dialog: no list opens, and the next
-	// opening is a fresh form, not one still sending.
-	const answered = page.waitForResponse('**/api/v1/shopping-lists/write');
-	await held[0].fulfill({ status: 201, json: { id: 'written-late', name: 'Late', items: [] } });
-	await answered;
+	await ended;
 	await open.click();
 	await expect(text).toHaveValue('');
 	await expect(text).toBeEnabled();

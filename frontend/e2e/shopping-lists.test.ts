@@ -874,5 +874,37 @@ test("the AI writes a list from a member's own words; without a model the instru
 	expect(sent).toEqual([RAMBLE, RAMBLE, RAMBLE]);
 });
 
+test('canceling while the AI writes a list sends nothing on', async ({ page }) => {
+	const person = `aic${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await page.route('**/api/v1/settings', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			json: {
+				...(await response.json()),
+				ai: { text: { name: 'qwen3', local: true }, image: null }
+			}
+		});
+	});
+	// The model is slow: its answer never comes while the dialog is open.
+	await page.route('**/api/v1/shopping-lists/write', () => {});
+	await page.goto('/lists');
+	await startFromLists(page, 'import');
+	const dialog = page.getByRole('dialog', { name: 'Import list' });
+	await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill(RAMBLE);
+	await expect(dialog.getByRole('switch', { name: 'AI writes the list' })).toBeChecked();
+	const writing = page.waitForRequest('**/api/v1/shopping-lists/write');
+	await dialog.getByRole('button', { name: 'List with AI' }).click();
+	const request = await writing;
+	// Closing ends the request, so the service stops writing and makes no list.
+	const failed = page.waitForEvent('requestfailed', (r) => r === request);
+	await page.keyboard.press('Escape');
+	await failed;
+	await expect(dialog).toBeHidden();
+});
+
 const RAMBLE = 'Wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta heute Abend';
 const AI_ANSWER = '```\nListe: Wocheneinkauf\nMilch\n2 Packungen Butter\n500 g Spaghetti\n```';
