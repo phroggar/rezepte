@@ -268,6 +268,7 @@
 						hint={m.settings_sign_in_unverified_hint()}
 						checked={allowUnverifiedEmail}
 						disabled={!createAccounts}
+						nested
 						onchange={(on) => (allowUnverifiedEmail = on)}
 					/>
 				</div>
