@@ -103,9 +103,10 @@
 	const colors = $derived(
 		scrim && !showImage ? 'bg-surface text-text' : userColorClasses(person.color, strong)
 	);
-	// `ringed` draws the top bar's finer line, a hairline on a 1x screen.
+	// `ringed` draws the top bar's finer line, as fine as the track's edge
+	// beside it, so the avatar does not draw the boldest line in the bar.
 	const geometry = $derived(
-		ringed ? 'outline-[1.5px] outline-offset-2' : showImage && !ownGround ? RINGS[size] : undefined
+		ringed ? 'outline-1 outline-offset-2' : showImage && !ownGround ? RINGS[size] : undefined
 	);
 	const ring = $derived(
 		geometry ? `${geometry} outline-solid ${userRingClass(person.color, inverse)}` : ''

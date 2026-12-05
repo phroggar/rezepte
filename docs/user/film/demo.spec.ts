@@ -39,8 +39,6 @@ test('demo', async ({ page }, testInfo) => {
 		Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
 		// Page changes cut instead of fading through an almost empty page, which reads as a flash in a film.
 		delete (Document.prototype as { startViewTransition?: unknown }).startViewTransition;
-		// "Shopping & week" opens on the week, as on a device that used it last.
-		localStorage.setItem('rezepte:place-side', 'week');
 	});
 	const g = await guard(page);
 	const f = await film(page, `demo-${testInfo.project.name}`);
@@ -180,7 +178,7 @@ test('demo', async ({ page }, testInfo) => {
 		await f.settle();
 	});
 	f.mark('home');
-	await f.click(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Shopping & week/ }), 450, 'left');
+	await f.click(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Plans/ }), 450, 'left');
 	const myPlan = page.getByRole('link', { name: /^My plan/ }).first();
 	await f.land(() => expect(myPlan).toBeVisible(), 0, 'plans');
 	await f.click(page.getByRole('heading', { name: 'My plan' }), 400, 'left');

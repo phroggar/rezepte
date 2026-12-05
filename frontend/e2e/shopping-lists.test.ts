@@ -13,9 +13,13 @@ const department = (page: Page, label: string) =>
 		.filter({ has: page.getByRole('heading', { name: new RegExp(`^${label}`) }) });
 
 /** The place's switch, whose Lists segment carries the invitation dot. */
-const switchOf = (page: Page) => page.getByRole('radiogroup', { name: 'Lists or week' });
-
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+
+/** Where the sides are picked: the switch under the title on a phone, the top bar's segments from `md`. */
+const switchOf = (page: Page) =>
+	phone(page)
+		? page.getByRole('radiogroup', { name: 'Lists or plans' })
+		: page.getByRole('banner').getByRole('navigation');
 
 /** "New list" or the import: the top bar's on a desktop, the "+" sheet's on a phone. */
 async function startFromLists(page: Page, way: 'new' | 'import') {
@@ -196,7 +200,7 @@ test('a shopping list fills from a recipe and by hand', async ({ page }) => {
 			(r) => r.url().endsWith('/api/v1/shopping-lists') && r.request().method() === 'GET'
 		);
 		await page
-			.getByRole('link', { name: /^Shopping & week/ })
+			.getByRole('link', { name: /^Lists/ })
 			.filter({ visible: true })
 			.dispatchEvent('mousedown');
 		await overview;
@@ -369,7 +373,7 @@ test('a shared list is ticked by both, until the owner removes the member', asyn
 		const lists = guest.page;
 		await lists.goto('/lists');
 		await expect(lists.getByText(`${owner} invites you to “Grill ${token}”`)).toBeVisible();
-		// The dot on the switch's Lists segment says it to a screen reader.
+		// The dot on the Lists segment says it to a screen reader.
 		await expect(switchOf(lists).getByText('1 invitation', { exact: true })).toBeAttached();
 		await lists.getByRole('button', { name: 'Accept' }).click();
 		await expect(lists.getByRole('heading', { level: 1, name: `Grill ${token}` })).toBeVisible();

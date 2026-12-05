@@ -167,6 +167,9 @@
 	   rather than outlined: black, since it lies on the photo, not on the
 	   paper, and so the same in both themes. */
 	--shadow-chip: 0 1px 2px rgb(0 0 0 / 0.3), 0 3px 8px -2px rgb(0 0 0 / 0.35);
+	/* A flat halo of amber around the signed-in person's mark while its
+	   menu is pointed at or open: says the mark is a control. */
+	--shadow-halo: 0 0 0 7px color-mix(in oklab, var(--color-primary) 22%, transparent);
 	/* shadow-lift as a filter, for a shape with holes cut out of it (the
 	   pass-on ticket): a box-shadow would be cut away with the holes. */
 	--drop-shadow-lift: 0 10px 12px rgb(80 50 20 / 0.24);
@@ -176,6 +179,44 @@
 	/* Overshoots and settles back - a card that springs up when picked. */
 	--ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
 	--ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
+	/* A damped spring (damping 0.55) sampled into linear(): past the mark
+	   once, a little back, then still - what one cubic-bezier cannot draw.
+	   The top bar's ticket coupon tearing loose. */
+	--ease-tear: linear(
+		0,
+		0.076,
+		0.254,
+		0.471,
+		0.682,
+		0.859,
+		0.99,
+		1.074,
+		1.116,
+		1.126,
+		1.115,
+		1.091,
+		1.064,
+		1.037,
+		1.016,
+		1,
+		0.99,
+		0.985,
+		0.984,
+		0.986,
+		0.989,
+		0.992,
+		0.996,
+		0.998,
+		1,
+		1.001,
+		1.002,
+		1.002,
+		1.002,
+		1.001,
+		1.001,
+		1.001,
+		1
+	);
 	/* A card "Load more" brought, rising into its place in the list. */
 	--animate-rise: rise 520ms var(--ease-spring) both;
 
@@ -778,7 +819,9 @@
 	}
 
 	/* A page that owns the whole window (login, cook mode, a public share)
-	   keeps no such room: the login's painting stopped short of the edge. */
+	   keeps no such room: the login's painting stopped short of the edge.
+	   `data-bare` is the layout's alone: anywhere on a page it drops the
+	   room, and the page slides sideways. */
 	:root:has([data-bare]) {
 		scrollbar-gutter: auto;
 	}

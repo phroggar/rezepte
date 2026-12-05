@@ -17,46 +17,63 @@ import {
 
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 
-/** The place's link: the top bar's segment on a desktop, the bottom nav's basket on a phone. */
+/** The place's link on a phone: the bottom nav's one slot, opening the side last used. */
 const placeLink = (page: Page) =>
 	phone(page)
 		? page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shopping & week' })
 		: page
 				.getByRole('banner')
 				.getByRole('navigation')
-				.getByRole('link', { name: 'Shopping & week' });
+				.getByRole('link', { name: /^Lists/ });
 
-const side = (page: Page, name: 'Lists' | 'Week') =>
-	page.getByRole('radiogroup', { name: 'Lists or week' }).getByRole('radio', { name });
+/** A side's control: the switch under the title on a phone, the top bar's own segment from `md`. */
+const side = (page: Page, name: 'Lists' | 'Plans') =>
+	phone(page)
+		? page.getByRole('radiogroup', { name: 'Lists or plans' }).getByRole('radio', { name })
+		: page
+				.getByRole('banner')
+				.getByRole('navigation')
+				.getByRole('link', { name: new RegExp(`^${name}`) });
+
+async function expectSide(page: Page, name: 'Lists' | 'Plans') {
+	if (phone(page)) await expect(side(page, name)).toBeChecked();
+	else await expect(side(page, name)).toHaveAttribute('aria-current', 'page');
+}
 
 test('place switch remembers the side', async ({ page }) => {
 	await loginFresh(page);
-	// A first visit opens the lists.
+	const title = (side: string) => (phone(page) ? 'Shopping & week' : side);
+	// A first visit opens the lists; from `md` each side has its own segment.
 	await expect(placeLink(page)).toHaveAttribute('href', '/lists');
 	await placeLink(page).click();
 	await expect(page).toHaveURL(/\/lists$/);
-	await expect(page.getByRole('heading', { level: 1, name: 'Shopping & week' })).toBeVisible();
-	await expect(side(page, 'Lists')).toBeChecked();
+	await expect(
+		page.getByRole('heading', { level: 1, name: title('Shopping lists') })
+	).toBeVisible();
+	await expectSide(page, 'Lists');
 
-	await side(page, 'Week').click();
+	await side(page, 'Plans').click();
 	await expect(page).toHaveURL(/\/plans$/);
-	await expect(page.getByRole('heading', { level: 1, name: 'Shopping & week' })).toBeVisible();
-	await expect(side(page, 'Week')).toBeChecked();
+	await expect(page.getByRole('heading', { level: 1, name: title('Meal plans') })).toBeVisible();
+	await expectSide(page, 'Plans');
 	// The week side opens on the plans overview.
 	await expect(page.getByRole('heading', { level: 2, name: 'Your plans' })).toBeVisible();
 	if (!phone(page)) {
-		// The overview's own action replaces New list.
+		// The overview's own action replaces New list, and the page's switch
+		// steps aside for the bar's segments.
 		const bar = page.getByRole('banner');
 		await expect(bar.getByRole('button', { name: 'New plan' })).toBeVisible();
 		await expect(bar.getByRole('button', { name: 'New list' })).toHaveCount(0);
+		await expect(page.getByRole('radiogroup', { name: 'Lists or plans' })).toBeHidden();
+		return;
 	}
 
-	// The place reopens on the week, also after a reload.
+	// The phone's one slot reopens the place on the week, also after a reload.
 	await page.goto('/');
 	await expect(placeLink(page)).toHaveAttribute('href', '/plans');
 	await placeLink(page).click();
 	await expect(page).toHaveURL(/\/plans$/);
-	await expect(side(page, 'Week')).toBeChecked();
+	await expectSide(page, 'Plans');
 
 	await side(page, 'Lists').click();
 	await expect(page).toHaveURL(/\/lists$/);
@@ -96,14 +113,14 @@ test('the switch swaps the sides in place, without a reload or a fade', async ({
 		});
 	}, list);
 	for (const [to, url] of [
-		['Week', /\/plans$/],
+		['Plans', /\/plans$/],
 		['Lists', /\/lists$/],
-		['Week', /\/plans$/],
+		['Plans', /\/plans$/],
 		['Lists', /\/lists$/]
 	] as const) {
 		await side(page, to).click();
 		await expect(page).toHaveURL(url);
-		await expect(side(page, to)).toBeChecked();
+		await expectSide(page, to);
 	}
 	await expect(page.getByRole('link', { name: list })).toBeVisible();
 	expect(documents).toEqual([]);
@@ -579,13 +596,15 @@ test('an arrow key in the switch keeps the focus on the side it picked', async (
 	isMobile
 }) => {
 	test.skip(isMobile, 'arrow keys are a keyboard path');
+	// The switch is the phone's: from `md` the top bar has the sides.
+	await page.setViewportSize({ width: 600, height: 900 });
 	await loginFresh(page);
 	await page.goto('/lists');
 	await side(page, 'Lists').focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(page).toHaveURL(/\/plans$/);
-	await expect(side(page, 'Week')).toBeChecked();
-	await expect(side(page, 'Week')).toBeFocused();
+	await expectSide(page, 'Plans');
+	await expect(side(page, 'Plans')).toBeFocused();
 	await page.keyboard.press('ArrowLeft');
 	await expect(page).toHaveURL(/\/lists$/);
 	await expect(side(page, 'Lists')).toBeFocused();
@@ -1855,7 +1874,7 @@ test('creates a named plan and invites someone', async ({ page, browser }, testI
 
 		// Back on the tab, the open overview shows the new invitation's card.
 		await them.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-		await expect(side(them, 'Week')).toHaveAccessibleName(/1 invitation/);
+		await expect(side(them, 'Plans')).toHaveAccessibleName(/1 invitation/);
 		await expect(them.getByText(`${owner} invites you to the plan “${name}”`)).toBeVisible();
 		await them.getByRole('button', { name: 'Accept' }).click();
 		await expect(planTitle(them)).toHaveText(name);
@@ -2010,23 +2029,24 @@ test('member leaves a plan', async ({ page }) => {
 	await expect(page.getByText('You no longer have access to this plan.')).toHaveCount(0);
 });
 
-test('invitation dot shows on the place and the Woche segment', async ({ page }) => {
+test('invitation dot shows on the place and the Plans segment', async ({ page }) => {
 	const { token, owner, guest, guestId } = await twoPeople(page);
 	const name = `Weekend ${token}`;
 	await namedPlan(page, name, guestId);
 	await switchTo(page, guest);
 
 	await page.goto('/lists');
-	await expect(placeLink(page)).toHaveAccessibleName(/1 invitation/);
-	await expect(side(page, 'Week')).toHaveAccessibleName(/1 invitation/);
+	// The phone's one slot counts both sides; from `md` each side its own.
+	if (phone(page)) await expect(placeLink(page)).toHaveAccessibleName(/1 invitation/);
+	await expect(side(page, 'Plans')).toHaveAccessibleName(/1 invitation/);
 	await expect(side(page, 'Lists')).not.toHaveAccessibleName(/invitation/);
 
 	// The card waits on the week; declined, every dot is gone.
-	await side(page, 'Week').click();
+	await side(page, 'Plans').click();
 	await expect(page.getByText(`${owner} invites you to the plan “${name}”`)).toBeVisible();
 	await page.getByRole('button', { name: 'Decline' }).click();
 	await expect(page.getByText(`invites you to the plan “${name}”`)).toHaveCount(0);
-	await expect(side(page, 'Week')).not.toHaveAccessibleName(/invitation/);
+	await expect(side(page, 'Plans')).not.toHaveAccessibleName(/invitation/);
 	await expect(placeLink(page)).not.toHaveAccessibleName(/invitation/);
 });
 

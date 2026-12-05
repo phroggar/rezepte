@@ -28,6 +28,7 @@ export const shell = $state<{
 	parent?: { href: string; label: string };
 	actions?: Snippet;
 	add?: { label: string; open: () => void; readonly expanded: boolean };
+	fold: 0 | 1 | 2;
 }>({
 	breadcrumb: undefined,
 	parent: undefined,
@@ -37,7 +38,14 @@ export const shell = $state<{
 	 * sheet: its name, what it opens and whether that is open (a getter, so
 	 * the button follows the page's state). Reset like `actions`.
 	 */
-	add: undefined
+	add: undefined,
+	/**
+	 * How far the top bar's actions have folded to fit beside its centered
+	 * places: 1 drops the import's label, 2 the new one's too. The top bar
+	 * measures and writes it; a page's own `actions` read it, so its ticket
+	 * folds alike ("New plan").
+	 */
+	fold: 0
 });
 
 /**

@@ -1,19 +1,20 @@
 <script lang="ts">
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ClipboardList from '@lucide/svelte/icons/clipboard-list';
-	import Import from '@lucide/svelte/icons/import';
-	import Plus from '@lucide/svelte/icons/plus';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import ClipboardPenLine from '@lucide/svelte/icons/clipboard-pen-line';
+	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
+	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import { flushSync } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import BrandTab from '#lib/components/brand/BrandTab.svelte';
-	import Button from '#lib/components/ui/Button.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { listImport, startList } from '#lib/shopping/new-list.svelte.js';
-	import { invitations } from '#lib/shopping/invitations.svelte.js';
+	import { invitations, invitationsLabel } from '#lib/shopping/invitations.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { navPlace, placeHref, shell } from '#lib/shell.svelte.js';
+	import { navPlace, shell } from '#lib/shell.svelte.js';
+	import ActionTicket from './ActionTicket.svelte';
 	import UserMenu from './UserMenu.svelte';
 
 	// The same places the phone's bottom nav marks, so both read alike.
@@ -22,6 +23,11 @@
 	// segments go too: those pages bring their own actions, and the bar
 	// cannot hold both.
 	const showNav = $derived(place !== null);
+	// The lists place's two sides each get a segment here, one click to
+	// either; the phone's one slot opens the side last used instead.
+	const side = $derived(
+		place !== 'lists' ? null : page.route.id?.startsWith('/plans') ? 'week' : 'lists'
+	);
 	// The lists and the week are named by their own segment already.
 	const breadcrumb = $derived(
 		page.route.id === '/lists' || page.route.id === '/plans' ? undefined : shell.breadcrumb
@@ -37,31 +43,55 @@
 		'inline-flex h-8 items-center gap-2 rounded-pill px-4 text-body-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 	const segmentState = (current: boolean) =>
 		current ? 'bg-accent text-accent-foreground' : 'text-text-muted hover:text-text';
-	const round =
-		'inline-flex size-10 items-center justify-center rounded-full transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98]';
-
-	// "New recipe" turns into a circle, as on the phone, only while its label
-	// does not fit beside the centered segments: measured rather than set at a
-	// width, so it holds for every language and type size. `labeled` keeps the
-	// row's labeled width while the circle shows, to know when it fits again.
-	let compact = $state(false);
-	// Another label has another width: measured afresh, labeled first.
+	const sides = $derived([
+		{
+			side: 'lists',
+			href: resolve('/lists'),
+			icon: ShoppingBasket,
+			label: m.place_lists(),
+			waiting: invitations.lists
+		},
+		{
+			side: 'week',
+			href: resolve('/plans'),
+			icon: CalendarDays,
+			label: m.place_week(),
+			waiting: invitations.plans
+		}
+	]);
+	// Cut out of whatever ground the segment has, so it never touches the strokes.
+	const badge = (current: boolean) =>
+		`absolute -top-px -right-0.5 size-1.5 rounded-full bg-primary ring-[1.5px] ${current ? 'ring-accent' : 'ring-surface'}`;
+	// The ticket folds only as far as it must to fit beside the centered
+	// segments: first the import stub drops its label, then "new" does.
+	// Measured rather than set at a width, so it holds for every language and
+	// type size. Each fold's width is kept while a narrower one shows, to know
+	// when it fits again.
+	let widths = [0, 0];
+	// Another label, or a page's own actions, has another width: measured
+	// afresh, labeled first.
 	$effect(() => {
 		void lists;
-		compact = false;
+		void shell.actions;
+		shell.fold = 0;
+		widths = [0, 0];
 	});
-	let labeled = 0;
 	function fitLabel(box: HTMLElement) {
 		const row = box.firstElementChild as HTMLElement;
-		const observer = new ResizeObserver(() => {
-			if (!compact) labeled = row.offsetWidth;
-			const next = labeled > box.clientWidth;
-			if (next !== compact) {
-				compact = next;
-				// Before the frame is painted, so the label never shows cut.
+		const fit = () => {
+			if (shell.fold < 2) widths[shell.fold] = row.offsetWidth;
+			const fits = (width: number) => width > 0 && width <= box.clientWidth;
+			// A fold not measured yet is tried, and measured right away: a fold
+			// that changes no size (a coupon without a stub) brings no callback.
+			const next = fits(widths[0]) ? 0 : fits(widths[1]) || !widths[1] ? 1 : 2;
+			if (next !== shell.fold) {
+				shell.fold = next;
+				// Before the frame is painted, so a label never shows cut.
 				flushSync();
+				fit();
 			}
-		});
+		};
+		const observer = new ResizeObserver(fit);
 		observer.observe(box);
 		observer.observe(row);
 		return () => observer.disconnect();
@@ -114,20 +144,27 @@
 				<BookOpen class="size-4" aria-hidden="true" />
 				{m.nav_recipes()}
 			</a>
-			<!-- To the side of the place last used, lists or week. -->
-			<a
-				href={placeHref()}
-				data-sveltekit-preload-data="tap"
-				aria-current={place === 'lists' ? 'page' : undefined}
-				class="{segment} {segmentState(place === 'lists')}"
-			>
-				<ClipboardList class="size-4" aria-hidden="true" />
-				{m.nav_lists()}
-				{#if invitations.count > 0}
-					<span aria-hidden="true" class="size-2 rounded-full bg-primary"></span>
-					<span class="sr-only">{invitations.label}</span>
-				{/if}
-			</a>
+			<!-- Three doors of one rank. An invitation waits as a dot on the
+			     door's icon, a badge rather than a word more, so the labels
+			     keep their places. -->
+			{#each sides as door (door.side)}
+				<a
+					href={door.href}
+					data-sveltekit-preload-data="tap"
+					aria-current={side === door.side ? 'page' : undefined}
+					class="{segment} {segmentState(side === door.side)}"
+				>
+					<span class="relative">
+						<door.icon class="size-4" aria-hidden="true" />
+						{#if door.waiting > 0}<span aria-hidden="true" class={badge(side === door.side)}
+							></span>{/if}
+					</span>
+					{door.label}
+					{#if door.waiting > 0}
+						<span class="sr-only">{invitationsLabel(door.waiting)}</span>
+					{/if}
+				</a>
+			{/each}
 		</nav>
 	{/if}
 	<div {@attach fitLabel} class="flex min-w-0 shrink-0 justify-end">
@@ -135,49 +172,15 @@
 			{#if shell.actions}
 				{@render shell.actions()}
 			{:else}
-				<!-- A circle: importing is reached for now and then, while
-				     "New recipe" or "New list" beside it is what the bar is for. -->
-				<button
-					type="button"
-					aria-label={importLabel}
-					title={importLabel}
-					class="{round} border border-border bg-surface text-text"
-					onclick={() => (lists ? (listImport.open = true) : (importDialog.open = true))}
-				>
-					<Import class="size-4" aria-hidden="true" />
-				</button>
-				{#if lists && compact}
-					<button
-						type="button"
-						aria-label={newLabel}
-						title={newLabel}
-						data-new
-						class="{round} bg-primary text-primary-foreground"
-						onclick={startList}
-					>
-						<Plus class="size-4" aria-hidden="true" />
-					</button>
-				{:else if compact}
-					<a
-						href={resolve('/recipes/new')}
-						aria-label={newLabel}
-						title={newLabel}
-						data-new
-						class="{round} bg-primary text-primary-foreground"
-					>
-						<Plus class="size-4" aria-hidden="true" />
-					</a>
-				{:else}
-					<Button
-						variant="primary"
-						href={lists ? undefined : resolve('/recipes/new')}
-						onclick={lists ? startList : undefined}
-						data-new
-					>
-						<Plus class="size-4" aria-hidden="true" />
-						{newLabel}
-					</Button>
-				{/if}
+				<ActionTicket
+					{importLabel}
+					onimport={() => (lists ? (listImport.open = true) : (importDialog.open = true))}
+					{newLabel}
+					newIcon={lists ? ClipboardPenLine : NotebookPen}
+					newHref={lists ? undefined : resolve('/recipes/new')}
+					onnew={lists ? startList : undefined}
+					fold={shell.fold}
+				/>
 			{/if}
 			<UserMenu />
 		</div>

@@ -40,16 +40,18 @@
 </script>
 
 <!-- The place's title and its two sides, the head of both pages. Phones put
-     the switch under the title at the full width; from `md` it sits at the
-     title's end, wide enough for both labels. -->
+     the switch under the title at the full width. From `md` the top bar has
+     a segment for each side, so the switch goes and the title names the
+     side instead of the place. -->
 <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
 	<!-- One step smaller below 360px, where "Einkauf & Woche" would break. -->
 	<h1
 		class="font-display text-display-sm font-medium hyphens-auto min-[360px]:text-display-md md:text-display-lg"
 	>
-		{m.nav_lists()}
+		<span class="md:hidden">{m.nav_lists()}</span>
+		<span class="max-md:hidden">{side === 'week' ? m.plans_title() : m.lists_title()}</span>
 	</h1>
-	<div {@attach takeFocus} class="md:w-75">
+	<div {@attach takeFocus} class="md:hidden">
 		<SegmentedControl
 			value={side}
 			label={m.place_switch()}

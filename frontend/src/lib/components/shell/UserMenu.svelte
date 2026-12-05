@@ -37,12 +37,13 @@
 </script>
 
 <DropdownMenu.Root bind:open>
-	<!-- The focus outline clears the avatar's own ring (2px gap, 1.5px line). -->
+	<!-- The focus outline clears the avatar's own ring (2px gap, 1.5px line)
+	     and the halo that says it opens a menu. -->
 	<!-- `data-arrival-target`: where a switch's arrival closes (#lib/arrival.ts). -->
 	<DropdownMenu.Trigger
 		data-arrival-target
 		aria-label={m.nav_user_menu()}
-		class="rounded-full focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-primary"
+		class="rounded-full transition-[box-shadow,scale] duration-200 ease-glide hover:shadow-halo focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-primary active:scale-[.96] data-[state=open]:shadow-halo motion-reduce:transition-none motion-reduce:active:scale-100"
 	>
 		{#if user}<PersonMark person={user} size="lg" ringed />{/if}
 	</DropdownMenu.Trigger>

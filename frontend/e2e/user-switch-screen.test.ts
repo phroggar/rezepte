@@ -334,7 +334,7 @@ test('a 401 mid-use goes to the picker and back to the page after the switch', a
 	// A human tap: the press preloads the page, and its 401 is back before the
 	// finger lifts. The load leaves the redirect to the page, whose address is
 	// then the place, not the page left.
-	const link = page.getByRole('banner').getByRole('link', { name: 'Shopping & week' });
+	const link = page.getByRole('banner').getByRole('link', { name: /^Lists/ });
 	const denied = page.waitForResponse((r) => r.url().includes('/api/v1/') && r.status() === 401);
 	await link.dispatchEvent('mousedown');
 	await denied;

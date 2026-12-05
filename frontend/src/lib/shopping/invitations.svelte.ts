@@ -8,7 +8,7 @@ export const invitationsLabel = (count: number) =>
 
 /**
  * How many invitations wait for an answer, to lists and to plans: the place's
- * dot counts both, the switch's Lists and Week segments each their own.
+ * dot counts both, the Lists and Plans segments each their own.
  */
 export const invitations = $state({
 	lists: 0,

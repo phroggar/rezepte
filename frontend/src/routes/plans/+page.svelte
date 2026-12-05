@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Plus from '@lucide/svelte/icons/plus';
+	import CalendarRange from '@lucide/svelte/icons/calendar-range';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
@@ -13,6 +14,7 @@
 	import PlaceSwitch from '#lib/components/shell/PlaceSwitch.svelte';
 	import InvitationCard from '#lib/components/shopping/InvitationCard.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import ActionTicket from '#lib/components/shell/ActionTicket.svelte';
 	import { holdKeyboard } from '#lib/keyboard.js';
 	import { planHref } from '#lib/mealplan/href.js';
 	import { arrival, byUse } from '#lib/mealplan/overview.svelte.js';
@@ -129,10 +131,7 @@
 </script>
 
 {#snippet newAction()}
-	<Button variant="primary" onclick={newPlan}>
-		<Plus class="size-4" aria-hidden="true" />
-		{m.plan_new()}
-	</Button>
+	<ActionTicket newLabel={m.plan_new()} newIcon={CalendarRange} onnew={newPlan} fold={shell.fold} />
 {/snippet}
 
 <svelte:head><title>{m.plans_title()} · {m.app_name()}</title></svelte:head>

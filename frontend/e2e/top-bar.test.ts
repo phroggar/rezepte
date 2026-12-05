@@ -7,19 +7,23 @@ const places = (page: Page) => page.getByRole('banner').getByRole('navigation');
 
 test('the places mark where you are, and give way on a recipe', async ({ page }) => {
 	await login(page);
+	const lists = places(page).getByRole('link', { name: /^Lists/ });
+	const week = places(page).getByRole('link', { name: /^Plans/ });
 	await expect(places(page).getByRole('link', { name: 'Recipes' })).toHaveAttribute(
 		'aria-current',
 		'page'
 	);
-	await places(page).getByRole('link', { name: 'Shopping & week' }).click();
+	// One click to either side of the lists place.
+	await lists.click();
 	await expect(page).toHaveURL(/\/lists$/);
-	await expect(places(page).getByRole('link', { name: 'Shopping & week' })).toHaveAttribute(
-		'aria-current',
-		'page'
-	);
+	await expect(lists).toHaveAttribute('aria-current', 'page');
 	await expect(places(page).getByRole('link', { name: 'Recipes' })).not.toHaveAttribute(
 		'aria-current'
 	);
+	await week.click();
+	await expect(page).toHaveURL(/\/plans$/);
+	await expect(week).toHaveAttribute('aria-current', 'page');
+	await expect(lists).not.toHaveAttribute('aria-current');
 
 	const recipe = await createRecipe(page, loadFixture(0));
 	await page.goto(`/recipes/${recipe.slug}`);
@@ -27,9 +31,10 @@ test('the places mark where you are, and give way on a recipe', async ({ page })
 	await expect(places(page)).toHaveCount(0);
 });
 
-// The places sit in the exact middle, nothing in the bar overlaps, and
-// "New recipe" or "New list" is a circle only where its label does not fit - in both
-// languages, whose labels differ in length.
+// The places sit in the exact middle, nothing in the bar overlaps, and the
+// action ticket folds only where its labels do not fit, the import stub
+// before "New recipe" or "New list" - in both languages, whose labels differ
+// in length.
 for (const locale of ['en', 'de'] as const) {
 	test(`the places stay centered and "New recipe" or "New list" fits at every width (${locale})`, async ({
 		page
@@ -41,17 +46,22 @@ for (const locale of ['en', 'de'] as const) {
 		await page.context().clearCookies();
 		await login(page, username);
 		await expect(places(page)).toBeVisible();
-		const seen = new Set<boolean>();
+		const seen = new Set<string>();
 		const failures: string[] = [];
-		// The recipes, then the lists reached through the bar, whose "New
-		// list" has a label of its own to measure.
-		for (const place of ['recipes', 'lists'] as const) {
-			if (place === 'lists') {
+		// The recipes, then the plans and the lists reached through the bar,
+		// whose "New plan" (a coupon alone) and "New list" have labels of
+		// their own to measure.
+		const doors = {
+			plans: locale === 'de' ? 'Pläne' : 'Plans',
+			lists: locale === 'de' ? 'Listen' : 'Lists'
+		};
+		for (const place of ['recipes', 'plans', 'lists'] as const) {
+			if (place !== 'recipes') {
 				await page.setViewportSize({ width: 1440, height: 700 });
 				await places(page)
-					.getByRole('link', { name: locale === 'de' ? 'Einkauf & Woche' : 'Shopping & week' })
+					.getByRole('link', { name: new RegExp(`^${doors[place]}`) })
 					.click();
-				await expect(page).toHaveURL(/\/lists$/);
+				await expect(page).toHaveURL(new RegExp(`/${place}$`));
 			}
 			for (let width = 768; width <= 1440; width += 24) {
 				await page.setViewportSize({ width, height: 700 });
@@ -63,26 +73,29 @@ for (const locale of ['en', 'de'] as const) {
 					const header = document.querySelector('header')!.getBoundingClientRect();
 					const nav = document.querySelector('header nav')!.getBoundingClientRect();
 					const row = document.querySelector('header > :last-child > div')!.getBoundingClientRect();
-					const newRecipe = document.querySelector(
-						'header a[href="/recipes/new"], header [data-new]'
-					)!;
+					const newRecipe = document.querySelector('header [data-new]')!;
+					// The plans' coupon stands alone, without a stub.
+					const stub = newRecipe.previousElementSibling;
 					return {
 						offCenter: Math.abs(nav.left + nav.width / 2 - (header.left + header.width / 2)),
 						gap: row.left - nav.right,
 						overflow: row.right - (header.right - 32),
 						labeled: (newRecipe.textContent ?? '').trim().length > 0,
-						tall: newRecipe.getBoundingClientRect().height > 40
+						stubLabeled: (stub?.textContent ?? '').trim().length > 0,
+						// The ticket is the nav's height; a wrapped label would grow it.
+						tall: newRecipe.getBoundingClientRect().height > 42
 					};
 				});
-				seen.add(bar.labeled);
-				if (bar.offCenter > 1 || bar.gap < 16 || bar.overflow > 1 || bar.tall) {
+				seen.add(`${bar.stubLabeled}/${bar.labeled}`);
+				const outOfOrder = bar.stubLabeled && !bar.labeled;
+				if (bar.offCenter > 1 || bar.gap < 16 || bar.overflow > 1 || bar.tall || outOfOrder) {
 					failures.push(`${place} ${width}px: ${JSON.stringify(bar)}`);
 				}
 			}
 		}
 		expect(failures).toEqual([]);
-		// Both shapes occur across the range, so the check saw each.
-		expect([...seen].sort()).toEqual([false, true]);
+		// All three folds occur across the range, so the check saw each.
+		expect([...seen].sort()).toEqual(['false/false', 'false/true', 'true/true']);
 		await expect(
 			page
 				.getByRole('banner')
