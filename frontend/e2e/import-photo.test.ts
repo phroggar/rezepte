@@ -114,6 +114,35 @@ test('pages become numbered tiles, an unreadable one is refused', async ({ page,
 	await expect(d.getByRole('button', { name: /^(Upload photo|Camera)$/ })).toBeFocused();
 });
 
+test('switching sides leaves the switch where it was', async ({ page }) => {
+	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
+	await openImport(page);
+	const d = dialog(page);
+	const sides = d.getByRole('radiogroup', { name: 'Import from' });
+	// Settled: the dialog's own entrance is over.
+	const top = async () => {
+		let last = NaN;
+		await expect
+			.poll(async () => {
+				const y = (await sides.boundingBox())!.y;
+				const same = y === last;
+				last = y;
+				return same;
+			})
+			.toBe(true);
+		return last;
+	};
+	const text = await top();
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	await expect(d.getByText('Photograph the recipe page')).toBeVisible();
+	expect(await top()).toBe(text);
+	// The text side under the picker is out of reach.
+	await expect(d.getByRole('textbox')).toHaveCount(0);
+	await d.getByRole('radio', { name: 'Link or text' }).click();
+	await expect(d.getByRole('textbox')).toBeVisible();
+	expect(await top()).toBe(text);
+});
+
 test('back returns to the picker and clears the pages', async ({ page }) => {
 	await stubAi(page, { text: null, image: null });
 	await openPhotoSide(page);

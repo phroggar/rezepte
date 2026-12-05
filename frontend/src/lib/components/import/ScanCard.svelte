@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { scrollFades } from '#lib/ui/scroll-fades.svelte.js';
 	import type { AiModelName } from '#lib/api/settings.js';
-	import type { ScanMode } from '#lib/scan/pages.svelte.js';
+	import type { ScanMode } from '#lib/api/scan.js';
 	import type { RecipeInput } from '#lib/api/recipes.js';
 	import { formatMinutes } from '#lib/recipe/format.js';
 	import { ingredientText } from '#lib/recipe/ingredient-text.js';

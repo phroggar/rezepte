@@ -30,7 +30,7 @@ export function decodeFailure(
 }
 
 /** A page's size in pixels and its width over its height, read once. */
-export type PageSize = { width: number; height: number; ratio: number };
+type PageSize = { width: number; height: number; ratio: number };
 
 /** The photo's upright size, the one way it is read. */
 async function probe(photo: Blob): Promise<{ width: number; height: number } | null> {

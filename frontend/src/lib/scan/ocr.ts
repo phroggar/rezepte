@@ -8,6 +8,7 @@ import workerPath from 'tesseract.js/dist/worker.min.js?url';
 import corePath from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url';
 import deuPath from './tessdata/deu.traineddata.gz?url';
 import engPath from './tessdata/eng.traineddata.gz?url';
+import { abortable } from '#lib/abort.js';
 import { pixelRect, type Region } from './region.js';
 import { lineText, plausibleWords } from './run.js';
 
@@ -27,16 +28,6 @@ async function lang(code: string, path: string, signal: AbortSignal) {
 	const res = await fetch(path, { signal });
 	if (!res.ok) throw new Error(`load ${code} language data: ${res.status}`);
 	return { code, data: new Uint8Array(await res.arrayBuffer()) };
-}
-
-/** Settles like p, or rejects with the abort reason once signal aborts. */
-function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
-	return new Promise((resolve, reject) => {
-		const onAbort = () => reject(signal.reason);
-		if (signal.aborted) return onAbort();
-		signal.addEventListener('abort', onAbort, { once: true });
-		p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
-	});
 }
 
 export async function createReader(signal: AbortSignal) {

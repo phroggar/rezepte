@@ -1,6 +1,6 @@
 import type { RecipeInput } from '#lib/api/recipes.js';
 import type { ScanFailure } from '#lib/api/scan.js';
-import type { ScanMode } from './pages.svelte.js';
+import type { ScanMode } from '#lib/api/scan.js';
 
 /** A model that is only slow, busy or still loading: worth another try, whatever was recognized. */
 export const worthRetry = (reason: ScanFailure): boolean =>

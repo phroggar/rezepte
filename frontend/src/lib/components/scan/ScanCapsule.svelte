@@ -1,11 +1,10 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { backOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
-	import { session } from '#lib/auth.svelte.js';
-	import { importDialog, openScan } from '#lib/import.svelte.js';
+	import { openScan } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClock } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
@@ -15,7 +14,12 @@
 	/** A phone's bottom nav is on this page: the capsule sits above it. */
 	let { aboveNav }: { aboveNav: boolean } = $props();
 
-	const job = $derived(scanJobs.shown);
+	// Shown from the first update after mounting, never with it: `AppShell`
+	// loads this lazily, and a job present at mount would neither fly in nor
+	// be announced (a live region inserted with its text is rarely read).
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+	const job = $derived(mounted ? scanJobs.shown : null);
 	// A job of the member's own text (`text`) is never called a scan.
 	const doneLabel = $derived(job?.text ? m.import_ai_done() : m.scan_capsule_done());
 	const failedLabel = $derived(job?.text ? m.import_ai_failed() : m.scan_capsule_failed());
@@ -26,13 +30,6 @@
 				? failedLabel
 				: ''
 	);
-
-	// Read on start, for another account, and whenever the dialog closes: a
-	// scan left running there shows here at once.
-	$effect(() => {
-		void session.user?.id;
-		if (!importDialog.open) untrack(() => void scanJobs.refresh());
-	});
 
 	// The time since the server started it, never below 0 against this
 	// device's clock.

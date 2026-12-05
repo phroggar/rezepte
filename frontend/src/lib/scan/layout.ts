@@ -7,7 +7,7 @@
 /** The side column's narrowest width once the recipe has the room. */
 export const SIDE = 248;
 /** The frame's mat and rim on both sides together. */
-export const EDGES = 22;
+const EDGES = 22;
 /** The card never narrower than its head's line, on a tablet too. */
 export const CARD_MIN = 320;
 export const GUTTER = 20;
@@ -66,7 +66,7 @@ export const raisedHeight = (height: number, resting: number): number =>
 
 export type StepState = '' | 'now' | 'done' | 'stuck';
 /** A step of the scan: what it is (`look` and `write` are the AI's) and how it stands. */
-export type ScanStep = { kind: 'look' | 'read' | 'write' | 'done'; state: StepState };
+type ScanStep = { kind: 'look' | 'read' | 'write' | 'done'; state: StepState };
 
 /**
  * The connected steps for a run: photo mode looks and writes; text mode

@@ -2,7 +2,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, slide } from 'svelte/transition';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ScanMode } from '#lib/scan/pages.svelte.js';
+	import type { ScanMode } from '#lib/api/scan.js';
 
 	// What a scan has found so far, counted live in one strip: the words
 	// text recognition reads first, then the ingredients and the steps the

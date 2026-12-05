@@ -20,7 +20,7 @@ export const MAX_ZOOM = 6;
 export const MIN_FRAME = 64;
 
 /** The stage in px, and the room kept around the frame for its handles. */
-export type Stage = { w: number; h: number; pad: number };
+type Stage = { w: number; h: number; pad: number };
 /** Where the photo sits: its height `s` and its top-left corner, in stage px. */
 export type View = { s: number; x: number; y: number };
 /** The frame in stage px. */

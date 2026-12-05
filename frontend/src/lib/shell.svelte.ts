@@ -71,7 +71,7 @@ export function playerCount(): number {
  * capsule): as wide as the nav and just above it, floating or docked with
  * it, or, without a nav, floating as the bar does at the top of a page.
  */
-export function playerPlace(aboveNav: boolean): string {
+function playerPlace(aboveNav: boolean): string {
 	return !aboveNav
 		? 'inset-x-[calc(0.5rem+(100vw-1rem)*0.025)] bottom-[calc(0.75rem+env(safe-area-inset-bottom))]'
 		: bottomNav.docked

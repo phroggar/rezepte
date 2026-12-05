@@ -5,7 +5,7 @@ import { rules } from '#lib/validation/fields.js';
 import { formatMinutes } from './format';
 import { wordPattern } from './references';
 
-export const MAX_TIME_SECONDS = rules.recipe.stepSeconds.maximum;
+const MAX_TIME_SECONDS = rules.recipe.stepSeconds.maximum;
 /** In code points, the service's `maxLength` on a time's phrase. */
 export const MAX_PHRASE_LENGTH = rules.recipe.stepTime.maxLength;
 

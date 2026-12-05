@@ -108,8 +108,6 @@ export function takeFiles(onfiles: (files: File[]) => void) {
 	};
 }
 
-export type { ScanMode };
-
 const MODE_KEY = 'rezepte.scan-mode';
 
 /** The model that serves a mode, as the service names it (text falls back there). */

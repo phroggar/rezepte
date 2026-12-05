@@ -22,12 +22,8 @@
 	} from '#lib/api/drafts.js';
 	import type { Settings } from '#lib/api/settings.js';
 	import { AiText } from '#lib/components/import/ai-text.svelte.js';
-	import PageTray from '#lib/components/import/PageTray.svelte';
 	import PasteForm from '#lib/components/import/PasteForm.svelte';
 	import PhotoPicker from '#lib/components/import/PhotoPicker.svelte';
-	import ScanScreen from '#lib/components/import/ScanScreen.svelte';
-	import ScanModeChoice from '#lib/components/import/ScanModeChoice.svelte';
-	import ScanNoAi from '#lib/components/import/ScanNoAi.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import SegmentedControl from '#lib/components/ui/SegmentedControl.svelte';
@@ -41,7 +37,6 @@
 		MAX_PAGES,
 		modelFor,
 		ScanPages,
-		type ScanMode,
 		type ScanPage
 	} from '#lib/scan/pages.svelte.js';
 	import { codePoints, sentLength } from '#lib/validation/check.js';
@@ -49,8 +44,8 @@
 	import type { Problem } from '#lib/validation/rule.js';
 	import { serverProblems } from '#lib/validation/server-errors.js';
 	import { AiModels } from '#lib/scan/models.svelte.js';
-	import { ScanRun } from '#lib/scan/run.svelte.js';
-	import { scanPhotos, type ScanFailure, type ScanJob } from '#lib/api/scan.js';
+	import type { ScanRun } from '#lib/scan/run.svelte.js';
+	import { scanPhotos, type ScanFailure, type ScanJob, type ScanMode } from '#lib/api/scan.js';
 	import { ownRunning, scanJobs } from '#lib/scan/jobs.svelte.js';
 
 	let {
@@ -108,6 +103,30 @@
 	const blocked = $derived(room === 'own' || room === 'full');
 	const ownScan = $derived(room === 'own' && mode ? ownRunning(scanJobs.jobs, mode) : null);
 	onDestroy(() => scan.clear());
+
+	// The scan screen, the photo side's components and the scan run are a
+	// chunk of their own, so no page pays for them up front; it loads when
+	// the form mounts (the dialog opened), before a photo can be picked. A
+	// failed load says so and keeps to the text side; choosing the photo side
+	// or the AI again tries again.
+	let side = $state<typeof import('./scan-side.js') | null>(null);
+	let loadingSide = false;
+	function loadSide() {
+		if (side || loadingSide) return;
+		loadingSide = true;
+		import('./scan-side.js').then(
+			(loaded) => (side = loaded),
+			() => {
+				loadingSide = false;
+				toast.error(m.import_error());
+				importDialog.side = 'text';
+			}
+		);
+	}
+	loadSide();
+	$effect(() => {
+		if (photo || run || ai.on) untrack(loadSide);
+	});
 
 	// The picker, a removed tile or a full tray takes the focused control
 	// with it; focus goes on to the add tile, else back, else the picker.
@@ -207,6 +226,9 @@
 		judge: () => sentLength(raw) <= (rules.recipeImport.text.maxLength ?? Infinity),
 		check: checkRecipeText
 	});
+	// Under the photo picker the text side stays laid out, its AI parts
+	// with it, switched off: the submit there is the scan's.
+	const aiOff = $derived({ model: ai.model, on: false, offered: false, hand: null });
 	// The rule of the endpoint the text goes to: the import's, or the AI's scan.
 	const rule = $derived(
 		input.kind === 'link'
@@ -296,15 +318,15 @@
 	let scanDuplicate = $state(false);
 
 	/** A new run on the scan screen, in place of any before it. */
-	function newRun(): ScanRun {
+	function newRun(loaded: NonNullable<typeof side>): ScanRun {
 		run?.stop();
-		run = new ScanRun({ ondraft: scanned, onfallback: fellBack });
+		run = new loaded.ScanRun({ ondraft: scanned, onfallback: fellBack });
 		return run;
 	}
 
 	function startScan(pages: ScanPage[], chosen: ScanMode | null) {
-		if (!models.ai) return;
-		newRun().start([...pages], chosen, models.ai);
+		if (!models.ai || !side) return;
+		newRun(side).start([...pages], chosen, models.ai);
 	}
 
 	// A background scan from the capsule or a push. A failed one gives its
@@ -322,7 +344,8 @@
 			});
 			return;
 		}
-		if (!job || (!models.ai && models.state !== 'failed')) return;
+		if (!job || !side || (!models.ai && models.state !== 'failed')) return;
+		const loaded = side;
 		const ai = models.ai ?? undefined;
 		untrack(() => {
 			importDialog.resume = null;
@@ -331,7 +354,7 @@
 			// capsule.
 			if (run?.phase === 'done') return;
 			duplicate = null;
-			void newRun().resume(job, ai);
+			void newRun(loaded).resume(job, ai);
 		});
 	});
 
@@ -450,11 +473,11 @@
 
 	/** "Recipe with AI": the field's text runs as a scan of text alone. */
 	function writeWithAi() {
-		if (!models.ai || input.kind !== 'text' || overLimit || reading) return;
+		if (!models.ai || !side || input.kind !== 'text' || overLimit || reading) return;
 		failure = null;
 		scanBanner = null;
 		attached = null;
-		newRun().write(input.text, models.ai);
+		newRun(side).write(input.text, models.ai);
 	}
 
 	function cancelScan() {
@@ -631,6 +654,28 @@
 	{#if served && mode}<PrivacyNote {mode} model={served} alternate={other} />{/if}
 {/snippet}
 
+<!-- Whether a scan would start: calm, not an error, since nothing failed
+     and the scan waits its turn. -->
+{#snippet roomLine()}
+	{#if blocked}
+		<div
+			role="status"
+			data-scan-room
+			class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground"
+		>
+			<Clock class="size-4 shrink-0" aria-hidden="true" />
+			<p class="min-w-0 flex-1">
+				{room === 'own' ? m.scan_room_own() : m.scan_room_full()}
+			</p>
+			{#if ownScan}
+				<Button variant="secondary" size="sm" onclick={() => (importDialog.resume = ownScan)}>
+					{m.scan_room_show()}
+				</Button>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet modelsFailed()}
 	<p
 		role="alert"
@@ -649,7 +694,9 @@
 	<!-- A new run is a new screen: nothing of the last one's state carries over.
 	     Only a resumed job runs without the models known (their read failed). -->
 	{#key run}
-		<ScanScreen {run} ai={models.ai ?? NO_AI} oncancel={cancelScan} onnewphoto={newPhoto} />
+		{#if side}
+			<side.ScanScreen {run} ai={models.ai ?? NO_AI} oncancel={cancelScan} onnewphoto={newPhoto} />
+		{/if}
 	{/key}
 {:else}
 	<PasteForm
@@ -672,18 +719,16 @@
 		oncancel={ondone}
 		submitLabel={!photo
 			? m.import_submit()
-			: !collecting
-				? undefined
-				: models.ai && !mode
-					? m.scan_submit_no_ai()
-					: m.scan_submit()}
+			: models.ai && !mode
+				? m.scan_submit_no_ai()
+				: m.scan_submit()}
 		canSubmit={photo
 			? scan.pages.length > 0 && !scan.pending && !!models.ai && !blocked
 			: ai.on
-				? input.kind === 'text' && !overLimit && !reading
+				? input.kind === 'text' && !overLimit && !reading && !!side
 				: input.kind !== 'empty' && !reading}
 		kind="recipe"
-		ai={photo ? undefined : ai}
+		ai={!photo ? ai : collecting ? undefined : aiOff}
 		actions={photo || !duplicate?.duplicate}
 		note={collecting && served ? sheetNote : undefined}
 	>
@@ -702,34 +747,15 @@
 					/>
 				</div>
 			{/if}
-			<!-- Each side of the swap fades in as a whole; the one it replaces goes
-	     at once, so the two never stand in the sheet together. -->
-			{#if photo}
-				{#if blocked}
-					<!-- Calm, not an error: nothing failed, the scan waits its turn. -->
-					<div
-						role="status"
-						data-scan-room
-						class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground"
-					>
-						<Clock class="size-4 shrink-0" aria-hidden="true" />
-						<p class="min-w-0 flex-1">
-							{room === 'own' ? m.scan_room_own() : m.scan_room_full()}
-						</p>
-						{#if ownScan}
-							<Button variant="secondary" size="sm" onclick={() => (importDialog.resume = ownScan)}>
-								{m.scan_room_show()}
-							</Button>
-						{/if}
-					</div>
-				{/if}
+			{#if photo && collecting}
+				{@render roomLine()}
 				<div id="scan-side">
-					{#if collecting}
+					{#if side}
 						<!-- The pages first, the choice under them; side by side in the
 						     wide dialog, where the choice's column ends in the buttons
 						     on the pages' bottom line. -->
 						<div class="md:grid md:grid-cols-[3fr_2fr] md:gap-6">
-							<PageTray
+							<side.PageTray
 								pages={scan.pages}
 								pending={scan.pending}
 								onremove={removePage}
@@ -740,7 +766,7 @@
 							<div class="flex flex-col">
 								{#if models.ai && mode}
 									<div class="mt-5 md:mt-4">
-										<ScanModeChoice
+										<side.ScanModeChoice
 											ai={models.ai}
 											cover={scan.pages[0]}
 											bind:mode={() => mode ?? 'photo', (next) => (mode = next)}
@@ -750,7 +776,7 @@
 									<!-- No AI: what the scan does instead, and what an AI adds;
 									     its cards end on the cover's bottom line. -->
 									<div class="mt-5 flex flex-1 flex-col md:mt-4">
-										<ScanNoAi cover={scan.pages[0]} />
+										<side.ScanNoAi cover={scan.pages[0]} />
 									</div>
 								{:else if models.state === 'failed'}
 									{@render modelsFailed()}
@@ -758,14 +784,9 @@
 								<div class="mt-auto">{@render row()}</div>
 							</div>
 						</div>
-					{:else if importDialog.resume || taking}
-						<!-- A background scan waits for the models or its pages. -->
-					{:else}
-						<PhotoPicker onfiles={addFiles} />
 					{/if}
 				</div>
-				{#if !collecting}{@render row()}{/if}
-			{:else if duplicate?.duplicate}
+			{:else if !photo && duplicate?.duplicate}
 				{@const found = duplicate.duplicate}
 				<div in:fade={{ duration: DURATION }}>
 					<div class="mt-4 rounded-md bg-accent px-3 py-2.5 text-body-sm text-accent-foreground">
@@ -813,64 +834,86 @@
 					</div>
 				</div>
 			{:else}
-				<div in:fade={{ duration: DURATION }}>
-					{@render field()}
-					<!-- One quiet line under the field, always there so typing moves
-					     nothing: what the field holds when that says something (a
-					     link, the read under way), else how the text should look,
-					     with the instruction for another AI behind it. -->
-					<div class="mt-2 flex min-h-6 items-center gap-x-3 text-caption text-text-muted">
-						{#if reading}
-							<p class="flex items-center gap-1.5">{@render readingLine()}</p>
-						{:else if input.kind === 'link'}
-							<p class="flex items-center gap-1.5">
-								<span class={chip}>{m.import_detected_link()}</span>
-								{m.import_detected_link_host({ host: input.host })}
-							</p>
-						{:else}
-							<button
-								type="button"
-								aria-expanded={exampleOpen}
-								aria-controls="import-example"
-								onclick={() => (exampleOpen = !exampleOpen)}
-								class="relative -mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold before:absolute before:inset-x-0 before:-inset-y-3 hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
-							>
-								{m.import_example_toggle()}
-								<ChevronDown
-									class="size-3.5 transition-transform motion-reduce:transition-none {exampleOpen
-										? 'rotate-180'
-										: ''}"
-									aria-hidden="true"
-								/>
-							</button>
-							{#if fallback}
-								<p class="ms-auto flex items-center gap-1.5">
-									{m.import_source()}<span class={chip}>{fallback.host}</span>
+				<!-- Both sides share one cell: the text side stays laid out, unseen
+				     and out of reach, under the photo side, whose drop zone grows into
+				     its room, so the switch above never moves. The side that goes
+				     goes at once; the text side fades in. -->
+				<div class="grid" in:fade={{ duration: DURATION }}>
+					<div
+						class="[grid-area:1/1] {photo
+							? 'invisible opacity-0'
+							: 'transition-opacity duration-200 motion-reduce:transition-none'}"
+						inert={photo}
+						aria-hidden={photo || undefined}
+					>
+						{@render field()}
+						<!-- One quiet line under the field, always there so typing moves
+						     nothing: what the field holds when that says something (a
+						     link, the read under way), else how the text should look,
+						     with the instruction for another AI behind it. -->
+						<div class="mt-2 flex min-h-6 items-center gap-x-3 text-caption text-text-muted">
+							{#if reading}
+								<p class="flex items-center gap-1.5">{@render readingLine()}</p>
+							{:else if input.kind === 'link'}
+								<p class="flex items-center gap-1.5">
+									<span class={chip}>{m.import_detected_link()}</span>
+									{m.import_detected_link_host({ host: input.host })}
 								</p>
-							{/if}
-						{/if}
-					</div>
-					{#if exampleOpen && input.kind !== 'link'}
-						<div
-							transition:slide={{ duration: DURATION, easing: cubicOut }}
-							id="import-example"
-							class="mt-1 border-t border-dashed border-border pt-2.5 text-caption text-text-muted"
-						>
-							<div>
-								<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
-								<p
-									class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
+							{:else}
+								<button
+									type="button"
+									aria-expanded={exampleOpen}
+									aria-controls="import-example"
+									onclick={() => (exampleOpen = !exampleOpen)}
+									class="relative -mx-1 flex items-center gap-1 rounded-sm px-1 font-semibold before:absolute before:inset-x-0 before:-inset-y-3 hover:text-text focus-visible:outline-2 focus-visible:outline-primary"
 								>
-									{m.import_example()}
-								</p>
-								<p class="mt-1.5">{m.import_example_note()}</p>
+									{m.import_example_toggle()}
+									<ChevronDown
+										class="size-3.5 transition-transform motion-reduce:transition-none {exampleOpen
+											? 'rotate-180'
+											: ''}"
+										aria-hidden="true"
+									/>
+								</button>
+								{#if fallback}
+									<p class="ms-auto flex items-center gap-1.5">
+										{m.import_source()}<span class={chip}>{fallback.host}</span>
+									</p>
+								{/if}
+							{/if}
+						</div>
+						{#if exampleOpen && input.kind !== 'link'}
+							<div
+								transition:slide={{ duration: DURATION, easing: cubicOut }}
+								id="import-example"
+								class="mt-1 border-t border-dashed border-border pt-2.5 text-caption text-text-muted"
+							>
+								<div>
+									<p class="mb-1.5 text-label font-bold uppercase">{m.import_example_label()}</p>
+									<p
+										class="rounded-md border border-border bg-surface-elevated px-3 py-2.5 whitespace-pre-line text-text"
+									>
+										{m.import_example()}
+									</p>
+									<p class="mt-1.5">{m.import_example_note()}</p>
+								</div>
 							</div>
+						{/if}
+						<div class="mt-2">{@render help()}</div>
+						<!-- Without the models the AI switch is missing: say why, with another try. -->
+						{#if models.state === 'failed'}{@render modelsFailed()}{/if}
+						{@render row()}
+					</div>
+					{#if photo}
+						<div class="flex flex-col [grid-area:1/1]">
+							{@render roomLine()}
+							<div id="scan-side" class="flex flex-1 flex-col">
+								<!-- A background scan waits for the models or its pages. -->
+								{#if !importDialog.resume && !taking}<PhotoPicker onfiles={addFiles} />{/if}
+							</div>
+							{@render row()}
 						</div>
 					{/if}
-					<div class="mt-2">{@render help()}</div>
-					<!-- Without the models the AI switch is missing: say why, with another try. -->
-					{#if models.state === 'failed'}{@render modelsFailed()}{/if}
-					{@render row()}
 				</div>
 			{/if}
 

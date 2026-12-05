@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { ScanMode, ScanPage } from '#lib/scan/pages.svelte.js';
+	import type { ScanMode } from '#lib/api/scan.js';
+	import type { ScanPage } from '#lib/scan/pages.svelte.js';
 
 	// What the AI gets, drawn from the first page, as a strip heading a card:
 	// the photo as it is, fading into the card so the crop reads as meant, or

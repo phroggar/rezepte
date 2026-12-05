@@ -22,7 +22,7 @@
 <span class="inline-flex shrink-0 items-center gap-1 {className}" title={said}>
 	<Where class="size-3.5 shrink-0" aria-hidden="true" />
 	{#if said}
-		<span aria-hidden="true" class={icon ? 'hidden' : ''}>{word}</span>
+		<span aria-hidden="true">{word}</span>
 		<span class="sr-only">{said}</span>
 	{:else}
 		<span class={icon ? 'sr-only' : ''}>{word}</span>

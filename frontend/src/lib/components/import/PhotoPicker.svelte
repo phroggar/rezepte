@@ -8,7 +8,8 @@
 
 	// The photo side's first step: a phone takes the page with its back
 	// camera or picks photos, a computer uploads one; dropping onto the
-	// dialog and pasting are the parent's (`ImportForm`).
+	// dialog and pasting are the parent's (`ImportForm`). It grows into the
+	// room the text side leaves it.
 	let { onfiles }: { onfiles: (files: File[]) => void } = $props();
 
 	let camera = $state<HTMLInputElement>();
@@ -16,7 +17,7 @@
 </script>
 
 <div
-	class="mt-4 grid justify-items-center gap-2.5 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center text-body-sm text-text-muted"
+	class="mt-4 grid flex-1 content-center justify-items-center gap-2.5 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center text-body-sm text-text-muted"
 >
 	<span class="grid size-12 place-items-center rounded-full bg-accent text-accent-foreground">
 		<Camera class="size-5" aria-hidden="true" />

@@ -102,7 +102,7 @@
 		disabled: boolean;
 		cancelLabel: string;
 		oncancel: () => void;
-		/** Without one the row holds only Cancel (the scan's photo picker). */
+		/** Without one the row holds only Cancel. */
 		submitLabel?: string;
 		canSubmit: boolean;
 		busy?: boolean;
@@ -115,7 +115,7 @@
 		/** What the text becomes: picks the AI's copy and the instruction. */
 		kind: 'recipe' | 'list';
 		/** The AI's choice for the text; without it, or without its model, no AI shows. */
-		ai?: AiText;
+		ai?: Pick<AiText, 'model' | 'on' | 'offered' | 'hand'>;
 		/**
 		 * Everything below the lead, given the field, the dialog's submit row
 		 * and the instruction for another AI (or the tip) for under the field.

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { session } from '#lib/auth.svelte.js';
+	import { importDialog } from '#lib/import.svelte.js';
 	import { invitations } from '#lib/shopping/invitations.svelte.js';
 	import { bottomNav, navPlace, playerCount } from '#lib/shell.svelte.js';
 	import TimerIndicator from '#lib/components/timer/TimerIndicator.svelte';
-	import ScanCapsule from '#lib/components/scan/ScanCapsule.svelte';
 	import { scanJobs } from '#lib/scan/jobs.svelte.js';
 	import BottomNav from './BottomNav.svelte';
 	import TopBar from './TopBar.svelte';
@@ -29,6 +30,16 @@
 				? `md:pb-24 ${withNav ? 'pb-36' : 'pb-24'}`
 				: `md:pb-8 ${withNav ? 'pb-20' : 'pb-10'}`
 	);
+
+	// The member's scans: read on start, for another account, and whenever
+	// the import dialog closes, so a scan left running there shows at once.
+	$effect(() => {
+		void session.user?.id;
+		if (!importDialog.open) untrack(() => void scanJobs.refresh());
+	});
+	// The capsule is a chunk of its own, loaded beside that first read
+	// rather than in every page's first load.
+	const capsule = import('#lib/components/scan/ScanCapsule.svelte');
 
 	// The nav dot: on mount, on sign-in and whenever the tab comes back.
 	$effect(() => {
@@ -66,7 +77,9 @@
 	{@render children()}
 </main>
 <TimerIndicator aboveNav={withNav} />
-<ScanCapsule aboveNav={withNav} />
+{#await capsule then { default: ScanCapsule }}
+	<ScanCapsule aboveNav={withNav} />
+{/await}
 {#if place}
 	<BottomNav {place} />
 {/if}

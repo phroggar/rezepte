@@ -3,6 +3,7 @@
 	import ScanText from '@lucide/svelte/icons/scan-text';
 	import { RadioGroup } from 'bits-ui';
 	import { resolve } from '$app/paths';
+	import type { ScanMode } from '#lib/api/scan.js';
 	import type { Settings } from '#lib/api/settings.js';
 	import { session } from '#lib/auth.svelte.js';
 	import ScanStrip from '#lib/components/import/ScanStrip.svelte';
@@ -11,13 +12,7 @@
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import { importDialog } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import {
-		availableModes,
-		modelFor,
-		rememberMode,
-		type ScanMode,
-		type ScanPage
-	} from '#lib/scan/pages.svelte.js';
+	import { availableModes, modelFor, rememberMode, type ScanPage } from '#lib/scan/pages.svelte.js';
 
 	// What goes to the AI: the ways as stacked cards, each headed by a strip
 	// that shows what the AI gets from the first page (the photo itself, or

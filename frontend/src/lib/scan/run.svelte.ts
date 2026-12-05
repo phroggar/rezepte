@@ -1,3 +1,4 @@
+import { abortable } from '#lib/abort.js';
 import type { RecipeDraft } from '#lib/api/drafts.js';
 import type { RecipeInput } from '#lib/api/recipes.js';
 import {
@@ -7,13 +8,14 @@ import {
 	startScan,
 	watchScan,
 	type ScanFailure,
-	type ScanJob
+	type ScanJob,
+	type ScanMode
 } from '#lib/api/scan.js';
 import type { AiModelName, Settings } from '#lib/api/settings.js';
 import { ScreenWakeLock } from '#lib/recipe/wake-lock.svelte.js';
 import type { Word } from './ocr.js';
 import { shape } from './photo.js';
-import { modelFor, type ScanMode, type ScanPage } from './pages.svelte.js';
+import { modelFor, type ScanPage } from './pages.svelte.js';
 import { ownRunning, scanJobs } from './jobs.svelte.js';
 import { afterFailure, worthRetry } from './run.js';
 
@@ -37,13 +39,6 @@ type Hooks = {
 	/** To the text side with the recognized text; reason is null on the path without AI. */
 	onfallback: (text: string, reason: ScanFailure | null, photos: File[]) => void;
 };
-
-/** Rejects with the abort reason once signal aborts: the other side of a race. */
-const aborted = (signal: AbortSignal) =>
-	new Promise<never>((_, reject) => {
-		if (signal.aborted) return reject(signal.reason);
-		signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-	});
 
 const sleep = (ms: number, signal: AbortSignal) =>
 	new Promise<void>((resolve, reject) => {
@@ -305,7 +300,7 @@ export class ScanRun {
 		try {
 			alive();
 			// Loaded only now: tesseract.js stays out of the app's first load.
-			const { createReader } = await Promise.race([import('./ocr.js'), aborted(watchdog.signal)]);
+			const { createReader } = await abortable(import('./ocr.js'), watchdog.signal);
 			const reader = await createReader(watchdog.signal);
 			try {
 				for (const [n, page] of this.pages.entries()) {
