@@ -3,13 +3,7 @@ title: Add a language
 description: A new interface language, end to end
 ---
 
-<Callout type="info">
-
-  This is for adding a whole **language**. Adding a *string* to the languages that already exist is [Add a translation](/howtos/add-translation).
-
-</Callout>
-
-A language is three files: its code in `service/internal/i18n/locales.json`, its catalog in `frontend/messages/`, and its import table in `service/internal/recipeimport/` ([Add an import language](/howtos/add-an-import-language)), plus the mail copy `mise run //service:generate` derives from the catalog. Everything else reads that list - see [Languages](/features/languages) for how. The user docs carry the contributor's version of these steps in `docs/user/content/(guide)/contributing/add-a-language.mdx`; keep the two in step.
+A language is three files: its code in `service/internal/i18n/locales.json`, its catalog in `frontend/messages/`, and its import table in `service/internal/recipeimport/` ([Add an import language](/howtos/add-an-import-language)), plus the copy `mise run //service:generate` derives from the catalog. Everything else reads that list ([Languages](/features/languages)). A single string is [Add a translation](/howtos/add-translation). The user docs carry the contributor's version of these steps in `docs/user/content/(guide)/contributing/add-a-language.mdx`; keep the two in step.
 
 <Steps>
   <Step>
@@ -30,15 +24,15 @@ A language is three files: its code in `service/internal/i18n/locales.json`, its
   <Step>
 
     ### Translate the catalog
-    Copy `frontend/messages/en.json` to `frontend/messages/<locale>.json` and translate every value, keeping every key and every `{param}` placeholder exactly as it stands. The catalogs are peers, not a source and its translations: `mise run check` fails while any of them is missing a key the others have (`frontend/scripts/message-parity.ts`), and while a listed locale has no catalog at all (`service/internal/i18n/i18n_test.go`).
+    Copy `frontend/messages/en.json` to `frontend/messages/<locale>.json` and translate every value, keeping every key and `{param}` placeholder. The catalogs are peers: `mise run check` fails on a missing key ([Add a translation](/howtos/add-translation)) and on a listed locale without a catalog (`service/internal/i18n/i18n_test.go`).
 
     Do not add a key for the language's own name. The picker gets those from `Intl.DisplayNames`.
 
   </Step>
   <Step>
 
-    ### Copy the mail strings
-    Run `mise run //service:generate`: it copies the new catalog's `mail_*` keys into `service/internal/mail/messages/<code>.json`, which the Go service embeds for its mail, and `TestMessagesMatchFrontend` fails until that file exists ([Email](/features/email)). Commit it with the catalog.
+    ### Copy the service's strings
+    Run `mise run //service:generate` and commit what it writes under `service/internal/mail/messages/` and `service/internal/ai/messages/` with the catalog; `TestMessagesMatchFrontend` fails until those files exist.
 
   </Step>
   <Step>
@@ -58,13 +52,13 @@ A language is three files: its code in `service/internal/i18n/locales.json`, its
     ### Sample recipes, if you want them
     This step is optional. Without it, a demo instance in the new language seeds the English recipes: `recipe.Samples` falls back to `user.BaseLocale`'s set when `recipes.<locale>.json` is missing.
 
-    To give the language its own set, add `service/internal/recipe/testdata/recipes.<locale>.json` with twelve recipes, matching the key set of the files beside it. They are their own recipes, not translations - the demo shows what someone in that language would actually cook. Twelve matters: `imagedRecipes` in `service/internal/demo/seed.go` gives the first nine a placeholder photo and leaves three showing tiles. `Samples` finds the file by name, so there is no Go change.
+    To give the language its own set, add `service/internal/recipe/testdata/recipes.<locale>.json` with as many recipes as the files beside it, and their key set. They are recipes people in that language cook, not translations. `imagedRecipes` in `service/internal/demo/seed.go` gives the first ones a placeholder photo and leaves the rest showing tiles. `Samples` finds the file by name, so there is no Go change.
 
   </Step>
   <Step>
 
     ### Run the gate
-    `mise run check` covers the catalogs, the Go suite and the frontend. Then `RZP_DEMO_LOCALE=<locale> mise run demo` starts an instance in the new language to look at. `mise/tasks/demo.sh` prefers `RZP_DEMO_LOCALE` over `REZEPTE_LOCALE`, so this works even when a `mise.local.toml` sets `REZEPTE_LOCALE`, whose config env would win over one given on the command line.
+    `mise run check` covers the catalogs, the Go suite and the frontend. Then `RZP_DEMO_LOCALE=<locale> mise run demo` starts an instance in the new language; `REZEPTE_LOCALE` on the command line would lose to the config env ([The demo task](/architecture/toolchain#the-demo-task)).
 
   </Step>
 </Steps>
@@ -88,4 +82,4 @@ Each of these follows `locales.json`, and editing it would be the bug rather tha
 
 **The picker is a select** (`frontend/src/lib/components/settings/LanguageControl.svelte`), and it lists every language with its endonym beside it - "German · Deutsch" - so somebody who cannot read the current interface can still find their own language. That holds at any number of entries.
 
-**The two Playwright suites run in fixed languages**, and a third language does not change that: both are English. `frontend/e2e/` is pinned by `REZEPTE_LOCALE=en` in `mise/tasks/e2e.sh`, and `docs/user/screenshots/` by the `env` of its tasks in `docs/user/mise.toml`. A new language gets end-to-end coverage the way German does: in `frontend/e2e/locale.test.ts`, with an account created in that language, or else from the unit tests alone - see [Languages](/features/languages).
+**Both Playwright suites stay English** with a new language. It gets end-to-end coverage the way German does, in `frontend/e2e/locale.test.ts` with an account created in that language, or from unit tests alone ([Tests](/features/languages#tests)).

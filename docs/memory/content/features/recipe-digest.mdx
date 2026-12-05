@@ -1,0 +1,58 @@
+---
+title: New-recipes digest
+description: The daily mail and push that tells everyone which recipes others added - who gets it, the day's claim, at most once, and the letter's layout
+---
+
+Once a day at the owner's hour, everyone on the instance hears of the recipes others added, as one mail and one push. The run is `service/internal/notify/digest.go` (push in `push.go`); the letter is `BuildRecipeDigest` with `templates/recipe_digest.*` in `service/internal/mail`. Which recipes are queued is [Notifications](/features/notifications#announcing-a-recipe); opt-outs are kind `recipe` in group `household`.
+
+<Callout type="warn" title="Traps">
+
+- The day's claim commits before the mails go out, so a crash loses that day's digests rather than sending twice ([At most once](#at-most-once)).
+- Recipients are read before the claim; reading them after would lose a day on a failed read ([The run](#the-run)).
+- With mail off the run still claims the day and pushes ([The run](#the-run)).
+
+</Callout>
+
+## How it works
+
+### The run
+
+**One run per local day, claimed in a transaction.** `notify.Service.StartRecipeDigest`, started in `main.go`, ticks every `digestTick` and calls `RunRecipeDigest(ctx, time.Now())`, recovering a panic per tick. It does nothing before `instance_settings.recipe_digest_hour` (server `TZ`, set by the owner on Settings → Notifications) or when `recipe_digest_last_day` already holds today's local date. Otherwise one transaction claims the day (`ClaimRecipeDigestDay` must change one row, so two ticks or a restart cannot both run), takes every queued recipe older than an hour (`ListDueAnnouncements`; a younger one waits a day) and clears their flag. A missed day sends nothing extra; an hour moved earlier after the day's run waits for tomorrow.
+
+**Only the owner sets the hour.** `PATCH /api/v1/settings {recipeDigestHour}` takes 0 to 23, and `settings.Service.Update` refuses any other role with `ErrOwnerRequired`. `e2e/notifications.test.ts` moves it in the desktop project only and puts it back, since the hour is the instance's.
+
+**Recipients are read before the claim.** `ListRecipeDigestRecipients(channel)` returns accounts that switched neither `recipe` nor `household` off on that channel; mail keeps only confirmed addresses. Both channels are read before the claim, so a failed read leaves the day unclaimed. Each recipient gets the recipes others created, in creation order; one left with none gets nothing. Mails go first, then pushes; mail switched off mid-run ends the mails, not the pushes. With mail off the run only pushes, so the day is claimed whether or not anyone has a device.
+
+**A broken creator or photo never ends the run.** Each recipe carries its cover from `_thumb.jpg` through `image.MailPhoto` (unreadable: a card without photo) and its creator's name, color and picture. A creator that cannot be read, or whose account is gone, is named `mail_recipe_digest_former_member`.
+
+**A shutdown waits for the run.** After the commit the run detaches from its context (`context.WithoutCancel`); it only renders and queues, and `main.go` waits for it inside the shared stop deadline ([Overview](/architecture/overview#runtime)).
+
+### The push
+
+**One push per recipient with recipes from others, after the mails.** `{names}` joins up to three distinct creators; the body picks `mail_push_recipe_body_one` or `_many`. It carries no face icon, since it names several creators ([Push](/features/push)).
+
+### The letter
+
+**The digest stays small however many recipes there are.** `BuildRecipeDigest` takes `RecipeDigest.Recipes` in creation order. The first few are cards with cover and creator, the next a plain list of links, and the rest one "and N more" line to `/recipes`; the counts are `digestCards` and `digestRows` in `notifications.go`. The subject names the title for one recipe and the count for more. An empty digest is an error: the caller skips a recipient with nothing to read.
+
+**Each card photo is its own inline part.** Each photo and each distinct creator picture (by bytes) gets a numbered Content-ID ([Mail templates](/features/email-templates#inline-pictures)); the list carries none. `image.MailPhoto` scales the thumb down, never up, so six cards stay well under a megabyte. The footer unsubscribes kind `recipe` in group `household`, with `List-Unsubscribe`.
+
+### At most once
+
+**A day's digest goes at most once, never twice.** The claim commits before the queue drains. A crash, mail switched off mid-run (logged with the number left) or a stop past the deadline loses that day's remaining digests, and the outbox marks them. The `ponytail:` mark in `digest.go` names this ceiling.
+
+## Why it is this way
+
+- **One mail a day, not one per recipe.** A household adding ten recipes in an evening must not send ten mails.
+- **Claim first.** A duplicate digest is worse than a missing one, and the next day's run carries the recipes on.
+- **The hour lives on Settings → Notifications.** It times push as well as mail and runs with mail off.
+
+## Rejected
+
+- **A mail per new recipe.** It floods everyone the day someone imports a collection.
+- **Including archive imports and the demo seed.** They never queue, since they are not news.
+
+## Limits
+
+- One send time for the whole instance, by the hour in the server's `TZ`.
+- Nothing resends a lost day.

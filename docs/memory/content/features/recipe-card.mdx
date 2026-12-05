@@ -3,15 +3,12 @@ title: Recipe card
 description: Passing a recipe on as one picture, drawn in the browser from an off-screen card in the active theme
 ---
 
-A member can pass a recipe on as a picture: one long PNG with the cover, title, description, servings and times, every ingredient, every step and a credit line. It is for people without an account and for a phone's photo library - whoever gets it needs nothing to cook from it. The same sheet passes on the recipe's link, just for us or for everyone, and the recipe as a PDF; [Public shares](/features/public-shares) owns the link that works without an account, [Print and PDF](/features/print-and-pdf) the PDF tab.
+A member can pass a recipe on as a picture: one long PNG with the cover, title, description, servings and times, every ingredient, every step and a credit line. It is for people without an account and for a phone's photo library - whoever gets it needs nothing to cook from it. The same sheet passes on the recipe's link and the recipe as a PDF; [Public shares](/features/share-link-tab) owns the Link tab, [Print and PDF](/features/print-in-the-browser#the-pdf-tab) the PDF tab.
 
 <Callout type="warn" title="Traps">
 
-- Nothing may be awaited between the tap and `navigator.share`: an await spends the user activation, so every picture action waits for the drawn blob ([Drawing the picture](#drawing-the-picture)).
-- `modern-screenshot` draws through an SVG `foreignObject`, where WebKit smudges a `box-shadow`: the card uses no shadows ([Limits](#limits)).
-- `fitRegion` runs in a `requestAnimationFrame` after the `ResizeObserver` fires: a fit inside the callback resizes the observed region again and the browser reports "ResizeObserver loop completed with undelivered notifications".
-- The scissors icon hangs below its line and counts as overflow when the line is the region's last child, so without a choice list the line sits outside the region.
-- The Link tab's grid cell column is `minmax(0,1fr)`: an implicit column takes its items' min-content width and pushed the list and the copy button off a narrow sheet.
+- Nothing may be awaited between the tap and `navigator.share`, so every picture action waits for the drawn blob ([Nothing is drawn after the tap](#nothing-is-drawn-after-the-tap)).
+- WebKit smudges a `box-shadow` inside the `foreignObject` that `modern-screenshot` draws through, so the card uses no shadows ([Limits](#limits)).
 
 </Callout>
 
@@ -19,59 +16,67 @@ A member can pass a recipe on as a picture: one long PNG with the cover, title, 
 
 ### The sheet
 
-**One entry, three tabs.** "Pass on" on the detail page opens `ShareSheet.svelte` with an **Image | Link | PDF** switch (a `SegmentedControl` with `track="surface"`, since the sheet is `bg-background`). On a phone the sheet is a `BottomSheet`; from `md` a `wide` `BaseDialog` whose left panel holds the switch above the preview and whose right column holds the heading at the top, the selected tab's content centered in the room between, and its buttons on the panel's bottom edge, so no state leaves the column half empty. On Image that content is an "In the picture" card - servings, ingredients, steps and the total time when the recipe has one (the service's `totalMinutes`, the one sum the cards and the PDF read too) - since the hint alone left half the column bare. Its room is a size container, so the card never makes the Image column taller than the Link one and the dialog keeps its size on a switch; where a long title leaves less room than the card's own height, one line with the same facts takes its place. Save and Share… share a row under the primary for the same reason: a third full-width button left the card no room in every browser that shares files. The tab is remembered per device (`localStorage` key `rezepte-share-tab` through `#lib/storage.js`, any of the three, defaulting to Image), unless the opener names one: the "Shared publicly" marker and the colophon line open the sheet on Link. From `md` each tab draws its own switch, so `pickTab` moves focus to the new tab's switch when the old one held it; otherwise an arrow key left focus on Close, and the next Enter closed the dialog. The UI says "image", never "card", which reads as a greeting card.
+**One entry, three tabs.** "Pass on" on the detail page opens `ShareSheet.svelte` with an **Image | Link | PDF** switch: a `BottomSheet` on a phone, a `wide` `BaseDialog` from `md`. On a phone all tabs share one grid cell, so the sheet keeps the tallest tab's height and nothing moves on a switch. The UI says "image", never "card", which reads as a greeting card.
 
-- **Image** keeps the preview, which is the drawn PNG itself, not a second rendering of the card. With an image clipboard but no share sheet (a narrow desktop Firefox or Chrome on Linux), Image shows Copy image beside Save and Link Copy link alone, so the primary's width differs between the tabs; accepted, since each row is honest. On a phone the primary says what this browser will do: **Share image** (`shareImage`) where it has a share sheet for files (`canShareFiles`), else **Copy image** where the clipboard takes an image (`canCopyImage`), else **Save image** - with a round **Save image** beside it while the primary is not Save. On a desktop **Copy image**, then **Save image** and **Share…** (only with `canShareFiles`) side by side. A primary that promised to share and then downloaded, beside a Save that downloaded too, read as two buttons for one thing. The preview leans by at most 2.5deg and by less as the picture grows taller (`tilt` in `ShareSheet.svelte` caps the edge drift at 14px), so a long recipe stays calm and centered.
-- **Link** is `ShareLinkPanel.svelte`: a choice between the recipe's own address ("Just for us") and a public link, then on a phone **Share link** (`shareLink`) and a round copy button where the browser has a share sheet (`canShareLink`), else one **Copy link**; on a desktop **Copy link**, and **Share…** only with `canShareLink`. [Public shares](/features/public-shares) owns what the choice, the lifetime bar and the ticket do.
-- **PDF** is `SharePdfPanel.svelte`, laid out like Link (the sheet lends it the switch and the heading, and passes `settings` for PDF availability): a preview of page 1 as the server renders it, the Format/Photo/Footer card, and Download PDF, Print and Share. [Print and PDF](/features/print-and-pdf#the-pdf-tab) owns what it does.
+**The tab is remembered per device** (`localStorage` key `rezepte-share-tab` through `#lib/storage.js`, defaulting to Image) unless the opener names one: the "Shared publicly" marker and the colophon line open it on Link. From `md` each tab draws its own switch, so `pickTab` moves focus to the new tab's switch when the old one held it; otherwise Enter would land on Close.
 
-**The Link tab's preview gives way on small phones.** The controls must stay reachable on the smallest phone and at browser zoom, so the preview gives way before they do. On a phone all tabs share one grid cell, so the sheet keeps the tallest tab's height and neither the switch nor the buttons move on a switch; `e2e/public-shares-stateless.test.ts` checks that on the `mobile` project. `ShareLinkPanel.svelte` holds the Link tab: a region with the ticket, the scissors and the choice list above its own button row. The sheet is a plain `BottomSheet`; it grows to just under the top, which leaves room for the ticket under Safari's bars.
+**Image** shows the drawn PNG itself as the preview, beside an "In the picture" card (servings, ingredients, steps, and the service's `totalMinutes` when the recipe has one). Its primary says what this browser will do:
 
-- **Without a choice the ticket takes the room.** While the Link tab offers only "Just for us" (sharing off, or the member's own right withdrawn, and no link of their own), the tab keeps the Image tab's height like every other state, and fills it: the ticket sits centered in a stage that takes what is left (`data-stage`) and `fitRegion` grows it by CSS `zoom` up to 1.35x, a few pixels short of the stage so the tab never grows the sheet; below it the just-for-us facts are one card without a radio, since there is nothing to choose. The chip goes, because that card says the same. A stage left at the ticket's own size showed as an empty band between the ticket and the buttons.
-- **`fitRegion` steps `data-fit` until the region fits:** the chip goes (the stub and the choice rows already say who and how long), the photo flattens, the photo goes, and then the ticket shrinks by CSS `zoom` (`data-ticket`, which frees layout room, unlike a transform) down to a floor; only then does the region scroll. The ticket never goes: dropping it left its room empty above the scissors. A step fits with 1px of slack and no more: an allowance for the tilted ticket's overhang clipped the choice box's bottom edge under the buttons.
-- **Each audience row unfolds its own detail when chosen** (`slide`, none under reduced motion): the just-for-us row's says who opens the link and that it never expires, with "People" behind a perforation; the public one's is the lifetime bar with "Shared links" and Revoke. The two details are equally tall - the just-for-us text box is the lifetime bar's height and both footers share one class - so a pick keeps the card, the sheet, the ticket's fit step and the buttons still; only a footer holding Revoke still wraps on a very narrow screen, and then the public row slides by that line. Holding the public rows' room as gaps around the ticket made the ticket jump inside the sheet, and a sheet that glided to its content's height moved its top edge on every pick.
-- **Tests.** `public-shares-stateless.test.ts` checks on a narrow phone that the switch, the buttons and the ticket's size stay; `public-shares.test.ts` checks on a computer that the dialog keeps its size under a three-line title.
+| Where | Primary | Beside it |
+| --- | --- | --- |
+| Phone with a file share sheet (`canShareFiles`) | **Share image** (`shareImage`) | round **Save image** |
+| Phone with an image clipboard (`canCopyImage`) | **Copy image** | round **Save image** |
+| Phone with neither | **Save image** | - |
+| Desktop | **Copy image** | **Save image**, **Share…** only with `canShareFiles` |
+
+**Link** is `ShareLinkPanel.svelte` and **PDF** is `SharePdfPanel.svelte`; the sheet lends both the switch and the heading.
 
 ### Drawing the picture
 
-**The card is drawn off-screen, once per opening.** While the sheet is open, `ShareSheet` mounts `ShareCard.svelte` in a host that is fixed, off the viewport, `inert` and `aria-hidden` - not `display: none`, which has no layout to draw. An attachment on that host calls `renderShareImage` (`#lib/recipe/share-image.ts`, the only importer of `modern-screenshot`): it waits for `document.fonts.ready` and every `<img>`'s `decode()`, gives a failed cover one `tick()` to swap in `PlaceholderTile`, then calls `domToBlob`. Closing the sheet unmounts the host, which revokes the preview's object URL and drops the blob; the host is keyed on the recipe, so a reload of the page's data while the sheet is open draws the picture again. Tests find it by `data-testid="share-card"`.
+**The card is drawn off-screen, once per opening.** While the sheet is open, `ShareSheet` mounts `ShareCard.svelte` in a host that is fixed off the viewport, `inert` and `aria-hidden` (not `display: none`, which has no layout to draw). An attachment on the host calls `renderShareImage` (`#lib/recipe/share-image.ts`, the only importer of `modern-screenshot`). It waits for `document.fonts.ready` and every `<img>`'s `decode()`, gives a failed cover one `tick()` to swap in `PlaceholderTile`, then calls `domToBlob`. Closing the sheet drops the blob and revokes the preview's object URL. The host is keyed on the recipe, so reloaded page data draws again. Tests find it by `data-testid="share-card"`.
 
-**Laid out like the phone page.** The card is 420 CSS px wide with the page's own type sizes and tokens, and it inherits the active theme from `<html>`, so the picture looks like the page in light or dark. Quantities are scaled to the servings chosen on the page: `createServings` is read afresh on each opening, the same stored choice the stepper writes. Left off: the source, tags, further photos, favorite and tasty, author, dates and anything that names the instance.
+**Laid out like the phone page.** The card is one fixed width with the page's type sizes and tokens, and it inherits the active theme from `<html>`. Quantities follow the servings chosen on the page: `createServings` is read afresh on each opening. Left off: the source, tags, further photos, favorite and tasty, author, dates and anything that names the instance.
 
-**Sharp, but never too big.** `pickScale` draws at 3x and lowers the scale for tall recipes so width × height × scale² stays under 16,000,000 px and the longest side under 32,767 px, never going below 1x. Legibility depends on the proportion of type to width, not on pixels, so a messenger scaling the picture down leaves it as readable as a phone page.
+**Sharp, but never too big.** `pickScale` draws at 3x and lowers the scale for tall recipes so the canvas stays under the browsers' area and side limits ([Limits](#limits)), never below 1x. Legibility depends on the proportion of type to width, so a messenger scaling the picture down leaves it readable.
 
-**Nothing is drawn after the tap.** Every picture action is disabled until the blob exists, because an await spends the tap's activation ([User activation](/conventions/svelte#user-activation)). `shareImage` (`#lib/recipe/share.svelte.ts`) builds the `File` and awaits `navigator.share({ files, title })` first thing, falls back to a download without file sharing or on `NotAllowedError`, and does nothing on any other failure - a canceled sheet (`AbortError`) or a second call while one is open (`InvalidStateError`) - which leaves the sheet open. **Share image** stays disabled while a share is pending. **Copy image** (`ClipboardItem`, with an error toast when the browser refuses) and **Share…** (`navigator.canShare({ files })`) show only where the browser has them.
+### Nothing is drawn after the tap
 
-### Without https, the credit, tests
+**Every picture action is disabled until the blob exists**, because an await spends the tap's user activation ([User activation](/conventions/svelte#user-activation)). `shareImage` (`#lib/recipe/share.svelte.ts`) builds the `File` and awaits `navigator.share({ files, title })` first thing. It falls back to a download without file sharing or on `NotAllowedError`. Any other failure, a canceled sheet (`AbortError`) or a second call while one is open (`InvalidStateError`), does nothing and leaves the sheet open. **Share image** stays disabled while a share is pending. **Copy image** (`ClipboardItem`, with an error toast on refusal) shows only where the browser has it.
 
-**Without https.** Plain http on a home network is not a secure context, and browsers then leave out `navigator.share` and `navigator.clipboard` entirely. The phone's primary becomes **Save image** (there is no clipboard for images either) and the desktop dialog's Save turns primary. The sheet - and the dialog on a touch tablet - says to press and hold the preview, because the device's own long-press menu on an `<img>` shares or saves it without any API; only on a touch screen (`pointer: coarse`), as a narrow desktop window gets the phone sheet too and has nothing to hold. `copyText` (`frontend/src/lib/clipboard.ts`) - behind **Copy link**, the ingredient copy and every other copy button in the app, setup links and tokens included - falls back to a selected hidden field and `execCommand('copy')`, placed inside the open dialog so its focus trap keeps the selection, and where that fails too, the toast shows the text itself instead of failing silently.
+### Without https
 
-**The credit follows the instance setting.** `publicShareAttribution` ("Name Rezepte when sharing", owner only, on by default) switches the card's foot - the ingredient list's perforation, `Lockup` and `SOURCE_URL` - as well as the public page's. The People page shows the switch whether public shares are on or not.
+**Plain http leaves out `navigator.share` and `navigator.clipboard` entirely**, since it is not a secure context. The phone's primary becomes **Save image** and the desktop dialog's Save turns primary. On a touch screen (`pointer: coarse`) the sheet says to press and hold the preview, since the device's long-press menu on an `<img>` shares or saves it without any API. **Copy link** goes through `copyText`, whose fallback without a clipboard [User activation](/conventions/svelte#user-activation) owns.
 
-**Tests.** `pickScale` in `share-image.test.ts`. `e2e/share-image.test.ts` runs in `desktop`, `mobile` and a `webkit` project (iPhone 15) that runs only this file and `step-times.test.ts`; it removes `navigator.share` so the phone's primary turns into **Copy image** / **Copy link** and **Save image** downloads deterministically, stubs it to reject with `AbortError` for the cancel case, answers the cover with a `404` for the placeholder case, and takes both APIs away to cover plain http: the copy fallback, the text shown when nothing copies, and the press-and-hold hint. The credit test lives in the serial `public-shares.test.ts`, since it flips the instance-wide setting that file's public-page tests read.
+### The credit
+
+**The credit follows the instance setting.** `publicShareAttribution` ("Name Rezepte when sharing", owner only, on by default) switches the card's foot (the perforation, `Lockup` and `SOURCE_URL`) as well as the public page's. The People page shows the switch whether public shares are on or not.
+
+### Tests
+
+**`pickScale` is unit-tested in `share-image.test.ts`; the sheet in `e2e/share-image.test.ts`.** The e2e spec runs in `desktop`, `mobile` and the `webkit` project (iPhone), whose `testMatch` in `frontend/playwright.config.ts` names the specs that need Safari. It removes or stubs `navigator.share` and the clipboard to reach each primary, the cancel case and plain http. The credit test lives in the serial `public-shares.test.ts`, since it flips an instance-wide setting that file's tests read ([Testing](/conventions/instance-wide-settings)).
 
 ## Why it is this way
 
 Only the browser knows the active theme and the servings chosen on the page, and drawing there gives the service no renderer to run or secure. Photos are same-origin (`/images/…`, `detail` variant), so the canvas is never tainted.
 
-One long picture, rather than several, matches how the card is used: one file in a chat or the photo library, sent in HD where a messenger offers it. The fixed 420px layout keeps that one picture readable however long it gets, since only its height grows.
+One long picture matches how the card is used: one file in a chat or the photo library. The fixed width keeps it readable however long it gets, since only its height grows.
 
-A dedicated card, rather than a picture of the page, because the page is interactive and responsive: checkboxes, stepper, gallery, buttons. The card reuses `StepList`, `PlaceholderTile` and the quantity helpers, so it cannot drift from the page's formatting.
+A dedicated card, rather than a picture of the page, because the page is interactive and responsive. The card reuses `StepList`, `PlaceholderTile` and the quantity helpers, so it cannot drift from the page's formatting.
 
-Drawing before the tap is forced by Safari: `navigator.share` only runs while the tap's user activation lasts, and an await spent on drawing uses it up.
+Drawing before the tap is forced by Safari, which runs `navigator.share` only while the tap's activation lasts.
 
 ## Rejected
 
-- **Several pictures, split to a fixed aspect ratio.** Readable without HD, but an album instead of one recipe, and a harder layout; the one long picture was the choice.
+- **Several pictures, split to a fixed aspect ratio.** Readable without HD, but an album instead of one recipe, and a harder layout.
 - **Text alongside the picture.** Messengers treat a file plus text inconsistently, often dropping one; the link is the text alternative.
 - **Drawing on the server** (headless Chrome or Go). Heavy in the container, and the server knows neither the theme nor the chosen servings.
 - **`satori` with `resvg-wasm`.** About 2 MB of WASM, a subset of CSS, and the fonts loaded separately.
-- **`html-to-image`.** Unmaintained, with open Safari issues around fonts and images; `modern-screenshot` is maintained and sits behind one function should it need replacing.
-- **Opening the preview in `Lightbox`.** It takes recipe photos only; the preview scrolls in its own frame instead.
+- **`html-to-image`.** Unmaintained, with open Safari issues around fonts and images; `modern-screenshot` sits behind one function should it need replacing.
+- **Opening the preview in `Lightbox`.** It takes recipe photos only; the preview scrolls in its own frame.
 
 ## Limits
 
-- `modern-screenshot` draws through an SVG `foreignObject`, and WebKit renders a `box-shadow` there as a smudge beside its box. The card uses no shadows; its pills carry a border instead.
-- iOS Safari hands back an empty canvas above 16,777,216 px, and Chrome and Firefox draw nothing past 32,767 px on a side; `pickScale` stays under both, but a recipe taller than 32,767 CSS px would still exceed the side limit at 1x.
+- `modern-screenshot` draws through an SVG `foreignObject`, where WebKit renders a `box-shadow` as a smudge beside its box. The card's pills carry a border instead.
+- iOS Safari hands back an empty canvas above 16,777,216 px of area, and Chrome and Firefox draw nothing past 32,767 px on a side. `pickScale` stays under both, but a recipe taller than 32,767 CSS px still exceeds the side limit at 1x.
 - The picture is a snapshot: later edits to the recipe never reach it.
 - A screen reader cannot read the picture; the link is the accessible way to pass a recipe on.

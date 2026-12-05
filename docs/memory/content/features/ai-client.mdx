@@ -1,0 +1,48 @@
+---
+title: AI client
+description: The one OpenAI-compatible client every AI task goes through, its request, deadlines, address rules and how it classifies an answer's end
+---
+
+Every AI task of the instance, a scan, a list write or the connection test, reaches its model through `ai.Client` in `service/internal/ai/client.go`. It speaks streamed Chat Completions to whatever address the owner configured on [AI models](/features/ai-models); what it sends is [AI prompts](/features/ai-prompts).
+
+<Callout type="warn" title="Traps">
+
+- Reasoning models such as `qwen3` think by default; the client asks for no reasoning and strips a leading `<think>` block ([The client](#the-request)).
+- Ollama silently cuts a prompt longer than its context window, so a multi-image prompt needs `OLLAMA_CONTEXT_LENGTH` raised ([Deadlines and context](#deadlines-and-context)).
+- `/chat/completions` joins the base URL's path, never the raw string, or Azure's `api-version` query swallows it ([The client](#the-request)).
+
+</Callout>
+
+## How it works
+
+### The request
+
+**`ai.Client` (`client.go`) is the one OpenAI-compatible client.** It posts a streamed Chat Completions request to the base URL's path plus `/chat/completions` (`endpoint`, query kept). It forwards only `delta.content`: a string or, from Mistral, a list whose `text` parts count. Photos travel as base64 `data:` URLs, since Ollama takes no remote image URL. Without a key no `Authorization` header goes out.
+
+**Optional request fields are dropped when a provider refuses them.** The request asks for a low `temperature` and `reasoning_effort: "none"`. A `400` or `422` whose message names one of them (`optional`) repeats the request without it, remembered per base URL and model until a restart; Claude's compatible endpoint refuses `temperature`. Reasoning deltas are dropped but their bytes reset the idle timer. `thinkFilter` strips a leading `<think>…</think>` from the content, where it would hold the first fence the parser takes.
+
+### Deadlines and context
+
+**One timer serves both deadlines.** `firstByteTimeout` runs until the first byte, then `idleTimeout` between bytes, because a local model on a CPU reads photos silently for minutes before it writes. Any byte resets it, keep-alive comments too, so `streamTimeout` caps the whole stream against a provider that only ever sends keep-alives.
+
+**The owner sizes a local model's context window.** Ollama cuts an overlong prompt without an error, and its OpenAI endpoint cannot raise `num_ctx` per request, so `OLLAMA_CONTEXT_LENGTH` goes up on the Ollama server; the owner's page says so.
+
+### Where it may connect
+
+**The client reaches only what the owner typed.** It uses no proxy and follows no redirect, since a `307` would post the photos elsewhere. `refuseLinkLocal` refuses link-local addresses and AWS's IPv6 metadata address at dial time; loopback and private addresses stay allowed, a model at home being the point. `refusedAddr` is that one rule and `isLocal` asks it first, so a refused address is never local: its card says cloud, its test and scans fail `unreachable`.
+
+### How an answer ends
+
+**The client classifies how an answer ends.** An answer cut at the provider's length limit (`finish_reason: "length"`) returns its text with `ErrCut`; one over `maxAnswer`, or empty, is no recipe. A provider `408`, `429` or `5xx` is worth a retry (`retryable`), any other `4xx` a refusal. Members see only reason codes ([The event stream](/features/scan-jobs#the-event-stream)); the provider's status and message reach only the owner's connection test, capped and as text. The log holds provider status and reason, never key, prompt, text or answer. An unreachable or timed-out request logs its network cause at Warn (`logEnd`, `cause`), with the URL's query cut off, since a provider may take a secret there.
+
+## Why it is this way
+
+**One OpenAI-compatible client covers every provider worth naming.** Ollama, OpenRouter, LiteLLM, Mistral, Azure and Claude's compatible endpoint all speak Chat Completions; their quirks are a few optional fields and response shapes, handled in one place.
+
+## Rejected
+
+Nothing was weighed and refused for the client alone; [AI models](/features/ai-models#rejected) holds the feature's rejections.
+
+## Limits
+
+- Only the Chat Completions API: a provider without an OpenAI-compatible endpoint needs a proxy such as LiteLLM.

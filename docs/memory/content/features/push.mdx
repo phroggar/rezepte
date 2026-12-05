@@ -1,0 +1,76 @@
+---
+title: Push
+description: Web Push to a member's devices - the service worker, the subscription per session, the device box, VAPID and the server's send path
+---
+
+Rezepte pushes to every device a member enabled: a [cook timer](/features/cook-timers)'s alarm and the pushes of [Notifications](/features/notifications). The worker is `frontend/src/service-worker/index.ts` with its pure parts in `frontend/src/lib/push-worker.ts`, the page side is `frontend/src/lib/push.svelte.ts` and `frontend/src/lib/api/push.ts`, and the server is `service/internal/push`.
+
+<Callout type="warn" title="Traps">
+
+- A push url is checked by resolving it against the origin, never by matching its text ([The worker](#the-worker)).
+- A payload field the worker no longer needs is ignored, not refused: a push sent before an update can arrive after it ([The worker](#the-worker)).
+- A push on a visible page must still show a notification ([The worker](#the-worker)).
+- Signed out or on a `/s/` share, the page must not touch push at all ([Subscribing](#subscribing)).
+- Never resubscribe on every return to the tab ([The device box](#the-device-box)).
+
+</Callout>
+
+## How it works
+
+### The worker
+
+**The service worker only shows and opens.** It handles `push` and `notificationclick` and nothing else: no `fetch` handler, no cache. `push.svelte.ts` registers it by hand as a module only where push works (`pushSupported()`: secure context, `serviceWorker`, `PushManager`, `Notification`), since `serviceWorker.register` is off in `vite.config.ts`. `spa.go` serves `/service-worker.js` `no-cache`, so a new worker reaches devices at once. On a click it `navigate`s an open window to the url (or opens a window); `clients.claim()` on activate lets it move pages already open.
+
+**`parsePayload` checks every push.** It requires `kind`, `title`, `body`, `url` and `tag` as strings and accepts an optional `icon` and `collapse` (`title`, `bodyMany`). Fields it does not know, such as the `bodyOne` an older server sent, are ignored rather than refused, since a push queued before an update can arrive after it. The url must be a path on the worker's own origin, resolved with `new URL(url, origin).origin === origin`, because browsers read `/\evil.example` as `//evil.example`. A foreign `icon` is dropped, not the push; without one the app's `icon-192.png` stands in, and it is every push's `badge`.
+
+**`notificationOptions` decides how a push shows.** A timer's notification with a window visible is `silent` and closed at once: the page already rings, yet a push that displays nothing makes Chromium post a generic background-update notice of its own. Every other kind rings even on the very page it concerns, since that page does not refresh, and always sets `renotify`, so a replacement under the same `tag` rings again. With `collapse`, a second push under the tag becomes `collapse.title` and `bodyMany` with `{count}` filled from the shown notification's `data.count`.
+
+**A visible window also gets a non-timer push as a toast.** The worker posts `{type: 'rezepte-push', …}` to visible windows. `listenForPushToasts` in `frontend/src/lib/push-toast.ts` checks it with `parseToastMessage` and shows a toast only with `session.user` set, since a toast on `/login` would bounce back. The toast's `id` is the tag, so a later push replaces it. Its "Open" calls `goto(url, { refreshAll: true })`, because the recipe page's `load` depends only on the slug and would not rerun on the recipe already open.
+
+### Subscribing
+
+**Permission is asked only from a tap.** `Notification.requestPermission()` runs only while the permission is `default` and only inside the tap's call stack ([User activation](/conventions/svelte#user-activation)): the first timer start, "Enable on this device" or the installed app's note ([Installable app](/features/installable-app)). Nothing asks on page load.
+
+**It subscribes once per sign-in, never without a session.** `GET /api/v1/push/key`, `pushManager.subscribe` and `PUT /api/v1/push/subscription` run when someone signs in with the permission already `granted`, or after the tap's grant. Sign-in is `onSignIn` in `frontend/src/lib/auth.svelte.ts`, which fires only when the user id changes, so a profile save does not resubscribe. Signed out or on a share, the push routes answer `401` and `api()` would send the visitor to the login page (`push-store.test.ts`).
+
+**`subscribe()` reuses the browser's subscription only for the same VAPID key.** It compares `options.applicationServerKey` with the server's key byte by byte and otherwise subscribes anew. A browser keeps its subscription when the origin's instance is set up again with a new key, and the push service then refuses every push.
+
+**Sign-out turns push off first.** `disablePush()` in `frontend/src/lib/sign-out.ts` cancels the alarms, deletes the subscription and unsubscribes while the session still exists ([Cook timers](/features/cook-timers)).
+
+### The device box
+
+**The device box reads the live permission.** `deviceState()` is `unsupported`, `blocked` for `denied`, `enabled` for `granted` with a subscription this page view, `off` otherwise. Settings → Notifications shows it with "Enable on this device" (`enableDevice()`, from the click) or "Send test" (`sendPushTest()`).
+
+**The permission is read again on every return to the tab, but resubscribes only on a change.** On `visibilitychange` the box must notice a permission revoked in the browser or OS settings. It resubscribes only when the permission changed or the device is not subscribed. A `PUT` on every return would hit a session that expired while hidden, and the `401` would send the cook mid-recipe to the login page.
+
+**The test answer is a status line, not a toast.** The app cannot know whether the notification was shown, so the box's `role="status"` line reports the request's outcome. It is rendered empty from the start and cleared before each send, so screen readers announce every answer. A `404` also sets the device to `off`.
+
+### The server
+
+**A subscription belongs to one session and one account.** `push_subscriptions` stores the endpoint with the session whose `PUT` stored it (`auth.SessionIDFrom`). The row and its alarms go with that session, so a device signed out or ended by a password change gets no more pushes. A `PUT` of a stored endpoint moves the row to the caller in place, keeping its alarms (`endpoint` is `UNIQUE`; `p256dh` and `auth` are stored raw, base64url only on the wire), and only a new endpoint counts against `maxSubscriptions` (`TestSubscribeMovesEndpointWithItsAlarms`).
+
+**An endpoint must be `https` on a known push host.** `pushHosts` in `service.go` lists the push services by exact host or subdomain, one Google host and never all of `google.com`. Anything else is `422`; otherwise a member could make the server post to an internal host (`TestSubscribeRejectsForeignEndpoint`).
+
+**`SendToUser` fans one `push.Message` out to every device of a member.** Each device gets its own timeout, sessions past expiry are skipped, and a push service answering `404` or `410` drops that device while the rest still get it. Nothing retries a failed push. `Service.Start` sends due timer alarms on the same path ([Timer alarms](/features/timer-alarms#on-the-server)).
+
+**`POST /api/v1/push/test` pushes to the caller's own endpoint only.** Its copy is `mail_push_test_*` in the member's language through `mail.Text`. An unknown, foreign or gone endpoint is `404`, so the settings show the device as off; a second test within `testEvery` is `429` (`ErrTooSoon`, in memory).
+
+**Encryption and signing use the standard library.** `webpush.go` encrypts (RFC 8291, `aes128gcm`) and signs (VAPID, RFC 8292), tested against the RFC vectors. The VAPID key is generated into `instance_settings.vapid_key` when first needed; the VAPID subject is an `https` `REZEPTE_PUBLIC_URL`, else a `mailto:`. The routes are session-only, tag `push`.
+
+## Why it is this way
+
+- **One push path for a hidden tab and a locked phone.** A page-side `Notification` would show a second notification beside the push.
+- **Copy built before the push.** A timer's copy comes from the browser that knows the timer; a notification's from the server's mail catalog ([Notifications](/features/notifications#pushes)). The worker only fills `{count}`.
+- **A subscription per session.** Ending a session must end what its device receives.
+
+## Rejected
+
+- **A caching worker, or one only to be installable.** Chromium installs without one, and a cache brings invalidation to an app that works only online.
+- **A permission prompt on load.** Unrequested, it gets denied for good.
+
+## Limits
+
+- Push needs a secure context; on iPhone and iPad only the installed home-screen app gets it.
+- A denied permission is never asked again from the app.
+- A push is sent once; nothing is queued for a device that is offline beyond the push service's own lifetime.
+- Headless Chromium has no push service, so e2e tests stub the permission, `PushManager` and the routes ([What Playwright cannot do](/howtos/verify-ui#what-playwright-cannot-do)).

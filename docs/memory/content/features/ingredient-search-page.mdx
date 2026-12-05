@@ -1,0 +1,70 @@
+---
+title: Focusing a card in the tick row
+description: The ingredient search's focused card, its frozen layout, the room it holds and the re-sort that waits for it
+---
+
+A reader taps a card's pantry stamp to tick only that card's missing ingredients, and the card stays under their eye until "Done". It lives in `frontend/src/routes/+page.svelte` (`focusCard`, `fetchPage`, `show`), `TickRow.svelte` and `RecipeGrid.svelte`. The matching, ranking and URL state are on [Ingredient search](/features/ingredient-search).
+
+<Callout type="warn" title="Traps">
+
+- A held card's room is measured from the screen, never from the results' height ([Room](#room-below-a-held-card)).
+- Only a Chromium run shows a scroll-anchoring regression; WebKit has no scroll anchoring ([Frozen layout](#the-frozen-layout)).
+- `fetchPage` aborts any loading list, "Load more" too ([Re-sorting](#re-sorting)).
+- A freeze's `min-height` must go with the release, or cards keep empty space ([Frozen layout](#the-frozen-layout)).
+
+</Callout>
+
+## How it works
+
+### The focus
+
+**A card's stamp focuses the tick row on that card.** `focusedId` is view state, never in the URL. A phone scrolls the card under the sticky row, on until its missing line clears the bottom bar (`data-bottom-nav`). The stamp sits before the card's link in the document, so Tab meets it where the eye does. Activating it focuses the row's first pill (or "Done") and announces `ticks_focus_announce`.
+
+**Escape is "Done", and both hand focus back to the stamp** (`data-stamp`). `focusCard` reads the focus before the row changes, since "Done" leaves the document with the focused row.
+
+**Focus ends with a new list.** `refilter`, a text change and `followUrl` release it. A list arriving for a card focused on the old cards releases it too (`show` in `fetchPage`). The keyboard then goes to that card's stamp, or to the search field when the card is gone.
+
+**`TickRow` records the first-use hint's height only while the row is folded.** The row keeps that height after the first tick so the pills do not move. Measured while "+N more" stood open, the height stays after "Less" as an empty band that the focused sheet carries along.
+
+### The frozen layout
+
+**While a card is focused nothing moves.** `frozen`, passed to every `RecipeGrid`, re-attaches the masonry so each card keeps its column and its height as `min-height`; the native `grid-lanes` path keeps heights only. `RecipeGrid` reads `frozen` inside its masonry attachment on purpose: the re-attach measures the cards at that moment. `frozen` is released in the update that shows the next list, so "Done" lets go inside the re-sort's glide. A desktop focus keeps the row's sticky box at least as tall as the general row (`rowHeight`).
+
+**The page holds the card, the browser does not.** An `$effect` holds the focused card's place after every masonry `style` write. It also runs on animation frames while input or a size change may move the card, stopping after a second still. While `frozen` the results carry `overflow-anchor: none`. Chromium's scroll anchoring would otherwise correct shifts `focusCard` already corrects, and scroll when a line rewraps inside a frozen card.
+
+### Re-sorting
+
+**A re-sort waits until the ticking stops.** Without a focused card, a quiet re-fetch runs a moment after the last tick: no skeleton, and the cards glide to their new places (`glide`).
+
+**Cards never glide under a tick or a focus.** A tick aborts a quiet re-fetch that is still under way. Focusing a card cancels a pending re-sort and aborts one in flight. `show` drops the answer of an aborted request whose glide was still waiting for a frame.
+
+**"Load more" continues the ranking on screen.** It sends `rankedHave`, the ticks the shown cards were ranked by, never the newest ticks, so the next page fits under the cards already there.
+
+**"Done" re-fetches with the released card as the glide's anchor**, so that card stays where it is while the others move.
+
+**A re-sort aborts a loading "Load more" and fetches its page along.** `loadMore` notes the asked page in `asking`, while `pageNum`, which the URL names, counts only pages shown. Raising `pageNum` early would put a page into the URL that has not arrived.
+
+### Room below a held card
+
+**A held card gets room under the screen, and only while it is held.** At a page's end the browser clamps the scroll, which would stop the scroll to a card short or pull a pinned card down. Every stamp and "Done" first let the results reach past the screen's bottom (`reserve` through `roomBelow`), measured from the screen. The room is never computed from the results' `offsetHeight`: that height already includes the room, so every stamp would add the same room again and the page would run on far below the last card. The next list releases the room in its glide (`show`), and a failed re-sort in a glide of its own (`catch` in `fetchPage`).
+
+**On a phone `typingReserve` holds the results' height while the search field has focus.** A fresh `RecipeGrid` (a new list or the skeleton) is briefly short, and the browser clamps `scrollY`, dropping the field. `fetchPage` raises it when the fetch starts, the shown list shrinks it to what holds the field, and it goes when focus leaves the search row. It is kept apart from `reserve`; the results keep the larger.
+
+### Tests
+
+**The focus tests live in `describe('ingredient search')` in `frontend/e2e/recipes.test.ts`.** The room and "Done" tests also run on the `webkit-masonry` project and wait on conditions (`still`, `done`), not on time. The anchoring tests use the cards Chromium anchors to in that layout (Käsespätzle, Sauerbraten, Maultaschen); another fixture card may hold still by chance and pass without `overflow-anchor: none`.
+
+## Why it is this way
+
+**The card stays still because ticking is watching its missing line shrink.** A masonry re-layout or a shrinking section would move it away mid-task.
+
+**"Done" lets the card glide down rather than leave room**, which would read as empty space under the cards; gliding with the page's end shows where it went.
+
+## Rejected
+
+- **Keeping the released card in place at the page's end**: the room under it stayed in view after "Done".
+- **Svelte's `animate:flip` for the re-sort**: the masonry writes `left`/`top` from observers, which FLIP does not line up with; `glide` moves them.
+
+## Limits
+
+- The focus is not in the URL; a reload shows the general tick row.

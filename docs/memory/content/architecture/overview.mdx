@@ -17,84 +17,57 @@ flowchart LR
 
 ## Runtime
 
-One process. `cmd/rezepte/main.go` loads config from `REZEPTE_*` variables, opens SQLite, runs migrations, ensures the instance owner, and starts `httpserver`. `--reset-superadmin-password` cuts that short: it sets the owner's password from `REZEPTE_ADMIN_PASSWORD`, drops every session of that account, mails the owner's confirmed address a password notice and returns without serving.
+**One process.** `cmd/rezepte/main.go` loads config from `REZEPTE_*` variables, opens SQLite, runs migrations, ensures the instance owner and starts `httpserver`. `--reset-superadmin-password` returns before serving ([Roles](/features/roles#the-owner)).
 
-The mux serves `/healthz`, the huma API under `/api/v1`, and the embedded SPA for everything else with an `index.html` fallback. **Two prefixes never fall back:** an unmatched route under `/api/` and anything under `/.well-known/` get a `404` problem body from `notFound` in `service/internal/httpserver/server.go` - the second because an MCP client that gets a `401` looks there for OAuth metadata, and the app shell with a `200` would read as a broken document rather than none. `Server.Handler` sets `X-Content-Type-Options: nosniff` on every response (`noSniff`), so a browser takes each body for the type it declares; a file type the Go `mime` table does not know (`.webmanifest`, see `spa.go`) needs registering, or a script or stylesheet of that type would be refused.
+**The mux serves `/healthz`, the huma API under `/api/v1` and the embedded SPA with an `index.html` fallback.** Two prefixes never fall back: an unmatched route under `/api/` or `/.well-known/` gets a `404` problem body from `notFound` in `service/internal/httpserver/server.go`. An MCP client that gets a `401` looks under `/.well-known/` for OAuth metadata, and the app shell with a `200` would read as a broken document.
 
-**Framing is open unless `REZEPTE_FRAME_ANCESTORS` is set.** With it, `Server.Handler` sends `Content-Security-Policy: frame-ancestors <value>` on every response (`frameAncestors`); unset or blank, no framing header goes out, so a Home Assistant panel on the same site keeps embedding Rezepte signed in (session cookies are `SameSite=Lax`, so a cross-site frame gets no session anyway). `config.load` refuses to start on a bare `self` or `none`: without their quotes the browser reads a host of that name and no page may frame Rezepte, silently. There is no `X-Frame-Options`: it cannot list origins, and browsers ignore it beside `frame-ancestors`. Nothing else sets a CSP header; a second one would have to be merged into this one, since browsers enforce every CSP header they get. The print frame is a blob iframe of the app's own page, which `'self'` allows (`print.test.ts` passes against an instance with the variable set to `'self'`).
+**Every response carries `X-Content-Type-Options: nosniff`** (`noSniff`), so a browser takes each body for its declared type. A file type the Go `mime` table does not know (`.webmanifest`, see `spa.go`) must be registered, or a script or stylesheet of that type is refused.
 
-`httpserver.Server.OnShutdown` hands functions to `http.Server.RegisterOnShutdown`, which runs them when shutdown starts, while `Shutdown` waits for open requests; a long-lived response (the shopping list event streams) registers its hub's close there, since `Shutdown` would otherwise wait for it until the stop timeout.
+**Framing is open unless `REZEPTE_FRAME_ANCESTORS` is set**; then every response carries `Content-Security-Policy: frame-ancestors <value>` (`frameAncestors`). Unset, a Home Assistant panel on the same site keeps embedding Rezepte signed in. `config.load` refuses a bare `self` or `none`, which a browser would read as a host name. The print frame is a blob iframe of the app's own page, which `'self'` allows. There is no `X-Frame-Options`, since it cannot list origins. No other CSP header exists; a second one would have to merge into this one, because browsers enforce every CSP header.
 
-**A stop has one budget, `shutdownWait` in `main.go`, counted from the signal.** `Server.Run(ctx, wait)` waits for open requests no longer than the `serverWait` part of it, so one slow request (a PDF, a large import) cannot use up the time the digest, the mail queue and push need after it; all of it fits a container runtime's default ten seconds (`TestRunWaitsForOpenRequestsOnlyAsLongAsAllowed`).
+**A long-lived response registers its close with `httpserver.Server.OnShutdown`**, which runs when shutdown starts; otherwise `Shutdown` waits on an event stream until the stop timeout ([Live updates](/features/live-updates)).
+
+**A stop has one budget, `shutdownWait` in `main.go`, counted from the signal.** Open requests get only its `serverWait` part, so one slow PDF or import cannot eat the time the digest, the mail queue and push need afterwards. All of it fits a container runtime's default ten seconds (`TestRunWaitsForOpenRequestsOnlyAsLongAsAllowed`).
+
+**The request log writes `r.URL.Path` of every request** (`server.go`), so a secret carried in a path segment is logged; the query string is not.
+
+## Signed tokens
+
+**`service/internal/sign` makes short, stateless tokens** for links and cookies that need no table: the expiry in Unix seconds, base 36, a dot and a truncated HMAC-SHA256 over label, subject and expiry. `Sign(subject, ttl)` returns the token and its expiry; `Verify` checks the MAC and refuses at the expiry second.
+
+**A signer is kept apart from every other by its label.** Each feature builds `sign.New(key, "<label>")` with a label of its own, so a token from one feature never verifies in another. A new use picks a new label and its own lifetime, never another feature's signer.
+
+**Only three users sign with the stored `instance_settings.link_preview_key`**, so their tokens survive a restart: link previews, device accounts, and notification unsubscribe links and marks. Photo upload links, draft photos in recipe import and the OIDC flow cookie each draw a random key per process (`rand.Read` in their constructors). A restart ends every open one, which costs a re-issued link, a photo or a restarted sign-in.
 
 ## Packages
 
-<Tabs items={['service', 'frontend', 'docs']}>
-  <Tab value="service">
+**The folders are the list**: `service/internal/` holds one package per domain with `handler → service → sqlc` layering, `frontend/src/lib/components/` one folder per feature. Only what a name does not say is written here.
 
-    - `internal/config` – env to struct
-    - `internal/httpserver` – mux, huma, middleware, SPA handler, lifecycle
-    - `internal/web` – embedded `dist/`
-    - `internal/problem` – the body of every API error and the code that names each refusal (see [HTTP API](/architecture/api#errors))
-    - `internal/db` – opens SQLite, applies the goose migrations; `queries/` and the generated `sqlc/` live under it (see [Data model](/architecture/data-model))
-    - one package per domain (`auth`, `user`, `recipe`, `image`, `avatar`, `settings`, `share`) with `handler → service → sqlc` layering
-    - `internal/userapi`, `internal/tokenapi` – the admin-only user and token operations, plus the people list every account reads; handlers only, in packages of their own because they need `auth` and `auth` already imports `user`
-    - `internal/mail`, `internal/mailapi` – the SMTP sender, its templates and settings, and the owner-only HTTP surface for them; `userapi` reaches the sender through a small interface (see [Email](/features/email))
-    - `internal/oidc` – sign-in through one OpenID Connect provider, ending in an ordinary session (see [OIDC](/features/oidc))
-    - `internal/notify` – who is told of a comment, a new recipe, a tasty mark, a list or plan invitation, an accepted invitation or failing mail, by mail and push, and their preferences (see [Notifications](/features/notifications))
-    - `internal/push` – Web Push: devices, timer alarms and the sending (see [Cook timers](/features/cook-timers))
-    - `internal/sse` – opens a Server-Sent Events response (headers, status, flush) for the shopping, meal plan and scan streams
-    - `internal/shopping` – shopping lists: entries copied from recipes, free items, departments, members and the live change stream (see [Shopping lists](/features/shopping-lists))
-    - `internal/mealplan` – meal plans: entries on days and the tray, members, staples, the link to shopping lists, the live stream and the calendar feed (see [Meal plan](/features/meal-plan))
-    - `internal/ingredient` – the pure rules for ingredient names: the key shopping lists merge by and which name covers which (see [Ingredient search](/features/ingredient-search))
-    - `internal/recipeimport` – turns a recipe page or pasted text into a draft recipe (see [Recipe import](/features/recipe-import))
-    - `internal/transfer` – export and import of recipes between instances as a zip (see [Import and export](/features/import-export))
-    - `internal/preview` – what a crawler sees for a recipe link shared from the app (see [Link previews](/features/link-previews))
-    - `internal/sign` – short, stateless HMAC tokens with an expiry, used by `preview`, `recipeimport`, `notify` (unsubscribe links), `image` (upload links), `auth` (the device's accounts cookie) and `oidc` (the flow cookie)
-    - `internal/mcpserver` – the MCP endpoint at `/mcp`, its tools calling the same services as the HTTP handlers (see [MCP server](/features/mcp))
-    - `internal/i18n` – the set of interface languages, read from `locales.json` (see [Languages](/features/languages)), and `Catalogs`, which reads the message catalogs `mail` and `ai` embed
-    - `internal/demo` – seeds the sample recipes with their embedded photos through those services for `--demo`, with generated placeholders only for a sample set that has no photos (see [Demo mode](/features/demo-mode))
-    - `cmd/demo-photos` – derives the embedded demo photos from the originals in `assets/demo-photos`
-
-  </Tab>
-  <Tab value="frontend">
-
-    - `src/lib/api` – fetch wrapper and per-resource functions with hand-written types; nothing generates them from the OpenAPI document, so a changed endpoint changes its type here by hand, and `//frontend:api:contract` fails until it does ([HTTP API](/architecture/api#the-spas-types))
-    - `src/lib/components/ui` – styled wrappers around Bits UI
-    - `src/lib/components/recipe`, `editor`, `cook`, `import`, `nav`, `settings`, `shell`, `auth`, `shopping`, `mealplan` – feature components; `brand` holds the wordmark lockup, `icons` the animated Lucide icons (see [Design system](/architecture/design-system))
-    - `src/lib/recipe` – pure recipe logic (query state, form mapping, quantity formatting, servings scaling) and its rune stores
-    - `src/lib/shopping`, `src/lib/mealplan` – the list's and the plan's state, rows and links, beside their components
-    - `src/routes` – file-based routes, `+layout.ts` sets `ssr = false`
-    - `messages/en.json`, `de.json` – UI copy, one catalog per language
-
-  </Tab>
-  <Tab value="docs">
-
-    Two independent Fumadocs apps, each with its own `package.json` and `app/` (Fumadocs/Next.js glue, no content):
-
-    - `memory/` – this section, in `content/`, rendered by the app in `docs/memory/` on `RZP_DOCS_MEMORY_PORT`, 4000 by default (`mise run ports` for this worktree's number)
-    - `user/` – a separate Fumadocs app on `RZP_DOCS_USER_PORT`, 4001 by default (`mise run ports` for this worktree's number): `content/` (end-user pages; `api/reference/` is generated, never hand-edited), `components/screenshot.tsx` (the `<Screenshot>` placeholder-fallback component), `screenshots/` (Playwright specs), `scripts/` (the OpenAPI fetch/generate, screenshot-audit and published-URLs-audit scripts; the demo instance they run against comes from the root `//:demo` task), `public/screenshots/` (committed PNGs)
-
-  </Tab>
-</Tabs>
+- `internal/userapi`, `internal/tokenapi` hold admin-only handlers in packages of their own, because they need `auth` and `auth` already imports `user`.
+- `internal/problem` is the body of every API error ([API errors](/architecture/api-errors)); `internal/sse` opens every event stream.
+- `internal/web` embeds the SPA build in `dist/`; `internal/db` holds the migrations, `queries/` and the generated `sqlc/` ([Data model](/architecture/data-model)).
+- `cmd/aieval` scores prompts against a model ([AI prompts](/features/ai-prompts)); `cmd/demo-photos` derives the demo photos from `assets/demo-photos`.
+- `frontend/src/lib/api` holds hand-written types; nothing generates them from the OpenAPI document ([The SPA's types](/architecture/api#the-spas-types)).
+- `frontend/src/routes/+layout.ts` sets `ssr = false`; UI copy lives in `frontend/messages/`.
+- `docs/memory/` and `docs/user/` are the two Fumadocs apps ([Docs](/architecture/docs)).
 
 ## Configuration
 
-Every setting is an environment variable read once at startup by `service/internal/config`; mail and sign-in may instead be set by the owner in the app, where the environment still wins ([Email](/features/email), [OIDC](/features/oidc)). The user docs' configuration page (`docs/user/content/(hosting)/getting-started/configuration.mdx`) lists all of them for the people hosting Rezepte and owns the list; `config.go` owns the defaults. The development defaults the tasks set (`REZEPTE_ADDR` from the port offset, the bootstrapped admin password) are in [Run the app locally](/howtos/run-dev).
+Every setting is an environment variable read once at startup by `service/internal/config`; mail and sign-in may instead be set by the owner in the app, where the environment still wins ([Email](/features/email), [OIDC](/features/oidc)). The user docs' configuration page (`docs/user/content/(hosting)/getting-started/configuration.mdx`) owns the list, `config.go` the defaults. The development defaults are in [Run the app locally](/howtos/run-dev).
 
 ## Why it is this way
 
-One process is the whole point. An operator installs a binary and a volume, so anything that would make the deployment two things - a Node server, a database server, a reverse proxy tying them together - has to earn that cost, and none of it does at this size.
+**One process is the whole point.** An operator installs a binary and a volume. Anything that makes the deployment two things (a Node server, a database server, a proxy between them) has to earn that cost, and none does at this size.
 
-That is why the frontend is files rather than a server. `@sveltejs/adapter-static` with `ssr = false` and `fallback: 'index.html'` writes the build into `service/internal/web/dist`, which `internal/web` embeds, so the SPA ships inside the binary and there is no Node runtime in production. There is no `svelte.config.js` (SvelteKit 3 reads none): the kit configuration, adapter options included, is passed to the `sveltekit()` plugin in `frontend/vite.config.ts`. The price is paid in the open: there are no server load functions, every page fetches through `#lib/api` in the browser, and the root `+layout.ts` has to resolve the session before any page renders. Every page sits behind a login and none of it is indexed, so what server rendering would buy is worth nothing here.
+**The frontend is files, not a server.** `@sveltejs/adapter-static` with `ssr = false` and `fallback: 'index.html'` writes into `service/internal/web/dist`, which the binary embeds. There is no `svelte.config.js`: the kit configuration goes to the `sveltekit()` plugin in `frontend/vite.config.ts`. The price: no server load functions, every page fetches through `#lib/api`, and the root `+layout.ts` resolves the session first. Every page sits behind a login, so server rendering would buy nothing.
 
-The SPA is Svelte 5 with runes and TypeScript throughout. Bits UI is used headless and styled by hand, so the visual direction stays a decision made in this repository rather than one inherited from a component library's own style system ([Design system](/architecture/design-system)). UI copy lives in Paraglide message files rather than in components, one catalog per language (see [Languages](/features/languages)), which is what keeps the UI's two languages out of the code and the code itself English. [Svelte conventions](/conventions/svelte) owns the rules that follow from all three.
+**Bits UI is headless and styled here**, so the look stays a decision of this repository ([Design system](/architecture/design-system)); copy lives in Paraglide catalogs, which keeps the code English ([Svelte conventions](/conventions/svelte)).
 
-**The frontend renders what the service parses; it never re-implements the service's parsing or validation.** The Go import parser alone decides what is a title, servings, a tag, an ingredient (amount, unit, name, group) or a step; a view of text still being written asks the service for its reading (the scan's `preview` event, [Scan jobs](/features/scan-jobs#the-event-stream)), and limits come from the served schema (`limits.gen.ts`). A second parser in the browser drifts from the first: the scan card's once turned the ingredient "0.5 Beutel Anis" into step 1, "5 Beutel Anis", while the draft had it right.
+**The frontend renders what the service parses; it never re-implements the service's parsing or validation.** The Go import parser alone decides what is a title, servings, a tag, an ingredient or a step. A view of text still being written asks the service for its reading ([Scan jobs](/features/scan-jobs#the-event-stream)), and limits come from the served schema (`limits.gen.ts`). A second parser drifts: a browser-side one once read the ingredient "0.5 Beutel Anis" as step 1.
 
-[Toolchain](/architecture/toolchain) owns the build and the task surface that produce all of this.
+[Toolchain](/architecture/toolchain) owns the build and the tasks that produce all of this.
 
 ## Rejected
 
-- **SvelteKit on `adapter-node` behind the Go service.** Two processes and a second runtime to keep patched, for server rendering of pages that, apart from sign-in and public shares, all sit behind a login.
-- **shadcn-svelte.** A faster start, but it arrives with its own tokens and `cn()` conventions, and the look of this app is not a thing to inherit.
+- **SvelteKit on `adapter-node` behind the Go service.** Two processes and a second runtime to patch, for server rendering of pages that nearly all sit behind a login.
+- **shadcn-svelte.** A faster start, but it brings its own tokens and `cn()` conventions, and this app's look is not a thing to inherit.

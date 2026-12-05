@@ -13,38 +13,13 @@ The [recipe import](/features/recipe-import) reads ingredient lines, headings an
 
 ## What a table holds
 
-A table is a value of the type `language` in `service/internal/recipeimport/lang.go`, whose doc comments are the contract. Every word list is matched case-insensitively and what the cook wrote is kept as written. A field the language has no use for stays empty. The examples are from `lang_de.go`.
+**The doc comments on the type `language` in `service/internal/recipeimport/lang.go` are the contract**, one per field with a German example; `lang_de.go` is the filled reference. Every word list matches case-insensitively, and a field the language has no use for stays empty. Three choices the comments leave to you:
 
-| Field | What it is for | Example |
-|---|---|---|
-| `tag` | The language's code as in `service/internal/i18n/locales.json`. A page declaring `de-DE` or `de_AT` is read with the `de` table. | `"de"` |
-| `units` | Unit words after a quantity, singular and plural, abbreviations with their dot as a separate entry. A word after the quantity is a unit only when it is listed. Metric symbols go into every table that uses them. | `"EL"`, `"TL"`, `"Prise"`, `"Pck."`, `"Zehe"`, `"Zehen"`, `"g"` |
-| `thousandsSeparators` | Marks that group thousands in a quantity, when exactly three digits follow each and the first group does not start with 0. Leave empty where the same mark is the decimal point. | `"."` - "1.000 g Mehl" is 1000 g |
-| `decimalSeparators` | Marks that start the fraction after a thousands group; read only together with `thousandsSeparators`. | `","` - "1.000,5 g" is 1000.5 g |
-| `rangeWords` | Words that join two quantities into a range, besides the dashes every language shares. The lower bound becomes the quantity, the range the note. | `"bis"` - "1 bis 2 Zwiebeln" |
-| `pluralMarkers` | Endings glued to a word to say "one or more", removed wherever they follow a letter and end the word. Written exactly as they appear. | `"(n)"`, `"/n"`, `"(er)"` - "Gurke(n)" is "Gurke", "Zehe/n" the unit "Zehe" |
-| `unitModifiers` | Words that qualify the unit, written right after it with or without a comma; they move to the note. The longest phrase wins over a word it starts with. Leave out words that usually start the name ("klein" in "1 Bund klein geschnittene Petersilie", "gut" in "1 EL gut gekühlte Butter"), and list the phrases they form instead ("gut gehäuft"). A comma after the unit with no known modifier behind it leaves the line whole and flagged. | `"gehäuft"`, `"gut gehäuft"`, `"leicht gestrichen"` - "1 EL, gehäuft Salz" is 1 EL Salz, note "gehäuft" |
-| `vague` | Words and phrases that make an amount uncertain, matched as whole words; the line is flagged for the cook to check. | `"nach Belieben"`, `"etwas"`, `"n.B."` |
-| `ingredientHeadings` | Lines that open the ingredient list in pasted text, the whole line with or without a colon. An entry ending in ` …` also takes any words after it. The first is the app's own heading, the one the AI prompt asks for. | `"Zutaten"`, `"Zutaten für …"` |
-| `stepHeadings` | Lines that open the steps in pasted text, matched the same way, the prompt's first. | `"Zubereitung"`, `"Anleitung"` |
-| `detailKeys` | Each field of the detail lines above the ingredients in pasted text (`Portionen: 4`) - `servings`, `prep`, `cook`, `tags`, `source` - mapped to its keys, each the whole key before the colon. The first is the app's own label from the catalog (`recipe_servings`, `recipe_prep_time`, `recipe_cook_time`, `recipe_source`; "Tags" is a literal), so the text looks like the recipe page, and the AI prompt asks for it. Every table's keys are read in every text, so a word must not be one table's key and another's heading (`TestStructureWordsDoNotCollide`). | `"servings": {"Portionen"}`, `"prep": {"Vorbereitung"}`, `"cook": {"Kochzeit"}`, `"tags": {"Tags"}`, `"source": {"Quelle"}` |
-| `minuteWords`, `hourWords` | The units of a time detail, abbreviations with their dot as a separate entry; the prompt's minute word first. | `"Min."`, `"Min"`, `"Minuten"`, `"Minute"`; `"Std."`, `"Std"`, `"Stunden"`, `"Stunde"`, `"h"` |
-| `stepWords` | Words before a step's number in pasted text, dropped with it. A bare `2.` or `2)` is a step number in every language. | `"Schritt"` - "Schritt 2: …" |
-| `recipeUnits`, `listUnits` | The units the AI prompt allows in a recipe and on a shopping list (only what one buys, no spoons), short, each spelled as in `units`. | `"g"`, `"EL"`, `"Bund"`; `"Glas"`, `"Flasche"` |
-| `listWord` | The word that opens a shopping list's name line; the list reader takes every table's. | `"Liste"` - "Liste: Wocheneinkauf" |
-| `promo` | Regular expressions for the advertising sentences sites append to a description; a matching sentence is dropped. Use `(?i)` when case does not matter. | `` `(?i)^Über \d[\d.]* Bewertungen` ``, `` `►` `` |
+- **`unitModifiers` leaves out words that usually start the name.** "klein" in "1 Bund klein geschnittene Petersilie" belongs to the name; list the phrase it forms ("gut gehäuft") instead. A comma after the unit with no known modifier behind it leaves the line whole and flagged.
+- **The first entry of `detailKeys` is the app's own label** from the catalog (`recipe_servings`, `recipe_prep_time`, `recipe_cook_time`, `recipe_source`; "Tags" is a literal), so pasted text looks like the recipe page. A word must never be one table's key and another's heading: `TestStructureWordsDoNotCollide` fails.
+- **Metric symbols go into every table** that uses them, abbreviations with their dot as a separate entry.
 
-What every language shares stays in the parser: numbers and fractions, dashes in ranges, a parenthesis right after the quantity as note ("1 (14-ounce) can"), the trailing note in balanced parentheses or after a comma, the author's name at the end of a title, and the safety net that flags a name starting with punctuation, holding a `/` or with unbalanced parentheses.
-
-## How a table is chosen
-
-`detectLanguage` in `lang.go` picks the table:
-
-1. **What the page declares.** `ReadPage` takes the Recipe's `inLanguage`, else a `WebPage` node's `inLanguage`, else `<html lang>`, and uses the table for its primary subtag (`de-DE` → `de`).
-2. **What the lines say.** Without a declaration, or with one no table has, every table scores the lines: one point for each line it recognizes, by a unit after the quantity, a vague word or a plural marker. Headings and detail lines score for none: they are structure, read with every table at once, so German keys above English ingredients still read the ingredients as English. Pasted text is always scored, over all its lines; a page over its ingredient lines.
-3. **A tie goes to the headings.** When exactly one of the tied tables has its own headings in the lines, it wins ("1.250 kg" under "Ingredients" is English, not German 1250 kg); otherwise every table reads at once (`anyLanguage`), the union of all their words.
-
-`Page.Language` records the tag that was used (`""` for all at once), and `Build` reads the ingredient lines with it.
+What every language shares stays in the parser: numbers and fractions, dashes in ranges, notes in parentheses or after a comma, and the safety net that flags a suspicious name. How a page or a text picks its table, ties included, is on [Recipe text format](/features/recipe-text-format#how-a-table-is-chosen).
 
 ## Steps
 
@@ -52,9 +27,9 @@ What every language shares stays in the parser: numbers and fractions, dashes in
   <Step>
 
     ### Write the table
-    Copy `service/internal/recipeimport/lang_en.go` to `lang_<tag>.go`, rename the variable (`french`) and fill every field from recipes in that language, the big recipe sites first: open a few of their recipes, look at the raw `recipeIngredient` lines and the `description` in the page's JSON-LD, and list what they write. Keep the comments on choices that are not obvious, as `lang_de.go` does for its modifiers.
+    Copy `service/internal/recipeimport/lang_en.go` to `lang_<tag>.go`, rename the variable (`french`) and fill every field from the big recipe sites in that language: read the raw `recipeIngredient` lines and the `description` in their JSON-LD. Keep a comment on each choice that is not obvious, as `lang_de.go` does for its modifiers.
 
-    `golangci-lint`'s `misspell` checks English spelling and may take a word of your language for a typo (it reads the German unit "Stange" as "Strange"). Mark that line with `//nolint:misspell // <language> <what it is>`, as `lang_de.go` does, rather than ignoring the word for the whole repository.
+    `golangci-lint`'s `misspell` may take a word of your language for an English typo (the German unit "Stange" for "Strange"). Mark that line with `//nolint:misspell // <language> <what it is>` rather than ignoring the word repository-wide.
 
   </Step>
   <Step>
@@ -66,44 +41,44 @@ What every language shares stays in the parser: numbers and fractions, dashes in
   <Step>
 
     ### Add test rows
-    In `service/internal/recipeimport/lang_test.go`, add a `TestParseLine<Language>` with real lines from those sites and the exact quantity, unit, name, note and `sure` each must give, read with your table through `ParseLineWith(line, LanguageByTag("<tag>"))`; `export_test.go` finds every registered table, so it needs no change. Add rows to `TestDetectLanguage` for the declared tag and for lines only your table recognizes, and to `TestRemovePromo` for a promo sentence.
+    In `service/internal/recipeimport/lang_test.go`, add a `TestParseLine<Language>` with real lines and the exact quantity, unit, name, note and `sure` each must give, read through `ParseLineWith(line, LanguageByTag("<tag>"))`; `export_test.go` finds every registered table on its own. Add rows to `TestDetectLanguage` (the declared tag, and lines only your table recognizes) and to `TestRemovePromo`.
 
   </Step>
   <Step>
 
-    ### Translate the dialog's example and the AI examples
-    The import dialog shows `import_example` from `frontend/messages/<tag>.json`, in the empty field and under "What should the text look like?", as how a pasted recipe should look. Write it in the language with the new table's headings: a title line, an ingredient heading, two or three lines with the amount first, a step heading and one or two numbered steps. `TestEveryAppLanguageExampleImportsCleanly` in `lang_test.go` reads it with your table and fails unless it gives a title, two ingredients that need no check and a step.
+    ### Translate the examples
+    The import dialog shows `import_example` from `frontend/messages/<tag>.json` as the shape of a pasted recipe. Write it with the new table's headings: a title, an ingredient heading, two or three lines with the amount first, a step heading and one or two numbered steps. `TestEveryAppLanguageExampleImportsCleanly` fails unless it gives a title, two clean ingredients and a step.
 
-    The AI prompt needs no translation: its master texts are English for every language ([AI models](/features/ai-models#prompts)). It names the language from `names` in `service/internal/i18n/locales.json` and takes its keywords and units from your table, through `PromptWordsFor`: the first entry of `detailKeys` per field, of `ingredientHeadings`, `stepHeadings` and `minuteWords`, plus `recipeUnits`, `listUnits` and `listWord`. The one translated piece is `service/internal/ai/prompts/examples/<tag>.tmpl`: copy `de.tmpl` and translate the recipe and the list, keeping the slots (`{{.Servings}}`, `{{.Ingredients}}`, `{{.List}}` …) where the keywords go and using only units your table knows.
+    The AI prompt's master texts stay English; it takes the language's name from `names` in `service/internal/i18n/locales.json` and its words from your table through `PromptWordsFor` ([AI prompts](/features/ai-prompts)). The one translated piece is `service/internal/ai/prompts/examples/<tag>.tmpl`: copy `de.tmpl`, translate the recipe and the list, keep the slots (`{{.Servings}}`, `{{.Ingredients}}`, `{{.List}}` …) and use only units your table knows.
 
-    `TestPromptEveryLanguage` in `service/internal/ai/prompt_test.go` fails while a slot is empty, while a prompt unit does not read as that unit, or unless the recipe example pasted back gives a title, a description, 4 servings, prep and cook time, tags, a source, two named groups, three steps and no line to check, and the list example a name and one clean item per line. `TestUserDocsShowTheInstructions` fails until `docs/user/content/(guide)/guide/text-format.mdx` shows the new language's instructions, as `Instruction` composes them.
+    `TestPromptEveryLanguage` in `service/internal/ai/prompt_test.go` fails while a slot is empty, a prompt unit does not read back as that unit, or an example pasted back loses a part or needs a check. `TestUserDocsShowTheInstructions` fails until `docs/user/content/(guide)/guide/text-format.mdx` shows the new language's instructions.
 
   </Step>
   <Step>
 
     ### Add a fixture
-    Save one real recipe page from a site in that language to `service/internal/recipeimport/testdata/pages/<site>.html`, trimmed to the head's meta and the `ld+json` block and scrubbed like the others: a `<!-- source: <url> -->` first line, real ingredient lines and structure, free texts and people's names replaced by stand-ins ("Test description.", "Test Author"). Run `mise exec -- go test ./internal/recipeimport/ -run TestReadPageGolden -update` from `service/`, read the new `.json` line by line, and check that `Language` names your tag. Then add a test like `TestChefkochGurkensalatDraft` that runs the fixture through `ReadPage` and `Build` and expects every ingredient exactly and no line to check.
+    Save one real recipe page in that language to `service/internal/recipeimport/testdata/pages/<site>.html`, trimmed to the head's meta and the `ld+json` block. Scrub it like the others: a `<!-- source: <url> -->` first line, free texts and people's names replaced by stand-ins. Run `mise exec -- go test ./internal/recipeimport/ -run TestReadPageGolden -update` from `service/`, read the new `.json` line by line and check that `Language` names your tag. Then add a test like `TestChefkochGurkensalatDraft` that expects every ingredient exactly and no line to check.
 
   </Step>
   <Step>
 
     ### Run the gate
-    `mise run check`. Then import a few links in the new language in `mise run demo` and look at the ingredients the editor marks "Please check".
+    `mise run check`. Then import a few links in the new language in `mise run demo` and look at the ingredients the editor marks for checking.
 
   </Step>
 </Steps>
 
 ## The guard
 
-`TestEveryAppLanguageHasAnImportTable` in `lang_test.go` reads the app's languages from `service/internal/i18n` (`locales.json`, the same source the interface uses) and fails for any that has no table, naming the file to add and this page. A language can have a table before it is an app language - people cook from sites in languages they do not read the interface in - but not the other way round.
+**`TestEveryAppLanguageHasAnImportTable` in `lang_test.go` fails for an app language without a table**, reading the languages from `service/internal/i18n/locales.json`. A table may exist before its language is an app language - people cook from sites in languages they do not read the interface in - but not the other way round.
 
 ## Checklist
 
 - [ ] `lang_<tag>.go` with every field filled or deliberately empty, the detail keys the catalog's labels
 - [ ] Registered in `languages` in `lang.go`
-- [ ] `ParseLineWith` rows for real lines, with exact results, none of them a name starting with punctuation
+- [ ] `ParseLineWith` rows for real lines with exact results
 - [ ] `DetectLanguage` and `RemovePromo` rows
-- [ ] `import_example` in the language's catalog, `recipeUnits`, `listUnits` and `listWord` in the table, its English name in `locales.json`, `prompts/examples/<tag>.tmpl`, and its instructions in the user docs' `guide/text-format.mdx`
-- [ ] One trimmed, scrubbed fixture page and its regenerated golden `.json`, read and confirmed
+- [ ] `import_example` in the catalog, the English name in `locales.json`, `prompts/examples/<tag>.tmpl`, the instructions in the user docs' `guide/text-format.mdx`
+- [ ] One trimmed, scrubbed fixture page and its golden `.json`, read and confirmed
 - [ ] [Recipe import](/features/recipe-import)'s limits and the user docs' `guide/importing.mdx` name the new language
 - [ ] `mise run check` green

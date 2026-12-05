@@ -5,46 +5,48 @@ description: "Maintainer-only: release:start, write the notes, release:finish, p
 
 <Callout type="warn" title="Maintainer only">
 
-  Agents never merge to `main`, push, tag or open pull requests on their own (see [Commits and branches](/conventions/commits)). This how-to is for the maintainer running the steps by hand, or for an agent explicitly asked to walk through them one at a time with confirmation before anything irreversible.
+  Only the maintainer releases ([Commits and branches](/conventions/commits)). An agent walks through these steps only when asked, and confirms before anything irreversible.
 
 </Callout>
+
+What each task checks and why is in [Releases](/architecture/releases#versions-and-the-changelog); this page is the order of the steps and the recoveries.
 
 <Steps>
   <Step>
 
     ### Only after changing the release workflow: dispatch a test run
 
-    Not an every-release step. Run it before the first release, and whenever this release changed `.github/workflows/release.yml` — a dispatch runs the workflow as it exists on the ref it is started from, so the branch carrying the change is the only place the change can be tested. Pick `dev` or `edge` as the image tag; nothing else is published. See [Releases](/architecture/releases).
+    **A change to `.github/workflows/release.yml` is tested by a dispatch from the branch carrying it**, since a dispatch runs the workflow as it exists on that ref. Pick `dev` or `edge` as the image tag; nothing else is published. Also run it before the first release.
 
   </Step>
   <Step>
 
     ### First release only: make the package public
 
-    A GHCR package is created private by its first push, and every anonymous `docker pull` fails until it is set public once, under the repository's Packages settings. Do it as soon as the dispatch above has created the package, before the release is announced.
+    A GHCR package is created private by its first push, and every anonymous `docker pull` fails until it is set public once under the repository's Packages settings. Do it right after the dispatch created the package.
 
   </Step>
   <Step>
 
     ### Start the release
     ```bash
-    mise run release:start
+    mise run release:start            # or: mise run release:start v1.2.0
     ```
-    In the main checkout, on a clean `develop`. It prints how many breaking, `feat` and other commits came since the last release and names the breaking ones, suggests the version (breaking → major, `feat` → minor, else patch; `v1.0.0` without a tag; after a release candidate the release it previews, unless what landed since needs a bigger step) and asks; pass a version (`mise run release:start v1.2.0`) to skip the question; a version smaller than the suggestion gets a warning, not a refusal, because a `!` commit may break nothing anyone runs. `--dry-run` shows the suggestion, the branch and worktree it would open and the draft page, and creates nothing. It opens `release/vX.Y.Z` in its own worktree under `.worktrees/release-vX.Y.Z`, installs its dependencies, drafts `docs/user/content/(releases)/changelog/<version>.mdx` there, and stamps the version into `info.version` of `docs/user/public/openapi.json`. The main checkout stays on `develop`, because `release:finish` fast-forwards `develop` in it: the notes are written and committed in the release worktree, never on `develop`.
+    **Run it in the main checkout on a clean `develop`, which stays checked out there**, because `release:finish` fast-forwards `develop` in it. It names the breaking commits, suggests a version and asks; a smaller version than suggested only warns, since a `!` commit may break nothing anyone runs. It opens `release/vX.Y.Z` in `.worktrees/release-vX.Y.Z`, drafts the changelog page and stamps `info.version` of `docs/user/public/openapi.json`. `--dry-run` shows all that and creates nothing.
 
   </Step>
   <Step>
 
     ### Refresh the docs pictures
 
-    In the release worktree, where Chromium starts: `mise run //docs/user:screenshots`, then `mise run //docs/user:film`. They render every screenshot, the README images, the hero scenes and the product film from this release's code, which the docs publish with. Review and commit them as [Refresh the pictures](/howtos/update-user-docs#refresh-the-pictures) says, as `docs(user): refresh the screenshots and the film`, before the notes. Between releases nothing renders them, so this step is what keeps the published pictures true.
+    In the release worktree: `mise run //docs/user:screenshots`, then `mise run //docs/user:film`. Review and commit them as [Refresh the pictures](/howtos/update-user-docs#refresh-the-pictures) says, before the notes. Between releases nothing renders them.
 
   </Step>
   <Step>
 
     ### Write the release notes
 
-    In the release worktree, turn the draft into the page - usually an agent does, following [Write release notes](/howtos/write-release-notes), and the maintainer reads the result. Update [Roadmap](/roadmap) and any `docs/user/` page the release changes, and put the release's row at the top of the migration table in `operations/updates.mdx` (`| X.Y | N |`: the minor version and the highest number in `service/internal/db/migrations`), which operators read to take a database back with `--migrate-down-to`. A patch release adds no migration; `release:finish` refuses one that does, since the row would then be wrong for the `.0`. Commit it together with the stamped `openapi.json`: `docs(changelog): write the vX.Y.Z release notes`.
+    In the release worktree, follow [Write release notes](/howtos/write-release-notes). Update [Roadmap](/roadmap) and any `docs/user/` page the release changes. Put the release's row on top of the migration table in `operations/updates.mdx` (`| X.Y | N |`: minor version, highest number in `service/internal/db/migrations`); operators read it to go back with `--migrate-down-to`. A patch release adds no migration, and `release:finish` refuses one that does. Commit with the stamped `openapi.json`: `docs(changelog): write the vX.Y.Z release notes`.
 
   </Step>
   <Step>
@@ -54,20 +56,20 @@ description: "Maintainer-only: release:start, write the notes, release:finish, p
     ```bash
     mise run oidc:up && mise run mail:up
     mise run e2e -- --retries 0
+    mise run oidc:down && mise run mail:down
     ```
 
-    Stop both with `mise run oidc:down && mise run mail:down` in the release worktree before `release:finish`: their compose project is named after the worktree's port offset, so once `release:finish` removes the worktree the tasks in the main checkout no longer find them, and only `docker compose -p rezepte-test-<port> down` does.
-
-    `mise run check` does not run e2e, and a pushed tag whose release gate fails has to be recreated. Without Dex and Mailpit their specs skip locally, so a green local run would prove nothing about sign-in or mail; CI runs both. A test that fails once has found something until it is reproduced or explained - it is not "flaky" on a guess. The local run cannot stand in for CI: CI runs the suite on Linux, where Chromium behaves differently from a Mac's (see [Images](/features/images)), so `release:finish` also demands a green CI run on `develop`. When the release touches sign-in, a real Google account signs in once by hand ([Test OIDC sign-in](/howtos/test-oidc#when-a-release-touches-sign-in)).
+    **Without Dex and Mailpit their specs skip, so a green run proves nothing about sign-in or mail.** Stop both in the release worktree before `release:finish`. Their compose project is named after the worktree's port offset; once the worktree is gone, only `docker compose -p rezepte-test-<port> down` finds them. A test that fails once has found something ([Testing](/conventions/testing)). When the release touches sign-in, a real Google account signs in once by hand ([Test OIDC sign-in](/howtos/test-oidc#when-a-release-touches-sign-in)).
 
   </Step>
   <Step>
 
     ### Finish the release
     ```bash
+    mise run release:finish --dry-run   # every check but `check`, then the exact commands
     mise run release:finish
     ```
-    In the release worktree. It refuses a page that still has the draft marker, `FILL IN`, a missing field, or no upgrade notice despite breaking commits, an `openapi.json` whose `info.version` is not the release's, and a migration table in `updates.mdx` without the release's row at the latest migration; stops if `develop` moved on meanwhile (`git rebase develop` in the release worktree, then run it again), if the tag already exists, if a local `main` is diverged or checked out in a worktree, if `origin/develop` or `origin/main` has commits the release lacks, or if the commit `develop` points at has no successful `CI` run (unpushed, still running or failed; asked with `gh run list --commit`, so `gh` has to be logged in) - before the gate and once more after it; runs `mise run check`; fast-forwards `develop`, then `main`; tags `main` with a signed `vX.Y.Z` (`git tag -s`, with the key that signs your commits); removes the worktree and the branch. All of it is local. `mise run release:finish --dry-run` runs every check except `mise run check`, then lists the exact git commands it would run and the push; it exits 0 only when the release is ready. If a step fails in a real run, the message lists what already happened and the remaining commands, quoted so they can be pasted.
+    In the release worktree, with `gh` logged in: it asks for `develop`'s green `CI` run. It checks the page and `openapi.json`, runs `mise run check`, fast-forwards `develop` and `main`, signs the tag `vX.Y.Z` with your commit key and removes the worktree, all locally. If `develop` moved on, `git rebase develop` in the release worktree and run it again. A failure mid-way prints what already happened and the remaining commands, ready to paste.
 
   </Step>
   <Step>
@@ -76,19 +78,17 @@ description: "Maintainer-only: release:start, write the notes, release:finish, p
     ```bash
     git push --atomic origin develop main vX.Y.Z
     ```
-    `--atomic` pushes all three or none: without it a rejected `develop` would still let `main` and the tag through, and the tag alone starts the release. The `main` push publishes the docs (CI, then `.github/workflows/pages.yml`). The tag starts `.github/workflows/release.yml`: the gate, with the image and the archives built beside it, then the image push and the GitHub release, whose body `release:publish` builds from the changelog page once that page is live.
+    The `main` push publishes the docs (CI, then `.github/workflows/pages.yml`); the tag starts `.github/workflows/release.yml`, whose `release` job publishes the GitHub release once the changelog page is live.
 
-    If the `release` job fails after `release:publish` has started, the GitHub release already exists and re-running fails with "release already exists": `gh release delete vX.Y.Z`, then re-run. If it timed out waiting for the docs, re-run it once the Pages run is green.
-
-    **The docs publish only when CI on `main` passes**: `ci.yml` calls `pages.yml` after the gate, so a `main` run that fails - one flaky test is enough, though the same commit passed on `develop` - skips Pages, and the `release` job waits up to 20 minutes for a page that never comes. Publish the docs straight away with `gh workflow run pages.yml --ref main` while it still waits; fix the failing test on `develop` afterwards.
-
-    The local gate is `mise run check`; CI also builds and runs the end-to-end tests. A failure only CI finds leaves a pushed tag that published nothing, and the fix costs a new patch version. `release:finish` therefore refuses a `develop` CI has not passed; what CI has not seen is only the release commit on top, the notes and the stamped `openapi.json`. For a release that changes the release workflow itself, the dispatch test run at the top covers what CI cannot.
+    - **The `release` job failed after `release:publish` started**: re-running fails with "release already exists"; `gh release delete vX.Y.Z`, then re-run.
+    - **It timed out waiting for the docs**: re-run it once the Pages run is green.
+    - **CI on `main` failed, so Pages was skipped** and the job waits up to 20 minutes for a page that never comes: `gh workflow run pages.yml --ref main` while it waits, then fix the test on `develop`.
 
   </Step>
   <Step>
 
     ### Back up before deploying
-    Back up the existing deployment's data directory before rolling out the new image — see the user docs' `operations/data-and-backup` page (`docs/user/content/(hosting)/operations/data-and-backup.mdx`).
+    Back up the deployment's data directory before rolling out the new image, as `docs/user/content/(hosting)/operations/data-and-backup.mdx` describes.
 
   </Step>
 </Steps>

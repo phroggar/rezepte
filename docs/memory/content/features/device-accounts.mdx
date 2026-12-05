@@ -1,0 +1,77 @@
+---
+title: Device accounts
+description: The signed accounts cookie that keeps several people signed in on one device, and the three public operations that list, switch and remove them
+---
+
+Several people can be signed in on one device at once. Each holds an ordinary session, and a second cookie, `rezepte_accounts`, lists them all (`service/internal/auth/device.go`, `device_handler.go`). [Who's cooking?](/features/user-switch) is the screen on top of it, and [Sessions and sign-in](/features/users-and-auth#the-session-cookie) owns the session cookie itself.
+
+<Callout type="warn" title="Traps">
+
+- **`Authenticate` renews and `Peek` does not**, so reading a device entry through `Authenticate` fakes activity ([Reading an entry](#reading-an-entry)).
+- **huma reads no `cookie:` tag from an embedded struct of an unexported type**, and the field stays empty without an error ([The three operations](#the-three-operations)).
+- **A deleted user's sessions cascade away**, so the switch must ask `users.ByID` before `Authenticate` ([The three operations](#the-three-operations)).
+- **A forged-signature test that changes the last base64 character proves nothing half the time** ([The cookie](#the-cookie)).
+
+</Callout>
+
+## How it works
+
+### The cookie
+
+**Every account on a device holds an ordinary session, and `rezepte_accounts` lists them all.** The active account is `rezepte_session` as always. The accounts cookie is `HttpOnly`, `SameSite=Lax`, `Secure` per `REZEPTE_SECURE_COOKIES`, with `Path=/api/v1/auth`, and it is re-issued on every write. Its value is entries `userID.token.sig` joined by `~`, in the order the people were last active: the active one first with the same token as the session cookie, then up to `maxDeviceAccounts` others, the longest-unused dropped first.
+
+**The active entry is there so a person never leaves the device by accident.** The browser drops `rezepte_session` once it runs out, and the entry still names them, shown as expired.
+
+**An entry is signed and bound to its session's owner.** `sig` is a [`sign.Signer`](/architecture/overview#signed-tokens) token (`auth.NewDevice`, label `rezepte device account`, the instance key) over `userID.token`. An entry therefore names a person even after its session is gone, and only one this server wrote. `Device.Parse` drops anything malformed, signed under another key, or with its user ID or token swapped. Two instances on one hostname share the cookie, and each drops the other's entries, which it did not sign.
+
+**The owner binding is defense in depth**, since only a holder of the instance key can sign an entry at all. `TestEntryBoundToItsSessionsOwner` signs `{anna, sam's token}` with the right key and proves that the switch and the list both refuse it.
+
+**A forgery test changes a character short of the last one.** The last base64 character of a signature carries padding bits that `base64.RawURLEncoding` ignores, so changing it proves nothing half the time (`TestParseDropsForgedEntries`).
+
+**Because these are plain sessions, everything that ends sessions keeps working on them**: deleting a user, a password change, an admin reset, `--reset-superadmin-password`.
+
+### Handing over
+
+**Every sign-in hands over.** Password login, redeeming a setup link, a switch, and an identity provider's login and setup flows all end in `Device.SignInCookies`. The new person goes first with the new token. When the request carries a valid session of someone else, that person follows with that token (`auth.Handover`), and everyone else keeps their place.
+
+- An invalid or missing current session ends nobody's entry: whoever it belonged to stays with the token written when they became active.
+- The SPA sends no flag for "add a person"; a sign-in on top of a valid session is that. The provider's `link` intent changes no session and hands nothing over, and its account picker is [OIDC's](/features/oidc#the-flow).
+
+**A token that drops out of the cookie is ended** (`endDropped`, also on logout and remove). The cookie was its only way back to the device, so nobody could use or end it anymore. That is the active person's own older token when they sign in again, and whatever the cap cuts. A token the new cookie still holds is never ended (`TestSignInAgainEndsTheOlderSession`).
+
+### The three operations
+
+**`list-device-accounts`, `switch-account` and `remove-device-account` are public** (`RegisterDevice` in `device_handler.go`); the cookies are their credential.
+
+- **The list leaves out the active session's user**, who is still kept in the cookie, so without a valid session it lists everyone. It drops users that no longer exist and any entry whose token `Peek` names as someone else's, and it rewrites the cookie when it dropped anything.
+- **A switch is `404` for no entry, a deleted user or a token that authenticates as anyone but the entry's user.** It is `409` when the entry's session no longer authenticates; the entry stays, and the SPA sends the person to the login with their username. Otherwise the entry's token becomes the session cookie, the current valid session goes into the list, and the answer is login's.
+- **The switch asks `users.ByID` before `Authenticate`.** A deleted user's sessions cascade away, so without that order a deleted person would answer `409` instead of `404`.
+- **Removing an entry ends its session (`Logout`) and drops it; the account stays.** Removing the active account is `409`, because that is signing out. With nobody active, any entry can be removed.
+- **An input that needs more than the two cookies names both cookie fields itself** instead of embedding `logoutInput`. huma reads no `cookie:` tag from an embedded struct whose type is unexported. The fields stay empty without an error, and logout silently ended no session that way. The list takes `logoutInput` as it is.
+
+**Signing out keeps the person on the device.** `logout` ends the session. When anyone else is in the list, the person who left stays first in it with their dead token, so the screen shows them as signed out. That entry is written only from the session cookie that authenticated the request (`SessionIDFrom` equals the cookie's hash), never from anything else. On a full device the leaver goes first and the cap drops the longest-unused other, ending that session. Alone, the accounts cookie is expired with the session and locale cookies.
+
+### Reading an entry
+
+**Expiry is read, never used.** `auth.Service.Peek` reads the session row and answers whether it is valid, whose it is and `LastSeen`. `LastSeen` is `expires_at - SessionTTL`, the session's start or last renewal, so it lags real use by up to a day. `Peek` never renews, never writes `last_active_at` and never deletes an expired row. Only a switch authenticates the chosen token the normal way.
+
+**An entry whose row is gone is always expired.** The list's `lastSeenAt` is the zero time for it, whether the session was ended or swept after expiry, and the screen shows it as "sign in again", never with a day.
+
+## Why it is this way
+
+**Plain sessions under a signed list mean no second credential type exists.** The sessions the entries point to are rows anyway.
+
+**The device operations are public, not `SessionSecurity`**, because the switcher has to work with nobody active: after a sign-out with others on the device, or once the active session ran out. Their credential is the accounts cookie itself, whose entries only this server signs and each of which carries a real session token. Switching to an entry is using that token, and `checkOrigin` covers the `POST` and `DELETE`. The cookie's narrow path keeps it off every other request.
+
+**Listing reads expiry through `Peek` and not `Authenticate`, because the latter renews.** It would keep every session on the device alive for as long as anyone opened the switcher, and make the admin's "last active" claim activity nobody had.
+
+## Rejected
+
+- **A table of devices and their accounts.** A migration, a device id to issue and expire, and rows to sweep, for what a signed cookie already holds.
+- **Listing every account of the instance on the switcher.** Anyone at the tablet could become anyone, the owner included; only people who signed in on the device appear.
+
+## Limits
+
+- Switching needs no password: whoever holds the device holds every session on it, by the owner's decision. Removing a person or changing their password is what takes them off.
+- `maxDeviceAccounts` caps the list; past it the longest-unused person is signed out.
+- `LastSeen` lags real use by up to a day.

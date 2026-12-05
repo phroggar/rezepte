@@ -1,0 +1,57 @@
+---
+title: Photo scan OCR
+description: tesseract.js recognizing text in the browser from Rezepte's own origin, how its files are loaded, and how the scan code stays out of every page's first load
+---
+
+A photo scan recognizes text on the member's device with tesseract.js, and every file it needs comes from Rezepte's own origin. `frontend/src/lib/scan/ocr.ts` holds the reader, `photo.ts` the copy of each photo it reads, and `frontend/src/lib/scan/tessdata/` the language data. What the scan does with the text is [Photo scan](/features/photo-scan).
+
+<Callout type="warn" title="Traps">
+
+- A wrong asset path is answered `200 index.html`, so it fails as corrupt data, not as a 404 ([Loading the files](#loading-the-files)).
+- tesseract.js's defaults load from jsDelivr and start a `blob:` worker; `createReader` must override all of them ([Loading the files](#loading-the-files)).
+- tesseract.js 7.0.0 needs its patch, and `tesseract.js-core` must be added with an explicit range ([Loading the files](#loading-the-files)).
+- Word boxes come only with the `blocks` output requested explicitly ([The reader](#the-reader)).
+- `ocr.ts` and the scan components are only ever imported dynamically ([The lazy chunk](#the-lazy-chunk)).
+
+</Callout>
+
+## How it works
+
+### The reader
+
+**One worker reads every page of a scan, German and English, and is terminated afterwards.** `createReader` in `ocr.ts` starts it with `OEM.LSTM_ONLY` and asks for the `blocks` output, without which `recognize` returns the text and no words. `read` returns the text and each word's box as fractions of the page, so a stage draws them at any size. Aborting the signal terminates the worker.
+
+**`prepare` in `photo.ts` makes the one copy that OCR and the model both get.** The copy is upright by its EXIF orientation, at most `LONG_EDGE` on the long edge, and a JPEG. A big photo is decoded straight at the target size (`createImageBitmap` with `resizeWidth`), since iOS cannot decode a large camera photo whole. A photo that still fails is `too-large` past `BIG_PIXELS`, else `unreadable`. The re-encode drops the EXIF, GPS included, before anything reaches a provider. `galleryFile` keeps the original for the gallery only when the upload takes it as it is.
+
+### Loading the files
+
+**Every OCR file is a `?url` import, so Vite emits it hashed into `_app/immutable`, with its long cache.** tesseract.js builds `${langPath}/${lang}.traineddata.gz` itself, which no hashed name matches. `createReader` therefore fetches the language files and passes them as `{code, data}` with `cacheMethod: 'none'`.
+
+**A wrong asset path fails as corrupt data, not as a 404.** The SPA fallback answers any unknown path `200 index.html`, so a name tesseract.js builds itself reaches the worker as HTML.
+
+**`createReader` overrides every default that would leave the origin.** tesseract.js loads the core and the languages from jsDelivr and starts the worker from a `blob:` URL. `createReader` sets `workerPath`, `corePath`, the language data and `workerBlobURL: false`, so no Content-Security-Policy has to allow `blob:`.
+
+**The language data is tessdata_fast, one gzipped file per app language in `frontend/src/lib/scan/tessdata/`.** A new app language adds its file there, gzipped with `gzip -9 -n`, and its `?url` import in `ocr.ts`. The emitted files stay within 8 MiB added to the binary. They are plain git binaries, because the binary embeds them ([Git LFS](/architecture/toolchain#git-lfs)).
+
+**tesseract.js is held by hand.** Version 7.0.0 never settles `createWorker` for languages passed as data. `frontend/patches/tesseract.js@7.0.0.patch` fixes it, and Renovate holds the package for manual review. npm's `latest` tag of `tesseract.js-core` lags a major behind, so `bun add tesseract.js-core` without a range installs a core that tesseract.js 7 cannot use.
+
+### The lazy chunk
+
+**No scan code is in any page's first load.** The import dialog sits in the root layout, so every page pays for whatever it imports statically. `ImportDialog` imports `ImportForm` dynamically, once the browser is idle or at once when the dialog is asked for, and opens only once the form is there. `ImportForm` imports `components/import/scan-side.ts` (the scan screen, `PageTray`, `ScanModeChoice`, `ScanNoAi`, `ScanRun`) when it mounts. `ocr.ts` comes only through `ScanRun`'s `#recognize`, and `AppShell` loads `ScanCapsule` lazily too.
+
+**A failed chunk load shows the import error toast, and the next opening loads again.** Check a change to these imports by comparing `nodes/0.*.js` of a build before and after.
+
+## Why it is this way
+
+**Recognition stays on the device and on Rezepte's own origin.** A member can keep the photos away from any AI by choosing text mode, and no scan sends a request to another origin. tessdata_fast replaces the `best_int` data tesseract.js ships, which would take the total to about 8.3 MB.
+
+**The copies are small because a local model reads them.** A CPU-only model's reading time grows with the pixels.
+
+## Rejected
+
+- **Serving the language files unhashed from `static/`.** They would fall outside `_app/immutable` and its cache.
+- **Prefilling tesseract.js's IndexedDB cache, or a wrapper worker that rewrites the worker's messages.** Both work around the lang-object bug less visibly than the patch.
+
+## Limits
+
+- A browser without WebAssembly SIMD (Safari before 16.4) cannot run the core.

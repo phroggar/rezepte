@@ -688,7 +688,7 @@ type ListFavoriteRecipeIDsParams struct {
 // tag lookup the same way. The recipe ids travel as a JSON array matched
 // with json_each(), not sqlc.slice(): sqlc.slice() cannot be combined with
 // sqlc.arg() in the same query. See
-// docs/memory/content/features/recipes.mdx.
+// docs/memory/content/howtos/add-query.mdx.
 func (q *Queries) ListFavoriteRecipeIDs(ctx context.Context, arg ListFavoriteRecipeIDsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listFavoriteRecipeIDs, arg.UserID, arg.RecipeIds)
 	if err != nil {

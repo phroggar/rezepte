@@ -1,0 +1,85 @@
+---
+title: Run the end-to-end tests
+description: mise run e2e, its port, and how to read a failure or a race
+---
+
+<Callout type="warn" title="Traps">
+
+- Inside `frontend/`, `mise run e2e` starts no instance and every test fails ([Run it](#run-it)).
+- Every test that signs in fails with a wrong password: a stale process holds the port ([Run the app locally](/howtos/run-dev#known-issues)).
+- Every run empties `frontend/test-results/` ([Run it](#run-it)).
+
+</Callout>
+
+The rules for writing a spec live in [Testing](/conventions/testing#end-to-end-tests); this page runs them.
+
+## Run it
+
+```bash
+mise run e2e                                  # the whole suite
+mise run e2e e2e/tokens.test.ts --grep 'revoke'   # arguments go to Playwright
+REZEPTE_E2E_PORT=8051 mise run e2e            # when something foreign holds the e2e port
+REZEPTE_LOG_LEVEL=debug mise run e2e          # log every request
+```
+
+**`mise run e2e` builds the binary and starts it on its own port, `RZP_E2E_PORT`** (8050 at offset 0, `mise run ports` for this worktree), so it runs beside `mise run dev` and `mise run demo`. It runs on a temporary data directory with `REZEPTE_ADMIN_PASSWORD=admin1234` (`mise/tasks/e2e.sh`), and refuses a busy port.
+
+**Name a spec by its path, `e2e/update.test.ts`, never by a bare word.** Playwright matches a spec argument against the full file path, so a word that also occurs in the worktree's name runs every spec.
+
+**Run it from the repository root.** Inside `frontend/` the name resolves to `//frontend:e2e`, which starts no instance and points the suite at the dev server's port, so every test fails on `page.goto` with `ERR_CONNECTION_REFUSED`.
+
+**A request missing from the output may still have arrived**: the request log writes 2xx and 3xx at `debug`. The failing test's trace holds the browser's side.
+
+**Traces, screenshots and `error-context.md` of a failure land in `frontend/test-results/`, which Playwright empties at the start of every run**, probes included. Copy out anything that must outlive the next run.
+
+**A change that sends mail runs the suite with `mise run mail:up` first**; without Mailpit the mail spec skips locally ([Test mail](/howtos/test-mail#in-the-e2e-suite)). The OIDC specs need Dex the same way ([Test OIDC](/howtos/test-oidc)).
+
+### Against the dev server
+
+```bash
+mise exec -- sh -c 'E2E_BASE_URL="http://localhost:$RZP_FRONTEND_PORT" mise run //frontend:e2e'
+```
+
+Faster iteration without a production build; `mise run dev` must be up.
+
+### Browsers
+
+**`mise run setup` installs Chromium and WebKit; CI runs in the `mcr.microsoft.com/playwright` image instead.** `mise run playwright:image:check`, part of `check`, fails when the image's tag is not the installed `@playwright/test`. On a Linux machine, `bunx playwright install --with-deps chromium webkit` adds the system libraries once.
+
+## Races
+
+**Wait for the state; never read the page once right after an action.** CI runs four workers on four cores, where the browser is slower than on any laptop: `expect(await count()).toBe(1)` reads before the click landed, `await expect.poll(count).toBe(1)` waits. Every race found so far sat in the test or the page, never in the runner. The common shapes:
+
+- **A helper that branches on what the page looks like right after a click** takes the wrong branch when the click has already navigated. Wait for the state the branch depends on first.
+- **A helper that returns before what it started has finished** lets the next step race it: `signOut` returns only once the app has reached `/login`.
+- **Content that arrives late moves what is under the pointer**: the page reserves the space from the first frame, and the test waits for what it acts on.
+- **After a click that navigates, wait for the new page's heading** before checking anything, or the check passes against the old page.
+- **A message dispatched into the page right after `page.goto` is lost.** `goto` returns at the load event, but the SPA starts its listeners (root layout `onMount`) only once it has rendered, so wait for something on the page first.
+- **A shortcut pressed while a just-closed dialog still fades out is swallowed.** Wait for the dialog to be gone first (`import.test.ts`).
+- **A tap before the page holds the content it acts on does nothing.** The search field scrolls to the top once on focus, and a page without its cards is too short to scroll.
+
+Three rules follow from those shapes:
+
+- **A test that runs out of time is split, not given a longer timeout.** A step that needs more than the 5s an `expect` waits, or a test that needs more than its 30s, is cut in two at a scenario boundary.
+- **A wall-clock budget on the app's answer measures the machine, not the app.** To prove that a click lands during an animation, stretch the animation in the test with `page.addStyleTag` and wait as long as usual.
+- **Two Playwright calls that must fall inside one short window run inside the page, a frame apart**, as closing and reopening a dialog during its fade does in `import.test.ts`.
+
+Fonts are never the cause of a CI-only failure: the app ships its own, Karla and Literata, so the runner's system fonts change nothing.
+
+### Catch one before CI does
+
+```bash
+mise run e2e <file> -g <name> --repeat-each=40 --workers=14
+```
+
+**Run it under load and read `error-context.md` of a failed repeat**, which shows the page the test saw.
+
+**To reproduce CI, run the `mcr.microsoft.com/playwright` image in Docker with `--workers 4` and the CPU capped** (`docker update --cpus 1.2 <container>`). Point the image's Playwright with `E2E_BASE_URL` at a `GOOS=linux` build of the binary started inside it. `workers: '100%'` counts the host's cores even under `--cpuset-cpus`, and too many browsers get the binary OOM-killed, which reads as `ECONNREFUSED` in every later test.
+
+## Find what is slow
+
+```bash
+PLAYWRIGHT_JSON_OUTPUT_NAME=<file> mise run e2e --reporter=json
+```
+
+**Sum `.results[].duration` per test, file and project**, then look at the outliers. A test far above the median of about 2s is usually a fake clock ticking through minutes ([A paused page clock](/conventions/testing#a-paused-page-clock)) or an `expect` inside a loop. One `expect` on the collected failures costs nothing.

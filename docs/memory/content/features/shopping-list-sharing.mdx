@@ -1,0 +1,71 @@
+---
+title: Sharing a shopping list
+description: Invitations a list's creator sends and the invitee answers, what a list tells whom about its people, and the sharing components the meal plan reuses
+---
+
+A list's creator invites other people on the instance. An invitee accepts or declines, a member can leave, and the creator can take anyone off again. The rules are `Invite`, `Accept`, `Leave` and `RemoveMember` in `service/internal/shopping/service.go`; the UI is `ShareDialog`, `InvitePicker`, `PeopleSheet` and `InvitationCard` in `frontend/src/lib/components/shopping/`. Who may read and change a list is [Access](/features/shopping-lists#access).
+
+<Callout type="warn" title="Traps">
+
+- Invitations are sent one after another, never in parallel ([Inviting is pick, then send](#inviting-is-pick-then-send)).
+- `pending` reaches the creator alone; a new answer shape must not hand the invitees to members ([What a list says about its people](#what-a-list-says-about-its-people)).
+
+</Callout>
+
+## How it works
+
+### Invitations
+
+**Sharing is an invitation the invitee answers.** `Invite` is the creator's alone (`ownList`; a member who tries gets 404), refuses oneself and an unknown account with a 422, and inserts a `shopping_list_members` row without `accepted_at`. Inviting someone who already has a row, pending or accepted, changes nothing and notifies nobody (`TestInviteIsIdempotent`).
+
+**Accepting, declining and leaving act on the caller's own row.** `Accept` sets `accepted_at` on the caller's pending row and answers 404 without one. `Leave` deletes the caller's row whether it is accepted or pending, so declining and leaving are one call. The creator cannot leave (`TestCreatorCannotLeave`). `RemoveMember` is the creator withdrawing an invitation or removing a member.
+
+**A pending invitee has no access yet.** Until they accept, every read and change of the list answers them 404, as it does a stranger (`TestPendingInviteeCannotRead`).
+
+| Operation | Route under `/api/v1/shopping-lists/{id}` |
+| --- | --- |
+| `invite-to-shopping-list` | `POST …/invitations` with `{userId}` |
+| `remove-shopping-list-member` | `DELETE …/members/{userId}` |
+| `accept-shopping-list-invitation` | `POST …/membership` |
+| `leave-shopping-list` | `DELETE …/membership` |
+
+### What a list says about its people
+
+**A `List` names `owner` and `members` to everyone on it, but `pending` to its creator alone.** `listMembers` fills the invitees only when `withPending` is set, so a member never learns who was asked and has not answered. A `Summary` on the overview adds `updatedBy`, the person who changed the list last (`shopping_lists.updated_by`), which is null once that account is gone.
+
+**The overview answers `{items, invitations}`.** An invitation carries only the list's name, the inviter and the open count, and nothing of the list's content.
+
+### Notifying the invitee
+
+**A new invitation notifies once.** `SetInviteNotifier` takes the notify service, and `Invite` calls it only when the insert added a row, so a repeated invite sends nothing. The kind is `list_invite` ([Notifications](/features/notifications)). The demo seed sets no notifier, so seeding invitations mails nobody.
+
+**An invitation dots the navigation.** `frontend/src/lib/shopping/invitations.svelte.ts` holds the count of list and plan invitations together, and the overview and the shell keep it in step ([App shell](/architecture/design-system#app-shell)).
+
+### The components know no list
+
+**`ShareDialog`, `PeopleSheet` and `InvitationCard` take the people, the requests and the copy from the page.** They import nothing of a shopping list, so the [meal plan](/features/meal-plan#sharing) uses them unchanged. On a shared list the faces in the header open `PeopleSheet`, which is how a phone, without the side column, shows who is on the list.
+
+### Inviting is pick, then send
+
+**Picking a person sends nothing; the footer button sends.** `InvitePicker` is a Bits UI `Combobox` with several picks shown as chips, and it follows the Combobox rules of [Bits UI](/conventions/bits-ui). Typing narrows by display name and username, and every suggestion shows the `@username`, because display names repeat.
+
+**The button sends one `inviteToList` per pick through the page's `apply`, one after another.** Each invitation answers with the whole list, so answers sent in parallel could land out of order ([Out-of-order answers](/features/live-updates#out-of-order-answers)). A person whose invitation failed stays picked, marked as not invited, for the next try.
+
+**A dialog opening starts clean.** Opening drops any pick left from last time, so closing never invites. A send still running from an earlier opening writes nothing back, because `run` in `ShareDialog.svelte` counts the openings. Only picks still among the candidates count (`live`), so someone invited meanwhile from another device drops out of the send.
+
+**The share tests pick people by `@username`** ([Picking a person](/conventions/testing#picking-a-person)).
+
+## Why it is this way
+
+**An invitation, not an add**, because a list holds what a person shops for, and a stranger's list in your overview is noise until you want it. Accepting is the consent; declining costs the inviter nothing and can be retried.
+
+## Rejected
+
+- **Adding a person directly, without their answer.** It puts a list in someone's overview that they did not ask for.
+- **Sending the picks in parallel.** Each answer is the whole list, and an older answer landing last would show a state without the newest member.
+
+## Limits
+
+- Only the creator shares; a member cannot invite further people.
+- Deleting an account publishes nothing on the stream, so a list shows a gone member in "Shared with" until its next refetch ([Live updates](/features/live-updates#limits)).
+- A withdrawn invitation is noticed on the open overview only when Accept or Decline answers 404.

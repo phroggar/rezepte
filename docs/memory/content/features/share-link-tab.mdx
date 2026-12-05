@@ -1,0 +1,64 @@
+---
+title: The Link tab
+description: The tab of the recipe's "Pass on" sheet where a member chooses who can open the link, creates, re-times and revokes the public one, and how the tab fits a phone sheet
+---
+
+The public link is created and managed in one place: the **Link** tab of the recipe's "Pass on" sheet, `frontend/src/lib/components/recipe/ShareLinkPanel.svelte`. [Recipe card](/features/recipe-card) owns the sheet around it, and [Public shares](/features/public-shares) the links, their lifetimes and the routes the tab calls.
+
+<Callout type="warn" title="Traps">
+
+- **The scissors icon counts as overflow when its line is the fitted region's last child** ([Fitting a phone sheet](#fitting-a-phone-sheet)).
+- **Fit in a `requestAnimationFrame`, never inside the `ResizeObserver` callback** ([Fitting a phone sheet](#fitting-a-phone-sheet)).
+- **The lifetime cells are native radios**, because the bar sits inside the audience's `RadioGroup` ([Creating, re-timing, revoking](#creating-re-timing-revoking)).
+
+</Callout>
+
+## How it works
+
+### The audience choice
+
+**The public link lives in the "Pass on" sheet and nowhere else.** There is no menu item and no separate dialog. A two-row choice says who can open the link: "Just for us" (the recipe's own address, which opens only after signing in and never expires) or "For everyone with the link" (the public link). The chosen row unfolds its detail.
+
+**The second row is there while the instance switch and the member's own right are both on** (`canCreateShare` in `frontend/src/routes/recipes/[slug]/+page.svelte`), or whenever the member already has a link, which then shows as paused or limited. The sheet opens on "For everyone with the link" only when that link is active, otherwise on "Just for us". The choice is not remembered, and switching back to "Just for us" revokes nothing.
+
+**Without the second row there is nothing to choose**, so the just-for-us facts show as one card. While the instance switch is off, the owner's card also carries "Public: off", linking to the People page's "Public sharing" card (`#public-sharing`). Nobody else sees it, since nobody else can switch it on, and a member whose own right is withdrawn is not told the instance's switch is off when it is not.
+
+### Creating, re-timing, revoking
+
+- **Creating is an explicit button**, "Create public link", with the lifetime picked beforehand in `LifetimePicker.svelte` (cells from `lifetimeOptions(maxDays)`, preselected with the owner's default clamped to the maximum). Its cells are native radios, not a Bits UI `RadioGroup`, since the bar sits inside the audience's `RadioGroup` ([Bits UI](/conventions/bits-ui)).
+- **Afterwards the same button becomes "Share link" beside a copy button** where the browser has a share sheet, else "Copy link" alone. It is one element, so focus stays on it. It takes two taps, because the share sheet needs the tap's own activation ([User activation](/conventions/svelte#user-activation)) and because that keeps a public link from appearing by accident.
+- **A `409` on create swaps in the problem body's `share`, and a `403` toasts on `reason`** ([Creating a link](/features/public-shares#creating-a-link)).
+- **Re-timing is the same bar once the link exists.** Its cells become buttons (`aria-pressed`) that call `PATCH`, each meaning "this long, from now". The address stays, so a link already sent keeps working, and tapping the highlighted cell renews the full lifetime. Paused disables the bar; limited leaves it enabled, and picking a cell restarts the link. A `403` means the link is paused now, so the sheet marks it paused as well as toasting the reason.
+- **Revoking asks first.** Afterwards the sheet falls back to the "Just for us" row and focuses it, since the Revoke button is gone. A re-time that answers `404`, because the link was revoked meanwhile, does the same.
+
+### The ticket and the entry points
+
+**The ticket (`ShareTicket.svelte`) previews what is passed on and is decorative (`aria-hidden`).** The choice rows and a chip under it state its audience and time, and an `sr-only` line beside it the title and the address.
+
+**The "Shared publicly" marker in the tag row and the colophon line open the sheet straight on its Link tab.** Both describe the viewer's own link and nobody else's: the page asks `get-my-public-share`, so another member's link to the same recipe shows only under Shared links.
+
+### Fitting a phone sheet
+
+**On a phone, `fitRegion` fits the tab to the sheet in steps and never grows the sheet.** The region above the buttons holds the ticket, the perforation and the choice. `fitRegion` raises `data-fit` one step at a time until the region stops overflowing: the chip goes, the photo flattens, the photo goes, and last the ticket shrinks by `zoom` down to a floor. Only after the last step may the region scroll, and the ticket itself never goes.
+
+**`fitRegion` measures in a `requestAnimationFrame` after its `ResizeObserver` fires.** Changing the layout inside the observer's callback makes the observer fire again without end.
+
+**The scissors icon hangs below its perforation line and counts as overflow when that line is the region's last child.** With a choice list the list follows the line inside the region. Without one, `ShareLinkPanel.svelte` renders the `Perforation` outside the region, or the fit would step down for an icon.
+
+**The tab's grid column is `minmax(0,1fr)`.** A plain `1fr` column grows to its min-content and pushes the controls off a narrow sheet. `e2e/public-shares-stateless.test.ts` holds the phone layout.
+
+## Why it is this way
+
+**The choice and the ticket state the audience before anything is sent.** A member passing a recipe on sees whether the address opens only after signing in or for everyone.
+
+**Creating stays its own button press**, because a tap must never publish a recipe by accident.
+
+## Rejected
+
+- **A separate public-link dialog behind the "…" menu.** A public link kept outside the "Pass on" sheet leaves a member unable to see, while passing a recipe on, which audience an address has. A link meant for a stranger is then easily sent as one that opens only after signing in.
+- **Creating the link on selecting "For everyone with the link" or on opening the Link tab.** See [Why](#why-it-is-this-way).
+
+## Limits
+
+- The audience choice is not remembered between openings of the sheet.
+- The recipe page never shows somebody else's public link to the recipe ([The ticket and the entry points](#the-ticket-and-the-entry-points)).

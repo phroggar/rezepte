@@ -3,124 +3,107 @@ title: MCP server
 description: Search, read, create, edit, delete, favorite, mark recipes tasty, read and write their comments and work with shopping lists from an AI assistant, over the Model Context Protocol
 ---
 
-An AI assistant reaches the recipe collection over the Model Context Protocol: stateless Streamable HTTP at `POST /mcp`, served by `service/internal/mcpserver` (`server.go`, `schema.go`, `tools_read.go`, `tools_write.go`, `tools_comments.go`, `tools_photos.go`, `tools_lists.go`, `tools_plan.go`) and authenticated by `auth.TokenOnly` - bearer only, never a session cookie. Thirty tools, each gated by one scope, except `put_meal_plan_on_list`, which needs two:
+An AI assistant reaches the recipe collection over the Model Context Protocol: stateless Streamable HTTP at `POST /mcp`, served by `service/internal/mcpserver` and authenticated by `auth.TokenOnly`, bearer only, never a session cookie. Each tool is gated by one scope, except `put_meal_plan_on_list`, which needs two. The `tools_*.go` files hold the tools; the table below lists only what their code would not make you guess.
 
 <Callout type="warn" title="Traps">
 
-- **`mcp.AddTool` panics when a schema does not resolve**, on the first request that registers the tool; `Handler` resolves the explicit schemas at start-up so the fault stops the boot instead ([Input schemas](#input-schemas)).
-- **The SDK's defaults lie about tools**: an unset `openWorldHint` reads as `true`, so every tool sets it; `destructiveHint` defaults to `true`, so each tool that is not read-only states it unless the default is meant (`update_recipe`); read-only tools set `ReadOnlyHint` and `OpenWorldHint` ([Annotations](#annotations-photos-and-errors)).
-- **`recipe.Service` validates none of `Input`'s constraints**: only huma's struct tags do, so a tool schema not taken from the huma registry accepts, say, a `javascript:` `sourceUrl`.
-- **The fetcher refuses no address by itself**: the `allow` func (`recipeimport.PublicOnly`) passed in `main.go` is what keeps `add_photo` off private addresses.
-- **The SDK's own client skips `initialize`**, so tests built on it never cover the handshake real clients send ([Testing](#testing-and-the-settings-page)).
-- **`GET` and `DELETE /mcp` must stay registered** (hidden), or they fall through to the SPA instead of answering `405`.
+- **`mcp.AddTool` panics when a schema does not resolve**, so `Handler` resolves the explicit schemas at boot ([Input schemas](#input-schemas)).
+- **The SDK's annotation defaults lie**: an unset `openWorldHint` reads as `true`, and `destructiveHint` defaults to `true` ([Annotations](#annotations-photos-and-errors)).
+- **`recipe.Service` validates none of `Input`'s constraints**, so a tool schema not taken from the huma registry accepts bad input ([Input schemas](#input-schemas)).
+- **The fetcher refuses no address by itself**; `recipeimport.PublicOnly`, passed in `main.go`, keeps `add_photo` off private addresses ([Photos](#annotations-photos-and-errors)).
+- **The SDK's own client skips `initialize`**, so its tests never cover the handshake real clients send ([Testing](#testing)).
+- **`GET` and `DELETE /mcp` must stay registered**, hidden ([Transport](#transport-and-auth)).
 
 </Callout>
 
-| Tool | Scope | What a reader of the code would not guess |
+| Tool | Scope | What the code would not make you guess |
 |---|---|---|
-| `search_recipes` | `recipes:read` | `Service.List`; the term is `query`, not REST's `q`; `ingredients` and `have` rank as the [ingredient search](/features/ingredient-search) does and give each card its `pantry` |
-| `get_recipe` | `recipes:read` | exactly one of `id`, `slug`; `caller.fill` adds the caller's flags |
+| `search_recipes` | `recipes:read` | the term is `query`, not REST's `q`; `ingredients` and `have` rank as the [ingredient search](/features/ingredient-search) does |
+| `get_recipe` | `recipes:read` | exactly one of `id`, `slug` |
 | `list_tags` | `recipes:read` | |
-| `create_recipe` | `recipes:write` | `Service.CreateAnnounced`, so it is queued for the [digest](/features/notifications) |
+| `create_recipe` | `recipes:write` | `Service.CreateAnnounced`, so it is [announced](/features/notifications#announcing-a-recipe) |
 | `update_recipe` | `recipes:write` | replaces the whole document |
 | `delete_recipe` | `recipes:delete` | |
 | `add_favorite`, `remove_favorite` | `recipes:write` | |
 | `add_tasty`, `remove_tasty` | `recipes:write` | refused for the token owner's own recipe |
-| `list_comments` | `recipes:read` | marks nothing seen; "former member" for a gone author ([Recipe comments](/features/recipe-comments)) |
-| `add_comment` | `recipes:write` | as the token owner, REST's body rules, text only |
-| `get_photo` | `recipes:read` | the `thumb` variant as image content |
+| `list_comments` | `recipes:read` | marks nothing seen; gives a `photos` count per comment, never bytes or URLs, and names a gone author "former member" ([Recipe comments](/features/recipe-comments)) |
+| `add_comment` | `recipes:write` | REST's body rules, text only |
+| `get_photo` | `recipes:read` | the `thumb` as image content |
 | `add_photo` | `recipes:write` | the server downloads `url` |
-| `photo_upload_link` | `recipes:write` | returns a `curl` line carrying a signed link |
-| `list_shopping_lists` | `lists:read` | `{lists, invitations}` |
-| `get_shopping_list` | `lists:read` | items scaled, departments set |
-| `create_shopping_list` | `lists:write` | |
-| `add_recipe_to_shopping_list` | `lists:write` | `servings` defaults to the recipe's own, `ingredients` to all |
-| `add_shopping_items` | `lists:write` | all or nothing in one transaction (`shopping.Service.AddFree`): a bad line adds none, and the error names it |
-| `check_shopping_items` | `lists:write` | item ids from `get_shopping_list` |
-| `remove_shopping_items` | `lists:write` | |
-| `delete_shopping_list` | `lists:write` | `Service.Delete`: only the list's creator, anyone else gets "shopping list not found" ([why no delete scope](/features/api-tokens#scopes-and-the-raw-value)) |
-| `list_meal_plans` | `plan:read` | `{plans, invitations}` |
-| `get_meal_plan` | `plan:read` | no `planId` means the personal plan; no `from`/`to` means this Monday to Sunday |
-| `add_to_meal_plan` | `plan:write` | exactly one of `recipeId`, `slug`, `title` (free text); no `day` means the tray |
-| `update_meal_plan_entry` | `plan:write` | `day` or `tray`, and `servings`; a move goes to the end of the day |
-| `remove_meal_plan_entry` | `plan:write` | soft delete, lists follow; one of the tools with `DestructiveHint: true`, with `delete_recipe`, `remove_shopping_items`, `delete_shopping_list` and `delete_meal_plan` |
-| `put_meal_plan_on_list` | `plan:write` + `lists:write` | `listId` or `newListName`; `Preview` minus the plan's staples, so an entry whose ingredients are all staples is skipped |
-| `delete_meal_plan` | `plan:write` | `Service.Delete`: shared plans only, creator only; anyone else gets "meal plan not found", the personal plan the `ErrPersonal` message; [lists follow](/features/meal-plan#the-list-link) with `plan:write` alone |
+| `photo_upload_link` | `recipes:write` | a `curl` line carrying a signed link |
+| `list_shopping_lists`, `get_shopping_list` | `lists:read` | |
+| `create_shopping_list`, `check_shopping_items`, `remove_shopping_items` | `lists:write` | |
+| `add_recipe_to_shopping_list` | `lists:write` | `servings` defaults to the recipe's, `ingredients` to all |
+| `add_shopping_items` | `lists:write` | all or nothing (`shopping.Service.AddFree`); the error names the bad line |
+| `delete_shopping_list` | `lists:write` | creator only ([why no delete scope](/features/api-tokens#scopes-and-the-raw-value)) |
+| `list_meal_plans`, `get_meal_plan` | `plan:read` | no `planId` means the personal plan |
+| `add_to_meal_plan` | `plan:write` | one of `recipeId`, `slug`, `title`; no `day` means the tray |
+| `update_meal_plan_entry`, `remove_meal_plan_entry` | `plan:write` | a removal is a soft delete that lists follow |
+| `put_meal_plan_on_list` | `plan:write` + `lists:write` | `Preview` minus the plan's staples, then `ToList`, as the HTTP route does |
+| `delete_meal_plan` | `plan:write` | shared plans only, creator only |
 
-`update_recipe`, `delete_recipe`, the favorite and tasty pairs, `check_shopping_items`, `remove_shopping_items`, `delete_shopping_list`, `update_meal_plan_entry` and `delete_meal_plan` set `IdempotentHint`.
-
-The plan tools act as the token owner through `caller.plans`; a plan they cannot see answers "meal plan not found", a list they cannot reach "shopping list not found" (`planError`). Each tool takes an optional `from`/`to` (both or neither) and answers the plan for it, this week by default. `put_meal_plan_on_list` calls `Preview` and `ToList`, the same pair the HTTP route uses. Sharing and renaming plans, accepting invitations and staples stay app-only.
-
-The shopping tools act as the token owner through `caller.lists`; a list of someone else answers "shopping list not found" (`shoppingError`, which falls back to `toolError`). Sharing and renaming lists stay app-only, and a change reaches open lists live because the service publishes to its hub ([Shopping lists](/features/shopping-lists)).
+**The list and plan tools act as the token owner through `caller.lists` and `caller.plans`.** What the owner cannot reach answers "not found" (`shoppingError`, `planError`), never a hint that it exists. Plan tools take an optional `from`/`to`, this week by default. Sharing, renaming, invitations and staples stay app-only.
 
 ## How it works
 
 ### Registration and scopes
 
-**One registration serves both `tools/list` and `tools/call`.** `Handler` in `server.go` builds a fresh `mcp.Server` per request (`mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {...}, ...)`) from the package-level `tools` table - `tool{scope, add}` pairs the `init()` functions of `tools_read.go`, `tools_write.go`, `tools_comments.go`, `tools_photos.go`, `tools_lists.go` and `tools_plan.go` append - registering only the entries whose scope is in `auth.ScopesFrom(ctx)`. A tool that writes into a second resource wraps its `add` in `also(scope, add)`, which registers it only when the token carries that second scope too (`caller.scopes`); `put_meal_plan_on_list` is the one such tool, because it writes a shopping list. A `tools/list` request therefore lists exactly the tools a call may reach, because listing and checking are the same registration and cannot disagree; calling a tool outside the token's scopes is not a check that could be bypassed, it is a JSON-RPC "unknown tool" error, since the tool was never registered on that request's server.
+**One registration serves both `tools/list` and `tools/call`.** `Handler` in `server.go` builds a fresh `mcp.Server` per request from the package-level `tools` table and registers only the entries whose scope is in `auth.ScopesFrom(ctx)`. A tool that writes a second resource wraps its `add` in `also(scope, add)`. So `tools/list` shows exactly what a call may reach, and a call outside the scopes is a JSON-RPC "unknown tool" error, not a check someone could bypass.
 
-**Tools call `recipe.Service` directly, as the token's owner.** Each handler receives a `caller{svc, lists, user, create, update, search, photos}` built once per request; `user` is the token owner's `user.User` from `auth.UserFrom`, the same identity a session would produce for `createdBy`, `updatedBy` and favorites. `update_recipe` and `delete_recipe` hand that user to `Service.Update` and `Service.Delete`, so a tool edits and deletes under the same [editing rights](/features/editing-rights) as REST, and `caller.fill` sets `favorite`, `tasty`, `locked` and the `can*` flags on every recipe a tool returns, as REST's `fillCaller` does. `search_recipes` names its search term `query`, not `q` as REST does.
+**Tools call `recipe.Service` directly, as the token's owner.** The per-request `caller` holds the user from `auth.UserFrom`, so `update_recipe` and `delete_recipe` run under the same [editing rights](/features/editing-rights) as REST. `caller.fill` sets `favorite`, `tasty`, `locked` and the `can*` flags on every returned recipe, as REST's `fillCaller` does.
 
 ### Input schemas
 
-**`search_recipes` carries REST's bounds in its schema.** `searchSchema` in `tools_read.go` infers the schema from `searchIn` and adds what jsonschema-go's struct tags cannot express, copied from `listInput` in `recipe/handler.go`: `query` at most 100 characters, `author` at most 50 (both counted in code points, as huma counts them), `maxMinutes` 0-1440, `sort` one of `updated`, `created`, `title`, `tasty` or `""` (the default, as REST's `?sort=` is), `page` at least 1 and `limit` 1-100, `ingredients` at most 20 items and `have` at most 100, each item at most 100 characters. `page` also has a ceiling REST lacks, `maxSearchPage` (1,000,000): over REST a number too large for an `int` fails huma's query parsing, while here it would reach the SDK's decoding into `searchIn` and come back as an error naming that Go type. A bad value is refused by the SDK's validation with a message naming the field; the handler checks nothing itself.
+**`schema.go` takes `create_recipe`'s and `update_recipe`'s schema from the huma registry, never from struct tags read twice.** `recipe.Service` validates none of `Input`'s constraints; only huma's tags do, so another schema would accept, say, a `javascript:` `sourceUrl`. `recipeSchema` copies the recipe types out of `api.OpenAPI().Components.Schemas` and rewrites `$ref` to `#/$defs/`, so a rule added to `Input` reaches MCP unchanged. The `recipe` property also carries `type: object` and a description beside its `$ref`, and `documentHelp` says the same: a client that does not follow the `$ref` would offer it as untyped, and a model then sends the document as a string. The lists arrive non-nullable from the registry, so `"steps": null` fails instead of deleting every step.
 
-**`schema.go` derives `create_recipe`'s and `update_recipe`'s input schema from the huma registry, not from struct tags read a second time.** `recipeSchema` copies `Input`, `IngredientGroup`, `Ingredient`, `Step`, `IngredientRef`, `StepTime` and `StepPhoto` out of `api.OpenAPI().Components.Schemas`, rewrites every `$ref` from `#/components/schemas/` to `#/$defs/`, and wraps them as `{"recipe": Input}` (`update_recipe`'s also requires `id`). The `recipe` property carries `type: object` and a description next to its `$ref`, and `documentHelp` opens by saying the same: a client that does not follow the `$ref` would offer the property as untyped, and a model then sends the document as a string. `requireStepLists` adds `"references"`, `"times"` and `"photos"` to `Step`'s `required` list - an empty array is still allowed, only its absence is refused, so a model cannot drop links or times by omission. The other lists - `tags`, `ingredientGroups`, `steps`, `ingredients` - arrive already non-nullable from the registry (`nullable:"false"` on `recipe.Input`, see [HTTP API](/architecture/api)), so `"steps": null` fails validation instead of deleting every step. The SDK validates every `tools/call` against that schema before the handler runs; a validation failure comes back as the SDK's own JSON-schema error naming the failing field, not a second pass this package runs itself.
+**MCP requires `references`, `times` and `photos` on every step; REST does not.** `requireStepLists` adds them to `Step`'s `required` list; an empty array is still allowed. REST leaves them optional so an old client can `PUT` without them, and a model rewriting a step is exactly such a client: it would silently drop every ingredient link, step time and photo link. The tool descriptions say `photos` go back as they were while their phrase still occurs.
 
-**The explicit schemas are resolved once, at start-up.** `mcp.AddTool` resolves a tool's `InputSchema` the first time it registers that tool and panics if resolution fails, which would turn a broken schema into a panic on the first request that registers it. `Handler` runs `resolveAsAddTool` on `create_recipe`'s, `update_recipe`'s and `search_recipes`' schemas right after building them - with the options `AddTool` itself uses, `ValidateDefaults: true`, so a default the schema refuses fails here too - and returns a wrapped error if any fails, so the same fault stops the process at boot instead.
+**`search_recipes` restates REST's query bounds in `searchSchema`** (`tools_read.go`), copied from `listInput` in `recipe/handler.go`; change both together. `maxSearchPage` adds a ceiling, because a page number too large for an `int` would otherwise reach the SDK's decoding. The SDK validates every call against its schema and names the failing field; the handler checks nothing again.
+
+**The explicit schemas are resolved once, at start-up.** `mcp.AddTool` panics on the first request that registers a tool whose schema does not resolve. `Handler` runs `resolveAsAddTool` on the three explicit schemas with `AddTool`'s own options and fails the boot instead.
 
 ### Annotations, photos and errors
 
-**Annotations say what a tool actually does, not what the SDK defaults to.** `destructiveHint` defaults to `true` for any tool the SDK doesn't mark read-only, so `create_recipe`, `add_comment`, the favorite and tasty pairs, `add_photo` and `photo_upload_link` set it to `false` explicitly - none of them can remove content that already exists. `update_recipe` leaves it at the default `true`: replacing the whole document can drop fields the caller did not mean to touch, which is exactly what a destructive edit is. `openWorldHint` is `false` on every tool but `add_photo`: they work on this instance's own collection, and an unset hint reads as `true`; `add_photo` downloads from the web and says so.
+**Annotations say what a tool does, not what the SDK defaults to.** Non-read-only tools that remove nothing set `DestructiveHint: false`; `update_recipe` keeps the default `true`, since replacing the document can drop fields. Read-only tools set `ReadOnlyHint`. `openWorldHint` is `false` on every tool but `add_photo`, which downloads from the web.
 
-**A photo's bytes never pass through the model.** Tool arguments are JSON text, so a photo would have to travel as base64 the model writes out itself - megabytes of output tokens, broken by one wrong character - and a photo dropped into a chat reaches the model as something to look at, not as a file it could forward. `tools_photos.go` therefore offers two paths around the model, both ending in `image.Service.Upload` under the same editing rights and limits as REST. `add_photo` has the server download a URL through `Photos.Fetch`, a `recipeimport.Fetcher` that `main.go` builds with `recipeimport.PublicOnly`, so neither the URL nor a redirect reaches a private address; the fetcher does not refuse private addresses by itself, the `allow` func passed in decides. `photo_upload_link` returns a signed link from `image.UploadLinks` (15 minutes, one recipe and one user, see [Images](/features/images)) as a `curl -F file=@<path> '<link>'` line a client with a shell runs per photo; the existing `POST /api/v1/recipes/{id}/images` would need the bearer token in that shell, where the model can read it, and that token writes every recipe. Without `REZEPTE_PUBLIC_URL` the tool stays listed and answers with an error naming the setting. The model looks at a photo through `get_photo`, which returns the `thumb` as image content; `get_recipe` already lists `images` and `coverImageId`. The first upload becomes the cover (see [Images](/features/images)), which is why the tool descriptions say to add the best photo first. `toolError` also maps the image and fetch errors to sentences the model can act on - only JPEG, PNG or WebP (with `sips` named for HEIC), at most 20 photos, could not fetch, `REZEPTE_PUBLIC_URL` missing.
+**A photo's bytes never pass through the model.** Base64 written out by a model costs megabytes of output tokens and breaks on one wrong character. Both paths in `tools_photos.go` end in `image.Service.Upload` under REST's rights and limits. `add_photo` downloads through a `recipeimport.Fetcher` built with `recipeimport.PublicOnly` ([The fetcher](/features/recipe-import-pages#the-fetcher)). `photo_upload_link` returns a `curl -F file=@<path>` line with a signed upload link from `image.UploadLinks` ([Images](/features/images)), so the bearer token, which writes every recipe, never enters a shell the model reads. It needs `REZEPTE_PUBLIC_URL` and says so in its error. The first upload becomes the cover, so the descriptions say to add the best photo first.
 
-**Errors the service refuses become tool errors, not protocol errors.** `toolError` in `tools_read.go` maps `recipe.ErrNotFound` to "recipe not found", `recipe.ErrEditForbidden` and `recipe.ErrDeleteForbidden` to a sentence saying who may edit or delete the recipe, `recipe.ErrOwnRecipe` to one saying a tasty mark is for somebody else's recipe, `recipe.ErrInvalidComment` to its own sentence ("a comment is 1 to 2000 characters of plain text"), `*recipe.RefError` to its own path-naming message, and everything else to a logged, generic "internal error" - returned as `isError: true` tool results, which the SDK never turns into a JSON-RPC error. Outputs are typed `any`, so the SDK sets no output schema: a nil slice the service serializes as JSON `null` (an empty tag list, an empty page) cannot fail an output check REST never had either.
+**Refusals become tool errors, never protocol errors.** `toolError` in `tools_read.go` maps service errors (`recipe.ErrNotFound`, `ErrEditForbidden`, `*recipe.RefError`, image and fetch errors) to sentences a model can act on, and anything else to a logged "internal error", all as `isError: true` results. Outputs are typed `any`, so the SDK sets no output schema and a JSON `null` slice cannot fail one.
 
 ### Transport and auth
 
-**Auth is bearer-only, layered on top of the per-tool scopes.** `mcpserver.Register` mounts `Handler` as the operation `mcp`, `POST /mcp`, with `Security: auth.TokenOnly(auth.ScopeRecipesRead)`: `auth.Middleware` requires `recipes:read` before a request reaches the protocol at all, so a token with no recipe scope never gets a server (see [API tokens](/features/api-tokens) for the outcomes and the `WWW-Authenticate: Bearer` header). Per-tool scopes beyond the baseline come from `auth.ScopesFrom(ctx)`, which the middleware's token branch fills.
+**Auth is bearer-only, under the per-tool scopes.** `mcpserver.Register` mounts `POST /mcp` with `auth.TokenOnly(auth.ScopeRecipesRead)`, so a token without a recipe scope never gets a server ([API tokens](/features/api-tokens#who-may-use-a-token)). The operation declares no body, so huma's `StreamResponse` hands the raw request to the SDK. `GET` and `DELETE /mcp` are registered `Hidden`: the stateless handler answers them `405`, and unregistered they would fall through to the SPA. `checkOrigin` refuses a foreign `Origin` on `/mcp`; a desktop client sends none ([Users and authentication](/features/users-and-auth)).
 
-- The operation declares no body, so huma leaves the request to the SDK, which its `StreamResponse` hands the unwrapped request and writer.
-- `GET` and `DELETE /mcp` are registered the same way but `Hidden` from the document: the stateless handler answers them `405`, and without a registration they would fall through to the SPA instead of being refused.
-- Before any of that, `checkOrigin` in `service/internal/httpserver/origin.go` answers a request to `/mcp` of any method whose `Origin` names another host with a `403` problem body - the transport's own requirement; a desktop client sends no `Origin` and passes ([Users and auth](/features/users-and-auth) owns the rule).
+### Testing
 
-### Testing and the Settings page
+**Both handshakes are tested.** The SDK's client negotiates the newest revision and skips `initialize`, so `harness_test.go` and `TestMCPSpeaksTheProtocol` cover only that path. `TestOlderProtocolHandshake` in `handshake_test.go` replays over raw HTTP what Claude Code, Cursor and VS Code send: `initialize` with each 2025 revision, `notifications/initialized`, then the `MCP-Protocol-Version` header. Extend it when a client's revision changes.
 
-**Both handshakes are tested.** The SDK's own client negotiates the newest protocol revision, which skips `initialize`, so the tests that use it (`harness_test.go`, `TestMCPSpeaksTheProtocol` in `httpserver/wiring_test.go`) only ever cover that path. Claude Code, Cursor and VS Code send `initialize` with a 2025 revision, then `notifications/initialized`, then every request with an `MCP-Protocol-Version` header; `TestOlderProtocolHandshake` in `handshake_test.go` replays exactly that over raw HTTP, once for each 2025 revision those clients send - the version echoed back, `202` with no body for the notification, the scoped `tools/list`, one `tools/call`.
-
-**Settings → API shows the endpoint.** `ApiAccessCard.svelte` lists the instance's `/mcp` URL (`mcpUrl(window.location.origin)`); [API tokens](/features/api-tokens) owns the card. `TokenRevealDialog.svelte` shows Claude Code and JSON connection snippets underneath a freshly created token whenever it carries `recipes:read` (`offersMcp`); `frontend/src/lib/settings/mcp.ts` builds both strings.
+**Settings → API shows the endpoint.** `frontend/src/lib/settings/mcp.ts` builds the `/mcp` URL and the connection snippets `TokenRevealDialog.svelte` shows under a new `recipes:read` token.
 
 ## Why it is this way
 
-**Official SDK, per the Go dependency rule** ([Go conventions](/conventions/go)). The protocol keeps moving, and the SDK maintained alongside it is the reference implementation of every new revision; hand-writing JSON-RPC methods would mean re-implementing that work ourselves, indefinitely.
+**The official SDK, per the Go dependency rule** ([Go conventions](/conventions/go)): the protocol keeps moving, and its reference implementation follows every revision.
 
-**Stateless Streamable HTTP.** Every tool call is one request-response cycle against `recipe.Service`; nothing about searching, reading, creating, editing, deleting or favoriting needs a session, and a stateless handler works behind any reverse proxy without sticky routing.
+**Stateless Streamable HTTP**: every call is one request against `recipe.Service`, and a stateless handler works behind any reverse proxy without sticky routing.
 
-**Bearer only.** A page on another site can make a browser send a cookie cross-site; it cannot make it send an `Authorization` header. `auth.TokenOnly` refuses a session outright rather than accepting either credential the way `auth.Protected` operations do.
+**Bearer only**: another site can make a browser send a cookie, never an `Authorization` header.
 
-**`references`, `times` and `photos` required only on this schema.** REST leaves `Step.references`, `Step.times` and `Step.photos` optional so an old client can `PUT` a document without them; a model rewriting a step is exactly such a client, and it would silently drop every ingredient link, step time and photo link. The tool descriptions tell the model that `photos` link phrases to the ids in `images`, go back as they were while their phrase still occurs, and are dropped or re-pointed when an edit removes the phrase (else the `422`). Requiring the fields - an empty array is still allowed - forces that decision instead of letting it happen by omission (see [Ingredient references](/features/ingredient-references) and [Step times](/features/step-times)).
-
-**Schema taken from the huma registry, not restated.** `recipe.Service` validates none of `Input`'s constraints itself - only the huma struct tags do - so a schema built any other way would miss them and accept, say, a `javascript:` `sourceUrl`. Reading them from the registry huma already built means a rule added to `Input` reaches MCP with no change here.
-
-**`DisableLocalhostProtection: true`.** The SDK's DNS-rebinding guard exists to protect an unauthenticated local MCP server from a page in the browser driving it. `/mcp` is never unauthenticated - `auth.TokenOnly` demands a bearer token a rebinding page cannot send - and the guard would otherwise answer `403` to every request arriving from a reverse proxy on the same host, since it sees a loopback local address carrying the public `Host` header.
+**`DisableLocalhostProtection: true`**: the SDK's DNS-rebinding guard protects an unauthenticated local server, while `/mcp` demands a token a rebinding page cannot send. The guard would also answer `403` to a reverse proxy on the same host.
 
 ## Rejected
 
-- **Hand-written JSON-RPC.** Nothing beyond `net/http` to learn, but every method, batch and notification of the protocol would need implementing, and keeping current, by hand.
-- **`mark3labs/mcp-go`.** A community implementation, not the one the protocol's own maintainers publish and update with each revision.
-- **An opt-in switch for the endpoint.** The token is already the gate: `auth.TokenOnly(auth.ScopeRecipesRead)` refuses a token with no recipe scope with a `403` before any server exists, which is the same as MCP being off for it.
-- **Listing a tool a token cannot call, with the call itself refused.** Would need the scope check written twice - once to filter `tools/list`, once inside the handler - and the two could drift. One registration keyed by scope makes that impossible by construction.
-- **An MCP-specific copy of `Recipe`.** Would need its own maintenance the moment the REST type gained a field; the service's own types go out as structured content instead, with the same JSON as a text block for a client that ignores structured output.
-- **`huma.Validate` inside each handler.** The SDK already validates every call against the schema `schema.go` hands it; a second pass would check the same rules again for nothing.
-- **Keeping the DNS-rebinding guard, with an allow-list of trusted hosts.** More configuration to keep current with every reverse-proxy change, and a forgotten entry is a `403` an operator has to debug from scratch.
+- **Hand-written JSON-RPC or `mark3labs/mcp-go`.** Both mean keeping up with every protocol revision without the maintainers' SDK.
+- **An opt-in switch for the endpoint.** A token without a recipe scope is already refused, which is MCP off for it.
+- **Listing a tool a token cannot call.** The scope check would be written twice and could drift.
+- **An MCP-specific copy of `Recipe`.** The service's types go out as structured content, with the same JSON as text.
+- **`huma.Validate` inside each handler.** The SDK already validated the call.
+- **The DNS-rebinding guard with a trusted-host list.** A forgotten entry is a `403` an operator debugs from scratch.
 
 ## Limits
 
-- Over MCP the editing rights refuse nothing, because only an admin's token authenticates ([API tokens](/features/api-tokens)) and an admin may edit and delete every recipe. `connectAs` in `harness_test.go` registers the tools for a plain member to pin that they would.
-- No OAuth, by decision: claude.ai custom connectors need OAuth 2.1, which [OIDC login](/features/oidc) does not provide by itself, and Rezepte leaves them out - an instance should not invite generated recipes from every member's phone. Were it ever built, Rezepte would be its own authorization server rather than lean on the owner's identity provider, which works only where that provider offers client registration and JWT access tokens with Rezepte as the audience. A static bearer token in a client configuration is the whole credential story; a client that tries OAuth discovery after a `401` gets a `404` problem body for every path under `/.well-known/` (see [Overview](/architecture/overview)).
-- Photos can be added and looked at, not changed: no setting the cover, reordering or deleting a photo over MCP - the first upload is the cover and the app does the rest. Comment photos stay out: `list_comments` reports them only as a `photos` count.
-- Local files need a client with a shell (Claude Code) and `REZEPTE_PUBLIC_URL`; a client without a shell can still add photos by URL.
-- Tools only - no MCP resources or prompts.
-- No rate limiting, the same as the REST API.
-- `update_recipe` replaces the whole document; a model that omits a field changes it. Required `references` closes the one silent case; everything else is visible in the tool's own response.
+- Over MCP the editing rights refuse nothing, since only admins hold tokens; `connectAs` in `harness_test.go` pins that they would refuse a member.
+- No OAuth, so no claude.ai custom connectors: an instance should not invite generated recipes from every member's phone. Were it built, Rezepte would be its own authorization server. OAuth discovery gets a `404` under `/.well-known/` ([Overview](/architecture/overview)).
+- Photos can be added and looked at, never reordered, deleted or made the cover; comment photos show only as a count.
+- Local files need a client with a shell and `REZEPTE_PUBLIC_URL`.
+- Tools only, no MCP resources or prompts, and no rate limiting.
+- `update_recipe` replaces the whole document; a model that omits a field changes it, except the required step lists.

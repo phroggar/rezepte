@@ -1,0 +1,75 @@
+---
+title: A scan run
+description: The browser's state machine for one photo scan, who ends the job, how a lost watch and a failure are handled, and the member's job list
+---
+
+One scan on the member's screen is a `ScanRun` (`frontend/src/lib/scan/run.svelte.ts`), drawn by `ScanScreen.svelte` and `ScanFailure.svelte` in `components/import/`. It starts or resumes a job of [Scan jobs](/features/scan-jobs), watches its event stream and decides where a failure goes. `scanJobs` (`frontend/src/lib/scan/jobs.svelte.ts`) holds the member's jobs for the capsule. OCR, pages, regions and the screen are [Photo scan](/features/photo-scan).
+
+<Callout type="warn" title="Traps">
+
+- A watch that ends without `draft` or `error` is `connection-lost`, never a failure ([Watching a job](#watching-a-job)).
+- A `401` on a watch ends it without any event ([Watching a job](#watching-a-job)).
+- `ScanRun.open()` never discards the job; the editor does once it took the draft ([Cancel, close and discard](#cancel-close-and-discard)).
+- A resume never replaces a run that is done ([Phases](#phases)).
+- `scanJobs.refresh` reads only with a session and never on `/s/…` ([The job list](#the-job-list)).
+- A list read before a `DELETE` landed brings the job back unless `discard` filters it ([The job list](#the-job-list)).
+
+</Callout>
+
+## How it works
+
+### Phases
+
+**A run moves through reading, writing, done and failed.** `start(pages, mode, ai)` in text mode reads the pages with one reader, then starts the job and watches it. Photo mode starts the job at once and reads only after a failure, for the text it may fall back to, so a photo scan that works never loads the reader. A reader that neither starts nor finishes a page within `OCR_STALL_MS` is given up, keeping what it read.
+
+**`resume(job, ai?)` watches a job started elsewhere, with no word boxes.** Its photos come from `photos/{n}` under a signal that cancel, close and a newer job abort; "Open recipe" and a try again wait for them. The job's own `model` names the chip, so a resume needs no settings read. `ImportForm` keys the screen by its run, so a new run keeps nothing of the last one's screen. A resume never replaces a run that is done, since its draft would open in the editor unasked; the other job stays in the capsule.
+
+**`write` runs a member's own text without recognition**: it sets the text as typed and recognized, and `startScan` sends `mode=text` without a `photo` part ([Text through the AI](/features/ai-text#running-the-text)).
+
+### Cancel, close and discard
+
+**Cancel ends the job; closing the dialog does not.** `cancel()` stops the reading and the job is discarded; closing only calls `stop()`, and the job runs on in the capsule. "Run in the background" closes; a cancel after the AI wrote a while asks first (`confirming`).
+
+**A job leaves the service only once the member is done with it.** `#drop` discards on cancel, on closing a failure, on a try again and on a failure handed to the text side. `open()` ("Open recipe", or closing the dialog on a done scan) hands the draft on with the job's id and sends no `DELETE`: `/recipes/new` discards it on taking the draft, the duplicate panel on "Back" or "View existing". An editor that keeps its unsaved recipe drops the draft, and the scan stays in the capsule.
+
+**A final `draft` or `error` on the screen marks the job seen (`see-recipe-scan`) before anything discards it**, which spares the push while a reload or another device still finds it; `scan.test.ts` reloads on the done screen to hold this. A dialog closed while a failure waits for text recognition leaves the job unseen, for the capsule and its push. A job started while the dialog closes asks the list to read again.
+
+### Watching a job
+
+**A lost watch is watched again, never failed.** `ScanRun` retries after each step of `BACKOFF_MS`, and at once when the page becomes visible. A stream silent for `STALL_MS` (`frontend/src/lib/api/scan.ts`) counts as lost, and so does any `5xx`, a proxy's `520` included: it says nothing of the job. Each watch removes its abort listener from the run's long-lived signal.
+
+**The watch's words are `connection-lost`, `gone`, the model's reasons and `unknown`.** A stream ending without `draft` or `error` is `connection-lost`. A `404` or `403` is `gone` and falls back with nothing to discard. A `401` ends the watch without any event, the sign-in redirect being the answer: a reason would send the failure to the text side, which discards the job. `refused` is only ever the model's word in an `error` event; an unknown reason or status is `unknown`, with the generic fallback.
+
+**On start the words follow the service's code, not the status.** `rate_limited` is `busy`, while a proxy's own `429` is retried as `unreachable`; a `413` is `bad-input` whoever sends it, never a retry.
+
+### After a failure
+
+**Where a failure goes is `afterFailure` in `run.ts`.** `timeout`, `unreachable` and `busy` offer "Try again" on the scan screen without waiting for the reading. Otherwise recognized text goes to the text side: the text in the field, the photos attached while the field holds text, the reason in the banner, the job discarded. Without text photo mode retries and text mode shows "no text"; text mode with nothing recognized never starts a job. `busy` asks `listScans` whether the running scan is the member's own, to offer "Go to the running scan".
+
+**A failed scan offers the other mode's model where one exists.** A photo scan offers the text model (`sendText`) once the reading ends; a text scan offers the image model, first when the text held no recipe. A resumed text scan has no text to fall back to. A `duplicate` in the draft opens the duplicate panel, and the photos reach the editor through the [hand-over](/features/recipe-import).
+
+### The job list
+
+**`scanJobs.refresh` reads `list-recipe-scans`, and the room beside it while the import dialog is open.** It reads when `AppShell` mounts, when the tab comes back or the window gets the focus, when the import dialog opens or closes. It also reads after each discard and on the poll ([Running limits](/features/scan-limits)). `onSignIn` and `sign-out.ts` clear it. It reads only with a session and never on `/s/…`, since `api()` sends any `401` to the login page.
+
+**`discard(id)` keeps the id out of every later list, and only the newest read's answer is applied.** A list read before the `DELETE` landed would otherwise bring a taken job back. `shown` is the running scan, else the latest to end, and nothing while the import dialog is open.
+
+### Opening a scan
+
+**Every way back is `openScan(job)` in `import.svelte.ts`**: the capsule's tap and `/import?scan=<id>`, the push's link, which reads the list and opens the job or says with a toast that it is gone. A job of own text opens on the text side. A running or done job opens on `ScanRun.resume` once `ImportForm` has the models, so a draft still gets the duplicate panel. A failed job gives its pages back: `takeOver` fetches them and their regions into the tray, and only then discards the job.
+
+## Why it is this way
+
+**A phone locks mid-scan.** Failing a lost watch would drop a scan each time; the job runs on, so the run only watches again.
+
+**The member decides when a job is gone.** The service keeps a finished job until the browser discards it, so a reload, a closed tab or another device can still take the draft.
+
+## Rejected
+
+- **Discarding the job when the done screen shows**: a reload or a crashed tab would lose a draft the member never opened.
+- **Treating a `401` on a watch as a failure**: the failure path discards the job while the member is only signing in again.
+
+## Limits
+
+- A resumed run has no word boxes and, in text mode, no recognized text to fall back to.
+- The job list on another device is up to the poll interval late.

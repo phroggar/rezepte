@@ -1,0 +1,52 @@
+---
+title: The step document
+description: How a step's links, times and photo links are held while a recipe is edited - anchored to rows, carried in the editor's document, undone with their words
+---
+
+While a recipe is open in the editor, each step's ingredient links, times and photo links are held in two places that mirror each other: the form model and the step's ProseMirror document. That is what carries a link through a rename and brings it back with Cmd+Z. The model is `frontend/src/lib/recipe/form.ts`, the document attributes are `frontend/src/lib/recipe/step-doc.ts`, and `StepField.svelte` mirrors the two. Proposing and accepting links is [Linking ingredients in the editor](/features/ingredient-reference-editor); [Step times](/features/step-times) and [Step photos](/features/step-photos) ride on the same document.
+
+<Callout type="warn" title="Traps">
+
+- Write the step document's attributes back from the editor's state, never from `transaction.doc` ([Undo](#undo)).
+- Write the attributes back only for a transaction that changed them ([Undo](#undo)).
+- A link into a deleted row carries stale names that would resolve onto another row ([stale links](#stale-links)).
+
+</Callout>
+
+## How it works
+
+### The form model
+
+**In the form model a link is anchored to the ingredient row.** `FormRef` in `frontend/src/lib/recipe/form.ts` carries the row's `FormIngredient.id` beside its names. `fromRecipe` resolves each stored link to a row once, by the server's rule, and `toInput` writes the row's current names at save. So renaming a group or ingredient carries its links. `PickerEntry` holds the same id, so list, card and `isResolved` compare rows. A link that found no row on load is sent with its original names and fails loudly with a `422`.
+
+### Undo
+
+**A word's link lives and ends with the word, and Cmd+Z covers both.** Each step's ProseMirror document carries `references`, `times` and `photos` as attributes (`STEP_WORDS` in `step-doc.ts`). `StepField.svelte` mirrors them with the form in both directions.
+
+**A form change becomes its own undo step** (`closeHistory`). An `@` pick writes its word and its link in one transaction, so one undo takes both.
+
+**`dropAbsent` drops whatever names a word the text no longer holds.** It runs in a transaction appended to the edit, so it shares the edit's undo step. Deleting a word ends its link, retyping the word yields a proposal at most, and undo restores word and link together.
+
+**Write the attributes back from the editor's state, never from `transaction.doc`.** Tiptap hands `transaction.doc` over without the appended transaction, so it still names the dropped words.
+
+**Write them back only for a transaction that changed them.** Otherwise a caret move right after a pick copies the document's old words over the form's new ones.
+
+### Stale links
+
+**A link whose row was deleted or emptied blocks the save.** Its names are known-stale: delete group `Vanillesoße`, rename `Grütze` to it, and the server would resolve the link onto the wrong amount. `validate` refuses under the step (`step:<id>`, shared with `applyServerErrors`), `toInput` drops it, and the author removes it, one at a time or with the bubble's "Remove link".
+
+## Why it is this way
+
+**The row id lives only in the browser.** `newId()` mints it when a recipe loads into the form and it never leaves the page, exactly the window in which the wire's names are what is being edited.
+
+**A stale link is refused rather than sent or dropped.** Re-pointing a link is a decision only the author can make, and both silent answers are worse than being asked.
+
+## Rejected
+
+- **Sending a stale link's names and letting the server decide.** The names can resolve onto another row, which shows a wrong amount at the stove.
+- **Dropping a stale link silently.** The author would lose a link without ever being told.
+
+## Limits
+
+- **Deleting a linked row blocks the save** until the author removes the link.
+- **Emptying all four fields of a linked row is not caught before the save.** `toInput` drops the row and sends `ingredient: ""`, which the API refuses on `minLength`, shown under the same step.

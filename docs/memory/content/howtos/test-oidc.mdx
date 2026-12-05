@@ -3,55 +3,62 @@ title: Test OIDC sign-in
 description: Running the OIDC login feature against Dex, the test identity provider
 ---
 
-[OIDC login](/features/oidc) needs a real identity provider to sign in against - no unit test can stand in for the browser leaving Rezepte, authenticating elsewhere, and coming back. Dex (`ghcr.io/dexidp/dex`) fills that role locally: a self-hosted provider that starts from a static config in seconds and needs no account of its own.
+<Callout type="warn" title="Traps">
+
+- CI's Dex does not read `mise/oidc/dex.yaml.tmpl`; a change to the client or the accounts is made in `check.yml` too ([On CI](#on-ci)).
+- A screenshot that shows the issuer or the redirect URI rewrites both in the DOM ([the stub issuer](#the-stub-issuer)).
+
+</Callout>
+
+[OIDC login](/features/oidc) needs a real identity provider: no unit test stands in for the browser leaving Rezepte and coming back. Dex (`ghcr.io/dexidp/dex`) fills that role locally from a static config.
 
 ## Start it
 
 ```bash
-mise run oidc:up
+mise run oidc:up     # mise run oidc:down stops it
 ```
 
-`mise/tasks/oidc/up.sh` renders `mise/oidc/dex.yaml.tmpl` into `.oidc/dex.yaml` (gitignored, regenerated every run) with this worktree's ports substituted in, then starts `docker-compose.test.yaml`. It prints the configuration Rezepte needs:
+`mise/tasks/oidc/up.sh` renders `mise/oidc/dex.yaml.tmpl` into the gitignored `.oidc/dex.yaml` with this worktree's ports and starts `docker-compose.test.yaml`. It prints the issuer and the `REZEPTE_OIDC_*` line for `mise run dev`. Start `dev` with that line to sign in by hand with the Sign-in card locked to the environment, or save the same values in Settings → Sign-in to keep the card editable. Both tasks touch only Dex, never Mailpit.
 
-```
-oidc:up: issuer http://localhost:$RZP_DEX_PORT/dex - Dex: sign in as demo@, mila@, jonas@ or lotte@example.com, password <name>1234
-  REZEPTE_PUBLIC_URL=http://localhost:$RZP_BACKEND_PORT REZEPTE_OIDC_ISSUER=http://localhost:$RZP_DEX_PORT/dex REZEPTE_OIDC_CLIENT_ID=rezepte REZEPTE_OIDC_CLIENT_SECRET=rezepte-test-secret REZEPTE_OIDC_NAME=Dex
-```
+## The accounts
 
-Start `mise run dev` with that line to sign in against Dex by hand with the Sign-in card locked to the environment, or save the same issuer, client ID and secret in Settings → Sign-in to keep the card editable. `mise run e2e` and `mise run demo` need neither: they clear any exported `REZEPTE_OIDC_*` and save Dex themselves (below). `mise run oidc:down` stops it. Both tasks touch only Dex, never Mailpit ([Email](/features/email)).
+**Five accounts are seeded in `dex.yaml.tmpl`**, each `<name>@example.com` with the password of the [development-credential](/conventions/dev-credentials) rule. Their subjects are fixed (`userID` = the name), so a re-rendered config never changes who they are.
 
-Five accounts are seeded, passwords by the [development-credential](/conventions/dev-credentials) rule:
+| Account | Role in tests |
+| --- | --- |
+| `demo`, `mila`, `jonas` | Match the [demo household](/features/demo-mode#the-demo-household) name for name; demo and mila link by hand from the profile, jonas is pre-linked by the demo seed |
+| `gast` | Has no Rezepte account: the not-connected and setup-link cases |
+| `lotte` | Never seeded or linked: the person a first Dex sign-in creates once the create-accounts switch is on |
 
-- `demo@example.com` / `demo1234`, `mila@example.com` / `mila1234` and `jonas@example.com` / `jonas1234` match, name for name, the accounts [demo mode](/features/demo-mode) seeds, so linking one to the matching demo account is the obvious thing to try by hand.
-- `gast@example.com` / `gast1234` has no demo account behind it, for the not-connected and setup-link cases.
-- `lotte@example.com` / `lotte1234` is never an account in Rezepte: nothing seeds or links her, so she is the person a first Dex sign-in creates once the create-accounts switch is on.
-- Their Dex subjects are fixed (`userID: demo`, `mila`, `jonas`, `gast`, `lotte`), so a re-rendered config never changes who they are.
-- In the demo, demo and mila connect by hand: sign in at Dex from the demo account's profile. jonas is pre-linked by the seed at the issuer `--demo-oidc-issuer` names, so `jonas@example.com` / `jonas1234` signs in right away ([Demo mode](/features/demo-mode) owns how).
-- The e2e suite's Dex file, `frontend/e2e/oidc.test.ts`, runs serially on the desktop project, signs in as mila and gast and lets lotte sign up (deleting her and switching create-accounts off again afterwards); `mail.test.ts` uses demo@. The e2e instance is not a demo, so nothing is pre-linked there.
+**`frontend/e2e/oidc.test.ts` runs serially on the desktop project**, signs in as mila and gast and lets lotte sign up, deleting her and switching create-accounts off afterwards; `mail.test.ts` uses demo. Nothing is pre-linked on the e2e instance.
 
 ## Automatic pickup
 
-`mise run e2e` and `mise run demo` both ask `rzp_dex_up` (`mise/lib/instance.sh`) whether Dex answers its discovery document and, when it does, save Dex as the provider through `PUT /api/v1/settings/sign-in` after `/healthz` (`rzp_oidc_configure`, as the owner: `admin` for e2e, `demo` for the demo) - `Dex` as the provider name. Neither ever sets `REZEPTE_OIDC_*`, which would lock the Sign-in card; both always set `REZEPTE_PUBLIC_URL`. e2e fails when Dex answers but saving it does not; the demo carries on without it. Without Dex running nothing is saved, and `frontend/e2e/oidc.test.ts` skips itself (it asks `GET /api/v1/auth/oidc` in a `beforeEach` and hands `enabled` to `requireService`), except on CI, where a missing Dex fails it. Nothing has to be told which case it is in:
+**`mise run e2e` and `mise run demo` save Dex as the provider by themselves when it answers.** `rzp_dex_up` in `mise/lib/instance.sh` probes discovery; `rzp_oidc_configure` then `PUT`s `/api/v1/settings/sign-in` as the owner, named `Dex`. Neither sets `REZEPTE_OIDC_*`, which would lock the Sign-in card, and both clear an exported one. e2e fails when Dex answers but saving fails; the demo carries on without it.
+
+**Without Dex, `oidc.test.ts` skips itself**, except on CI, where a missing Dex fails it:
 
 ```bash
 mise run oidc:up && mise run e2e     # OIDC specs run
 mise run oidc:down && mise run e2e   # OIDC specs skip, the rest is unaffected
 ```
 
-With Dex up, `mise run demo` prints which Dex user goes with which demo account. `RZP_DEMO_OIDC` picks the demo's provider: `dex` (the default, when Dex answers), `stub` or `off`. The user-docs screenshot tasks set `stub`: `demo.sh` starts `mise/lib/stub-issuer.ts`, a `Bun.serve` on a free port that answers only discovery, passes its origin as `--demo-oidc-issuer` and saves it with an empty name, so every screenshot shows the same neutral "Continue with single sign-on" and jonas's "Signs in with …" line whether or not Dex happens to be running. Nothing behind the stub signs anyone in.
+`RZP_DEMO_OIDC` picks the demo's provider: `dex` (the default, when Dex answers), `stub` or `off`.
 
-The stub's port is random, so the issuer on the Sign-in page would change every run, and the redirect URI there follows the worktree's port offset. The `sign-in-card` screenshot (`docs/user/screenshots/settings.spec.ts`) therefore rewrites both texts to fixed addresses in the DOM before the shot, rather than giving the stub a port from the map: any port tied to the offset would still differ between worktrees and fail `screenshots:check` in one of them. A screenshot that shows the issuer or the redirect URI must do the same.
+## The stub issuer
+
+**The user-docs screenshot tasks set `RZP_DEMO_OIDC=stub`**, so every shot shows the neutral "Continue with single sign-on" and jonas's linked row whether or not Dex runs. `demo.sh` starts `mise/lib/stub-issuer.ts`, which answers only discovery on a free port, passes its origin as `--demo-oidc-issuer` and saves it with no name. Nothing behind it signs anyone in.
+
+**The stub's port is random and the redirect URI follows the port offset**, so the `sign-in-card` shot in `docs/user/screenshots/settings.spec.ts` rewrites both to fixed addresses in the DOM. A port from the map would not help: it differs between worktrees and would fail `screenshots:check` in one of them.
 
 ## On CI
 
-The e2e job in `.github/workflows/check.yml` runs Dex and Mailpit as service containers and sets `RZP_DEX_HOST` and `RZP_MAILPIT_HOST` to their service names; `rzp_dex_issuer` and `rzp_mailpit_up` read them, and every other script keeps `localhost`. A service starts before the checkout, so it cannot mount `dex.yaml.tmpl`: Dex runs on its image's own config template, which writes `DEX_ISSUER` into a top-level line unquoted, and the workflow's `DEX_ISSUER` carries the client and the demo, mila, gast and lotte accounts as lines after the issuer. A change to the client or those accounts in `dex.yaml.tmpl` is made there too. Its redirect URI is the e2e port at offset 0, the only offset CI runs at.
+**The e2e job in `.github/workflows/check.yml` runs Dex and Mailpit as service containers** and sets `RZP_DEX_HOST` and `RZP_MAILPIT_HOST` to their service names; `rzp_dex_issuer` and `rzp_mailpit_up` read them, every other script keeps `localhost`. A service starts before the checkout and cannot mount `dex.yaml.tmpl`. So Dex runs on its image's own template, and the workflow's `DEX_ISSUER` value carries the client and the demo, mila, gast and lotte accounts as YAML after the issuer. Its redirect URI is the e2e port at offset 0, the only offset CI runs.
 
 ## When a release touches sign-in
 
-Dex proves the protocol, not every provider's quirks: an exact redirect URI, a real consent screen, discovery and JWKS at Google's endpoints, and the flow cookie surviving a cross-site redirect back from another domain. Before a release whose commits touch the sign-in path, sign in with a real Google account by hand once - `docs/memory/content/features/oidc.mdx` names the exact routes and cookies the flow uses. The sign-in path is `service/internal/oidc`, the session and cookie code in `service/internal/auth`, a bump of `github.com/coreos/go-oidc/v3` or `golang.org/x/oauth2`, and the SPA's `/login`, `/welcome` and `ProviderButton.svelte`. A release that touches none of it skips the check: what it would prove, the last release already proved, and a change on Google's side does not wait for our releases.
+**A release whose commits touch the sign-in path gets one sign-in by hand with a real Google account.** Dex proves the protocol, not a provider's quirks. Google adds an exact redirect URI, a consent screen, its own discovery and JWKS, and a cross-site redirect the flow cookie must survive. The path is `service/internal/oidc`, the session code in `service/internal/auth`, a bump of `github.com/coreos/go-oidc/v3` or `golang.org/x/oauth2`, and the SPA's `/login`, `/welcome` and `ProviderButton.svelte`. A release touching none of it skips the check.
 
 ## Why it is this way
 
-A container rather than a fake HTTP server in Go: `service/internal/oidc` already depends on `go-oidc` doing real discovery and JWKS verification against whatever issuer is configured (the environment or Settings → Sign-in), and a hand-rolled stand-in would test that package against a shape no real provider has. Dex speaks the protocol for real, for the cost of a container most contributors already have.
-
-Static passwords with fixed subjects, not a database migration or an admin API call: the four accounts exist the moment the container is up, and a subject that never changes means a test asserting on `(iss, sub)` never has to look one up first.
+**A container, not a fake server in Go**: `service/internal/oidc` relies on `go-oidc` doing real discovery and JWKS verification, and a hand-rolled stand-in would test it against a shape no provider has. **Static passwords with fixed subjects**, not an admin API: the accounts exist the moment the container is up, and a test asserting on `(iss, sub)` never looks one up.

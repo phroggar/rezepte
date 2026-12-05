@@ -1,180 +1,134 @@
 ---
 title: HTTP API
-description: Conventions, auth and error format
+description: Conventions, auth and the rules the OpenAPI document does not show
 ---
 
-Base path `/api/v1`. OpenAPI 3.1 at `/api/v1/openapi.json`, interactive docs at `/api/v1/docs`.
+Base path `/api/v1`. OpenAPI 3.1 at `/api/v1/openapi.json`, interactive docs at `/api/v1/docs`. How a refusal is coded and read lives on [API errors](/architecture/api-errors).
+
+<Callout type="warn" title="Traps">
+- A second `GET` under `/recipes/{id}/…` collides with `by-slug` in the mux ([rules](#rules-the-document-does-not-show)).
+- Two packages registering a Go type of the same name panic at startup ([schema names](#schema-names)).
+- An empty list must marshal as `[]`, never `null` ([null arrays](#null-arrays)).
+</Callout>
 
 ## Version
 
-The API has no version of its own. `info.version` in the served document is the build version - the one `-X main.version` stamps into the binary, `rezepte --version` prints and `/healthz` reports (see [Releases](/architecture/releases)): `httpserver.New` sets it from `Options.Version`, and a build without it says `"dev"` in both places. So there is nothing to bump by hand; the release tag is the one place a version is written. `/api/v1` in the path is a different thing, the compatibility line: it changes only if the API ever has to serve two incompatible shapes side by side.
+**The API has no version of its own: `info.version` is the build version.** `httpserver.New` sets it from `Options.Version`, the value `-X main.version` stamps and `/healthz` reports; an unstamped build says `"dev"`. [Releases](/architecture/releases#version-stamp-and-signing) owns the stamp chain. `/api/v1` in the path is the compatibility line, and it changes only if two incompatible shapes must be served side by side.
 
-The committed copy, `docs/user/public/openapi.json`, cannot carry the build version: between releases that is `git describe --tags --always`, which changes with every commit, and CI regenerates the document and runs `git diff --exit-code` (see [Regenerate the API reference](/howtos/regenerate-api-reference)). It carries the version of the release it is published with instead:
-
-- `docs/user/scripts/fetch-openapi.ts` keeps the committed `info.version` when it regenerates (`openapi-version.ts`).
-- `release:start` stamps the release's version into it on the release branch, and `release:finish` refuses a release whose document says anything else (`mise/lib/release/openapi.ts`).
-- The user docs are published from `main`, which only ever holds release commits, so the published reference always names the release it describes.
+**The committed copy, `docs/user/public/openapi.json`, carries the version of the release it ships with.** The build version changes with every commit and CI regenerates the document and diffs it. So `docs/user/scripts/fetch-openapi.ts` keeps the committed `info.version` (`openapi-version.ts`), `release:start` stamps the release's version, and `release:finish` refuses any other (`mise/lib/release/openapi.ts`). The user docs publish from `main`, so the reference names its release ([Regenerate the API reference](/howtos/regenerate-api-reference)).
 
 ## Interactive docs
 
-`/api/v1/docs` is Scalar, rendered by huma from the same OpenAPI document, and it wears the app's colors. Its sidebar names each operation by its route (`operationTitleSource: "path"`) rather than by its summary, which is both what the generated reference in `docs/user/` does and what keeps the entries to one line each.
+**`/api/v1/docs` is Scalar, rendered by huma, wearing only the app's colors.** `service/internal/httpserver/scalar_theme.css` maps the tokens of `frontend/src/app.css` onto `--scalar-*` and is handed in as `customCss`, because huma's CSP allows inline styles only. The values are copied, so `scalar_theme_test.go` fails on a color that is not an `--color-*` token. Typography, layout and the HTTP method colors stay Scalar's; huma's CSP has no `font-src`.
 
-- `service/internal/httpserver/scalar_theme.css` maps the design tokens in `frontend/src/app.css` onto Scalar's `--scalar-*` variables; it is embedded into the binary and handed to Scalar as `customCss`, because huma renders the page itself and its CSP permits inline styles only. The values are copied rather than imported, so `scalar_theme_test.go` reads `app.css` and fails on any color in `scalar_theme.css` that is not one of its `--color-*` tokens.
-- Only the colors are ours. Typography and layout stay Scalar's, and so do the six semantic colors for HTTP methods and status codes - the app's palette is warm and narrow, and would leave GET, POST and DELETE hard to tell apart. Webfonts are out of reach in any case: huma's CSP declares no `font-src`.
-- `DocsRendererConfig` turns off the API client (`hideClientButton`) and the assistant (`agent.disabled`), both of which lead away from the contract and into Scalar's product; `hideModels` drops the schema list. The page keeps its own light/dark choice rather than following the app's, because huma leaves no room for a script that could read it.
+`DocsRendererConfig` in `api.go` names operations by route (`operationTitleSource: "path"`, as the generated reference does), hides the API client, the assistant and the model list, and leaves the light/dark choice to Scalar. Settings → API links to the page ([API tokens](/features/api-tokens)).
 
-The document also declares its tags, in `apiTags` in `service/internal/httpserver/api.go`. An operation's own `Tags` field names a tag but does not declare it, and both consumers need the declaration: the Scalar page titles and describes its sections from it, and the generated reference in `docs/user/` takes each folder's title, description and position from it, falling back to a bare tag name for one it does not find. `TestEveryTagIsDeclared` fails on a tag used without a declaration and on a declaration nothing uses; the order they are declared in is the order both renderings present.
+## Tags
 
-The app points at the Scalar page rather than duplicating it: Settings → API carries a card for every signed-in member ([API tokens](/features/api-tokens)). The version it shows comes from `/healthz`, the same number as `info.version` and the one place an operator can read it without signing in.
+**Every tag an operation uses is declared in `apiTags` in `service/internal/httpserver/api.go`.** An operation's `Tags` field names a tag without declaring it. The Scalar page and the generated reference in `docs/user/` both take a section's title, description and position from the declaration. `TestEveryTagIsDeclared` fails on an undeclared tag and on an unused declaration; the declaration order is the order both show.
 
-## Authentication
-
-Two authenticators, declared as two OpenAPI security schemes (`session`, `token`) via `httpserver.Options.SecuritySchemes`; the Scalar page at `/api/v1/docs` therefore carries an Authorize control for both. See [API tokens](/features/api-tokens) for the token half.
-
-<Tabs items={['Cookie session', 'API token', 'Public']}>
-  <Tab value="Cookie session">
-
-    Operations with `Security: auth.SessionSecurity` require the `rezepte_session` cookie. The middleware resolves it to a `user.User` available via `auth.UserFrom(ctx)`. Missing or expired sessions yield `401`; a session that cannot be checked, such as with the database failing, yields `500`.
-
-  </Tab>
-  <Tab value="API token">
-
-    Operations with `Security: auth.Protected(scopes...)` also accept `Authorization: Bearer <token>` carrying every listed scope, resolved to the same `user.User` via `auth.UserFrom(ctx)`. A missing scheme, an invalid token or a missing scope are covered in [API tokens](/features/api-tokens).
-
-  </Tab>
-  <Tab value="Public">
-
-    Operations without `Security` are public: login, the setup-link, password-reset, email-confirmation and OIDC entry points under `/api/v1/auth`, the device's account switcher (`list-device-accounts`, `switch-account`, `remove-device-account`, whose credential is the signed accounts cookie, see [Who's cooking?](/features/user-switch)), the hidden `upload-image-by-link`, whose signed token is the whole credential ([Images](/features/images)), the three unsubscribe routes under `/api/v1/unsubscribe` (see [Email](/features/email)), `GET /api/v1/public/shares/{token}`, `GET /public-images/…` (a share's photos and its sharer's picture, see [Public shares](/features/public-shares)), `GET /link-preview/…` (see [Link previews](/features/link-previews)) and `GET /marks/…`, a push's face behind a signed address (see [Notifications](/features/notifications)) - the last three outside `/api/v1` and deliberately without authentication, since the stranger, the crawler or the notification system behind them has no session to carry. Living outside `/api/v1` says nothing about security: `GET /images/…` and `GET /avatars/…` declare `auth.Protected` like any other operation, and `/mcp` declares `auth.TokenOnly`, so it never accepts a session cookie - only a bearer token carrying `recipes:read` reaches it at all (see [MCP](/features/mcp)). `GET /healthz` is public too, but it is a plain mux route, not an operation ([Why it is this way](#why-it-is-this-way)).
-
-  </Tab>
-</Tabs>
-
-The contract routes under `/api/v1/` - the Scalar docs page, the OpenAPI document and the schema registry - are not public either: they require a session of any role or a valid API token of any scope, enforced in front of the mux rather than by `auth.Middleware`, which only ever sees huma operations. [Users and auth](/features/users-and-auth) owns that guard, the prefix rule it derives from and the redirect-versus-`401` split it applies to a browser.
-
-The two steps of the OIDC flow answer a browser navigation with a `303`, never JSON, so they are `*huma.StreamResponse` operations whose stream hands the request to `(*oidc.Login).start` and `.callback`, which write the redirect and their cookies themselves. Start is a mutating request under `/api/`, so `checkOrigin` refuses a cross-origin form post exactly as it refuses a cross-origin `fetch`; the callback is a `GET`, which the provider reaches as a top-level navigation. [OIDC](/features/oidc) owns the flow.
-
-## Operations
-
-The served document is the list of operations: every route, its security and scopes, its request and response schemas with their limits, and the status codes it declares. Read the committed copy, `docs/user/public/openapi.json`, or the reference generated from it in `docs/user/content/api/reference/`, one folder per tag. The rules behind each area live on its feature page:
+The served document is the list of operations; read the committed copy or `docs/user/content/api/reference/`, one folder per tag. The rules behind each tag live on its feature pages:
 
 | Tag | Owner |
 |---|---|
-| `auth` | [Users and authentication](/features/users-and-auth), [OIDC](/features/oidc), [Email](/features/email), [Notifications](/features/notifications) for `/auth/me/notifications`, [Languages](/features/languages) for the locale cookie |
-| `recipes`, `tags` | [Recipes and search](/features/recipes), [Editing rights](/features/editing-rights), [Favorites](/features/favorites), [Tasty](/features/tasty), [Recipe import](/features/recipe-import) for drafts, [Scan jobs](/features/scan-jobs#starting-a-job) for `/recipe-drafts/scans`, [Link previews](/features/link-previews) for the share link, [Print and PDF](/features/print-and-pdf#the-pdf-endpoint) for `POST /pdf` |
-| `comments` | [Recipe comments](/features/recipe-comments), [Images](/features/images) for the staging and file routes |
+| `auth` | [Sessions and sign-in](/features/users-and-auth), [OIDC](/features/oidc), [Account links](/features/account-links), [Notifications](/features/notifications), [Languages](/features/languages) |
+| `recipes`, `tags` | [Recipes](/features/recipes), [Recipe search](/features/recipe-search), [Editing rights](/features/editing-rights), [Favorites](/features/favorites), [Tasty](/features/tasty), [Recipe import](/features/recipe-import), [Scan jobs](/features/scan-jobs), [Link previews](/features/link-previews), [Print and PDF](/features/print-and-pdf) |
+| `comments` | [Recipe comments](/features/recipe-comments), [Images](/features/images) |
 | `images` | [Images](/features/images) |
 | `transfer` | [Import and export](/features/import-export) |
-| `push` | [Cook timers](/features/cook-timers) for devices, alarms and the test push, [Notifications](/features/notifications) for what is pushed |
+| `push` | [Push](/features/push), [Cook timers](/features/cook-timers) |
 | `shopping-lists` | [Shopping lists](/features/shopping-lists) |
-| `meal-plans` | [Meal plan](/features/meal-plan), [Shopping lists](/features/shopping-lists#planned-entries) for the list link |
-| `shares`, `public` | [Public shares](/features/public-shares), [Link previews](/features/link-previews), [Notifications](/features/notifications) for unsubscribing, [Meal plan](/features/meal-plan#calendar-feed) for the calendar feed |
-| `settings` | [Editing rights](/features/editing-rights), [Public shares](/features/public-shares), [Link previews](/features/link-previews), [Email](/features/email) for the mail settings, [OIDC](/features/oidc) for the sign-in settings, [AI models](/features/ai-models#settings--ai) for `/settings/ai` and `ai` in `get-settings`, [Update check](/features/update-check) for `GET /settings/update`, [Print and PDF](/features/print-and-pdf#the-pdf-endpoint) for `pdf` |
-| `users` | [Users and authentication](/features/users-and-auth) - the rank matrix, `/people`, profile pictures |
+| `meal-plans` | [Meal plan](/features/meal-plan), [Plan to shopping list](/features/meal-plan-shopping) |
+| `shares`, `public` | [Public shares](/features/public-shares), [Link previews](/features/link-previews), [Notifications](/features/notifications), [Calendar feed](/features/calendar-feed) |
+| `settings` | [Editing rights](/features/editing-rights), [Public shares](/features/public-shares), [Email](/features/email), [OIDC](/features/oidc), [AI models](/features/ai-models), [Update check](/features/update-check), [Print and PDF](/features/print-and-pdf) |
+| `users` | [Roles and rank](/features/roles), [Profiles and people](/features/people) |
 | `tokens` | [API tokens](/features/api-tokens) |
 | `mcp` | [MCP](/features/mcp) |
 
-### Rules the document does not show
+## Authentication
 
-- **A `GET` cannot live under `/recipes/{id}/…`.** `GET /recipes/by-slug/{slug}` claims that prefix in `net/http.ServeMux`, and a second three-segment `GET` there is equally specific, which the mux has no tiebreaker for ([Public shares](/features/public-shares)). `POST` and `PUT` there do not collide. Hence `POST /recipes/{id}/share-link` (also because each call signs a new token), `GET /comments?recipeId=` and `GET /shares/by-recipe/{recipeId}`.
-- **A bearer header on a session-only operation is `403`, not `401`.** `auth.Middleware`'s bearer branch answers `403` `API tokens cannot use this operation` before it checks the token's validity at all, while the same route answers `401` to a request with no credential ([API tokens](/features/api-tokens)).
-- **An admin-only operation tells a member's token from a member's session.** A non-admin session gets `403` `admin role required` from `auth.RequireRole`; a token whose owner is not an admin never reaches it, because the bearer branch treats a demoted owner as an invalid credential and answers `401` `api token invalid or expired`. Rank then binds a token exactly as it binds a session; [Users and authentication](/features/users-and-auth) owns the matrix.
-- **`PATCH /users/{id}` takes several fields in one body.** Every field is optional and at least one is required (`422` `nothing to change`, as on `PATCH /auth/me/profile`). Every value is validated, and the owner-only profile check runs, before the first write, so a refusal writes nothing; they are then applied in the order role, `canSharePublicly`, `email`, profile, password.
-- **A username is trimmed** on create, so a whitespace-only one is a `422` at `body.username`; login trims it too, but answers `401` for any name that does not match. A name already taken is a `409` whose `errors` hold `body.username` with the code `taken`.
-- **The token list is instance-wide.** `GET /tokens` returns every token in the table to every admin, including one whose issuer has since been demoted and which therefore no longer authenticates.
-- **`GET /recipes`'s `sort` is an `enum`.** Any other value is a `422` on `query.sort`; absent or empty (`?sort=`) takes the `updated` default before validation runs. `page` and `limit` outside their bounds are `422`s from huma too: the clamping in `List` ([Recipes and search](/features/recipes)) only serves in-process callers, which an HTTP request never reaches with such a value.
-- **Recipe input arrays are never `null`.** huma makes every Go slice nullable unless the field says `nullable:"false"`, and a `null` would pass `minItems` and replace what is stored with nothing. So `tags`, `ingredientGroups`, `steps` and each group's `ingredients` carry `nullable:"false"` on `recipe.Input` (`internal/recipe/recipe.go`): `null` is a `422` and "none" is `[]`. `references`, `times` and `photos` stay nullable, since REST keeps them optional; a `PUT` that leaves one out or sends `null` removes that step's references, times or photo links, which their `doc` says, so a GET-then-PUT client that does not know a field drops it.
-- **Response arrays are never `null` either.** A service builds `[]T{}` (or `make`) for an empty answer, never a bare `var out []T`, and the response field carries `nullable:"false"`, since huma documents every slice as `["array","null"]` otherwise. A slice in a type a request shares (a step's `references`, `times`, `photos`) stays nullable, and an `omitempty` slice is absent rather than `null`. A body that is itself an array (`Body []T`) carries the tag on the `Body` field. `TestResponseNullsAreDocumented` fails on an untagged response slice; `TestEmptyListsAreNotNull` calls every list operation on an empty instance and fails on a `null` array; `TestTopLevelArraysAreNotNull` fails on a nullable array body (all in `internal/httpserver/contract_test.go`; the first two build the document from `newFullApp`, which leaves several packages out, the last reads the committed `openapi.json`, which holds them all).
-- **Every `color` carries the palette as its `enum`, in a response too.** The SPA types a person's color as `UserColor`, and a response schema without the enum reads as a plain string to the type gate and to any generated client. `TestColorsAreThePalette` holds every `color` in the committed document to `user.Colors`; token `scopes` in a response carry their enum the same way.
-- **`recipe.Input` requires every field but `sourceName` and `editPolicy`.** A script on an API token or an MCP client that does not know `sourceName` must keep working, so it is optional and absent is the same as `null`. An absent `editPolicy` keeps the stored one ([Editing rights](/features/editing-rights)).
-- **Recipe validation beyond the schema is located exactly.** A reference that cannot be resolved is a `422` at `body.steps[i].references[j].<field>` ([Ingredient references](/features/ingredient-references)), a step time at `body.steps[i].times[j].<field>` ([Step times](/features/step-times)), a photo link at `body.steps[i].photos[j].<field>` ([Step photos](/features/step-photos)), an import error at its path inside the zip ([Import and export](/features/import-export)).
-- **Schema names are global across packages.** huma names a body's schema after its Go type alone, so a second package registering a type of the same name (`Summary`, `Entry`, even an unexported `nameBody`) panics at startup with `duplicate name`; `mealplan`'s types carry a `Plan` prefix for that reason, and `pdf`'s `PDFIngredient` and `PDFStep` a `PDF` one (renaming a `data.json` type renames its `$defs` entry in `schema/data.v1.schema.json`, not a JSON key), and a handler test that registers the colliding package beside its own catches it.
-- **A body field that tells absent from `null` is a type of its own.** `PATCH /meal-plans/{id}/entries/{entryId}` reads `"day": null` as the tray and a missing `day` as "keep the day"; `mealplan.OptionalDay` records in `UnmarshalJSON` that the key came and declares its schema as a nullable date through `Schema`, since a `*string` cannot tell the two apart.
-- **A nullable enum lists `null` among its values.** huma marks the field nullable but leaves `null` out of `enum`, so a strict JSON Schema client refuses a real `null`; an `OnAddOperation` hook in `internal/httpserver/api.go` appends it to every nullable enum, and `TestNullableEnumsListNull` reads the committed `openapi.json` and fails on one without it.
-- **huma cannot mark a `$ref` nullable.** `nullable:"true"` on a struct pointer panics at registration. An optional object field is absent rather than `null` - `Comment.author` for a former member, `Share.createdBy` outside an admin's list - unless the client needs `null`; then the field is `recipe.OrNull[T]`, whose `Schema` spells out a `oneOf` with `null` (`coverFocus`, `photoFocus`, a recipe draft's `photo` and `duplicate`, the people on shopping lists and plan entries such as `checkedBy` and `createdBy`). A bare `*T` without `omitempty` marshals `null` while the document calls it never null; `TestResponseNullsAreDocumented` (`internal/httpserver/contract_test.go`) fails on one.
-- **Upload size is enforced before huma parses.** `LimitUpload` answers `413` on a declared `Content-Length` above the upload limit before the body is read; a chunked or lying client is cut off mid-parse by `http.MaxBytesReader` (huma's own, from `Operation.MaxBodyBytes`, and the middleware's) and also gets `413` ([Images](/features/images)). The zip import avoids multipart and streams to a temp file under its own cap.
-- **File routes check ids before building a path.** `/images/…` and `/avatars/…` run every id through `image.IsID`, the UUID alphabet, so no component escapes its directory, and anything that is not an existing file is `404` ([Images](/features/images)).
-- **A person on the wire is joined, not copied.** `createdBy`, `updatedBy` and `tastyBy` on a recipe are people (`{id, username, displayName, color, avatarId}`) joined from `users` on every read, so a rename reaches every card at once ([Recipes and search](/features/recipes)). Everywhere the API means a login name the key says `username`; `displayName` is only ever the name shown. `avatarId` rides on every person-shaped body a 20 px circle or larger draws from; `/authors` carries it too, since the author filter's chips draw the same 20 px circle as a card; a share's creator feeds a 12 px color dot and carries none. The client builds the file URL from `id` and `avatarId`; the API carries no paths.
+**Two authenticators, declared as the security schemes `session` and `token` through `httpserver.Options.SecuritySchemes`.** Both resolve to a `user.User` read with `auth.UserFrom(ctx)`.
+
+- **`Security: auth.SessionSecurity`** requires the `rezepte_session` cookie. A missing or expired session is `401`; a session that cannot be checked (the database failing) is `500`.
+- **`Security: auth.Protected(scopes...)`** also takes `Authorization: Bearer <token>` carrying every listed scope ([API tokens](/features/api-tokens)). `/images/…` and `/avatars/…` declare it although they live outside `/api/v1`.
+- **`auth.TokenOnly`** guards `/mcp`: a bearer token with `recipes:read`, never a cookie ([MCP](/features/mcp)).
+- **An operation without `Security` is public.** These are the auth entry points under `/api/v1/auth`, the device's account switcher ([Who's cooking?](/features/user-switch)), `upload-image-by-link`, the unsubscribe routes, the public share and its images, `/link-preview/…` and `/marks/…`. Each carries its own credential, a signed token or cookie, or none at all.
+
+**A public operation a stranger reaches answers with `httpserver.PublicNotFound` and `httpserver.PublicError`**, huma's problem body without the `$schema` link a stranger cannot follow. Grep for them to see who does; the public operations the app itself calls answer huma's errors.
+
+**A `Server` built with zero `Options` authenticates nothing.** `httpserver.New` installs `Options.APIMiddleware` before any operation can register, and without `Options.SpecGuard` the contract routes are open. A handler test therefore passes `auth.Middleware` itself, or its refusals are never exercised.
+
+**The contract routes need a session or a token too**, guarded in front of the mux ([Sessions and sign-in](/features/users-and-auth#contract-routes)). Signed-out handling and the `401` redirect belong to the same page ([signed-out requests](/features/users-and-auth#signed-out-requests)); the `429` and `503` with `Retry-After` are the [login throttle](/features/login-throttle)'s.
+
+**The OIDC steps are `*huma.StreamResponse` operations that answer a `303`**, written by `(*oidc.Login).start` and `.callback` ([OIDC](/features/oidc)). Start is a mutating request, so `checkOrigin` refuses it cross-origin like any write.
+
+**CSRF:** cookies are `SameSite=Lax`, and `checkOrigin` refuses a cross-origin write under `/api/` and any cross-origin request to `/mcp` with `403` `origin_not_allowed` ([Sessions and sign-in](/features/users-and-auth)).
+
+## Rules the document does not show
+
+### Routing
+
+- **A `GET` cannot live under `/recipes/{id}/…`.** `GET /recipes/by-slug/{slug}` claims that prefix in `net/http.ServeMux`, and an equally specific second `GET` has no tiebreaker. `POST` and `PUT` do not collide. Hence `POST /recipes/{id}/share-link`, `GET /comments?recipeId=` and `GET /shares/by-recipe/{recipeId}`.
+- **A bearer header on a session-only operation is `403`, a bare request `401`.** The bearer branch of `auth.Middleware` refuses before it checks the token.
+- **An admin-only operation refuses a member's session with `403` from `auth.RequireRole`.** A token whose owner is no longer an admin is an invalid credential, `401` ([Roles and rank](/features/roles#rank)).
 - **No parameter names whose mark it is.** Favorites, tasty marks, comment watermarks and `Card.favorite` come from the session alone ([Favorites](/features/favorites)).
+- **`GET /tokens` is instance-wide:** every admin sees every token, a demoted issuer's included.
 
-### The SPA's types
+### Bodies
 
-**The request and response types in `frontend/src/lib/api/` are written by hand, and `//frontend:api:contract` holds them to the committed document.** `frontend/scripts/api-contract.ts` resolves every call there through `api`, `send`, `postForFile` and `uploadWithProgress` with the TypeScript checker, finds the operation by path and method, and compares the call's answer type and its JSON body field by field with the operation's schemas: a field only one side has, optional against required, nullable against non-null, type, and enum (string and number literal unions; a `null` the document lists among a nullable enum's values is nullability, not a value). It also holds parameters and form fields by name, and by value where the document lists the values: every query name the call builds (a `?name=` in the path text, the keys of a `URLSearchParams`, its `.set`/`.append` names, followed through variables and the app's own helpers such as `buildListQuery` and `cropQuery`) must be a query parameter of the operation, and every `FormData` field it sends a property of the multipart body. Where a path parameter, query parameter or form field has an `enum`, the type of the value sent (an interpolated path segment, a `.set`/`.append` value, a `URLSearchParams` key's type) must be literals among its values; a plain `string` passes, since a value on the wire is a string. A request may leave out an optional field, a parameter or a form field and send fewer enum values than the server takes; an answer may not. `//frontend:check` runs it, so a changed Go type fails the commit until the TypeScript follows, once `openapi.json` is regenerated.
+- **`PATCH /users/{id}` validates every field before the first write**, so a refusal writes nothing. Every field is optional, at least one is required (`422` `nothing to change`). They apply in the order role, `canSharePublicly`, `email`, profile, password.
+- **A username is trimmed** on create, so a blank one is `422` at `body.username`; a taken one is `409` with the code `taken`.
+- **`GET /recipes`'s `sort` is an `enum`**, and `page` and `limit` out of bounds are huma's `422`s. The clamping in `List` serves in-process callers only ([Recipe search](/features/recipe-search)).
+- **`recipe.Input` requires every field but `sourceName` and `editPolicy`.** An older script must keep working; an absent `editPolicy` keeps the stored one ([Editing rights](/features/editing-rights)).
+- **Recipe validation beyond the schema is located exactly**, at `body.steps[i].references[j].<field>`, `…times[j]…`, `…photos[j]…`, or the path inside an import's zip.
+- **A body field that tells absent from `null` is a type of its own.** `mealplan.OptionalDay` records in `UnmarshalJSON` that the key came, so `"day": null` is the tray and no `day` keeps it; a `*string` cannot tell them apart.
+- **A person on the wire is joined from `users` on every read** (`{id, username, displayName, color, avatarId}`), so a rename reaches every card. `username` is the login name, `displayName` only the shown one. The client builds file URLs from ids; the API carries no paths.
 
-**A deliberate difference goes into `ALLOWED` at the top of the script with its reason.** Today: the client-only `lingering` on a shopping item, a scan job's reasons the client adds itself, the step arrays and `sourceName` that one schema serves to a save (optional) and an answer (always sent), the counts `PersonEntry` leaves optional because it also stands for an admin's `UserAccount` row, `/openapi.json`, which is no operation, the list query `listTags` shares with the overview but never fills past its tag filters, and the parts of `ErrorDetail` the app leaves out on purpose (`message`, `value`, the open `code` a newer server may extend, `location` read as `''` when absent). An entry that matches nothing fails the gate too, so the list shrinks when its reason goes.
+### Null arrays
 
-**A type read without those helpers is pinned to its schema in `PINNED`.** `PublicRecipe`, which `getPublicRecipe` fetches raw so that a stranger is never sent to the login page, is compared with the answer of `get-public-recipe`, and `ErrorDetail`, which every refusal is read through, with `components.schemas.ErrorDetail`. A pin whose type or schema is gone fails like a stale `ALLOWED` entry.
+- **Recipe input arrays are never `null`.** huma makes a Go slice nullable unless the field says `nullable:"false"`, and a `null` passes `minItems` and wipes what is stored. `tags`, `ingredientGroups`, `steps` and `ingredients` carry the tag on `recipe.Input`. `references`, `times` and `photos` stay nullable, and leaving one out removes it.
+- **Response arrays are never `null`.** A service returns `[]T{}`, and the field carries `nullable:"false"`, on the `Body` field for an array body. `TestResponseNullsAreDocumented`, `TestEmptyListsAreNotNull` and `TestTopLevelArraysAreNotNull` in `internal/httpserver/contract_test.go` hold it. The first two see only the packages `newFullApp` (`wiring_test.go`) registers, and it leaves several out, so a slice in a package missing there goes unchecked; the third reads the committed `openapi.json`, which holds them all.
+- **huma cannot mark a `$ref` nullable** (`nullable:"true"` on a struct pointer panics). An optional object is absent (`omitempty`) rather than `null`, since a bare `*T` marshals a `null` the document calls impossible, unless the client needs `null`; then it is `recipe.OrNull[T]`, which declares a `oneOf` with `null`.
+- **A nullable enum lists `null` among its values**, appended by an `OnAddOperation` hook in `api.go`; `TestNullableEnumsListNull` holds it.
+- **Every `color` carries the palette as its `enum`**, in a response too, so the SPA's `UserColor` matches; `TestColorsAreThePalette` checks against `user.Colors`.
 
-- **Only calls the scan can read are compared.** A path built from something other than literals, template strings, `+`, a conditional or a one-line arrow helper (`base(id)`) is reported as unresolved. A raw `fetch` that is not pinned (the scan's event stream and photos, the PDF and export downloads inside `postForFile`, which are files) is not compared, a query or form name set from a variable rather than a literal cannot be read, and the value of a `?name=` in the path text is not compared.
-- **Generating the types was refused.** Generated schema types still bind a type to a path by hand (`api<Recipe>('/recipes/…')`); only a typed client that checks call sites would replace the gate, which means rewriting every call, and the hand-written types carry narrowed unions and client-only fields the document cannot express.
-- **The gate depends on `//frontend:test`.** `Locale` comes from the Paraglide output that vitest generates; without it the types read as `any` and the gate stops with a message rather than passing.
+### Schema names
 
-## CSRF
+**huma names a body's schema after its Go type alone**, so two packages registering `Summary` or `Entry` panic at startup with `duplicate name`. An unexported body type such as `nameBody` collides too. `mealplan`'s types carry a `Plan` prefix and `pdf`'s a `PDF` one for that reason. A handler test that registers the colliding package beside its own catches it.
 
-Cookies are `SameSite=Lax`, and a cross-origin write under `/api/` - or any cross-origin request to `/mcp` - is refused on top of that - [Users and auth](/features/users-and-auth) owns the rule and what passes it. The refusal is a `403` `application/problem+json` body whose one entry carries the code `origin_not_allowed`.
+### Files and uploads
 
-## Errors
+- **Upload size is enforced before huma parses.** `LimitUpload` answers `413` on a declared `Content-Length` over the limit, and `http.MaxBytesReader` (from `Operation.MaxBodyBytes`) cuts off a chunked or lying client ([Images](/features/images)). Every new multipart endpoint needs both; `TestUploadRejections` sends a declared and a chunked body.
+- **File routes run every id through `image.IsID`** before building a path, and anything else is `404`.
+- **An operation that writes bytes returns a `*huma.StreamResponse`** reaching the writer through `humago.Unwrap`, and declares its `200` by hand (`image.JPEGResponses`), since a stream has no schema.
 
-RFC 9457 `application/problem+json`:
-```json
-{ "title": "Unprocessable Entity", "status": 422, "detail": "validation failed",
-  "errors": [{ "code": "too_long", "limit": 200, "location": "body.title", "message": "expected length <= 200" }] }
-```
-**The server names every refusal with a code; a client picks its words by the code and never reads server prose.** `errors[].code` is one of `problem.Codes` (`service/internal/problem`), an enum in the document, with `limit` for a bound, `line` for a line of pasted text and `pageText` for the visible text of a page that has no recipe (`no_recipe`). `detail` and `errors[].message` are English for whoever reads a log, may be reworded at any time, and the SPA's `ErrorDetail` type does not even carry `message`. The server texts a person reads are a mail server's own reply to a test mail (`502`) and a model's or the connection's own words in the AI connection test (`message`), because that is what there is to fix ([Email](/features/email), [AI models](/features/ai-models)). A code is never renamed or reused.
+## The SPA's types
 
-**Every 4xx carries at least one code, and a refusal of a value names its field in `errors[].location`**, so the SPA can point at it; a missing property is named itself (`body.title`), not the object it is missing from. An entry without a location is about the request as a whole.
+**The types in `frontend/src/lib/api/` are hand-written, and `//frontend:api:contract` holds them to the committed document.** The script `frontend/scripts/api-contract.ts` resolves every call through `api`, `send`, `postForFile` and `uploadWithProgress` with the TypeScript checker. It compares body and answer field by field: presence, optionality, nullability, type and enum. Query names, form fields and enum values sent are checked too. A request may send less than the server takes; an answer may not. `//frontend:check` runs it.
 
-**Distinct refusals have distinct codes, whatever status they share.** A wrong password at sign-in is `bad_credentials`, a missing session `unauthenticated`; deleting oneself is `cannot_delete_self`, touching the owner `owner_protected`, both `409`. Such a refusal is `problem.Coded(status, code, message)`, or `problem.Refuse(code, message)` for a `422` no field is to blame for. Only an error that has nothing more to say than its status is left to `problem.Model`, which gives a detail-less 4xx the code of its status (`unauthenticated`, `forbidden`, `not_found`, `conflict`, `gone`, `request_too_large`, `unsupported_type`, `rate_limited`): a missing session, a thing that is not there. A new refusal that shares a status with another gets a code of its own, never the status's.
+**A deliberate difference goes into `ALLOWED` with its reason; a type read without the helpers is pinned in `PINNED`.** `PublicRecipe` and `ErrorDetail` are pinned. An entry that matches nothing fails the gate, so the lists shrink when a reason goes.
 
-### Where a code comes from
-
-- **A handler's own refusal sets its code directly**: `problem.At(location, code, message)` or `problem.Limited(...)`, handed to `huma.Error422UnprocessableEntity`. A service error that names a field carries the code with it (`shopping.FieldError`, `mail.ConfigError`). Use the code the schema would use where one fits (`blank`, `too_long`, `required`), a code of its own where a form says something particular (`unreachable`, `no_recipe`), and never `invalid`, which is left to what has no better name anywhere: a malformed body, a query value of the wrong type. A refused upload answers through `image.UploadRefusal`, for recipe photos and avatars alike: `image_too_small` and `image_too_large` with the side's bound, `file_too_large`, `unsupported_type` (`415`), `unreadable_file`.
-- **huma's schema refusals are translated in one place**, `FromHuma` in `service/internal/problem/problem.go`. huma exposes no failed keyword, only a message, so each row of `rules` matches a message against the exported variable huma built it from (`validation.MsgExpectedMaxLength`), never against a copy of its text, and reads the limit out of it. `patterns` names what each `pattern` in a struct tag refuses (`\S` is `blank`). A caller that runs `huma.Validate` itself (the import of a file, `transfer`) calls `FromHuma` too, so its refusal keeps the code.
-- **Importing `problem` installs it**: its `init` sets `huma.NewError`, so every `huma.Error…` and huma's own validation answer with `problem.ErrorModel`, in tests that build a bare huma API too. An error body with fields of its own embeds `problem.ErrorModel` (`share.RefusedError`); embedding huma's would register a second `ErrorDetail` schema.
-
-### What keeps it from drifting
-
-- `TestHumaValidationIsCoded` (`problem`) runs huma's real validation once per row of `rules` and fails on a row no request reaches, so a huma upgrade that rewords, rebuilds or stops sending a message fails there, not in a form.
-- A `422` without a coded detail panics in `problem.Model` under `go test` (`testing.Testing()`), so every handler test that reaches one fails; in production it reads `invalid`. `TestEvery4xxIsCoded` holds the codes by status.
-- `TestEveryRefusalHasACode` (`httpserver/wiring_test.go`) walks every request schema of the document and fails on a keyword, format, type or pattern `problem` has no row for. A new struct tag keyword therefore needs a row and a case before it lands.
-- A code is declared once: each `var X = code("x")` in `problem.go` adds itself to `Codes`, which the enum is built from, so no second list can miss one; a name declared twice panics at start.
-- In the SPA, `readings` in `frontend/src/lib/validation/server-errors.ts` is a `Record<ErrorCode, …>` over the generated `errorCodes` (`limits.gen.ts`), so a new code fails `svelte-check` until it is given a reading. The general "This does not fit here" is one shared constant, `generic`, written beside a code together with the reason it never reaches a field; `server-errors.test.ts` fails on a row that reads so without being that constant. `hasCode` and `refusedWith` take an `ErrorCode` (they live in `#lib/api/client.ts`, free of the message catalog, so an API module such as `scan.ts` uses them too; `server-errors.ts` re-exports them), and the refusals an e2e spec fakes are typed `Refusal` (`e2e/helpers.ts`), so a misspelt or invented code does not compile.
-- `limits.test.ts` fails on a `minItems` other than 1, which is what lets `too_few` read as missing.
-
-A new code: declare it in `problem.go`, then [Regenerate the API reference](/howtos/regenerate-api-reference) (which also regenerates `errorCodes`), then give it its reading in `readings`: a shared problem kind, a why and a how of its own, or one sentence (`says`) for a refusal no field shows, each in both catalogs. `generic` is for a code that never reaches a field - one no control of the app can produce, or a refusal of the whole request that its page words itself - with the reason beside it.
-
-### The SPA
-
-**`serverProblems` reads a `422` back onto its fields by code.** It maps each `code` through `readings` to its words - a problem kind whose catalog copy says why and how, or the code's own why and how - and each `location`, with `body.` dropped and indices kept, to the form's field. A code this build does not know (a newer server) still lands on its field: the field's own rule is checked against the value, and failing that it reads as the general "This does not fit here". A form with better words for its own field asks `hasCode(problem, 'unreachable')`, never the kind and never the location alone - the location says which field, only the code says what is wrong with it - and a form whose local check has words of its own gives a server refusal the same ones (`titleProblem` and `sourceUrlProblem` in `#lib/recipe/form.ts`). Where no field stands (an upload's toast, the line under the mail test) `refusalSentence` makes one sentence of the two. What no field takes falls back to the operation's generic catalog error (the recipe editor's mapping: [Recipes](/features/recipes#adding-a-field-to-a-recipe-or-a-step)). The limits themselves reach the SPA from this document, never typed twice: `mise run //frontend:limits` generates `frontend/src/lib/api/limits.gen.ts` from the committed copy ([Add a validated field](/howtos/add-a-validated-field)).
-
-**A refusal that names no field is told apart by `refusedWith(error, '<code>')`, never by its status.** A page that says something particular (the owner cannot be changed, set a password first, the link no longer works) asks for the code and says it in its own words; such a code has no words in `readings`, where it reads `generic` with that reason, because no field ever shows it. `refusalSentence` gives a code's own words where no field stands but the code has some: an upload's toast, the photo order, the line under the mail test. What still reads `error.status` picks no words for a refusal that has a code: the `422` gate in front of `serverProblems`, the `401` redirect, a loader's `404` page, a `502` (a mail server's failure, not a refusal), a `504` without a code, which is a proxy giving up on a slow model (`ListImportDialog`), status `0` (no answer), a `413` with no body at all, which is a reverse proxy's and not the API's (photos, avatars, the import), any `413` on a scan's start, the API's `file_too_large` included, because sending the same pages again cannot help (`startScan`), and the forgot-password page, which on purpose answers any `422` like an unknown name, so that it tells nobody which names exist.
-
-The frontend maps this to `ApiError` in `src/lib/api/client.ts`. A `401` from any call - except the login call itself, except `GET /auth/me`, and except while already on `/login` - clears the SPA's session state and redirects to `/login?next=<original path>` so the user lands back where they were after signing in again. `GET /auth/me` is excluded (mutating calls such as `PATCH /auth/me` still redirect) because its only caller is the root `+layout.ts` guard, which already redirects via SvelteKit's `redirect()` on a `401`; calling `goto()` from the client as well would race that in-flight navigation.
-
-The login operation also answers `429` with a `Retry-After` header when the username is locked after too many attempts, and every operation that hashes or checks a password answers `503` with `Retry-After: 1` when too many password checks are already running or waiting; [Users and auth](/features/users-and-auth) owns both rules.
+- **Only calls the scan can read are compared.** A path built from anything but literals, templates, `+`, a conditional or a one-line arrow helper is reported unresolved; an unpinned raw `fetch` is not compared. A query or form name set from a variable is not read, and the value of a `?name=` written in the path text is never compared.
+- **The gate needs `//frontend:test` first**: `Locale` comes from the Paraglide output vitest generates, and without it the gate stops with a message.
+- **Generated types were refused**: they still bind a type to a path by hand, and the hand-written ones carry client-only fields and narrowed unions.
 
 ## Why it is this way
 
-Routing is `net/http.ServeMux` with method patterns (`GET /api/v1/recipes/{id}`). The standard library matches on method and path parameters, which is all the routing this API does, so there is no third-party router to learn or to keep current.
+**Routing is `net/http.ServeMux` with method patterns**, which is all the routing this API needs.
 
-huma sits on top of that mux through the `humago` adapter, configured once in `service/internal/httpserver/api.go`, and it is there because it replaces work rather than wrapping it: handlers are typed `func(ctx, *Input) (*Output, error)`, the input validation comes from struct tags, the OpenAPI 3.1 document and the Scalar page are generated from the registered operations, and errors are rendered as RFC 9457 problem documents. The [token-authenticated REST API](/features/api-tokens) and the [MCP server](/features/mcp) both start from that document, so every operation is described the moment it exists instead of being documented afterwards. Adding a dependency at all follows [Go conventions](/conventions/go).
+**huma sits on the mux through `humago`, configured in `service/internal/httpserver/api.go`, because it replaces work.** Typed handlers, validation from struct tags, the OpenAPI document, the Scalar page and RFC 9457 errors all come from the registered operations. The [token API](/features/api-tokens) and the [MCP server](/features/mcp) start from that document. Input and output structs are the contract, so they live in the feature package beside their service.
 
-The typed shape is also a layering rule. The input and output structs *are* the contract, so they live in the feature package beside the service that fills them (`service/internal/recipe/handler.go`) rather than in a shared transport package.
-
-**Every route a client, a crawler or an agent calls is a huma operation**, so the document lists all of them and cannot drift from the mux.
-
-- That includes the ones that write bytes: an operation answering a file returns a `*huma.StreamResponse` whose body reaches the `http.ResponseWriter` through `humago.Unwrap` - `image.JPEG` (`service/internal/image/file.go`) for the four JPEG routes, the export's zip, `/mcp` handing the request to the SDK's handler - and declares its `200` by hand in `Responses`, since a stream has no schema to infer (`image.JPEGResponses`).
-- What stays on the mux (`httpserver.New`): the SPA shell and its assets, which are not API; the contract routes huma hangs there itself; the problem+json `404` catch-alls for `/api/` and `/.well-known/`; and two plain routes that are not API either, `GET /healthz` (status and build version for an operator or a probe) and `GET /manifest.webmanifest` ([Installable app](/features/installable-app)), so neither is in the document.
-- **An operation a stranger reaches answers its errors with `httpserver.PublicNotFound` and `httpserver.PublicError`**: huma's problem body without the `$schema` link a stranger could not follow. Those are the public share (`service/internal/share/public.go`), the link preview's cover (`service/internal/preview/handler.go`), the push marks and the unsubscribe routes (`service/internal/notify/handler.go`). The other operations without `Security` - the auth entry points, the device's accounts, `upload-image-by-link` - are called by the app itself and answer huma's errors.
+**Every route a client, a crawler or an agent calls is a huma operation**, so the document cannot drift from the mux. Only these stay plain mux routes (`httpserver.New`): the SPA shell, huma's own contract routes, the problem+json `404` catch-alls for `/api/` and `/.well-known/`, `GET /healthz` and `GET /manifest.webmanifest`.
 
 ## Rejected
 
-- **An API version bumped separately from the application.** A second number nobody keeps in step: it would have to be raised by hand on every API change, and a breaking change is already marked by the commit convention and announced by the release that ships it ([Commits and branches](/conventions/commits)).
-- **Writing the build version into the committed document.** Every commit would change it and fail CI's regenerate-and-diff check. Stripping `info.version` instead is not open either: OpenAPI requires it.
-- **Plain stdlib without huma.** Nothing to learn beyond `net/http`, but the validation and the OpenAPI document would have to be hand-written, and both are load-bearing for the roadmap rather than decoration.
-- **chi, echo or gin.** A router in place of the one already in the standard library; method patterns cover what this API asks of routing.
-- **Spec-first generation (oapi-codegen, ogen).** Handlers generated from a hand-written specification. Code-first keeps the contract in the same file as the code that serves it, which is fewer places to keep honest.
-- **Route tables on this page.** A copy of every route, field and status code that nothing checks against the generated document drifts from it; the document is the list, and the feature pages hold the reasons.
+- **An API version bumped apart from the application.** A number raised by hand on every change; a breaking change is marked by the [commit convention](/conventions/commits) and its release.
+- **The build version in the committed document.** Every commit would fail CI's regenerate-and-diff; OpenAPI requires `info.version`, so it cannot be stripped.
+- **Plain stdlib without huma.** Validation and the document would be hand-written, and both are load-bearing.
+- **chi, echo or gin.** Method patterns already cover the routing.
+- **Spec-first generation (oapi-codegen, ogen).** Code-first keeps the contract beside the code that serves it.
+- **Route tables on this page.** An unchecked copy drifts; the document is the list.
 
 ## Limits
 
-- The Scalar page at `/api/v1/docs` fetches its JavaScript bundle from `unpkg.com` at runtime - huma's `DocsRendererScalar` pins the version and an SRI hash, and the CSP allows that one origin - so the page needs outbound internet access to render. The OpenAPI document itself is served from the binary and works offline.
+- The Scalar page loads its bundle from `unpkg.com` (pinned with an SRI hash by `DocsRendererScalar`), so it needs internet access; the document itself works offline.

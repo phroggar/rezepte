@@ -1,0 +1,15 @@
+---
+title: Typst inside the binary
+description: How the Typst CLI that renders PDFs is fetched, pinned and embedded into the Go binary
+---
+
+**The binary carries the Typst CLI that renders PDFs**, so a release archive stays one file with nothing to install. `//service:build:only` runs `service/internal/pdf/typstbin/fetch.sh <goos> <goarch>` and then `go build -tags typst`; the Dockerfile's Go stage runs the same script for its target. `embed_<goos>_<goarch>.go` embeds the fetched `typst_<goos>_<goarch>`; a build without the tag, or for a platform Typst publishes nothing for, gets `embed_none.go` and no binary.
+
+[Print and PDF](/features/print-and-pdf) owns how the binary is unpacked and run at render time; [Dependency updates](/architecture/dependency-updates) owns how the version moves.
+
+## Fetching and pinning
+
+- **`fetch.sh` copies the mise-installed `typst` for a native build** when it reports exactly `VERSION`, resolving its real path so a mise shim is never copied. Any other build downloads the release archive, checks it against `SHA256SUMS` and keeps it beside the script, gitignored and kept out of the image context by `.dockerignore`.
+- **One version in four places:** `[tools]` in `mise.toml`, `mise.lock`, `service/internal/pdf/typstbin/VERSION` and the four archive hashes in `SHA256SUMS`. Typst publishes no checksum file, so the hashes come from the release assets. `TestVersionMatchesMise` fails when `mise.toml` and `VERSION` disagree; `fetch.sh` fails on a wrong hash.
+- **The download needs `curl`, `tar`, and `xz` under GNU tar**; `fetch.sh` names the missing one, and the Dockerfile installs `xz-utils` because the `golang` image lacks it.
+- **Inspect a build** with `go version -m service/bin/rezepte` (lists `-tags=typst`) or `go test -tags typst ./internal/pdf/typstbin/... -run TestEmbeddedRuns`.

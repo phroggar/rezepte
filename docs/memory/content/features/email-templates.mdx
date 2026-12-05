@@ -1,0 +1,71 @@
+---
+title: Mail templates
+description: How a mail is built - template pairs, generated copy, renders that fail rather than drop a word, inline pictures and the preview
+---
+
+Every mail Rezepte sends is a template pair in `service/internal/mail/templates`, rendered in the recipient's language with copy generated from the frontend catalogs. The builders (`BuildComment`, `BuildRecipeDigest` and the rest) and `render.go` live in `service/internal/mail`; the preview command is `service/internal/mail/preview`. Sending and the queue are [Email](/features/email).
+
+<Callout type="warn" title="Traps">
+
+- The copies in `service/internal/mail/messages` are generated; after changing a `mail_*` key run `mise run //service:generate` ([The copy](#the-copy)).
+- A catalog key built at run time must exist in both catalogs for every enum value ([Rendering](#rendering-a-letter)).
+- A `cid:` URL must reach the template as `html/template.URL` ([Inline pictures](#inline-pictures)).
+- A Content-ID must carry the mail's own random id ([Inline pictures](#inline-pictures)).
+- A new template needs a `mail.Samples` entry and an `audiences` entry ([Previewing](#previewing)).
+- `mise run //service:mail-preview` fails once `layout.html.tmpl` loses its exact dark-mode media query ([Previewing](#previewing)).
+
+</Callout>
+
+## How it works
+
+### Building a message
+
+**Messages are assembled from `html/template` and `text/template`, not a mail library.** Each mail is `templates/<name>.html.tmpl` and `<name>.txt.tmpl`, defining the `content` (and in HTML the `footer`) block of `layout.html.tmpl` and `layout.txt.tmpl`. The button, fallback link, `circle`, quote and unsubscribe footer are `{{define}}`s in `partials.html.tmpl`. They become a `multipart/alternative` message: an inline-styled HTML letter and a plain-text part with the raw link. A variant with its own copy passes a key prefix in `Data` (`mail_invite_existing`, `mail_password_set`). The account's `locale` picks the language; an unknown one falls back to English.
+
+**Headers never grow a line too long.** The subject is Q-encoded in folded words (`TestLongSubjectIsFolded`); an ASCII subject stays plain. Display names are escaped. `build` writes `List-Unsubscribe` and `List-Unsubscribe-Post` (RFC 8058) only for a letter with a one-click URL, and refuses a value holding a line break.
+
+### Rendering a letter
+
+**A render fails rather than drop a word.** `render.go` parses each pair into a clone of the layouts once. Per mail it binds `t` (copy in the letter's locale), `datetime` (`mail_datetime_format`) and `dict` (partial arguments), which fail on a bad argument list. `Text`, behind `t`, every subject and the push copy, fails on a key that neither the letter's catalog nor English holds, so a key built at run time (`mail_comment_reason_<reason>`) never renders an empty line; `TestEveryBuiltKeyExists` builds every such key. `{placeholders}` fill in one `strings.Replacer` pass, so a title holding `{title}` stays as typed. `TestSamplesRender` fails a part containing `ZgotmplZ` or `<no value>`.
+
+**The sheet fits a phone.** The layout's content cell sets `overflow-wrap:anywhere`, so a long word breaks instead of widening the sheet; a long German recipe title at phone width shows it. The owner's `rezepte --reset-superadmin-password` lines go through `command`, which escapes the copy and keeps the command unbroken.
+
+**The unsubscribe footer never carries an empty link.** It takes the catalog keys of its two links (`mail_unsubscribe_kind_<kind>`, `mail_unsubscribe_group_<group>`) and shows them only when the kind's URL is set, so no mail carries `href=""`. Security notices have no footer link at all ([Account links](/features/security-notices)).
+
+### Inline pictures
+
+**A picture travels inside the mail.** A member's picture sits behind a login and clients block remote pictures, so `letter.Inline` carries it as JPEG: `build` wraps the alternative body in `multipart/related` (RFC 2387) with a base64 part whose `Content-ID` the HTML names. A mail without pictures stays `multipart/alternative`.
+
+**A Content-ID is unique per mail.** It is `avatar.<id>@<sender domain>` (the digest numbers them, `photo.<n>.<id>@…`), with the same random `<id>` as the Message-ID (`newID`, passed to `build` as `letter.ID`). RFC 2392 wants it unique, and a client caching by cid would otherwise show one author's picture in another's mail. The URL reaches the template as `html/template.URL`, since html/template rewrites a plain `cid:` string to `ZgotmplZ`.
+
+**A person is a circle beside the text.** The `circle` partial takes a `cid:` picture or the initial on the light pair of the person's color: `mail.Circle` inlines `app.css`'s light `--color-user-*` values (`userColors` in `mail/notifications.go`), since a mail cannot read the stylesheet; the push mark reuses this palette. An empty name shows "?". Mails about a member's act show the picture when there is one. The setup mail and the invitation-accepted mail show the initial only: the first goes to an unconfirmed address, and a newcomer has no picture yet (`TestInviteMailsShowAnInitialNeverAPicture`).
+
+**The comment mail embeds the comment's photos.** `notify` loads them once per comment, not per follower, through `image.MailPhoto`; an unreadable photo is skipped and logged. The text part counts them (`mail_comment_photos_one` / `_other`).
+
+### Previewing
+
+**`mise run //service:mail-preview` shows every mail as a client would.** It renders each `mail.Samples` entry, in English and German and every variant, into an ignored `out` folder beside `service/internal/mail/preview/main.go` and prints the index path. Each page shows headers, the HTML part at desktop and phone width and the text part, light or dark. The pages stand alone under `file://`; language and theme ride in the hash, since a browser may keep `localStorage` apart per `file://` page. A frame does not inherit the page's color scheme, so the preview writes copies with `@media (prefers-color-scheme: dark)` forced on or off, and fails when the layout lacks that exact query.
+
+**Every template says who gets it.** `audiences` in `samples.go` gives each template its `Section`, `Audience`, `Roles` and `OptOut` ("no opt-out" when nothing switches it off), restating the conditions the code sends under. `TestSamplesRender` fails a template without one; `TestEveryTemplateHasASample` fails one without a sample.
+
+**The samples use the demo's people and photos.** The comment sample carries demo person mila's picture from `service/internal/demo/avatars`; the digest samples carry the first photo of the English demo recipes through `image.MailPhoto`. The preview turns each `cid:` URL into a data URL.
+
+### The copy
+
+**The copy is generated from the frontend catalogs.** Mail strings are `mail_*` keys in `frontend/messages/en.json` and `de.json`, since UI copy lives only there; the prefix is reserved for what templates read, and the settings page's own copy is `settings_mail_*`. `go:embed` cannot reach outside the Go module, so `mise run //service:generate` copies the keys to `service/internal/mail/messages` with `copymessages`; the copies are committed and never hand-edited. The generator and `TestMessagesMatchFrontend` select keys with `mail.FilterCatalog`, so a stale copy fails `mise run check`. `mail.Text` reads through `i18n.Lookup`, which falls back to the base locale.
+
+## Why it is this way
+
+- **Fail the render, not the reader.** A mail with an empty line or a refused value goes out once and cannot be recalled; a failed render is logged and caught by the sample tests.
+- **Inline pictures over links.** Linked pictures need a session and are blocked by most clients.
+- **Copy from the frontend catalogs.** One place holds every string, and translation tooling sees mail copy with the rest.
+
+## Rejected
+
+- **Templates the owner edits.** Two languages and one frame stay in the repository.
+- **Remote pictures.** They need a login and are blocked by default.
+
+## Limits
+
+- Two languages, one look; no per-instance branding.
+- A long title or name breaks anywhere rather than at a syllable.

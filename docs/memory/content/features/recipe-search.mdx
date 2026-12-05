@@ -1,0 +1,109 @@
+---
+title: Recipe search
+description: The two FTS5 indexes and folding, the hand-written list statements, filters, sorting, ranking and where a hit was found
+---
+
+The overview searches title, description, ingredient names and tags, and narrows by tags, time, favorites and author. The service side is `service/internal/recipe/search.go`, `match.go` and `service/internal/db/sqlc/recipe_list.go`; [Recipe overview](/features/recipe-overview) owns the page that shows the list; [Recipes](/features/recipes) owns the document itself; [Ingredient search](/features/ingredient-search) owns the ingredient chips that rank the same list.
+
+<Callout type="warn" title="Traps">
+
+- The indexes hold folded text, so a `MATCH` written by hand in a test or probe must be folded too: `Bauernbrot` is indexed as `baurnbrot` ([folding](#folding)).
+- Folding shortens `ae`, `oe`, `ue` and `ss` anywhere, so `ella` does not find "Paella" ([folding](#folding)).
+- FTS5 rejects an empty `MATCH`; `searchTerms` returns `nil` for no words ([query translation](#query-translation)).
+- Seven statements are hand-written, so sqlc does not check them; a typo shows only when the query runs ([hand-written statements](#hand-written-statements)).
+- A duplicate tag name makes the tag filter match nothing ([tags](#tags-narrow)).
+- The trigram index finds nothing for a word under three characters after folding ([query translation](#query-translation)).
+
+</Callout>
+
+## How it works
+
+### Two indexes
+
+**`recipes_fts` holds whole words, `recipes_trigram` every three-character run.** The first (`unicode61 remove_diacritics 2`, migration `0002_recipes.sql`) matches words and word starts; the second (`trigram`, `0030_search_indexes.sql`) finds a word inside a compound, `brot` in `Bauernbrot`. Both index `title, description, ingredients, tags`, are contentless (`content=''`, `contentless_delete=1`) and are keyed by the recipe row's `rowid`.
+
+**`reindex` keeps them in step from Go, inside the write's transaction.** It calls `DeleteFTS` then `InsertFTS`; `Delete` reads the rowid before dropping the row. No trigger is involved, so a test can call every index write; only migration 0030 rebuilt both in SQL.
+
+### Folding
+
+**`db.Fold` (`service/internal/db/fold.go`) lower-cases and folds `ä`/`ae`, `ö`/`oe`, `ü`/`ue` and `ß`/`ss` to one letter, and is registered as the SQL function `fold`.** Index and search therefore fold with the same code.
+
+### Query translation
+
+**`searchTerms` turns each typed word into a `sqlc.SearchTerm`:** the exact word and word start for `recipes_fts`, a part-of-word form for `recipes_trigram`. Words are folded and split at anything not a letter or digit, so no quote or FTS5 operator reaches a `MATCH`. `stem` cuts `-en`, `-n` or `-e` from words of five letters or more, so `tomaten` finds `Tomate`. The trigram index needs three characters, counted after folding, which shortens words (`oel` is `ol`). A shorter word therefore goes to `recipes_fts` and matches only at a word start: `ei` finds `Eier`, not `Brei`.
+
+### Hand-written statements
+
+**Seven statements in `service/internal/db/sqlc/` are written by hand against sqlc's `DBTX`.** `fts.go` holds `GetRecipeRowID`, `DeleteFTS` and `InsertFTS`: sqlc's SQLite engine rejects `rowid` as a plain column. `recipe_list.go` holds `ListRecipes`, `CountRecipes`, `CountSections` and `ListTagCounts`, whose conditions and order depend on the request while sqlc generates fixed statements. `search_test.go` runs every filter alone and combined.
+
+### The filter
+
+**`sqlc.RecipeFilter` (`Search`, `Tags`, `MaxMinutes`, `FavoritesOf`, `Author`) treats a zero field as off.** `RecipeFilter.where` appends one `AND` per set field, so the list and its count share one `WHERE`, and a new axis is one field and one `if`. Every value is a bound `?`; the SQL is fixed fragments only.
+
+### Tags narrow
+
+**`?tags=a,b` keeps recipes carrying all of them.** huma reads a `[]string` query parameter as one comma-separated value. A subquery over `recipe_tags` ends in `HAVING COUNT(DISTINCT t.name) = ?`, bound to the number of names, which keeps the outer query at one row per recipe. `normalizeTagQuery` in `List` trims, lower-cases, dedupes and caps at 20; a duplicate would push the bound past the distinct count.
+
+### Time, favorites, author
+
+- **`maxMinutes`** keeps recipes whose prep plus cook (each `COALESCE`d to 0) lies `BETWEEN 1 AND` the bound, so a recipe without times is excluded rather than instant. `0` is off; the API caps it at 1440.
+- **`favorites=true`** narrows to the caller's stars ([Favorites](/features/favorites)).
+- **`author=<username>`** matches `created_by` only: `updated_by` moves on any photo upload. The filter takes the username, so a link survives a rename. `GET /api/v1/authors` lists writers only.
+
+### Sorting
+
+**`sort` is `updated` (the API default), `created`, `title` or `tasty`, and `ListRecipes` picks the `ORDER BY` from a fixed map.** `normalizeSort` falls back to `updated` for in-process callers. `title` uses `COLLATE unicode` ([Data model](/architecture/data-model#storage)); `tasty` is [Tasty](/features/tasty)'s. Every order ends on `id DESC`.
+
+### Tag counts follow the filters
+
+**`GET /api/v1/tags` takes the list's `tags`, `maxMinutes`, `favorites` and `author`, and `Service.TagsFor` builds the same filter as `List`.** A returned tag's count is the grid after adding it; `TestTagsForCountsUnderTheFilter` holds that. `q` is optional: the overview asks once without the text and once with it ([Tag counts on screen](/features/recipe-overview#tag-counts-on-screen)). `Tags(ctx)` is `TagsFor` without filters, for the import and the MCP tool.
+
+### Paging
+
+**`List` defaults the page size to 24 and clamps it to `[1, 100]`, and the page number to at least 1.** `CountRecipes` over the same filter gives the total, so an empty page is a normal answer, not a `404`. What `?page=N` means in the browser is [Recipe overview](/features/recipe-overview#paging)'s.
+
+### Ranking
+
+**A search puts its best hits first only in the `updated` order.** With search words and that order, `ListRecipes` orders by `RecipeFilter.tier` and then by `RecipeFilter.rank`. Ties go to the shorter title, then to the most recently changed. Any other order stays as picked, and the API has no `relevance` value.
+
+**`tier` is where a recipe's strongest find lies.** The tiers are, in order: a title that is exactly the search (compared word for word through `fold_words`), the title, the tags, the ingredients, the description.
+
+**`rank` sums fixed weights.** Every word scores in every column once for each way it is found there (whole word, word start, part of a word), weighted by column in `rankColumns`, and the scores of all words add up. Each part is an uncorrelated `rowid IN (… MATCH ?)`, which SQLite runs once per query, not per row. `service/internal/recipe/ranking_test.go` pins the orders the weights must produce.
+
+**Sections are tiers.** Because the server orders by tier first, each section of the overview is one run of cards, and "Load more" only extends the last. `CountSections` counts every section over all pages (`Page.sections`), since the loaded cards are only part of them. The server sends `sections` only with the best-match order.
+
+### Where a hit was found
+
+**`matchCards` fills `Card.match` for the returned page only.** A match holds the card's `section`, which is the field `tier` put first, and one `Find` per field in which search words were found that the title does not show. The text comes in `parts` with the matches marked, so the client highlights without matching anything itself.
+
+**A search word counts in its strongest field only.** A find still marks every search word its text shows, so a word is never plain on one line and marked on the next. `searchWords` drops a word whose stem an earlier word has, so "zwiebel Zwiebeln" neither scores nor shows twice.
+
+**The Go matcher mirrors the index.** `matchCard` in `service/internal/recipe/match.go` matches as the `WHERE` does, so a card's `section` is the tier SQL ordered it by. It folds with `db.FoldSpans`, which keeps for each folded rune the source bytes it came from; that is how a find in folded text (`brotchen`) is marked in the text the reader sees (`Brötchen`). `match_internal_test.go` holds the cases.
+
+**`FindParts.svelte` and `#lib/recipe/finds.ts` render a match**, on the overview's cards and in the command palette alike.
+
+## Why it is this way
+
+**Two indexes because each alone fails.** Compounds need a part-of-word match; ranking needs to tell a whole word (`Reis`) from a part (`Preiselbeeren`), which only the word index can.
+
+**Hand-written list SQL because the request decides the conditions and the order.** Everything else stays generated and checked.
+
+**Fixed tiers because the order must be testable**, and must not shift as recipes are added.
+
+## Rejected
+
+- **FTS5's `bm25()`.** It weighs words by rarity, so the order shifts as the collection grows, and on trigrams `Brotsalat` can outrank `Brot`.
+- **A Snowball stemmer.** A new dependency that also joins `Küche` and `Kuchen`; folding and `stem` cover recipe plurals.
+- **SQLite extensions (`spellfix1`, a stemming tokenizer).** The pure-Go driver loads no native code.
+- **External-content FTS5 kept by triggers.** The indexed row spans four tables, so the triggers would reimplement `reindex` in SQL, which is harder to test.
+- **One generated statement with switchable conditions (`? = 0 OR …`).** The match cannot be switched off inside a query and `ORDER BY` takes no parameter; it ends as four copies of the chain plus `CASE` sort columns.
+- **A join per selected tag.** It multiplies rows to collapse again.
+- **`OR` across tags.** A second chip would widen the grid; picking a filter means narrowing.
+
+## Limits
+
+- Step text is not indexed: a word only in a step is not found.
+- `stem` is a suffix cut: it can over-match short stems and misses irregular plurals.
+- A ranked search costs two to three times an unranked one, tens of milliseconds from about ten thousand recipes.
+- Tag counts are a grouped join per filter change and are not cached.
+- `fts.go` exists only until sqlc accepts `rowid` outside the table-valued form.

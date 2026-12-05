@@ -1,0 +1,50 @@
+---
+title: The docs landing page
+description: The user docs' landing page, its screenshot tiles and the product film recorded from the demo
+---
+
+The user docs open on a landing page, `docs/user/app/page.tsx`, a React page inside Fumadocs' `HomeLayout` that makes a newcomer want to try Rezepte. The docs proper live under `app/[...slug]/` ([Documentation sites](/architecture/docs)); when to refresh its pictures is [Keep the user docs in step](/howtos/update-user-docs).
+
+<Callout type="warn" title="Traps">
+
+- The light/dark split must stay one geometry clipped twice ([the stage](#the-stage)).
+- A `display:none` scene still loads its lazy images unless its `<source>` is blank ([the stage](#the-stage)).
+- Any `screenshots` or `screenshots:check` run empties `test-results/`, the film's frames included ([the film](#the-product-film)).
+
+</Callout>
+
+## The page
+
+**It is a page of its own, not MDX**, because a docs page always wears the sidebar, table of contents and Markdown buttons. `app/sitemap.ts` lists the root by hand, since it is not a content page, and `content/(guide)/overview.mdx` is the first docs page.
+
+**Every grid row is full at every width.** `BIG` and `MORE` in `page.tsx` are the bento tiles (feature, guide link, screenshot), and `IDEAS` stays a multiple of three. Adding a tile changes a span or a count, never leaves a hole. Colors, radii and type come only from the tokens in `docs/user/app/global.css`.
+
+**The pictures are the committed screenshots, by name.** `screenshots-audit.ts` reads `shot: '…'` in `page.tsx` and every `components/landing-*.tsx`, a comment included, and fails on a name without a test. A tile's `focus` / `zoom` is tuned to the current picture, so check the tiles after a refresh.
+
+**The title is for search, not the heading.** "Rezepte" is an everyday German word recipe sites rank for, so `SITE_TITLE` in `docs/user/lib/shared.ts` carries "self-hosted recipe manager" and the landing page takes it whole (`{ absolute: … }`). Every page's canonical URL and `og:url` is its slashed published address (`publishedUrl`), and `JSON_LD` in `app/page.tsx` is a `SoftwareApplication` block.
+
+### The stage
+
+**The hero's light/dark split is one geometry.** `components/landing-stage.tsx` shows a laptop and a tilted phone, split by a draggable divider. `clipScreens` clips the light and dark shot of one box with mirrored polygons, since two separately sized layers never meet at the divider. Chrome fetches lazy images in a `display:none` scene near the viewport, so the scene for the other side of `md` gets a blank `<source>`.
+
+## The product film
+
+**The film is a recording of the demo, not a screenshot.** `docs/user/film/` has its own Playwright config, so the screenshot projects never run it. `film.ts` draws a pointer, glides the real mouse so hover states show and collects screencast frames into `test-results/film-frames`; `docs/user/scripts/film-encode.ts` encodes `public/film/<name>.mp4` and its `.jpg` poster, deterministically from the same frames. `mise run //docs/user:film` is part of the [docs refresh](/howtos/update-user-docs#refresh-the-pictures) only, because no recording is byte-identical twice and each commit adds its full size.
+
+- **The files are plain git, not LFS**, because the Pages build checks out no LFS file. The README links the tour instead of embedding a GIF.
+- **The clock starts at `FIXED_TIME` and runs** (`prepare(..., { runningClock: true })`), and `guard` answers Save so the demo never changes.
+- **A change is awaited with `land`**, which squashes still frames but plays a transition whole; `skip` cuts a stretch out. The film deletes `document.startViewTransition`, so page changes cut instead of fading.
+- **Chromium's screencast paints at CSS pixels** whatever the `deviceScaleFactor`, so the viewport is the film's size.
+
+## Why it is this way
+
+A first impression has no use for docs chrome, and pictures read by name keep the page current with every refresh. A film from the live demo shows real motion that screenshots cannot, at a cost only the release refresh pays.
+
+## Rejected
+
+- **The landing page as `content/index.mdx` with a hero.** A docs page carries the sidebar and chrome, and MDX has no screenshot grid without a component anyway.
+- **A GIF in the README.** It weighs about 5 MB, twice the film, and shows the light look only.
+
+## Limits
+
+- The landing page plays the film muted and looping only once it is in view, and leaves it on its poster under reduced motion.

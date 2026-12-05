@@ -1,0 +1,22 @@
+---
+title: Bits UI
+description: The rules Bits UI primitives need here - Combobox, RadioGroup and the Escape layer
+---
+
+Components wrap Bits UI primitives where one exists ([Svelte conventions](/conventions/svelte#components-and-files)); wrapping a dialog or sheet is on [Add a component](/howtos/add-component). These rules hold for the primitives themselves.
+
+<Callout type="warn" title="Traps">
+
+- A Combobox's `inputValue` goes stale after a pick ([The rules](#the-rules)).
+- A `RadioGroup` nested in another loses its arrow keys ([The rules](#the-rules)).
+
+</Callout>
+
+## The rules
+
+- **Bits UI calls `preventDefault` on the `Escape` it handles**, so a window key handler that skips `defaultPrevented` needs no guard for an open popover ([Cooking](/features/cooking#keyboard-pointer-and-motion)).
+- **"Pick one or type your own" (a tag, a unit) is a plain text input with its own filtered `role="listbox"`**, as `TagInput` and `UnitInput` are: `Combobox` is for a closed list, and `UnitInput.svelte` says where `<datalist>` falls short. Opening lists every suggestion; only typing narrows. Units come from the catalog's `editor_unit_options`.
+- **A Combobox's `inputValue` overrides Bits' own copy of the text only when it changes**, so after a pick the copy is stale and a Backspace reopens the list. To empty the field: set the label, `tick()`, set `''`, `tick()`, then empty the `<input>`'s own `value` (`cleared` in `shopping/InvitePicker.svelte`).
+- **A Combobox's list opens on click, never on focus:** opened on `pointerdown` in a centered dialog, it moves the field and the `pointerup` picks the first suggestion.
+- **A Combobox in a sheet uses `Combobox.ContentStatic`**, in the flow under the field, since floating content is clipped by the sheet's scroll area.
+- **A `RadioGroup` never sits inside another one:** the outer group takes the inner radios' arrow keys, so the inner choice is native `<input type="radio">` (`LifetimePicker.svelte`, [Public shares](/features/share-link-tab#creating-re-timing-revoking)).

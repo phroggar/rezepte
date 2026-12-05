@@ -1,0 +1,50 @@
+---
+title: Security notices
+description: The mail an account gets when its password, address or sign-in method changes, and what a redeemed setup link sends
+---
+
+A changed password, address or sign-in method mails the account a notice it cannot switch off. The decisions live in `service/internal/auth` (`afterConsume` in `setup.go`, and the callers of the `auth.Mailer` seam); the texts are in `service/internal/mail/security.go`. [Email](/features/email) owns the sender and queue, [Setup, reset and confirmation links](/features/account-links) the links whose redeeming triggers a notice.
+
+<Callout type="warn" title="Traps">
+
+- **A notice goes to the address as it was before the change**, never to the one the change just proved ([After a redeem](#after-a-redeem)).
+- **`UserHasCredential` must be read before the password is written and the link consumed**, or every newcomer looks like an existing account ([After a redeem](#after-a-redeem)).
+
+</Callout>
+
+## How it works
+
+### The three notices
+
+**A security notice goes only to a confirmed address, and only while mail is on, after the change committed.** A failed send is logged and changes nothing about the change itself. Times in the text are in `time.Local`, which works in the distroless image because `main.go` imports `time/tzdata`.
+
+- **`PasswordChanged(u, origin, admin)`** names how it happened: `profile`, `admin`, `reset_link`, `setup_link` (on an account that could already sign in) or `command_line`. It is sent before the sessions end. It takes the account as it was before, so an account that had no password reads "password set" (`mail.FirstOrigins`). The owner's notice points at `--reset-superadmin-password` instead of `/forgot-password`.
+- **`EmailChanged(before, after, by)`** mails the old confirmed address, with the new one masked (`mail.MaskAddress`), or says "removed".
+- **`IdentityLinked(u, origin, admin)`** mails when an identity is linked to an account that could already sign in, from the profile's link or from a setup link. Signing in with the identity an account had all along mails nothing, and unlinking mails nothing.
+
+**An admin's address notices go as soon as the address is written**, so a later failure in the same request cannot swallow them (`TestAddressNoticesSurviveALaterFailure`).
+
+### After a redeem
+
+**`afterConsume` in `setup.go` decides after a redeemed link between a notice and an invitation.** An account that could already sign in gets a notice: `PasswordChanged`, or `IdentityLinked` when the link was redeemed through a provider. An account without a credential is a newcomer and goes to the `auth.Notifier` seam, which tells the issuer that the invitation was accepted.
+
+**`UserHasCredential` answers "could already sign in" inside the redeem's transaction, before the password is written.** It asks whether the account had a password, or an identity older than the link. The age matters because `oidc.setup` links the identity before it consumes the link, so a newcomer already has one by then (`TestOIDCSetupOfNewcomerCallsNotifier`).
+
+**The notice uses the address as it was read in that transaction.** A redeem can confirm the address the link was mailed to, and the mailbox the redeem just proved must never be the one that is told (`TestSetupNoticeSkipsAnAddressTheRedeemConfirmed`).
+
+**An issuer whose account is gone is named with the `_former` message key**, since a setup link outlives the admin who issued it ([Setup links](/features/account-links#setup-links)).
+
+## Why it is this way
+
+**A notice cannot be unsubscribed**, because whoever takes over an account would switch it off first. It is the one mail without an opt-out ([Notifications](/features/notifications) owns every other).
+
+**It goes to the address from before the change**, because the notice has to reach the person who held the account before it.
+
+## Rejected
+
+- **An unsubscribe link on a notice.** See [Why](#why-it-is-this-way); a notice carries neither the link nor the `List-Unsubscribe` header.
+
+## Limits
+
+- An account without a confirmed address gets no notice at all.
+- A notice that cannot be sent is only logged; it never fails or undoes the change.

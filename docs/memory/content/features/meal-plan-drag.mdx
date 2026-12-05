@@ -1,0 +1,75 @@
+---
+title: Dragging plan cards
+description: How a meal is dragged between the days and the tray of a plan, and the guards that keep a finger's drag from opening links, menus or loads
+---
+
+A reader drags a planned meal to another day or to the tray, by mouse or by finger. The zones are `EntryZone` in `#lib/components/mealplan/`, on svelte-dnd-action ([Drag and drop](/conventions/drag-and-drop)); the page around them is [The plan page](/features/meal-plan-week).
+
+<Callout type="warn" title="Traps">
+
+- No load may run under a dragged card ([Loads wait for the drop](#loads-wait-for-the-drop)).
+- The click guard must arm only for a pointer drag, or it swallows every click until a reload ([The click after a drop](#the-click-after-a-drop)).
+- The touch guards look redundant beside `CardLink`; no e2e project can prove that ([The guards stay](#the-guards-stay)).
+- A card on a touch screen has no `href`, so an e2e step reading one runs only on the desktop projects ([A held finger](#a-held-finger)).
+- A zone rebuilt in the middle of a drag loses the drag ([What the drag shows](#what-the-drag-shows)).
+
+</Callout>
+
+## How it works
+
+### The zones
+
+**Every day and the tray is one `dndzone` of type `plan-entry`.** `EntryZone` takes its options from `zoneOptions` and passes its events through `applyDrag` ([Handles and zones](/conventions/drag-and-drop#handles-and-zones)). A finger holds 300ms (`delayTouchStart`) so that a swipe still scrolls.
+
+**The keyboard moves an entry with `plan_entry_move`, not with a drag.** Cards are no Tab stops (`zoneItemTabIndex: -1`) and the library's drag hints are off (`autoAriaDisabled`), since they would announce a keyboard drag the page does not offer. `MoveSheet` also reaches other weeks.
+
+**The zone under the finger takes the drop** (`useCursorForDetection`). While a card is dragged, an empty `DayRow`'s list therefore covers the whole row. A list sized to its "+" alone makes the slot flicker in and out as the row changes layout under the finger. A strip's column is its drop zone down to the strip's foot.
+
+### Loads wait for the drop
+
+**No load runs under a dragged card.** A load would swap the columns, the drag's zones among them, so the strip's rests do not reach the page until the drop. The drop's own rest then loads the next weeks. A dragged card therefore stops at the end of the loaded days.
+
+**While a card is dragged, [the strip](/features/meal-plan-strip) scrolls only by its own steps.** `DayStrip`'s `free` turns snap off and makes the strip `overflow-hidden`, so the library's auto-scroll leaves it alone ([Touch and scrolling](/conventions/drag-and-drop#touch-and-scrolling)). A card held near an edge steps the strip a day at a time. After the drop the strip glides to the nearest day and snaps again.
+
+### A held finger
+
+**A card's links are `CardLink`s, an `<a href>` only without a touch screen** ([Touch and iOS](/conventions/svelte#touch-and-ios)). An e2e step that reads a card's `href` therefore runs only on the desktop projects, never on the mobile one.
+
+**The window guards a held finger, since the lifted copy sits in `<body>`.** `EntryZone` captures `touchstart` on the list. It then blocks `contextmenu` on the window and sets `-webkit-touch-callout: none` on the root, until the last finger lifts.
+
+**The guard also lets go without a `touchend`.** A card taken off the page in the middle of a press sends its `touchend` nowhere, so the next first finger and the list's teardown release the guard too.
+
+### The click after a drop
+
+**The click that ends a drag never opens the recipe.** iOS turns a long press on a link into a click when the finger lifts, if the callout is off. `EntryZone` swallows every window click in the capture phase, from a pointer drag's first `consider` until 400ms after its `finalize`.
+
+**The guard arms only for a pointer drag (`info.source`).** A keyboard drop sends no `finalize`, so a guard armed by one would swallow every click until a reload. A backstop lets go a second after the lifted copy (`DRAGGED_ELEMENT_ID`) is gone, should no `finalize` come.
+
+**The mobile e2e spec waits for the guard with `clicksHeard`, never with a sleep** ([Touch](/conventions/testing#touch)).
+
+### The guards stay
+
+**The window's `contextmenu` guard, the root's callout and the click guard stay, although `CardLink` makes them look redundant.** Only a real iPhone proves the gesture, and no e2e project runs iOS's gesture recognizers. Whether iOS still clicks a long-pressed element that is not a link is unproven.
+
+### What the drag shows
+
+**A drag looks like what lands, and its slot has the size of what lands.** A tray chip lifted while the week shows columns is drawn as a column card (`asColumn`).
+
+**The tray's shape follows the drag, not the data.** `TrayStrip` keeps one zone element in both shapes, because a zone rebuilt in the middle of a drag loses the drag. `EntryZone` clears the `min-height` the library leaves on the tray's zone, or the empty tray keeps a gap.
+
+## Why it is this way
+
+**Loads wait for the drop** because a load swaps the zones a drag runs across. Stopping at the loaded days costs less than a lost drag.
+
+**The click guard is one `module` script for the whole week** because a drag runs across zones.
+
+## Rejected
+
+- **Dragging a card by keyboard.** A third Tab stop per card and a drag across seven zones cost more than the move sheet, which also reaches other weeks.
+- **Loading more weeks under a dragged card.** The load would pull the drag's zones away.
+
+## Limits
+
+- A dragged card stops at the end of the loaded days; drop it and drag again, or use the move sheet.
+- Any click within about half a second after a drop is lost, on every device.
+- A touch laptop's mouse gets no middle-click or new tab on a plan card.

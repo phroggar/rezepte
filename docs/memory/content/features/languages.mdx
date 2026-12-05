@@ -3,13 +3,13 @@ title: Languages
 description: The two interface languages, where the choice lives, and how it reaches the browser
 ---
 
-Rezepte's interface exists in English and German. `en` is the base locale - the one a string falls back to if nothing else applies - and it is also the instance default: an operator who sets nothing gets an English instance. Every account carries its own choice, so two people signed into the same instance can each read the app in a different language.
+Rezepte's interface exists in English and German. `en` is the base locale (the fallback for a missing string) and the instance default. Every account carries its own choice, so two people on one instance can each read the app in a different language. The steps to add one are in [Add a language](/howtos/add-language); this page holds the why.
 
 <Callout type="warn" title="Traps">
 
-- A locale in `service/internal/i18n/locales.json` without a catalog in `frontend/messages/` still compiles and falls back to English for every message; `service/internal/i18n/i18n_test.go` catches it ([The set of languages](#the-set-of-languages)).
+- A locale without a catalog in `frontend/messages/` compiles and silently renders English ([The set of languages](#the-set-of-languages)).
 - `go:embed` refuses a symlink, so `locales.json` cannot be shared with `frontend/` that way ([The set of languages](#the-set-of-languages)).
-- Every e2e and screenshot run must stay English whatever the developer's `REZEPTE_LOCALE` says; a German test asks for German fixtures and accounts explicitly ([Tests](#tests)).
+- Every e2e and screenshot run stays English whatever the developer's `REZEPTE_LOCALE` says ([Tests](#tests)).
 
 </Callout>
 
@@ -17,57 +17,60 @@ Rezepte's interface exists in English and German. `en` is the base locale - the 
 
 ### The set of languages
 
-**The set of languages is written down once, in `service/internal/i18n/locales.json`**: `{"baseLocale": "en", "locales": ["en", "de"], "names": {"en": "English", "de": "German"}}`, and nothing else. `names` holds each language's English name, which the AI prompt names as the language to write in (`i18n.EnglishName`); `x/text`'s display names would add about 3 MB to the binary for it. Both sides read that file.
+**The set of languages is written down once, in `service/internal/i18n/locales.json`**, and both sides read it. Its `names` hold each language's English name, which the AI prompt uses as the language to write in (`i18n.EnglishName`); `x/text`'s display names would add about 3 MB to the binary.
 
-- **Go** embeds it in `service/internal/i18n`, which parses it once. `user.Locales` and `user.BaseLocale` in `service/internal/user/profile.go` are derived from it, and `ParseLocale` accepts exactly that set.
-- **The frontend** generates Paraglide's inlang settings from it. `frontend/vite.config.ts` calls `writeInlangSettings` (`frontend/scripts/inlang-settings.ts`) before it hands `./project.inlang` to `paraglideVitePlugin`, so every vite run - dev, build, vitest - compiles against the current list. The rest of the settings - the plugin modules, the `pathPattern` onto the catalogs in `frontend/messages/` - is frontend build configuration and is written down in that script. The generated `project.inlang` directory is gitignored.
+- **Go** embeds it in `service/internal/i18n`. `user.Locales` and `user.BaseLocale` (`service/internal/user/profile.go`) derive from it, and `ParseLocale` accepts exactly that set.
+- **The frontend** generates Paraglide's inlang settings from it: `frontend/vite.config.ts` calls `writeInlangSettings` (`frontend/scripts/inlang-settings.ts`) before `paraglideVitePlugin`, so dev, build and vitest compile against the current list. The generated `project.inlang` is gitignored.
 
-The file sits in the Go module because `go:embed` cannot leave it, and a symlink from there into `frontend/` does not help: `go:embed` refuses symlinks as irregular files. It holds only the languages, so the frontend's build configuration does not move into the service. Being source rather than build output, it is what `go test`, `//service:dev` and the OpenAPI export see without building the frontend first.
+**The file lives in the Go module because `go:embed` cannot reach outside it**, and a symlink into `frontend/` fails since `go:embed` treats symlinks as irregular files. Being source, not build output, it is what `go test`, `//service:dev` and the OpenAPI export see without a frontend build.
 
-The database does not repeat the set: the `locale` column is `TEXT NOT NULL` with no `CHECK`, and `ParseLocale` guards every write - account creation, the profile PATCH and `REZEPTE_LOCALE` at startup. A `CHECK` would be a second list, and adding a language would then take a migration. `service/internal/i18n/i18n_test.go` checks that the file parses, that `baseLocale` is one of `locales`, that every locale has a name, and that every locale has a catalog in `frontend/messages/`: Paraglide would compile a locale without one and fall back to English for every message. Tests that need a locale the app does not have use `xx`, which no language will ever claim.
+**The database does not repeat the set.** The `locale` column has no `CHECK`; `ParseLocale` guards every write (account creation, the profile PATCH, `REZEPTE_LOCALE` at startup). A `CHECK` would be a second list, and a new language would need a migration. `service/internal/i18n/i18n_test.go` fails when a locale has no name or no catalog in `frontend/messages/`, since Paraglide would fall back to English for every message. A test that needs an unknown locale uses `xx`.
 
-Everything else derives from that file. The API's enum comes from `user.Locales` through `Locale.Schema` (huma's `SchemaProvider`), so no request or response field carries an `enum:"..."` tag of its own. The frontend's `Locale` type is Paraglide's, re-exported by `frontend/src/lib/api/auth.ts`. The language picker's entries come from Paraglide's `locales` and are named by `Intl.DisplayNames` in `frontend/src/lib/i18n/languages.ts`, so no catalog holds a language's name; only the AI prompt reads `names`. The sample recipes are matched by filename (`//go:embed testdata/recipes.*.json`), so a set is added by dropping a file in, and a language without one seeds the English set. And `frontend/messages/*.json` hold the same keys as each other, enforced by `frontend/scripts/message-parity.ts` in `mise run check`.
+**Everything else derives from the file:**
 
-The one thing that does not derive from the file is the [recipe import](/features/recipe-import)'s word table for the language (`service/internal/recipeimport/lang_<locale>.go`), since units and headings are not interface strings. `TestEveryAppLanguageHasAnImportTable` reads `i18n.Locales()` and fails for a locale without one; [Add an import language](/howtos/add-an-import-language) says what goes in it.
+- The API enum comes from `user.Locales` through `Locale.Schema` (huma's `SchemaProvider`); no field carries its own `enum:"..."` tag.
+- The frontend's `Locale` type is Paraglide's, re-exported by `frontend/src/lib/api/auth.ts`.
+- The language picker names its entries with `Intl.DisplayNames` (`frontend/src/lib/i18n/languages.ts`), so no catalog holds a language's name.
+- Sample recipes are matched by filename (`testdata/recipes.*.json`); a language without a set seeds the English one.
+- The catalogs hold the same keys, see [Add a translation](/howtos/add-translation).
+
+**The one exception is the [recipe import](/features/recipe-import)'s word table** (`service/internal/recipeimport/lang_<locale>.go`), because units and headings are not interface strings. `TestEveryAppLanguageHasAnImportTable` fails for a locale without one; [Add an import language](/howtos/add-an-import-language) says what goes in it.
 
 ### An account's language
 
-**Every account has a `locale` in the `users` table**, `NOT NULL` like `role` and `color` beside it. `REZEPTE_LOCALE` (default `en`) sets `user.Service`'s `defaultLocale`, which a new account gets when nothing more specific is given: `POST /api/v1/users` accepts an optional `locale` field that overrides it for one new member, and the instance owner created at startup always gets it. `REZEPTE_LOCALE` also selects which demo fixture `--demo` seeds, falling back to English for a language without its own - see [Demo mode](/features/demo-mode).
+**Every account has a `NOT NULL` `locale` in `users`.** `REZEPTE_LOCALE` (default `en`) sets `user.Service`'s `defaultLocale`, which a new account gets when nothing more specific is given. `POST /api/v1/users` takes an optional `locale` that overrides it; the instance owner created at startup always gets the default. `REZEPTE_LOCALE` also picks the fixture `--demo` seeds ([Demo mode](/features/demo-mode)).
 
-**Changing it afterwards is self-service.** `PATCH /api/v1/auth/me/profile` accepts `locale` alongside `displayName` and `color`, and only ever targets the caller's own row - the admin-only `PATCH /api/v1/users/{id}` has no `locale` field in its body at all, the same way a rename is the owner's alone (`user.GuardProfileEdit`). Nobody but the account holder can change what language their own screen renders in.
+**Only the account holder changes it.** `PATCH /api/v1/auth/me/profile` accepts `locale` and targets only the caller's row; the admin-only `PATCH /api/v1/users/{id}` has no `locale` field, like a rename (`user.GuardProfileEdit`).
+
+**A new member starts in the admin's language.** `CreateUserDialog.svelte` seeds its picker from `getLocale()`, so the API fallback to `REZEPTE_LOCALE` serves only the seed and a bare `POST /api/v1/users`.
 
 ### Reaching the browser
 
-**The Go service writes a `PARAGLIDE_LOCALE` cookie so the SPA can resolve a locale before it renders anything.** `auth.LocaleCookie` sets it on every sign-in - password, setup link and OIDC alike - and, unconditionally, on every call to `PATCH /api/v1/auth/me/profile` that succeeds - not only one that changes the locale - always from the just-loaded `users` row; `auth.expiredLocaleCookie` clears it on logout. The cookie is deliberately not `HttpOnly` - Paraglide's cookie strategy reads it from JavaScript, and it carries a display preference, nothing a session could be hijacked with.
+**The service writes a `PARAGLIDE_LOCALE` cookie so the SPA resolves a locale before it renders.** `auth.LocaleCookie` sets it from the just-loaded `users` row on every sign-in (password, setup link, OIDC) and on every successful `PATCH /api/v1/auth/me/profile`, changed locale or not. `auth.expiredLocaleCookie` clears it on logout. It is not `HttpOnly`, see [Why](#why-it-is-this-way).
 
-**Paraglide resolves a locale by trying three strategies in order: `cookie`, `preferredLanguage`, `baseLocale`.** Signed in, the cookie above wins, so the account's own choice is what renders regardless of the browser. Signed out - the login screen - there is no cookie yet, so the browser's own language (`preferredLanguage`, read from `navigator.languages`) decides; a browser reporting a language this app doesn't have falls through to `baseLocale`, which is `en`. `<html lang>` is kept in step with whichever locale actually rendered by a `$effect` in the root layout that reads `getLocale()`. The cookie is not reactive, so the effect also reads `session.user`: login and sign-out change the cookie without a reload and set `session.user` right after, which re-runs it; every other locale change reloads the page.
+**Paraglide tries `cookie`, then `preferredLanguage`, then `baseLocale`.** Signed in, the account's cookie wins. On the login screen there is no cookie, so `navigator.languages` decides, and an unsupported language falls to `en`. A `$effect` in the root layout keeps `<html lang>` on `getLocale()`; it also reads `session.user`, because login and sign-out change the non-reactive cookie without a reload.
 
-**The SPA reconciles the cookie against the row on every session load.** `adoptAccountLocale` in `frontend/src/lib/auth.svelte.ts` compares the `locale` that `GET /auth/me` just returned with Paraglide's `getLocale()`, and calls `setLocale` when they differ; the root `+layout.ts` load is its only caller, right after it assigns `session.user`. Without it a device that signed in before the language was changed on another one would keep rendering the old language for a year, the cookie's `MaxAge`. The reload is left to `setLocale`'s own default here, unlike in `LanguageControl.svelte`, where the PATCH response has already installed the new cookie and Paraglide therefore sees no change to reload for. It cannot loop: `setLocale` writes the cookie before it reloads, `cookie` is the first strategy, and the row is untouched, so the comparison after the reload comes out equal.
+**The SPA reconciles the cookie against the row on every session load.** `adoptAccountLocale` (`frontend/src/lib/auth.svelte.ts`), called from the root `+layout.ts` after it sets `session.user`, calls `setLocale` when `GET /auth/me` disagrees with `getLocale()`. Without it, a device signed in before a change elsewhere would keep the old language for the cookie's year-long `MaxAge`. It cannot loop: `setLocale` writes the cookie before it reloads, and the row is unchanged. `LanguageControl.svelte` reloads itself, because the PATCH already set the new cookie and Paraglide sees no change.
 
 ### Tests
 
-**Both Playwright suites run in English, whatever a developer's own `REZEPTE_LOCALE` says.** `mise/tasks/e2e.sh` sets `REZEPTE_LOCALE=en` directly on the binary and `frontend/e2e/helpers.ts` pins the `PARAGLIDE_LOCALE` cookie to English before every login; the screenshot tasks set `RZP_DEMO_LOCALE=en`, which `mise/tasks/demo.sh` prefers over `REZEPTE_LOCALE` for the reason [Toolchain](/architecture/toolchain) gives.
+**Both Playwright suites run in English.** `mise/tasks/e2e.sh` sets `REZEPTE_LOCALE=en` on the binary, and `frontend/e2e/helpers.ts` pins the `PARAGLIDE_LOCALE` cookie before every login. The screenshot tasks set `RZP_DEMO_LOCALE=en`, which `mise/tasks/demo.sh` prefers for the reason [Toolchain](/architecture/toolchain) gives.
 
-German is covered where it is the subject, not by running everything twice. `frontend/e2e/locale.test.ts` creates German accounts and checks the German UI, the `<html lang>` switch and the decimal comma. Recipe content is English too (`loadFixture` in `helpers.ts` reads `recipes.en.json`), except in the tests about German text: the umlaut-tolerant search and the page-width sweep, whose long compound word sets the layout's floor. They ask for `loadFixture(index, 'de')` and say why.
+**German is tested where it is the subject.** `frontend/e2e/locale.test.ts` creates German accounts and checks the UI, `<html lang>` and the decimal comma. Fixtures load `recipes.en.json`; tests about German text (the umlaut-tolerant search, the page-width sweep with its long compound word) call `loadFixture(index, 'de')` and say why.
 
 ## Why it is this way
 
-The cookie exists because Paraglide has to pick a locale before the first paint, and the account's language lives in the database behind an API call the SPA cannot wait for. A cookie sent with the very first request closes that gap; a `PARAGLIDE_LOCALE=de` on the wire is all Paraglide needs to render the right strings on the first render, with no flash of the wrong language and no second render once `/auth/me` comes back.
-
-It is not `HttpOnly` because Paraglide's cookie strategy is client-side: the generated runtime reads `document.cookie` directly to resolve and to change the active locale. An `HttpOnly` cookie would be invisible to exactly the code that needs to read it, defeating the reason it exists.
-
-The `users` row, not the cookie, is the source of truth, because a cookie is scoped to one browser and a language choice is not: signing in from a second device or a fresh browser profile has no cookie to read, and a person still expects their own language. The service always writes the cookie from the row it just loaded, never the other way around, so the cookie can be deleted, forged to a supported value, or simply absent, and the next authenticated request still resolves to what the account actually has stored.
-
-`REZEPTE_LOCALE` decides the *default*, not a ceiling: it is read once, at account-creation time (startup for the instance owner, `POST /api/v1/users` for everyone else unless that call names a `locale` of its own), and never again. An instance run with `REZEPTE_LOCALE=de` still lets any member switch to English in their own settings; the variable only ever answers "what does a brand new account start as."
-
-In practice the API's fallback to `REZEPTE_LOCALE` is what the seed and a bare `POST /api/v1/users` use, because the create-member dialog always names a locale: `CreateUserDialog.svelte` seeds its picker from `getLocale()`, the language the admin filling the form is reading. A new account starts in the language of the admin who creates it unless the admin picks another, whatever the instance was installed with, and the new member can change it afterwards - it is the one profile field an admin cannot reach once the account exists.
+- **A cookie, because Paraglide picks a locale before the first paint.** The account's language sits behind an API call the SPA cannot wait for. A cookie on the first request renders the right strings with no flash and no second render.
+- **Not `HttpOnly`, because Paraglide's runtime reads `document.cookie`** to resolve and change the locale. The cookie carries a display preference, nothing a session could be hijacked with.
+- **The `users` row is the source of truth, not the cookie.** A cookie belongs to one browser, a language choice to a person. The service writes the cookie from the row, never the reverse, so a deleted, forged or missing cookie resolves to the stored choice on the next request.
+- **`REZEPTE_LOCALE` is a default, not a ceiling.** It is read only when an account is created; any member of a German instance can switch to English.
 
 ## Rejected
 
-- **URL-prefixed locales (`/en/…`, `/de/…`).** Every route would need a language segment threaded through routing, links and the SvelteKit config for a choice that is a per-account preference, not a per-page one - two people looking at the same recipe URL want their own language, not a language baked into the link. The cookie strategy gives that without touching a single route.
-- **An instance-wide language with no per-account choice.** `REZEPTE_LOCALE` could have been the only knob, with every account stuck in whatever the operator picked at install time. The people on an instance need not share one language, and the whole point of a per-account `locale` column is that it does not have to be.
+- **URL-prefixed locales (`/en/…`, `/de/…`).** The language is a per-account preference, not a per-page one: two people opening one recipe link each want their own language, and a prefix would thread through every route and link.
+- **One instance-wide language.** The people on an instance need not share a language.
 
 ## Limits
 
-- Recipe content itself is never translated by this feature, in either direction: an instance seeded in German and one seeded in English hold two different sets of sample recipes, not the same recipes in two languages, and nothing translates a recipe a real user writes.
-- After a logout the login screen's language follows the browser, not any account - there is no account to read a cookie from yet. A shared machine's login screen shows whatever the browser is configured for, not the language the next person to sign in will actually get once they are in. A session that merely expired clears nothing: the locale cookie lives a year, so the login screen keeps the language of the account that was last signed in until someone logs out.
+- Recipe content is never translated: German and English instances seed different sample recipes, and nothing translates what a user writes.
+- After a logout the login screen follows the browser, not the next person to sign in. An expired session clears nothing, so the login screen keeps the last account's language for the cookie's year until someone logs out.

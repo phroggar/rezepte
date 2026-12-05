@@ -1,0 +1,73 @@
+---
+title: Recipe text format
+description: The plain-text recipe shape the import reads, how one ingredient line splits, which language table reads it, and when a member's own text goes to the AI
+---
+
+Pasted text, an AI chat's answer and a scan's AI answer all reach one Go reader in `service/internal/recipeimport`: `prep.go`, `text.go`, `ingredient.go` and the tables in `lang*.go`. This page owns that format, the line split and the tables; the switch that sends a member's own text to the AI is [Text through the AI](/features/ai-text). Links, the draft and the dialog are [Recipe import](/features/recipe-import).
+
+<Callout type="warn" title="Traps">
+
+- `ReadText` must stay `ReadPartial` plus the verdict, or the scan's live preview and the draft read one text differently ([Reading text](#reading-text)).
+- Headings, step words and detail keys come from every table at once, so a word two tables use for different fields breaks both ([How a table is chosen](#how-a-table-is-chosen)).
+
+</Callout>
+
+## How it works
+
+### The format
+
+**The format is the shape the reader promises to read, and the shape an AI is told to write ([AI prompts](/features/ai-prompts#the-instruction)).** Title, description, then `Key: value` details keyed with the app's labels (`Servings`, `Prep time`, `Cook time`, `Tags`, `Source`). Then the ingredients heading with group lines ("Für den Teig:") and the method heading with numbered steps. Anything else falls to the "please check" net.
+
+- **Details.** A key matches any table's detail keys, case-insensitive. Servings take the first integer, clamped to 1-99; missing becomes 4 in `Build`. Times go through `readDuration`: number-unit pairs from the larger unit down ("1 Std. 30 Min."), stopping at `(` or a repeated unit. In Source the first `http(s)://` token is the URL, the rest the name. An unknown key ("Arbeitszeit: ca. 20 Min.") stays in the description.
+- **Groups.** Under the ingredients heading, a line ending in `:` without an amount names a group (`Page.Groups`); lines before it form an unnamed group. Without ingredients, `Build` adds the one empty group the schema wants.
+
+### Preparing the text
+
+**`PrepLines` (`prep.go`) strips what a chat or notes app adds.** Only the first fenced block counts when there is one, and whitespace collapses. Each line loses a bullet (recorded as `Bullet`), a checkbox, a run of `#` and bold around the whole line. A mark needs its following space, so "-5 °C" stays. Empty lines stay, because they split steps.
+
+### Reading text
+
+**`ReadText` (`text.go`) sorts each line, first match wins.** The first line is the title unless it is a heading. Each further line is a section heading (`Zutaten`, `Method`, …), a detail line, a group line, or content. Content is description above the ingredients, an ingredient line under them, and a step under a method heading. Without an ingredients heading the block is guessed: the first line opening with a quantity starts it, and a blank line or the first numbered line ("1. Mix.", not "1.5 l") starts the steps.
+
+**`ReadText` is `ReadPartial` plus its verdict, by construction.** The verdict says a text with neither an ingredient line nor a step is no recipe. The scan's live preview reads an unfinished answer with `ReadPartial` alone (`Preview`), so the title shows before the first ingredient; `TestReadTextIsReadPartialWithVerdict` keeps both on one reading.
+
+**`ReadShape` answers a second question from the same reading.** `structured` is true when the text has an ingredients heading and a method heading or numbered steps; `check-recipe-text` (`POST /api/v1/recipe-drafts/check`) returns only `{structured}`, with no draft and no database. The verdict stays generous on purpose: any line opening with an amount is an ingredient, so prose like "180 Grad, eine Stunde" imports as a draft to tidy.
+
+### Splitting a line
+
+**`splitLine` (`ingredient.go`) reads one line with one table, in a fixed order.** Plural markers ("Gurke(n)") go first, then the quantity, a unit of one or two words ("fl oz"), a unit modifier ("EL, gehäuft") and the name. A parenthesis right after the quantity or the unit is a note ("1 (14-ounce) can"). A trailing note sits in the outermost balanced parentheses or after the first comma not between two digits, so "2 l Milch, 1,5 %" is Milch with note "1,5 %" while "Milch 1,5 %" keeps its comma. The cases are table rows in `ingredient_test.go` and `lang_test.go`.
+
+**A quantity must lie above 0 and at most 100,000 (`readQuantity`), else the line stays text.** Zero means none, a long digit run parses to +Inf, which JSON cannot carry, and "1/0" is no amount. A range reads as its lower bound with the range as note; `thousandsSeparators` come from the table ("1.000 g"). `testdata/quantities.json` holds the amounts the import, the editor and a shopping item's amount field all read (`TestReadAmountVectors`, `parseNumber` in `#lib/validation/check.ts`); the 100,000 cap is the import's alone, so it lives in `TestReadAmountStopsAtTheCap`.
+
+**`parseLine` adds the verdict `sure`.** A line is unsure when it holds a digit but no leading quantity, or a vague word in its name ("etwas Öl"; in the note it is fine). It is also unsure when the name is impossible: empty, opening with punctuation, holding `/`, or with unbalanced parentheses. An unsure line without a quantity is kept whole as the name. `SplitItem` (`prep.go`) is `splitLine` with every table and no verdict, for [shopping-list lines](/features/shopping-list-import); it reports whether `clampIngredient` cut a field, so the list refuses the line rather than shorten it.
+
+### How a table is chosen
+
+**Every word the reader looks for sits in one `language` value per language, registered in `languages`.** The type's doc comments are the contract, and [Add an import language](/howtos/add-an-import-language) fills one in. `TestEveryAppLanguageHasAnImportTable` fails when a locale in `service/internal/i18n/locales.json` has none.
+
+**`detectLanguage` picks the table that reads ingredient lines.** A page gives it the Recipe's `inLanguage`, else a `WebPage` node's, else `<html lang>`, by primary subtag (`de-DE` → `de`). Without a tag, and always for pasted text, the table recognizing most lines wins (a unit, a vague word, a plural marker); headings and details score for none. On a tie, the tied table whose own headings the text uses wins, so "1.250 kg" under "Ingredients" is 1.25 kg; otherwise all tables read at once (`anyLanguage`). `Page.Language` names the table used.
+
+**Structure is read with every table.** Headings, step words and detail keys match against `anyLanguage`, so English ingredients under German keys import, and the reverse. `TestStructureWordsDoNotCollide` fails when two tables use one word for different fields.
+
+### Text through the AI
+
+**A text that is not laid out as a recipe can go to the owner's model instead of this reader** ([Text through the AI](/features/ai-text)). `ReadShape`'s `structured` is what that switch follows.
+
+## Why it is this way
+
+**One parser, on the server.** Pages can only be fetched there, and reading text there too keeps one ingredient parser instead of a Go and a TypeScript one that drift apart.
+
+**Words in tables, rules in code.** A word list mixed into the parser grows until no one knows which word serves what. A table per language keeps the rules the same for all, and someone who cooks in a language adds it without reading the parser. The safety net exists because no table is complete: a line a missing word splits wrong comes out flagged, not confidently wrong.
+
+**A generous verdict, a separate shape.** Refusing prose would take a draft away from someone who only needs to tidy it; whether that prose should go to the AI instead is `structured`'s question, answered where the parser lives.
+
+## Rejected
+
+- **Parsing pasted text or judging its shape in the browser.** A second parser that drifts from the one the draft uses.
+- **Aliases or extra shapes in the format.** Every alias is a word that can collide across tables; the "please check" net catches what an AI writes beyond it.
+
+## Limits
+
+- Details and groups come only from the format: `Portionen: 4` with key and colon, a group line under an ingredients heading. "Zutaten für 4 Personen" stays text, and a guessed ingredient block has no groups.
+- A time detail reads hours and minutes only ("1 Tag" is nothing), and a value not starting with a number ("ca. 20 Min.") is none.
+- Tables exist for German and English, the app's two languages. Other languages read with both at once: their units stay in the name, and only the safety net marks a line to check.

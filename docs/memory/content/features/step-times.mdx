@@ -3,14 +3,13 @@ title: Step times
 description: A duration in a step's text, authored in the editor, stored as seconds, highlighted on the detail page and in cook mode
 ---
 
-A duration in a preparation step - "90 Minuten", "20-25 minutes", "1 Std. 30 Min." - can be marked. The detail page and cook mode then show it with a clock glyph and a dotted underline, so a cook sees where a step waits, and in cook mode a tap on a time starts a [cook timer](/features/cook-timers) on its stored seconds. `service/internal/recipe/times.go` owns validation and storage; `frontend/src/lib/recipe/times.ts` and `step-times.ts` own detection and the editor's bookkeeping.
+A duration in a preparation step - "90 Minuten", "20-25 minutes", "1 Std. 30 Min." - can be marked. The detail page and cook mode then show where a step waits, and in cook mode a tap on a time starts a [cook timer](/features/cook-timers) on its stored seconds. `service/internal/recipe/times.go` owns validation and storage; `frontend/src/lib/recipe/times.ts` and `step-times.ts` own detection and the editor's bookkeeping.
 
 <Callout type="warn" title="Traps">
 
-- A time must overlap no [photo link](/features/step-photos) either: without that check a time inside a photo phrase fails the save with a 422 at `steps[i].photos[j].phrase` ([The editor](#the-editor)).
-- The unit words are Paraglide catalog keys read for every locale at once; they are detector data, and `message-parity.ts` makes a new language provide them ([The detector](#the-detector)).
-- Bits UI reports a close when a reopen replaces the last focus scope, so the popover hands focus back only while it is closed.
-- Safari focuses no button on click, so the step-times e2e runs in WebKit too.
+- A time must overlap no [photo link](/features/step-photos) either, or the save fails with a `422` ([The editor](#the-editor)).
+- The unit words are Paraglide catalog keys, detector data every language must provide ([The detector](#the-detector)).
+- The popover hands focus back only while it is closed, and its e2e runs in WebKit too ([The editor](#the-editor)).
 
 </Callout>
 
@@ -18,11 +17,11 @@ A duration in a preparation step - "90 Minuten", "20-25 minutes", "1 Std. 30 Min
 
 ### Wire format, validation and storage
 
-**The wire format sits beside `references`.** `Step.Times` is `[]StepTime`, on the wire `times: [{phrase, seconds, maxSeconds?}]`. `phrase` is the text as it stands in the step, the anchor, never an index. `seconds` is 1 to 604800 (one week); `maxSeconds` is present only for a range and lies above `seconds` and at most 604800. Every place a step travels carries it ([Adding a field](/features/recipes#adding-a-field-to-a-recipe-or-a-step)).
+**The wire format sits beside `references`.** `Step.Times` is `[]StepTime`, on the wire `times: [{phrase, seconds, maxSeconds?}]`. `phrase` is the text as it stands in the step, the anchor, never an index. `seconds` is 1 to 604800 (one week); `maxSeconds` is present only for a range and lies above `seconds` and at most 604800. Every place a step travels carries it ([Add a field to a recipe or step](/howtos/add-a-recipe-field)).
 
-**Validation runs before the transaction, through `resolveRefs`.** `validateTimes` is pure. For every time it requires at least one number rune in the phrase (`unicode.IsNumber`, so "½ Stunde" counts), each phrase at most once per step, occurring in the text on whole-word boundaries, and a range running upward. `containsWord` (the check references use) treats letters and `unicode.IsNumber` runes as word characters, the `\p{L}\p{N}` class the frontend's `wordPattern` uses, so a phrase "1" in "1½ Stunden" is refused on both sides.
+**Validation runs before the transaction, through `resolveRefs`.** `validateTimes` is pure. Each phrase needs a number rune (`unicode.IsNumber`, so "½ Stunde" counts), occurs at most once per step, stands in the text as a whole word by the [reference rule](/features/ingredient-references#the-anchor-and-its-resolution), and a range runs upward. A digit is a word character, so a phrase "1" in "1½ Stunden" is refused.
 
-The other limits are huma schema tags on `StepTime` and `Step.Times`, checked before `validateTimes` runs on REST, MCP (whose tool schema comes from the same registry) and zip import (`transfer.InputValidator`): phrase 1 to 60 characters, both second fields 1 to 604800, at most 20 times per step. A failure is a `RefError` whose `List` is `"times"` (references use `"references"`), mapped to a `422` at `body.steps[i].times[j].<field>`.
+The other limits are huma schema tags on `StepTime` and `Step.Times`, checked before `validateTimes` on REST, MCP and zip import (`transfer.InputValidator`). They are: phrase 1 to 60 characters, both second fields 1 to 604800, at most 20 times per step. A failure is a `RefError` whose `List` is `"times"` (references use `"references"`), mapped to a `422` at `body.steps[i].times[j].<field>`.
 
 **Storage is one table.** Migration `0013_step_times.sql` creates `step_times`, keyed by `(step_id, phrase)` and cascading with `DeleteStepsByRecipe`, which every save runs. `writeChildren` inserts inside the save's transaction and reading assembles `Step.Times` beside `Step.References`. See [Data model](/architecture/data-model).
 
@@ -32,48 +31,43 @@ The other limits are huma schema tags on `StepTime` and `Step.Times`, checked be
 
 ### The detector
 
-**The detector runs only in the editor.** `suggestTimes` in `times.ts` finds a number plus a unit (`90 Minuten`, `2,5 Stunden`, `½ Stunde`), a range (`20-25 min`, `20 bis 25 Minuten`) and a compound (`1 Std. 30 Min.`, `1 hour 30 minutes`), and leaves `2 Eier`, `180 °C`, `3 EL` and a bare number alone. `times.ts` points here for its rules:
+**The detector runs only in the editor.** `suggestTimes` in `times.ts` finds a number plus a unit (`90 Minuten`, `½ Stunde`), a range (`20-25 min`, `20 bis 25 Minuten`) and a compound (`1 Std. 30 Min.`). It leaves `2 Eier`, `180 °C`, `3 EL` and a bare number alone. `times.ts` points here for its rules:
 
 - A decimal separator counts only between digits, so "5, 10 Minuten" is two numbers; ½, ¼ and ¾ may follow a number or stand alone, and a slash fraction (`1/2`, `1 1/2`, as English imports write it) is one number. A unit is not followed by a letter or digit, and the number has no letter, digit or slash before it, so the `2` of `1 1/2` is never a number of its own. There is no single-letter "s" or "m".
 - A recipe has no language, so `catalogUnits` reads the unit words of every locale at once through Paraglide: `time_units_seconds`, `time_units_minutes`, `time_units_hours`, `time_words_range` and `time_words_and`, each a `|`-separated list. These keys are data for the detector, not UI copy, and `message-parity.ts` forces a new language to provide them.
 - Matching is case-insensitive; an earlier start wins, then the longer match. A result the service would refuse (a phrase over 60 characters, seconds out of range) is never proposed.
-- A match is proposed only where `wordPattern` anchors its phrase, the first whole-word occurrence: a repeated "20 Minuten", or a "30 Minuten" that first appears inside "1 Stunde 30 Minuten", yields nothing, so every proposal's phrase is unique and the editor's keyed lists never see a duplicate.
+- A match is proposed only where `wordPattern` anchors its phrase, the first whole-word occurrence: a repeated "20 Minuten", or a "30 Minuten" that first appears inside "1 Stunde 30 Minuten", yields nothing. So every proposal's phrase is unique and the editor's keyed lists never see a duplicate.
 - `times.test.ts` holds the sample recipes (`service/internal/recipe/testdata/recipes.{de,en}.json`) to the detector: every stored time is what it proposes for that step, and it proposes nothing else.
 
 ### The editor
 
-**The editor reuses the reference machinery.** `step-times.ts` holds the bookkeeping, and `StepField.svelte` and `StepLinks.svelte` draw times beside links, the folded list again being the keyboard and screen-reader path.
+**The editor reuses the [reference editor](/features/ingredient-reference-editor).** `step-times.ts` holds the bookkeeping, and `StepField.svelte` and `StepLinks.svelte` draw times beside links.
 
-- `presentTimes` is what the text still carries. `pendingTimes` is the detector's proposals that are not stored and overlap no linked word, no [photo link](/features/step-photos) and no stored time - except a stored time they wholly contain: a stored "20 Minuten" since written out to "1 Stunde 20 Minuten" lets the whole be proposed, and `addTime` replaces every stored time inside the one it adds. `isMarked` (a stored time, a linked word or a photo link) and `removeTime` complete it. Both take the step with the photo links that show: `StepField` passes `shownPhotos`, and `countPending`/`acceptAll` filter by the editor's tiles, so a link to a photo removed while its undo is up blocks nothing, as it is not sent either. Without the photo check a time could be marked or accepted inside a photo phrase and the save would fail with a 422 at `steps[i].photos[j].phrase`.
-- With the caret inside a proposal that contains a stored time, the card shows the proposal (`caretTimePhrases`), since it is the actionable one.
-- "Mark as time" is refused for a selection with no number, over 60 characters, or overlapping an existing mark; "Link word" refuses a word inside a stored or proposed time. A number out of range for the chosen unit only disables "Set", since another unit may fit.
-- Its popover (`TimeMarkPopover.svelte`) is a Bits UI `Popover` with no trigger, anchored through `customAnchor`, without a portal or focus trap so Tab walks on through the page. Bits UI also reports a close when a reopen replaces the last focus scope, so the focus hand-back fires only while the popover is closed. The step-times e2e runs in WebKit too, because Safari focuses no button on click.
-- A refusal's reason is spoken by a `role="status"` line and its visible copy is `aria-hidden`, so nothing is read twice.
-- `formatDuration` builds on `formatMinutes` and its `duration_*` catalog keys plus `duration_seconds`.
-- A save accepts no time suggestion, as it accepts no reference suggestion; "Accept all" takes both, and the count of open suggestions above the steps covers both. Removing a stored time makes it a proposal again.
-- `FormStep.times` is carried by `fromRecipe` and `toInput`; a stored time ends with its phrase and comes back with it on undo, by the same document attributes and `dropAbsent` that carry references ([Ingredient references](/features/ingredient-references)).
-
-In the step editor a marked time, like any marked word, never breaks across lines (`white-space: pre` on the marks inside `.step-editable` in `app.css`): "15" at a line's end and "Minuten" on the next read as two, and the underline or frame broke with it. The whole mark moves to the next line instead; the list under a step is left out, where a long ingredient name has to wrap.
+- **`pendingTimes` proposes what is not stored and overlaps no linked word, photo link or stored time,** except a stored time it wholly contains: "20 Minuten" written out to "1 Stunde 20 Minuten" lets the whole be proposed, and `addTime` replaces the times inside. `isMarked` and `removeTime` complete it. The photo check uses the photos still shown (`shownPhotos`), so a link to a photo removed under its undo blocks nothing; without that check a time inside a photo phrase fails the save at `steps[i].photos[j].phrase`.
+- **With the caret in a proposal that contains a stored time, the card shows the proposal** (`caretTimePhrases`), the actionable one.
+- **"Mark as time" refuses a selection with no number, over 60 characters, or overlapping a mark;** "Link word" refuses a word inside a time. A number out of range for the unit only disables "Set", since another unit may fit.
+- **`TimeMarkPopover.svelte` is a Bits UI `Popover` with no trigger** (`customAnchor`), no portal and no focus trap, so Tab walks on. Bits reports a close when a reopen replaces the last focus scope, so focus is handed back only while it is closed. Safari focuses no button on click, so its e2e runs in WebKit too.
+- **A refusal is spoken by a `role="status"` line;** its visible copy is `aria-hidden`.
+- **A save takes no time proposal, as it takes no link proposal.** "Accept all" accepts both kinds, and the count of open proposals above the steps covers both. A stored time that is removed becomes a proposal again ([accepting](/features/ingredient-reference-editor#a-save-takes-no-proposal)).
+- **A stored time ends with its phrase and comes back with it on undo.** `dropAbsent` handles a time exactly as it handles a link ([undo](/features/step-document#undo)).
+- **A marked time never breaks across lines in the step editor** (`white-space: pre` on the marks in `.step-editable`, `app.css`), since "15" and "Minuten" on two lines read as two; the list under a step is exempt.
 
 ## Why it is this way
 
-A time is authored data, like a reference: the detail page and cook mode show only what somebody confirmed, so a wrong guess never reaches a cook. The detector may therefore be eager, because a proposal costs one click, and it lives only where a person reviews it.
+**A time is authored data, like a reference:** only what somebody confirmed reaches a cook, so the detector may be eager and lives where a person reviews it.
 
-Recipes have no language, so the detector cannot pick one unit list; it takes every locale's words. A German recipe with an English "min" still matches.
+**Recipes have no language,** so the detector takes every locale's unit words; a German recipe with an English "min" still matches.
 
-There is no control character like `@` for ingredients: there is nothing to pick from, since the time is what the author types anyway.
+**Only text with a number counts.** "über Nacht" has no duration a timer could run on.
 
-Only text with a number counts. "über Nacht" and "einige Minuten" have no duration a timer could run on, and a marked time that cannot be counted would mislead.
-
-The author can always refuse: leave a proposal open (no save takes it), remove a stored time from the card or the list.
+**No control character like `@` starts a time:** nothing is picked from a list, the author types the time anyway.
 
 ## Rejected
 
 - **Detection at render time.** The detail page would then show guesses nobody reviewed, and cook mode would carry the detector, its catalogs and its false positives.
-- **A control character that starts a time.** Nothing is chosen from a list, so the character would only add a keystroke before text the author writes anyway.
 - **Vague durations with an author-set duration** ("über Nacht" as 8 hours). It turns prose into a promise the author never typed, and the phrase would have no number to anchor the validation on.
 - **Storing unit text or ISO 8601.** The unit words are language; seconds are what a timer needs, and a string would have to be parsed back by every reader.
-- **Positional anchors.** Rejected for the same reason as for references: steps are rewritten wholesale on every save.
+- **Positional anchors:** steps are rewritten on every save ([why](/features/ingredient-references#why-it-is-this-way)).
 
 ## Limits
 

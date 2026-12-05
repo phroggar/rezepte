@@ -1,0 +1,54 @@
+---
+title: Print in the browser
+description: How Print hands the server's PDF to the browser per engine, the pass-on sheet's PDF tab with its preview and share, and how frame printing is tested
+---
+
+Print on a recipe renders the recipe's PDF on the service and hands it to the browser: a print dialog in desktop Chromium, a tab or a download elsewhere. `frontend/src/lib/recipe/print.ts` routes it, `SharePdfPanel.svelte` is the pass-on sheet's PDF tab. The endpoint, the renderer and its availability flag are [Print and PDF](/features/print-and-pdf).
+
+<Callout type="warn" title="Traps">
+
+- Playwright's default headless shell has no PDF viewer, so frame prints are tested only in `e2e/print.test.ts` ([Print tests](#print-tests)).
+- Firefox's PDF viewer in a frame is cross-origin: `print()` and even `addEventListener` on it throw ([Printing](#printing)).
+- Open the tab inside the click or key press, before the PDF request, or a popup blocker refuses `window.open` ([Printing](#printing)).
+
+</Callout>
+
+## How it works
+
+### Printing
+
+**Print renders the PDF and hands it to the browser.** The menu's Print, ⌘P / Ctrl+P and the PDF tab's Print call `printRecipe` with a `single` body from `recipeRequest`. It uses the remembered options (`printOptions`, `localStorage` key `rezepte-print`).
+
+**`printRoute` picks how, by evidence per engine.** Desktop Chromium loads the blob in a hidden same-origin iframe, laid out rather than `display: none` or no viewer loads, and calls `contentWindow.print()`. Firefox, Safari and phones with a viewer get a tab, opened before the request. Without a viewer (`navigator.pdfViewerEnabled` false), with the popup blocked or the frame print throwing, the PDF downloads through `saveBlob`.
+
+**Blob URLs live as long as a viewer may need them**: the frame's goes on its `afterprint` or the next print, never on a timeout; a tab's is never revoked, since its viewer may fetch it again to save.
+
+**Without PDFs (`pdf.available === false`)** there is no Print and no PDF tab (a stored PDF tab opens on Image), and the shortcut is left to the browser. File → Print always prints the screen page.
+
+### Print tests
+
+**`e2e/print.test.ts` runs on `channel: 'chromium'`**, the full Chromium, because the headless shell reports `pdfViewerEnabled` false and downloads a framed PDF. `test.use({ channel })` cannot sit in a `describe` (it forces a new worker), so every frame-print spec lives in that file. `observePrints` in `e2e/helpers.ts` stubs `print()` and records `page` or `frame`.
+
+### The PDF tab
+
+**`SharePdfPanel.svelte` previews page 1 as the server renders it**, a custom template included. Its effect builds `recipeRequest(…)` synchronously so it tracks every input, and debounces only `requestPreview`. A change aborts the request in flight, which cancels the server's render and frees its slot.
+
+**Share keeps a refused PDF for a second tap.** The request spends the tap's user activation, so Safari may refuse `navigator.share` with `NotAllowedError`; the panel keeps the file and offers "Share now". A change of an option drops the held file, and a late result after one holds nothing, so Share now never shares what the preview no longer shows. That is why it does not reuse `shareImage`, which downloads on `NotAllowedError`.
+
+## Why it is this way
+
+Printing goes through the PDF so the design has one implementation. An HTML print version needed a second one kept in step by hand, and CSS cannot target a recipe's last page; Typst paginates alike on every engine, and the preview is the real page.
+
+`printRoute` decides by engine and `pdfViewerEnabled`, measured in all three engines, because `contentWindow.print()` on a PDF frame exists everywhere and fails only when called.
+
+## Rejected
+
+- **A browser print version with CSS pagination**: a second design that real print dialogs kept breaking.
+- **A print stylesheet for File → Print**: the menu and the shortcut print the PDF, which is enough.
+- **Printing a PDF frame in Firefox or Safari**: Firefox's viewer is cross-origin and Safari prints the page around the frame.
+
+## Limits
+
+- Printing needs the server: offline, Print fails with a toast.
+- Tests prove only that `print()` runs on the PDF frame. That the real dialog shows the PDF and `afterprint` fires is checked by hand in Chrome and Edge.
+- The public share page prints as the screen shows it.

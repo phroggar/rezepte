@@ -3,61 +3,58 @@ title: Tasty
 description: A mark one member leaves on somebody else's recipe, counted and named for everyone, stored like a favorite, and told to the author a minute later
 ---
 
-A favorite is for the person who sets it; a tasty mark is for the person who wrote the recipe. A member who cooked something and liked it marks it tasty, and from then on everyone on the instance sees how many members found it tasty and who. The UI calls it "Lecker" in German. [Data model](/architecture/data-model) owns the table; [HTTP API](/architecture/api) owns the endpoints.
+A favorite is for the person who sets it; a tasty mark is for the person who wrote the recipe. A member who cooked something and liked it marks it tasty, and from then on everyone on the instance sees how many members found it tasty and who. [Data model](/architecture/data-model) owns the table; [HTTP API](/architecture/api) owns the endpoints.
 
 ## How it works
 
 ### Storage and API
 
-**One row per (user, recipe), the shape of favorites.** A mark is a row in `tasty`, declared in `service/internal/db/migrations/0003_tasty.sql`: marking inserts it with `INSERT OR IGNORE` (`:execrows`, so `SetTasty` knows whether the mark is new), clearing deletes it, both foreign keys cascade and `tasty_recipe_idx` serves the per-recipe counts. `SetTasty` in `service/internal/recipe/tasty.go` follows `SetFavorite` line for line - a state rather than an event, `ErrNotFound` when marking a missing recipe, clearing never checked - and [Favorites](/features/favorites) explains each of those choices once.
+**One row per (user, recipe), the shape of favorites.** A mark is a row in `tasty` (`service/internal/db/migrations/0003_tasty.sql`); both foreign keys cascade and `tasty_recipe_idx` serves the per-recipe counts. `SetTasty` in `service/internal/recipe/tasty.go` marks with `INSERT OR IGNORE` (`:execrows`, so it knows whether the mark is new) and otherwise follows `SetFavorite`: a state rather than an event, `ErrNotFound` for a missing recipe, clearing never checked. [Favorites](/features/favorites) explains those choices once.
 
-**The author cannot mark their own recipe.** `SetTasty` reads the recipe row it already fetches for the existence check and returns `ErrOwnRecipe` when `created_by` is the caller; `set-tasty` answers `403` and MCP's `add_tasty` a tool error that says why. Clearing is not checked, since the author never has a mark to clear. The rule keys on `created_by` alone: somebody who only edited a recipe may still mark it. Deleting a user is the one other way to become an author: `user.Service.Delete` hands the deleted user's recipes to the acting admin, so `DeleteTastyOfNewOwner` drops the admin's own marks on exactly those recipes first, in the same transaction - kept, they would count for recipes the admin now owns, with no button to take them back.
+**The author cannot mark their own recipe.** `SetTasty` returns `ErrOwnRecipe` when the recipe's `created_by` is the caller; `set-tasty` answers `403` and MCP's `add_tasty` a tool error that says why. The rule keys on `created_by` alone, so somebody who only edited a recipe may mark it.
 
-**The caller comes from the auth context and from nowhere else**, as for favorites: `set-tasty` and `delete-tasty` (`/api/v1/recipes/{id}/tasty`) read `auth.CurrentUser(ctx)`, and MCP's `add_tasty` and `remove_tasty` act as the token owner (see [MCP](/features/mcp)).
+**Inheriting recipes drops the heir's marks on them.** When a user is deleted, `user.Service.Delete` hands their recipes to the acting admin. In the same transaction `DeleteTastyOfNewOwner` drops the admin's own marks on exactly those recipes. Kept, they would count on recipes the admin now owns, with no button to take them back.
 
-**The count and the names are public, the caller's own mark is not.** `Recipe.tastyCount` and `Recipe.tastyBy` (people, in the order they marked) are the same for every reader, so `load` fills them from `ListTastyUsers` and `ByID`/`BySlug` return them; `Recipe.tasty`, whether the caller is among them, is filled by `fillCaller` beside `favorite`. `Card` carries `tastyCount` and `tasty`: `toCards` runs `ListTastyCounts` once per page for every caller and `ListTastyRecipeIDs` once more when there is a caller, beside the favorite and tag batches, so a page stays at a fixed number of queries.
+**The caller comes from the auth context and from nowhere else**, as for favorites: `set-tasty` and `delete-tasty` (`/api/v1/recipes/{id}/tasty`) read `auth.CurrentUser(ctx)`, and MCP's `add_tasty` and `remove_tasty` act as the token owner ([MCP](/features/mcp)).
 
-**Tastiest is an order, not a filter.** `sort=tasty` orders by `(SELECT COUNT(*) FROM tasty t WHERE t.recipe_id = r.id) DESC`, then by the default order, `updated_at DESC, id DESC` - one more entry in `recipeOrderBy` in `service/internal/db/sqlc/recipe_list.go` ([Recipes and search](/features/recipes) owns how sorting is built). Recipes nobody marked still list, last.
+**The count and the names are public, the caller's own mark is not.** `Recipe.tastyCount` and `Recipe.tastyBy` (people, in the order they marked) are the same for every reader, so `load` fills them from `ListTastyUsers`. `Recipe.tasty`, whether the caller is among them, comes from `fillCaller` ([The caller's marks](/features/favorites#the-callers-marks)). On cards, `toCards` runs `ListTastyCounts` once per page and `ListTastyRecipeIDs` once more when there is a caller.
+
+**Tastiest is an order, not a filter.** `sort=tasty` orders by a `COUNT(*)` subquery on `tasty`, then by the default `updated_at DESC, id DESC`; it is one entry in `recipeOrderBy` (`service/internal/db/sqlc/recipe_list.go`). Recipes nobody marked still list, last. [Recipe search](/features/recipe-search) owns how sorting is built.
 
 ### Telling the author
 
-**The author hears of a new mark, a minute later.** A mark that did not exist before goes to the `TastyNotifier`, which is `notify.Service`; a minute later, if the mark is still there, the recipe's `created_by` gets a mail (headed with the title and "went down well", the marker's picture, a button to the recipe) and a push (the marker "finds your recipe … tasty"), each unless switched off for that channel. A mark taken back within the minute, or set again, tells nothing more. [Notifications](/features/notifications) owns the rules and the push; [Email](/features/email) the sender and the templates.
+**The author hears of a new mark a minute later.** A new mark goes to the `TastyNotifier` (`notify.Service`). After `tastyDelay`, if the mark still stands, the recipe's `created_by` gets a mail and a push, each unless switched off. A mark taken back within the minute, or set again, tells nothing more. [Notifications](/features/notifications) owns the rules; [Email](/features/email) the sender.
 
 ### The heart and the faces
 
-**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, moving the count with the heart. Its `readonly` mode has nothing to press; `compact` sizes it to the card's corner chip, whose ground the card lays.
+**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, and moves the count with the heart; `readonly` has nothing to press, `compact` sizes it for the card's corner chip.
 
-- On a card it is a chip in the top-left corner, mirroring the star (see below). Which form it takes follows the layout (`md`), never the card's width or its look (`desk:`), so a one-column phone keeps the phone's read-only mark.
-- On the recipe page the button sits beside the star in the line under the title (`RecipeView`'s `byline` snippet), followed by `TastyPeople.svelte`: the faces and one popover listing every marking person, the author initials' pattern. One popover for the row rather than one per face, because the row shows at most four faces and "+N", and a per-face popover could not reach the people behind the count. The line under the title holds them so the title keeps the whole width; beside it the pair would break even "Königsberger Klopse" into three lines on a phone.
-- After a toggle the page adds or removes the reader's own circle from `tastyBy` locally rather than reloading the recipe, and names it `changed` (a writable `$derived` on the recipe, so another recipe starts without one): only that circle moves. It pops in after the heart's first beat while the others make room; when the tap starts or empties the stack, "Tasty by" comes and goes with the circle.
+- On the recipe page the heart sits beside the star in the line under the title (`RecipeView`'s `byline` snippet), so the title keeps the whole width. `TastyPeople.svelte` follows: at most four faces and "+N", with one popover listing every marking person, since a per-face popover could not reach the people behind the count.
+- After a toggle the page adds or removes the reader's own circle in `tastyBy` locally rather than reloading, and marks it `changed` (a writable `$derived` on the recipe, so another recipe starts without one): only that circle moves.
 
 ### On the card
 
-**The mark is a chip in the card's top-left corner, the star's twin in the top-right.** Same height, same inset (concentric with the corner), same ground: the card's surface on a text card, the same surface raised by `shadow-chip` over a photo, without a blur, so a filled heart keeps the primary in both themes. Without a count the heart is a circle like the star, on the card and on the recipe page: a pill's padding around a lone heart made an oval (`a tasty button without a count is as round as the star` in `e2e/tasty.test.ts`). [Recipe card](/architecture/design-system#recipe-card) owns the pair.
-
-**On a phone it is display only, and only from the first mark.** A filled heart and the count, transparent to taps (`pointer-events-none`), so a tap there opens the recipe: tasty is a verdict given on the recipe page after cooking, not while scrolling. From `md` up it is the button, shown at 0 too as an outline heart so a member can set it; on the author's own recipe it is the read-only count, from 1, and lets clicks through as well.
-
-**In an ingredient search the pantry stamp holds the corner**, so the mark sits right of the stamp, at its top, from `md` up; a phone card has no room beside the stamp and the star, and leaves the mark out there.
+**On a phone the card's heart is display only, and only from the first mark.** Tasty is a verdict given on the recipe page after cooking, not while scrolling, so a tap there opens the recipe. From `md` up it is the button, shown at 0 as an outline heart; on the author's own recipe it stays the read-only count. [Recipe card](/architecture/design-system#recipe-card) owns the chip's look and its pairing with the star.
 
 ## Why it is this way
 
-Feedback to the author is the point, so the author marking their own recipe would only inflate the number everyone reads. Showing who, not only how many, is what makes the mark worth leaving among invited people: the author knows the people behind it. The minute before telling the author is for a mis-tap: a heart pressed and taken back should not reach anybody's phone.
+Feedback to the author is the point, so the author's own mark would only inflate the number everyone reads. Showing who, not only how many, is what makes the mark worth leaving among invited people. The minute before telling the author absorbs a mis-tap.
 
-On a phone the card image is about 150px wide, and a 36px button over it covers a large part of the photo; a card is also mostly tapped to open the recipe, where a stray tap on a button costs a toggle. So phone cards show the count, let a tap through to the recipe, and the recipe page takes the input.
+On a phone a button over a small card photo covers much of it, and a card is mostly tapped to open the recipe, where a stray tap would toggle the mark. So the recipe page takes the input.
 
-Counting in a subquery rather than keeping a counter column is cheap at a small instance's scale and leaves one source of truth: a counter on `recipes` would be one more value every mark, clear, and user deletion has to keep in step.
+A subquery count keeps one source of truth: a counter on `recipes` would be one more value every mark, clear and user deletion has to keep in step.
 
 ## Rejected
 
-- **Naming it "like".** It reads as social-media approval of anything; "tasty" (Lecker) says what the mark is about, a dish somebody cooked.
-- **A `tasty_count` column on `recipes`.** Faster to sort on, but it duplicates what the rows already say and drifts the moment a cascade deletes rows without touching it.
-- **Letting the author mark their own recipe.** See above; it turns feedback into a number anyone can raise.
-- **A toggle on phone cards.** It covers the photo and invites stray taps; the recipe page has the room.
+- **Naming it "like".** It reads as social-media approval of anything; "tasty" says what the mark is about, a dish somebody cooked.
+- **A `tasty_count` column on `recipes`.** Faster to sort on, but it drifts the moment a cascade deletes rows without touching it.
+- **Letting the author mark their own recipe.** It turns feedback into a number anyone can raise.
+- **A toggle on phone cards.** It covers the photo and invites stray taps.
 
 ## Limits
 
-- Like favorites, marks disappear with the user who left them (`ON DELETE CASCADE`), so deleting a member lowers counts.
-- A notification waits in memory for its minute: a restart in that minute drops it, and the author sees the mark only when they next look.
-- Only a mark taken back within its minute is silent: a member who marks, clears and marks again more than a minute apart tells the author each time. Members are trusted, so nothing remembers past marks to stop that.
+- Marks disappear with the user who left them (`ON DELETE CASCADE`), so deleting a member lowers counts.
+- A notification waits in memory for its minute: a restart in that minute drops it.
+- Only a mark taken back within its minute is silent; marking, clearing and marking again further apart tells the author each time. Members are trusted.
 - There is no filter by tasty, only the order.
-- `tastyBy` lists everyone who marked a recipe, unpaginated; a small instance has too few members for that to matter.
+- `tastyBy` lists everyone who marked a recipe, unpaginated.

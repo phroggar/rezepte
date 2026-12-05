@@ -1,0 +1,65 @@
+---
+title: Comment photos
+description: How a comment's photos are staged before the comment exists, stored apart from the recipe's photos, served, swept and copied into the recipe
+---
+
+A member attaches photos to a comment before sending it, and an editor can later add one of them to the recipe's own photos. `service/internal/image/comment.go` stages, stores, serves and sweeps these files. [Recipe comments](/features/recipe-comments) owns the comment and the claiming of staged photos on Send; [Images](/features/images) owns rendering, limits and the recipe's photos.
+
+<Callout type="warn" title="Traps">
+
+- A staged photo is never served: the file route answers only for a photo attached to a comment of that recipe ([Serving](#serving)).
+- Rendering happens before the transaction, so a crash in between leaves a directory the sweep never sees ([Staging](#staging)).
+
+</Callout>
+
+## How it works
+
+### Staging
+
+**A comment photo is staged first and claimed when the comment is sent.** `POST /api/v1/recipes/{id}/comment-images` is a multipart upload behind `LimitUpload`, like a recipe photo. It renders one photo and records a `comment_images` row with `comment_id` NULL for the uploader. It checks only that the recipe exists and skips `GuardEdit`, because a locked recipe still takes comments.
+
+**The files live under `images/<recipeId>/comments/<imageId>/`, in the same three variants as a recipe photo.** The rows are in `comment_images`, never in `images`, so the recipe's photo cap, its cover, the export and the public pages never see them.
+
+**A staged photo past `maxStagedCommentImages` evicts that member's oldest staged photo instead of being refused.** `DeleteOldestStagedCommentImage` runs in the same transaction, and the evicted files are removed after the commit. Staged photos pile up only from failed sends, which the member can neither see nor fix, and the oldest one is the least likely to belong to the draft still open.
+
+**Rendering happens before the transaction.** A crash between the two leaves a directory without a row, which no sweep finds; a `ponytail:` comment in `StageCommentImage` marks it.
+
+### The sweep
+
+**A staged photo nobody claimed is swept after 24 hours, or at once when its uploader is gone.** The sweep runs at startup and on the share sweep interval; one goroutine in `main.go` runs both sweeps. The files go after the database delete, so a failure wastes disk and never leaves a row without files. One failed removal does not stop the rest of the batch: the errors are joined and logged at warn.
+
+### Serving
+
+**`get-comment-image-file` serves `GET /images/{recipeId}/comments/{imageId}/{file}` only for a photo attached to a comment of that recipe.** A staged photo, or one of another recipe, is a `404`, and only `ErrNotFound` answers `404`; any other failure is a `500`. The route is separate from `get-image-file`, whose three-segment path never matches a comment photo. Like the recipe's own photo files it takes any session or a token carrying `recipes:read`.
+
+### Adding one to the recipe
+
+**`POST /api/v1/recipes/{id}/images/from-comment` copies a comment photo into the recipe's photos.** It takes `{commentImageId}`, runs `GuardEdit`, respects the recipe's photo cap, touches the recipe, and makes the photo the cover when the recipe has none. A photo already in the recipe is a `409`. `copyFile` copies the three files into the recipe directory through `.tmp` and rename, so deleting either side never touches the other. `comment_images.recipe_image_id` (`ON DELETE SET NULL`) is what the comment's `inRecipe` reads. The copy starts with a centered [focus point](/features/images#focus-point).
+
+### In the composer
+
+**The browser uploads on Send, not on pick.** Picking or pasting only shows previews. Picked files join the list before they are decoded, so two quick pastes cannot pass the limit. Send stages the photos one request each, in the order shown, and then posts the comment with the ids (`stagePhotos` in `#lib/recipe/photos.ts`, which also keeps each photo's upload `progress`).
+
+**A failed upload is retried by sending again.** The photo keeps a retry overlay that is a submit button of the form, so the retry runs the whole send: photos already staged are skipped, the rest go up, then the comment posts. Photos of a send that was abandoned stay staged until [the sweep](#the-sweep).
+
+**A `422` at `body.imageIds` means a staged id is gone**, usually evicted or swept (`photosRefused` in `#lib/recipe/diary.ts`). The frontend then unstages the picked files (`unstage`), so the next Send uploads them again, and reloads the list once, merged by id, in case the comment landed after all. A `422` at `body.body` is the text, and the staged photos stay.
+
+**One collage serves posted and picked photos.** `PhotoCollage.svelte` lays out both, and `DiaryPhotos.svelte` wraps it for the composer and the edit form. A picked file's pixel size comes from its preview once it loads (`onmeasure`). A collage with `onmeasure` therefore loads every picture eagerly, since a lazy picture outside the viewport would never be measured.
+
+**Photos reorder with the shared `#lib/sortable` action** ([Reorderable lists](/conventions/svelte#reorderable-lists)). The sortable's CSS contract sits on `DiaryPhotos`' wrapper, not in `PhotoCollage`, so a posted photo keeps the phone's long-press menu. In the three-photo collage a held photo eases to the size of the cell under it (`faceFollowsSlot`). The remove button carries `data-sortable-ignore`.
+
+**A drag test scrolls first and sends at once.** `kitchen-diary.test.ts` drags with the mouse in steps after scrolling both cells on screen, because a press below the viewport never lands. It then clicks Send in the drop's own moment. That works because the sortable eats only the drop's own click and disarms on the next press or key, so the test needs no wait before Send.
+
+## Why it is this way
+
+Comment photos have a table of their own so that nothing reading `images` ever meets them ([Staging](#staging)).
+
+## Rejected
+
+- **Refusing the upload at the staged cap.** It would lock a member out of comment photos for up to a day over leftovers of failed sends that they cannot see or remove.
+
+## Limits
+
+- A crash between rendering and the transaction leaves an orphan directory that is never swept.
+- A staged photo stays on disk for up to 24 hours when its comment is never sent.
+- A photo added to the recipe is a copy: deleting either side never touches the other.

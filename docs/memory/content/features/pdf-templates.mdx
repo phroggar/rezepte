@@ -1,0 +1,84 @@
+---
+title: PDF templates
+description: The built-in Typst templates, where their layout rules live, marker-based pagination and how the tests read a render
+---
+
+The PDF's whole design is the Typst template tree in `service/internal/pdf/templates/`: `recipe.typ` (one recipe, A4 page or A5 card) and `book.typ` (title page, contents, recipes) both call `recipe()` in `lib.typ`. Print, download, share and the PDF tab's preview all show what it renders. How the tree is run, sandboxed and replaced by an operator's is [Print and PDF](/features/print-and-pdf).
+
+<Callout type="warn" title="Traps">
+
+- `#metadata(v) <label>` with a space leaves a space in the text; write `#metadata(v)<label>` ([Test labels](#test-labels)).
+- Style the title with `show heading: set text(...)`, never by styling the heading's body, or the contents list inherits the title's size ([Typst behavior](#typst-behavior)).
+- A bare tag or a `context` reports the position of what follows it, so layout read from `here()` never converges ([Pagination by markers](#pagination-by-markers)).
+- A tag inside a paragraph reports the paragraph's origin; put it in a `box` with the content it measures ([Test labels](#test-labels)).
+- A block's `inset` repeats on every page the block breaks across ([Typst behavior](#typst-behavior)).
+- The QR code is bare: a template that sets it against other ink must leave its quiet zone ([The QR code](#the-qr-code)).
+- A QR decode failing at 200 dpi is the raster against the module size, not the dot style ([The QR code](#the-qr-code)).
+
+</Callout>
+
+## How it works
+
+### The rules live in the comments
+
+**`lib.typ`'s comments are the layout spec; read them before changing a template.** They state the binder geometry (`geometry()`, `cue`), the print-only colors `rule` and `text-ink`, the rule weights and the CSS-style line boxes (`lh`). They also state the shared quantity and unit columns (`ingredient-columns`), hyphenation and `fit`, group splitting at 12 rows, `balance`, the footer band and A4's `list-first` switch. `book.typ` comments its title page and contents; `qr.go` comments the code's geometry. A rule change rewrites its comment, and the test that holds it lives in `templates_test.go` (`TestIngredientsFirst`, `TestStepNumbersHang`, `TestPrintColors`).
+
+**Check a design change by rendering the fixtures as PNGs**, `typst compile --format png` on a directory filled by `prepare`, and look at A4 and A5, with and without photo and footer.
+
+### Fonts
+
+**Typst reads only the static TTFs in `service/internal/pdf/fonts/` (Literata and Karla).** It cannot read the frontend's woff2 files, and it picks weights reliably only from static faces, never from a variable font. System fonts are ignored, so a new weight is a new TTF there.
+
+### Pagination by markers
+
+**Layout decisions read zero-height position markers, never `here()`.** A bare tag followed by spacing reports the position after the spacing, and a `context` the position of what follows it. Anything placed from `here()` thus moves what it measures and never converges. Markers such as `<column-end>`, `<body-end>` and `<method-start>` therefore sit in blocks of their own, and the footer band measures from `<body-end>`. `grep '#metadata' lib.typ` lists them.
+
+**Page furniture is read from markers, never from the body's flow.** The running head finds a page's recipe from the last `<recipe-page>` on or before it (`recipe-at`), and the foot hint stops at `<recipe-end>`. A group's `<group-start>` rides in its first row, so a group moved whole does not read as continued. Head and foot have a fixed height, so none of it moves the body.
+
+**The footer keeps with the last two steps.** The last step holds room for the band below itself and the second-to-last is `sticky`, so the footer's page always holds two steps; the band then backs up into that room. `foot` and `side-body` in `lib.typ` explain the A4 rail case, where the list running on below the steps changes the room.
+
+### Test labels
+
+**Tests read a render through `metadata` labels, not its pixels.** Typst's SVG output draws glyphs as paths and holds no text, so `templates_test.go` runs `typst eval 'query(<label>)…' --in` on a prepared dir. A query that prints any warning fails, which is how a layout that does not converge shows, since Typst only warns. `<step>` labels carry each step's page, position and long flag.
+
+**`checkPagination` asserts what every recipe keeps**: the last two steps share the footer's page, the method's first page holds two steps, and on A4 the method starts on the recipe's first page. Page-count tests hold real recipes from `testdata/` (Rinderrouladen, Sauerbraten) to their page counts.
+
+**A label is glued to what it marks.** `#metadata(v) <label>` with a space leaves a space in the text, so step text gets double spaces. A tag inside a paragraph reports the paragraph's origin, so `#n#metadata(v)<label>` never tells where `n` ends; a test that reads where inline content sits puts the tag in a `box` with it (`<step-number>`, `TestStepNumbersHang`).
+
+### Typst behavior
+
+**A heading keeps its default size under `show heading: it => it.body`.** The title is sized by `show heading: set text(...)`; styling the body instead hands its size to the contents list.
+
+**A block's `inset` repeats on every page it breaks across.** The space between the card's list and its method is a weak `v`, or every continuation page starts low (`TestContinuationStartsAtTop`).
+
+### Data the client prepares
+
+**`buildClientRecipe` shapes text so every template prints it alike, custom ones included.** `glueAmounts` puts a no-break space between a number and its unit, fraction, `°` or `%`, so "1 ½ TL" never breaks. `source.display` comes from `sourceLabel`, the rule the recipe page's credit line uses. The scaled-from labels keep `{n}`, which the template replaces with the recipe's own servings (`TestScaledFromNote`). `instance.attribution` is the owner's `publicShareAttribution`: only then the footer adds " · Rezepte" after "Added by", and the book signs its title page. `labels` carry only what a template prints, and the caption's host comes from the QR target, so no field carries it.
+
+### The QR code
+
+**The server draws the QR code** in `qr.go` with `rsc.io/qr` at level H: round tangent dots, rounded finder eyes, pure black ink, and a white hole holding `templates/mascot.png`. The mascot is a byte-equal copy of `assets/brand/lockups/rezepte-favicon-192.png` (`TestQRMascotCopy`); `TestQRStyle` checks the dots against the encoder's modules. Typst reads the mascot from the SVG's data URI and ignores CSS `clip-path`, so the PNG is round already.
+
+**The code is bare, and the page gives its quiet zone.** The view box is the modules alone, and the band's gaps and the page margin around it are the quiet zone. A custom template placing it near other ink must leave four modules of white.
+
+**jsQR misreads gapped dots at high dpi; tangent dots decode from 300 to 600 dpi.** A failed decode at 200 dpi of a small code is the module size against the raster. Check with a phone or a blurred render before calling a code broken.
+
+## Why it is this way
+
+Columns of groups are balanced by `balance` at their set height, because Typst's `columns()` fills the first column instead of balancing, and counting rows misjudges groups whose notes wrap.
+
+`rsc.io/qr` is a small pure-Go encoder; a hand-rolled one is real work for no gain, and a Typst QR package would need a bundled package tree in every template.
+
+The design lives in the template's comments because they sit beside the code they explain and change in the same diff.
+
+## Rejected
+
+- **Typst's `columns()` for ingredient lists**: it fills rather than balances.
+- **Placing the footer from `here()`**: the position depends on the band, so the layout never converges.
+- **Keeping only the last step with the footer**: no recipe was found where it would save a page.
+
+## Limits
+
+- Beside A4's rail, a method of one or two long steps next to a list that runs on past the page leaves the footer to follow the list, without the last steps.
+- On a recipe over several pages, the footer's room is computed from unbroken heights and can be off by what the breaks leave blank.
+- A book starts each recipe on a new page, with no right-hand forcing.

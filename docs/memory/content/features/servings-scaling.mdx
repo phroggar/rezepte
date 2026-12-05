@@ -1,0 +1,72 @@
+---
+title: Scaling servings
+description: The servings stepper scales every quantity in the browser, rounds to kitchen fractions, remembers the choice per recipe and copies the list in two shapes
+---
+
+A cook scales a recipe to another number of eaters without editing it: the detail page, the public share page and cook mode's ingredient sheet all show quantities for the chosen servings. The service stores only what the author wrote; the arithmetic is in `frontend/src/lib/recipe/scale.ts` and `format.ts`, the remembered choice in `servings.ts` and `servings.svelte.ts`, the copy text in `ingredient-text.ts`.
+
+<Callout type="warn" title="Traps">
+
+- The snapping comparison in `roundScaled` needs its `1e-9` ([Rounding](#rounding)).
+- Return to the baseline through `formatQuantityFor`, never through the rounding path ([The baseline renders exactly](#the-baseline-renders-exactly)).
+
+</Callout>
+
+## How it works
+
+### Scaling and rounding
+
+**The arithmetic runs in the browser, against the recipe's own servings.** The stored `servings` is the baseline every quantity is written for, and `scaleQuantity` is `quantity × to / from`. A base or target that is zero or negative, and the identity case, return the stored value untouched, so there is no drift and no `Infinity`. Units are free text and are never converted; only the number moves.
+
+**Every quantity on a page scales through one function, `formatQuantityFor`.** The ingredient list, both copy shapes and a step's [ingredient references](/features/ingredient-references) call it. A reference in a step can therefore never disagree with the list.
+
+### Rounding
+
+**`roundScaled` rounds by band and keeps the sign:**
+
+| Value | Rule |
+|---|---|
+| below 1 | snaps onto 0, ¼, ⅓, ½, ⅔, ¾ or 1 within `SNAP_TOLERANCE`, otherwise one decimal |
+| 1 up to 10 | a fractional part near ⅓ or ⅔ keeps that third, everything else goes to the nearest quarter |
+| from 10 | whole numbers |
+
+**The tolerance comparison adds `1e-9`.** A window edge such as `0.29 - 0.25` is `0.04000000000000004` in binary floating point and would otherwise fall outside its own band. `SNAP_TARGETS_BELOW_ONE` and `THIRDS` hold the targets.
+
+**One formatter renders scaled and unscaled numbers.** `formatScaled` hands the rounded number to `formatQuantity` in `format.ts`. It rounds the fraction to two decimals before its glyph lookup (½, ¼, ¾, ⅓, ⅔), which is what turns `n + 1/3` into ⅓ instead of `1.33`. Anything else gets at most two decimals with the locale's decimal separator.
+
+### The baseline renders exactly
+
+**`formatQuantityFor` short-circuits when `from === to`** and formats the stored number without rounding, so stepping back to the recipe's own servings never changes a number the author typed.
+
+### The servings choice
+
+**The choice persists per recipe in `localStorage` under `servingsKey` (`rezepte-servings:<recipeId>`).** `Servings` is a `$state` class whose `value` starts from the stored entry, else the baseline. `set` clamps through `clampServings` to whole numbers between `SERVINGS_MIN` and `SERVINGS_MAX` (the schema's own bounds) and writes the key only while the value differs from the baseline, so a recipe nobody scaled leaves no key. `parseServings` trusts only a whole number inside the range. Reads and writes go through `load` and `save` from `#lib/storage`, which survive blocked site data.
+
+**A link's `?servings=` is an ask, not state.** The meal plan's week opens a planned recipe with it (`entries.ts`); `servingsParam` clamps it, and `Servings` adopts it as the choice and stores it like a tap would. The detail page and cook mode each build their own instance through `createServings` and share only the key, which is how a choice carries into cook mode. `clearServings` drops the key when the recipe is deleted.
+
+### Copying the ingredients
+
+**The list copies as plain text in two shapes, both scaled and both through `copyText`** from `frontend/src/lib/clipboard.ts` ([User activation](/conventions/svelte#user-activation) owns its fallback without https).
+
+- **The stub at the foot of a `copyable` `IngredientList`** (detail page, public share page) copies `shoppingList`: every ingredient not ticked off, one per line, no group names, no notes. Reminders, Todoist and Keep turn every pasted line into an item, so a group name or "(sifted)" would become one. Beside the copy key, an `addable` list (the reader's own recipe) offers "Add to shopping list" (`ingredients_slip_add`, [Shopping lists](/features/shopping-lists)) and "Add to plan" (`plan_add_from_recipe`, [Meal plan](/features/meal-plan)).
+- **The copy on the ingredients heading** copies `fullList`: the list as shown, with group names and notes, for a message or a note.
+- **Cook mode's ingredient sheet leaves `copyable` off**: by then the shopping is done.
+
+## Why it is this way
+
+**Scaling in the browser is zero backend work and zero schema risk.** It is arithmetic over numbers the client already holds; there is no migration, endpoint or cache behind it. **A per-cook choice is not recipe data**: two people can have the same recipe open at different servings, and neither is editing it.
+
+**The kitchen wants opinionated rounding.** `2.6` reads as "2 ½" and `1.1` as "1": a cookbook number, at most an eighth off below 10. Anyone who needs exact arithmetic edits the recipe's baseline.
+
+## Rejected
+
+- **The servings in the URL as the state.** The choice would be lost on the way back to the detail page and on every card link; a key by recipe id survives both, and the reload. The week's `?servings=` only seeds the key.
+- **A `servings` column or a `PATCH` for the chosen value.** It turns a personal preference into shared recipe data and writes on every tap.
+- **Nearest-quarter rounding without the thirds.** A stored "1 ⅓" would come back as "1 ¼" after stepping away and back, which reads as a bug.
+- **Markdown, CSV or JSON copies.** Plain lines paste cleanly into Markdown editors, and machines read the recipe through the API and MCP.
+- **The share sheet for the shopping list on phones.** Sharing text to a reminders app tends to make one item of every line; pasting makes one per line.
+
+## Limits
+
+- A scaled view is never shared: a share link opens at the baseline, and the choice lives per browser, not per account.
+- Keys accumulate one per scaled recipe. A database reset leaves orphans; they are harmless, since a key is only read by recipe id.

@@ -5,83 +5,81 @@ description: Runes, Bits UI, Tailwind, i18n
 
 <Callout type="warn" title="Traps">
 
-- A drag handle is a `<div role="button" tabindex="0">` with an `aria-label`, never a `<button>`: `svelte-dnd-action` ignores Space and Enter on a target with a `disabled` property, so a `<button>` handle never starts a keyboard drag.
-- Every drag zone names its kind in `type` (`ingredient`, `step`): zones without one share the library's default type, so an item can be carried into any other list on the page.
-- Every drag zone takes its options from `zoneOptions` (`#lib/recipe/dnd.ts`), which passes `zoneTabIndex: -1`; without it the library makes the list itself a Tab stop beside the handles.
-- On Escape `svelte-dnd-action` just drops the item where it stands; `applyDrag` notes the Escape in the capture phase to put the lists back ([Reorderable lists](#reorderable-lists)).
-- The library ends a keyboard drag on a window click that comes after the real click, so a click into another item silently dropped the drag; `applyDrag` sends the library its window click first ([Reorderable lists](#reorderable-lists)).
-- Under reduced motion `getAnimations()` still lists `flashPlaced`'s light for 800 ms though nothing moves; a test must not read it as motion ([Reorderable lists](#reorderable-lists)).
-- A Bits UI `RadioGroup` inside another one loses its arrow keys to the outer group; the inner choice is native radios ([Bits UI](#bits-ui)).
-- A Combobox's `inputValue` overrides Bits UI's own copy of the field's text only when it changes; clearing after a pick needs the label, `tick()`, `''`, `tick()`, then the input element's own `value` emptied ([Bits UI](#bits-ui)).
+- A keyed photo grid on `svelte-dnd-action` deletes a tile on every drop ([Reorderable lists](#reorderable-lists)).
+- An `await` before `navigator.share`, a clipboard write or a permission prompt spends the tap and Safari refuses ([User activation](#user-activation)).
+- After `replaceState`, `page.url` still holds the loaded address ([Navigation](#navigation)).
 
 </Callout>
 
-- Svelte 5 runes only (`$state`, `$derived`, `$props`, `$effect`). No `export let`, no stores for local state.
-- TypeScript in every component: `<script lang="ts">`.
-- Props are typed inline: `let { title, onSave }: { title: string; onSave: () => void } = $props();`.
-- UI text comes from Paraglide: `import { m } from '#lib/paraglide/messages.js'` and `m.key()`. Never hard-code a string in either language directly in a component - new text means a new message key in both `en.json` and `de.json`, see [Add a translation](/howtos/add-translation).
-- `src/lib` is imported as `#lib/...`, a subpath import declared in `frontend/package.json` (SvelteKit 3 no longer generates `$lib`), with the file's extension: `.js` for a `.ts` module (`#lib/api/client.js`, `#lib/auth.svelte.js`), `.svelte` for a component.
-- `resolve()` from `$app/paths` takes a route id, which starts with `/` (`resolve('/recipes/[slug]', { slug })`, `resolve('/settings')`), or a plain path, which does not (`` resolve(`settings/api?${qs}`) ``, `cookPath()`'s `recipes/<slug>/cook?step=<n>`). A path with a query or one built from `location` goes without its leading `/`; with one it is read as a route id.
-- Shallow routing stays on `replaceState` from `$app/navigation` (the cook mode's step, the detail page's dropped `?servings=`), deprecated in SvelteKit 3 but kept: its replacement, `goto(url, { shallow: true })`, runs every `beforeNavigate`, `onNavigate` and `afterNavigate` callback, so the layout's page transition and each overlay that closes on navigation would fire on every step. Moving over means a `shallow` guard in each of those callbacks first. `replaceState` leaves `page.url` at the address the page loaded with; the address it wrote is `page.shallow.url`, also on a back or forward onto the entry, so read `page.shallow?.url ?? page.url`.
-- A path known only at runtime (a `?next=`, a navigation's target) goes through `resolvePath()` from `#lib/paths.js`, not `resolve(x as Path)`: TypeScript checks a union argument against `resolve`'s per-route signatures only while the app has at most 25 routes; it has more, so such a cast fails `svelte-check`.
-- `goto` in SvelteKit 3 rejects a path no route matches. A `goto` to a path from outside, such as a `?next=`, asks `match()` from `$app/paths` first and takes a full load when it finds nothing (`location.replace` when the page it leaves is done, as a sign-in is).
-- Components wrap Bits UI primitives when one exists; put reusable styled wrappers in `src/lib/components/ui`.
-- Tailwind utility classes in markup; every color, radius, shadow and font is a token from `src/app.css` (`@theme`). No raw hex values or arbitrary colors in components. See [Design system](/architecture/design-system).
-- Data access goes through `src/lib/api`; components never call `fetch` directly.
-- Reactive state that lives outside a single component goes in a `*.svelte.ts` file (plain `.ts` files cannot use runes) exporting `$state`/`$derived` values and the functions that mutate them - e.g. `src/lib/auth.svelte.ts`, `src/lib/shell.svelte.ts`, `src/lib/recipe/checked.svelte.ts`.
-- Filterable/paginated views keep their filter state in the URL query string rather than only in component state: a small `parse*Query`/`build*Query` pair (e.g. `src/lib/recipe/query.ts`) reads it in `+page.ts` and the component writes it back with `goto(url, { replace: true, reset: false })` on every change, so filtering never grows browser history or steals focus/scroll, and a shared link reproduces the same view. An overlay that closes on navigation therefore ignores a `goto` that keeps the pathname, as `YouSheet.svelte`, `NewSheet.svelte`, `UserMenu.svelte` and the command palette do. An overlay in the shell, which every page keeps, closes in `afterNavigate` that way, or the back button leaves it open over the page before.
-- Reorderable lists of editable rows use `svelte-dnd-action`, see [Reorderable lists](#reorderable-lists).
-- Keyed photo grids (the editor's photos, the diary photos, the collage) sort with `#lib/sortable` instead ([Images](/features/images)): `svelte-dnd-action` removes its dragged element on drop while Svelte reuses it by key, so every drag deleted a tile.
-- Where the design calls for "pick one or type your own" (a tag, an ingredient unit), use a plain text input with its own filtered `role="listbox"`/`option` dropdown (`TagInput`, `UnitInput`): Bits UI's `Combobox` is for picking from a closed list, and a native `<datalist>` falls short in ways `UnitInput.svelte` lists. Opening a field lists every suggestion, whatever it holds; only typing narrows the list. The units come from each catalog's comma-separated `editor_unit_options`, so every language suggests its own.
-- Theme: read `theme.value`, change with `setTheme()` from `#lib/theme.svelte`; never touch `data-theme` or `localStorage` directly.
-- Sign-out is `signOut()` in `#lib/sign-out.ts` (used by `UserMenu`, `YouSheet` and `SettingsLayout`); one call, one `goto`.
-- Global keyboard shortcuts live in the root `+layout.svelte` (`<svelte:window onkeydown>`), guarded against the login route; shared open-state for overlays goes in a `*.svelte.ts` (`#lib/palette.svelte.ts`).
-- Full-screen routes (cooking mode) opt out of the app shell by route id in the root `+layout.svelte`, never by hiding shell parts from inside a page - see [Add a route](/howtos/add-route).
-- Every route, `+error.svelte` included, renders its own `<svelte:head><title>`: usually `<page> · {m.app_name()}` (editor and cooking mode use `<recipe> · <mode>`), and `{m.app_name()}` alone for the overview; the error page uses its heading. A route without one does not fall back to the `Rezepte` in `app.html` after client-side navigation - the tab keeps the title of whatever route came before. `e2e/titles.test.ts` walks the routes through client-side navigation.
-- Per-device choices in `localStorage` go through `load` and `save` from `#lib/storage`, which guard the property access itself (a browser that blocks site data throws on `window.localStorage`) and return `null` or do nothing outside the browser. Code that must reach `localStorage` or `sessionStorage` itself wraps every read and write in `try`/`catch` the same way (`ShareSheet.svelte`'s remembered tab, `markArrival` in `frontend/src/lib/arrival.ts`, `loadCheckedKeys` and `saveCheckedKeys` in `frontend/src/lib/recipe/checked.ts` for the ingredient ticks), and the page works without the stored value.
-- Per-recipe browser state - ingredient ticks in `sessionStorage` (`#lib/recipe/checked.svelte.ts`), servings in `localStorage` ([Cooking](/features/cooking)) - is cleared in the detail page's delete flow. Pure storage rules live in a plain `.ts` sibling so vitest can cover them: `*.svelte.test.ts` is excluded from the unit project.
-- A native listener on an ancestor runs **before** a descendant's `onclick`: Svelte 5 delegates `onclick` to the root, so while the click bubbles through the ancestor the handler has not run and `tick()` has no update to wait for. To react to what the click changed, wait a task instead (`setTimeout`, see `keepFocus` in `ActiveFilters.svelte`).
-- Validate every changed `.svelte` file with the svelte MCP `svelte-autofixer` tool before committing.
-- Run `mise run //frontend:fmt` then `mise run //frontend:check`.
+## Components and files
+
+- Svelte 5 runes only: no `export let`, no stores for local state. Every component is `<script lang="ts">` with props typed inline on `$props()`.
+- UI text is `m.key()` from Paraglide, never a literal: [Add a translation](/howtos/add-translation).
+- `src/lib` is imported as `#lib/...` (a subpath import in `frontend/package.json`) with the extension: `.js` for a `.ts` module.
+- Components wrap Bits UI primitives where one exists (styled wrappers in `src/lib/components/ui`), style with Tailwind and design tokens only ([Design system](/architecture/design-system)), and reach the service through `src/lib/api`, never `fetch`.
+- State shared beyond one component lives in a `*.svelte.ts` module (plain `.ts` cannot use runes); its pure rules sit in a plain `.ts` sibling, since `*.svelte.test.ts` is excluded from the unit project.
+- Per-recipe browser state (ingredient ticks in `sessionStorage`, servings in `localStorage`) is cleared in the detail page's delete flow (`clearChecked`, `clearServings`); a new per-recipe key joins it there.
+- The theme changes only through `setTheme()` from `#lib/theme.svelte`; sign-out only through `signOut()` in `#lib/sign-out.ts`. Global shortcuts live in the root `+layout.svelte`.
+- A full-screen route opts out of the shell by route id in the root layout, never by hiding shell parts from a page: [Add a route](/howtos/add-route).
+- Every route, `+error.svelte` included, renders its own `<svelte:head><title>`; without one a client-side navigation keeps the previous title (`e2e/titles.test.ts`).
+- Per-device choices go through `load` and `save` from `#lib/storage`, since a browser blocking site data throws on `window.localStorage` itself. Direct `localStorage` or `sessionStorage` access sits in `try`/`catch`, and the page works without the value.
+- A native listener on an ancestor runs **before** a descendant's `onclick`, which Svelte 5 delegates to the root; to see what the click changed, wait a task (`setTimeout`), not `tick()`.
+- Before a commit, each touched component passes the MCP autofixer, then `mise run //frontend:fmt` and `mise run //frontend:check` run.
+
+## Navigation
+
+**`resolve()` from `$app/paths` takes a route id, which starts with `/`, or a plain path, which does not.** So a path with a query, or one built from `location`, drops its leading `/` (`` resolve(`settings/api?${qs}`) ``).
+
+**A path known only at runtime (a `?next=`, a navigation target) goes through `resolvePath()` from `#lib/paths.js`**, never `resolve(x as Path)`: past 25 routes TypeScript no longer checks a union against `resolve`'s per-route signatures, so the cast fails `svelte-check`.
+
+**`goto` in SvelteKit 3 rejects a path no route matches.** A `goto` to an outside path asks `match()` from `$app/paths` first. When nothing matches it takes a full load.
+
+**Shallow routing uses `replaceState` from `$app/navigation`**, deprecated in SvelteKit 3 but kept: `goto(url, { shallow: true })` runs every navigation callback, so the page transition and each overlay closing on navigation would fire on each step. `replaceState` leaves `page.url` at the loaded address and writes `page.shallow.url`, also on back or forward onto the entry, so read `page.shallow?.url ?? page.url`.
+
+## URL query state
+
+**A filterable or paginated view keeps its filters in the query string**, so a shared link reproduces it. A `parse*Query` / `build*Query` pair (`src/lib/recipe/query.ts`) reads it in `+page.ts`. Each change writes it back with `goto(url, { replace: true, reset: false })`: no history entry, focus and scroll kept.
+
+**An overlay that closes on navigation ignores a `goto` that keeps the pathname**, or every filter change would close it. A shell overlay closes from `afterNavigate` that way, or back leaves it open.
 
 ## Reorderable lists
 
-**Rows of editable fields (ingredient rows, editor steps) reorder with `svelte-dnd-action`'s `dragHandleZone`/`dragHandle`, and every zone's `consider` and `finalize` go through `applyDrag` (`#lib/recipe/dnd`).**
-
-- The handle's `onpointerdown` is `pickUp`: the press lifts the item (`data-lift="up"`) before the library starts its drag; `liftDragged` (`transformDraggedElement`) marks the drag's copy should the press have been missed.
-- The item `li` has `outline-none`, because the library focuses the drag's copy and the browser drew its focus ring around the card.
-- `applyDrag` adds what the library lacks for a keyboard drag: Escape puts back every list the drag touched (noted in the capture phase, since the library drops the item where it stands), focus returns to the handle when it fell to the page, and while a keyboard drag runs it sends the library its window click ahead of the real one, or a click into another item reached that item first and silently dropped the drag.
-- Where a drag places an item, `flashPlaced` lights it up as an 800 ms Web Animation; under reduced motion the light holds and goes out at once, so `getAnimations()` still lists it.
-- Zones that trade items share a `type`, the way every ingredient group does.
+**A reorderable list uses `svelte-dnd-action` for rows of fields and `#lib/sortable` for keyed photo grids, never the other way round.** Handles, zones, keyboard drags and the touch traps of both: [Drag and drop](/conventions/drag-and-drop).
 
 ## Bits UI
 
-- **Bits UI's escape layer calls `preventDefault` on the `Escape` it handles**, so a page's `svelte:window` key handler that skips `defaultPrevented` events needs no guard of its own for an open popover, menu or dialog (the cook page and `TypeSpecimen`, [Cooking](/features/cooking#keyboard-pointer-and-motion)).
-- **A Combobox's `inputValue` goes stale after a pick.** Bits writes the picked label into its own copy of the field's text, and `inputValue` overrides that copy only when its value changes; to empty the field after a pick, set it to the label, `tick()`, set it to `''`, `tick()` again, and empty the `<input>`'s own `value` (`cleared` in `frontend/src/lib/components/shopping/InvitePicker.svelte`, which does all five steps). With a stale copy a Backspace on the empty field reopened the list.
-- **A Combobox's list opens on click, never on focus.** Bits picks on `pointerup`; in a centered dialog a list opened on `pointerdown` grows the dialog and moves the field up, and the `pointerup` lands on the first suggestion.
-- **A Combobox inside a sheet uses `Combobox.ContentStatic`**, in the flow under the field: floating content is clipped by the sheet's scroll area, while a static list pushes the rest down where scrolling reaches it.
-- **A `RadioGroup` never sits inside another `RadioGroup`.** The outer group's arrow keys take the nested Bits radios for its own, so the inner choice is native `<input type="radio">` cells (`LifetimePicker.svelte`, [Public shares](/features/public-shares#the-link-tab-on-the-recipe-page)).
+The rules for Bits UI primitives (Combobox, RadioGroup, Escape) have a page of their own: [Bits UI](/conventions/bits-ui).
+
+## Touch and iOS
+
+**A link on a card a finger drags is a `CardLink` (`#lib/components/ui/CardLink.svelte`), never a bare `<a href>`.** iOS previews any `<a href>` under a long press, and Chrome on iOS opens that preview whatever `-webkit-touch-callout` says. With any coarse pointer (`any-pointer: coarse`, not `hover`, which an iPad with a trackpad reports) `CardLink` is a `role="link"` that opens with `goto`.
+
+**`CardLink` listens for keys on its own element, not by delegation.** Without an `href` the drag zone takes Enter and Space for a keyboard drag. `CardLink` opens on Enter and keeps Space from the card. An e2e step reading a card's `href` runs only on the desktop projects, never the mobile one ([Dragging plan cards](/features/meal-plan-drag#a-held-finger)).
+
+**A horizontal swipe read from pointer events needs `touch-pan-y` on its element and every scroll container inside.** `touch-action` does not carry past a scroll container, and at `auto` the phone takes the pan and cancels the pointer ([Cooking](/features/cooking), [Images](/features/images)).
 
 ## Accessibility
 
-Focus is handed on whenever a control removes itself or its opener disappears, never left to fall to `<body>`. A dialog returns focus to its opener; when the opener is gone at close (a "Create link" that became "Manage", a row that left with its data), the page moves focus to its replacement, from an effect that waits out the close animation and acts only when focus fell to `<body>`. The same holds after a delete (focus goes to the next row's control, or to "add") and after a drag. See [Users and authentication](/features/users-and-auth), [User switch](/features/user-switch), [Public shares](/features/public-shares) and [Design system](/architecture/design-system) for each component's target.
+**Focus is handed on whenever a control removes itself or its opener disappears, never left to fall to `<body>`.** A dialog returns focus to its opener. When the opener is gone, the page focuses its replacement from an effect that waits out the close animation and acts only if focus fell to `<body>`. A delete hands focus to the next row or to "add".
 
-After a SvelteKit navigation focus resets to `<body>` (`reset_focus`), and only an element with the `autofocus` attribute is spared. A page that must start focused (the login's first field, the password field of `/login?add=1`) uses the attribute, never `focus()` in `onMount`.
+**After a navigation SvelteKit resets focus to `<body>`, sparing only an `autofocus` element**, so a page that must start focused uses the attribute, not `focus()` in `onMount`.
 
-A button that must keep focus while it is unavailable uses `aria-disabled` (and `aria-busy` while it works) instead of `disabled`: a truly disabled button drops keyboard focus the moment it is pressed. `ServingsStepper` at 1 or 99 uses `aria-disabled`; `Button`'s `busy` state (the login, `/welcome` and `/forgot-password` submit) stays pressable under `aria-busy`. The handler ignores the press.
+**A button whose request is running shows `busy`, never native `disabled`**, since a disabled button drops focus when pressed. Native `disabled` fits a button that cannot act yet. A raw `<button>` that must keep focus uses `aria-disabled` and `aria-busy`, and its handler returns while busy (`AvatarControl.svelte`).
 
-**A submit or request button shows its request with `busy`, never with native `disabled`**, so pressing it keeps focus where it was. `Button`'s `disabled` is native (Bits UI passes it through), which is right for a button that cannot act yet - an empty field, nothing selected - and for the secondary button beside one that is busy, never for the one whose request is running. A raw `<button>` or a Bits trigger does the same with `aria-disabled` and `aria-busy`, and its handler returns while busy (`AvatarControl.svelte`).
-
-A hand-rolled modal panel (one that is not a Bits UI `Dialog`) makes the rest of the page unreachable with `inert` on a `display: contents` wrapper around it: the wrapper adds no box, so the page's flex or grid layout keeps its items, and one attribute takes everything behind the panel out of focus, pointer and the accessibility tree, which is what makes its `aria-modal="true"` true (the cook page's ingredient sheet, [Cooking](/features/cooking#wake-lock-and-the-ingredient-sheet)).
+**A hand-rolled modal panel (not a Bits `Dialog`) puts `inert` on a `display: contents` wrapper around the rest of the page.** The wrapper adds no box, so layouts keep their items. One attribute takes the page behind out of focus, pointer and the accessibility tree, which makes `aria-modal="true"` true ([Cooking](/features/cooking#wake-lock-and-the-ingredient-sheet)).
 
 ## User activation
 
-A browser API that needs the tap's user activation is called synchronously inside the event handler, before any `await`: `navigator.share`, a clipboard write, a permission prompt (`Notification.requestPermission`, which `timers.start` calls first thing), starting or unlocking audio, and focusing a field to raise the iOS keyboard (`IngredientGroupEditor`'s new group name). An await spends the activation and Safari then refuses. So whatever the call needs is prepared before the tap: the share image is drawn and the share link fetched when the page loads, and the tap only calls the API ([Recipe card](/features/recipe-card), [Link previews](/features/link-previews)).
+**A browser API that needs the tap's user activation is called synchronously in the handler, before any `await`.** That covers `navigator.share`, a clipboard write, a permission prompt (`Notification.requestPermission`), starting audio and focusing a field to raise the iOS keyboard. An `await` spends the activation and Safari refuses. So whatever the call needs is prepared before the tap, such as the share image and link ([Recipe card](/features/recipe-card)).
 
-The iOS keyboard cannot be raised by a field that appears after a navigation, since that focus comes outside the tap. A tap that navigates to a page with a field to type in calls `holdKeyboard()` from `#lib/keyboard.ts`, which focuses a hidden stand-in inside the tap, and the next page's field takes the focus with `handKeyboardTo(field)`, which keeps the keyboard up ([Shopping lists](/features/shopping-lists#the-overview-and-a-new-list)). Headless Chromium has no software keyboard, so check it on an iPhone.
+**Every copy button goes through `copyText` (`frontend/src/lib/clipboard.ts`).** Without `navigator.clipboard` (plain http) it selects a hidden field inside the open dialog, whose focus trap keeps the selection, and calls `execCommand('copy')`. Where that fails too, the toast shows the text itself.
+
+**A tap that navigates to a page with a field to type in calls `holdKeyboard()` from `#lib/keyboard.ts`**, which focuses a hidden stand-in inside the tap; the next page's field takes over with `handKeyboardTo(field)` and the keyboard stays up. Headless Chromium has no software keyboard, so check this on an iPhone ([Shopping lists](/features/shopping-lists#the-overview-and-a-new-list)).
 
 ## Overlapping requests
 
-**Every optimistic switch or select that saves on change carries a sequence guard**, because a second flip can overtake the first. When several requests for one control can overlap, the newest wins: each one takes the next number from a counter (`++saveSeq`, a revision) and its answer is applied only while its number is still the latest, so a late answer is dropped. A failed optimistic change undoes its own step only while nothing newer was sent, and reloads otherwise. Examples: the shopping list page ([Shopping lists](/features/shopping-lists)) and the color pickers in `frontend/src/routes/settings/+page.svelte` and on a person's settings page. **A quick run of saves on one setting ends on the value the server holds, never on an earlier optimistic one:** `optimistic()` in `frontend/src/lib/optimistic.ts` shows the newest request's value while it is in flight, and once it or the last request settles shows the answer of the newest success (or the value from before the run), stores each confirmed answer through its `confirm` callback, and tells the caller with `latest` whether a success may still toast. The switches and selects of the instance cards (`RecipeEditingCard.svelte`, `PublicSharingCard.svelte`, `LinkPreviewsCard.svelte`, `NotificationsCard.svelte`) and the role and sharing controls on a person's settings page use it. A control that refuses a second change while one is saving (`LanguageControl.svelte`) needs no guard.
+**Every optimistic control that saves on change carries a sequence guard**, because a second change can overtake the first. Each request takes the next number from a counter (`++saveSeq`) and its answer applies only while that number is the latest. A failed change undoes its step only while nothing newer was sent, and reloads otherwise. A control that refuses a second change while one is saving (`LanguageControl.svelte`) needs no guard.
 
-Requests started by a dialog are aborted or guarded when its `open` turns false, not on unmount: the unmount comes after the fade-out, and an answer in between would navigate or toast for a dialog the user already closed. A request with an effect or a cost (an import, a write, a model call) is aborted by an `$effect` on `open`, one `AbortController` per read, since a dialog reopened during the fade-out keeps its form (`ImportForm.svelte`, see [Recipe import](/features/recipe-import)). An idempotent read that fills the dialog may instead check `!open` beside its sequence guard before it writes state or toasts (`if (mine !== req || !open) return;`, as `AddToPlanDialog`, `StaplesDialog`, `ToListDialog`, `CalendarFeedDialog` and the lists' `ShareDialog` do): the answer still arrives, but nobody hears it.
+**A quick run of saves on one setting ends on the value the server holds**, never on an earlier optimistic one: use `optimistic()` from `frontend/src/lib/optimistic.ts`, whose comments describe its `confirm` and `latest`.
+
+**A dialog's requests are aborted or guarded when `open` turns false, not on unmount**, which comes after the fade-out. A request with an effect or a cost is aborted by an `$effect` on `open`, one `AbortController` per request ([Recipe import](/features/recipe-import)). An idempotent read may check `!open` beside its sequence guard instead.

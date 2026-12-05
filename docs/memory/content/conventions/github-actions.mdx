@@ -3,7 +3,7 @@ title: GitHub Actions
 description: Step names, action pinning, and what a workflow is allowed to install
 ---
 
-Workflows live in `.github/workflows/` and are English like the rest of the repository. There are four. `.github/workflows/check.yml` is the gate itself and runs on nothing of its own; the other three call it or are called by it. `.github/workflows/ci.yml` runs the gate on every push to `main` or `develop` and on every pull request, with a `docker` job beside it that builds the multi-architecture image without pushing it (the compose file is validated by the gate's own `docker:compose:check` job) - it publishes nothing, so it runs in parallel with the gate rather than waiting for it - and, on `main`, calls the pages workflow once the gate passes; `.github/workflows/release.yml` publishes the image and the binaries on a version tag, and a throwaway image tag on a manual dispatch from a branch (see [Releases](/architecture/releases)), and `.github/workflows/pages.yml` publishes the user documentation (see [Documentation sites](/architecture/docs)). These rules hold for every workflow, not just those four.
+Workflows live in `.github/workflows/`: `check.yml` is the gate and is only ever called, `ci.yml` runs it on pushes and pull requests, `release.yml` publishes a version ([Releases](/architecture/releases)) and `pages.yml` publishes the user docs ([Documentation sites](/architecture/docs)). How the gate splits across runners: [Toolchain](/architecture/toolchain#check-and-ci). These rules hold for every workflow.
 
 <Callout type="warn" title="Hard rules">
 
@@ -26,39 +26,33 @@ The `name` is the first key of the step, and it is quoted:
     context: .
 ```
 
-An unnamed step is labeled in the run log with whatever it executes, so the log reads as a list of commands and every reworded command renames the step it belongs to. A written name is the one part of a step that survives changing how the step does its work, which is what makes a failed run scannable from the job list alone. The name is imperative and says the intent, not the command: "Fail on uncommitted generated changes", not "git diff".
-
-A blank line separates steps, and indentation is two spaces per `.editorconfig`.
+**The name says the intent in the imperative, not the command**: "Fail on uncommitted generated changes", not "git diff". An unnamed step is labeled with what it executes, so rewording the command renames the step; a written name survives that, and a failed run stays readable from the job list. Steps are separated by a blank line and indented two spaces (`.editorconfig`).
 
 ## Pinning
 
-A major tag is the pin. It keeps security and bug fixes arriving without a commit here, while the interface stays put - which a patch tag gives up and a branch never offers at all.
-
-Raising a major is therefore a deliberate change, and the inputs have to be read against the new version's `action.yml` before it lands: a major release is exactly where an input is renamed or dropped, and a removed input fails at run time rather than at parse time.
+**A major tag is the pin**: fixes arrive without a commit here while the interface stays put. Raising a major is a deliberate change. Read the inputs against the new version's `action.yml` before it lands, since a removed input fails only at run time.
 
 ## Runner image
 
-`ubuntu-latest` is an alias GitHub moves to the next Ubuntu release on its own schedule, and every job on it carries a notice about the move for months beforehand - the annotations of a run then hide the one warning that matters among a dozen that do not. A named image moves only when we move it: Renovate's `github-runners` datasource proposes the next one as a pull request in the "GitHub Actions" group, and CI on that pull request is the test of the new image.
+**`ubuntu-latest` moves to the next Ubuntu on GitHub's schedule**, and for months before, every job carries a notice about it that buries the warnings that matter. A named image moves only when we move it: Renovate's `github-runners` datasource proposes the next one in the "GitHub Actions" group, and CI on that pull request tests it.
 
 ## Timeouts
 
-GitHub's default job timeout is six hours, and a job that hangs - a package mirror or registry that stops answering mid-download is the usual way - holds a release for all of it. Each job therefore states its own limit, about three times its slowest normal run, so a slow day still passes and a hang fails within half an hour and can be re-run with `gh run rerun --failed`. A job that calls a reusable workflow (`uses:`) cannot take `timeout-minutes`; the called workflow's jobs carry theirs. The `release` job's 30 includes the up to 20 minutes `release:publish` waits for the changelog page to go live. When a job's normal run grows - a new e2e spec, a new platform - its limit grows with it.
+**GitHub's default job timeout is six hours**, and a hung download holds a release for all of it. A limit of three times the slowest normal run passes a slow day and fails a hang within half an hour, ready for `gh run rerun --failed`. A job that calls a reusable workflow (`uses:`) cannot take `timeout-minutes`; the called jobs carry theirs. The `release` job's limit includes the wait in `release:publish` for the changelog page to go live. When a job's normal run grows, its limit grows with it.
 
 ## Tools
 
-[The toolchain](/architecture/toolchain) is pinned in `mise.toml`, and CI installs it through `jdx/mise-action` so the job runs the same versions a developer does. Nothing else installs tools: no `setup-node`, no `setup-go`, no direct `npm` or `node` call. Each of those would introduce a second version of something the repository already pins, and the gate would stop meaning what it means locally.
+**CI installs the pinned [toolchain](/architecture/toolchain) through `jdx/mise-action`**, so a job runs the versions a developer does. No `setup-node`, no `setup-go`, no direct `npm` or `node`: each would bring a second version of something the repository pins. A cache (`actions/cache` in `.github/actions/setup`) is not a tool and is allowed.
 
-Work is expressed as `mise run <task>`, never as the commands inside the task. A workflow that spells out the steps of a task is a second definition of it that drifts from the first.
+**Work is `mise run <task>`, never the commands inside the task**; a workflow spelling out a task's steps is a second definition that drifts.
 
 ## One workflow per thing a run is for
 
-A workflow is named by what a run of it is *for*, and a job belongs in it only if it serves that. The gate says whether a commit is sound, the release turns a tag into published artifacts, and Pages turns a ref into the published manual. Each has its own trigger, and each fails differently: a red gate blocks a merge, a red deploy leaves the last good site standing.
+**A workflow is named by what a run of it is for, and holds only jobs that serve it.** The gate judges a commit; the release turns a tag into artifacts; Pages publishes the manual. Each has its own trigger and fails differently: a red gate blocks a merge, a red deploy leaves the last good site standing.
 
-That is why the Pages deploy is a workflow rather than a job in `ci.yml`, even though CI is what normally starts it. A deployment carries what a gate never should - `pages: write` and `id-token: write`, a GitHub `environment`, a `concurrency` group serializing it against itself - and it has to be startable on its own, which a gate's triggers cannot say: a manual run of `ci.yml` would mean "run the gate", not "publish the docs".
+**The Pages deploy is a workflow, not a job in `ci.yml`**, though CI starts it. A deployment carries what a gate never should: `pages: write`, `id-token: write`, an `environment` and a `concurrency` group. It must also be startable on its own, and a manual run of `ci.yml` means "run the gate".
 
-**Nothing publishes without the gate in front of it, and the gate is a workflow so that it can be in front of more than one thing.** `check.yml` holds the gate's jobs and is only ever called: `ci.yml` calls it on every push and pull request, `release.yml` calls it before anything is pushed, and `pages.yml` runs after it. A gate that lives inside one workflow can only guard that workflow, and the rule it leaves unexpressed has to be carried by a checklist instead - which is where it gets skipped.
-
-The coupling survives the split because a caller job is still a job:
+**Nothing publishes without the gate in front of it, so the gate is a called workflow.** `ci.yml` calls `check.yml` on every push and pull request, `release.yml` calls it before pushing anything, and `pages.yml` runs after it. A gate inside one workflow could guard only that one.
 
 ```yaml
 pages:
@@ -71,16 +65,12 @@ pages:
   uses: ./.github/workflows/pages.yml
 ```
 
-A caller job has no steps of its own, so the step rules above do not apply to it. Its `permissions` are a ceiling rather than a grant: the called workflow's job may ask for less and never for more, so the caller has to name everything the callee needs. Where the callee needs nothing beyond the defaults - `check.yml` - the caller names nothing either.
+**A caller job's `permissions` are a ceiling, not a grant**: the called job may ask for less, never more, so the caller names everything the callee needs. A caller has no steps, so the step rules do not apply. A caller's `needs: check` waits for every job of the called workflow, matrix included.
 
-## The gate fans out
+**`check` in `mise.toml` must stay a list of `depends`.** The `plan` job of `check.yml` reads them from `mise tasks info check --json` into a matrix, so a new gate needs no workflow edit. `plan` fails when the task grows a `run` of its own, which nothing would execute.
 
-`check.yml` does not run `mise run check` in one job. Its `plan` job reads the task's `depends` from `mise tasks info check --json` and hands them to a matrix, so every gate - `//service:check`, `//frontend:check`, each docs site and the small root tasks - runs on a runner of its own; beside them `generated` regenerates the API reference and fails on a diff, and `e2e` runs `mise run e2e --shard=N/4` on four runners, each with Mailpit and Dex beside it as service containers so the mail and OIDC specs run rather than skip ([Test OIDC sign-in](/howtos/test-oidc#on-ci)), with as many Playwright workers as the runner has cores (`workers` in `frontend/playwright.config.ts`; the default, half of them, left two of four idle). On one runner the gates share four cores and each of them takes four or five minutes; on runners of their own the slowest job sets the pace. Reading the list from mise keeps `mise.toml` its only definition: a gate added to `check` runs in CI without an edit here. The price is that `check` must stay a list of depends - `plan` fails when the task grows a `run` of its own, because nothing would execute it.
-
-Every job of `check.yml` but `plan` sets up through the composite action `.github/actions/setup`, right after `actions/checkout` (a local action exists only once the repository is checked out): it runs `jdx/mise-action`, restores the Go build, module and golangci-lint caches and Bun's package cache through `actions/cache`, keyed on the `cache-key` the job passes and the lockfiles, and runs `mise run setup:deps`: every dependency but the Playwright browsers, which no gate opens and the e2e job's container image already carries. Its steps follow the step rules above. A cache is not a tool, so it does not break the rule above; without it every job compiles the Go dependencies from nothing.
-
-A caller's `needs: check` waits for every job of the called workflow, matrix included, so the fan-out changes nothing for `ci.yml` or `release.yml`.
+**Every job of `check.yml` but `plan` sets up through `.github/actions/setup`** right after `actions/checkout`, since a local action exists only after the checkout.
 
 ## Why it is this way
 
-A workflow is read when it fails, by someone who did not write it and is looking at a list of collapsed steps. Everything above serves that reading: named steps make the list say what was being attempted, mise tasks make the failing command reproducible with one line locally, and major-tag pins keep the reason for a change in the repository rather than in a third party's release.
+A workflow is read when it fails, by someone who did not write it, looking at collapsed steps. Named steps say what was attempted. A mise task reproduces the failing command locally in one line. Major-tag pins keep the reason for a change in this repository.

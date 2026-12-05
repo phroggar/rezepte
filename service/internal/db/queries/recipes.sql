@@ -164,7 +164,7 @@ DELETE FROM favorites WHERE user_id = ? AND recipe_id = ?;
 -- tag lookup the same way. The recipe ids travel as a JSON array matched
 -- with json_each(), not sqlc.slice(): sqlc.slice() cannot be combined with
 -- sqlc.arg() in the same query. See
--- docs/memory/content/features/recipes.mdx.
+-- docs/memory/content/howtos/add-query.mdx.
 SELECT recipe_id
 FROM favorites
 WHERE user_id = sqlc.arg(user_id)

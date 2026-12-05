@@ -3,49 +3,53 @@ title: Write release notes
 description: Turning a release:start draft into the changelog page people upgrade by
 ---
 
-The release notes are the page `release:start` drafts at `docs/user/content/(releases)/changelog/<version>.mdx`, on the release branch in its worktree. Write them only after `release:start`, never ahead of it: the task writes that page unconditionally, so a page prepared earlier is overwritten, and then stops because `meta.json` already lists the version. An agent usually writes them, and the maintainer reads the result before `release:finish`. The draft holds the commit subjects as raw material; this page is how that material becomes notes. What the page is and how it is rendered is in [Releases](/architecture/releases).
+**Write the notes only after `release:start`**, in the release worktree, on the page it drafts at `docs/user/content/(releases)/changelog/<version>.mdx`. The task writes that page unconditionally, so a page prepared earlier is overwritten, and then it stops because `meta.json` already lists the version. An agent usually writes the notes; the maintainer reads them before `release:finish`. What the page is and how it renders is in [Releases](/architecture/releases) and [the changelog chapter](/architecture/docs#the-changelog-chapter).
 
 ## Who reads them
 
-First the people who run an instance: they decide from this page whether and how to upgrade. Then the people who cook with it: they want to know what is new. Nobody reading it has seen the code. Write in the voice of the rest of `docs/user/` ([Writing the user docs](/conventions/user-docs); its audit checks every new release page) - American English, plain words, "you" for the reader - and never in the language of commits: no scopes, no type prefixes, no internal names (sqlc, huma, Bits UI, a Go package), no "we refactored".
+**The readers have never seen the code.** First come the people who run an instance and decide from this page whether and how to upgrade, then the people who cook and want to know what is new. Write in the voice of `docs/user/` ([Writing the user docs](/conventions/user-docs); its audit checks every release page): plain American English, "you" for the reader. Never write in the language of commits: no scopes, no type prefixes, no internal names (sqlc, huma, Bits UI, a Go package).
 
 ## Gather the material
 
-- The commits since the last release, with bodies: `git log --format='%h %s%n%b' <last release tag>..HEAD` (without a tag, all of `develop`). The draft's comment lists the same subjects without bodies.
-- Every `Breaking:` line in those bodies - they are the upgrade notice, already phrased for the reader (see [Commits and branches](/conventions/commits)).
-- What the user docs say about the changes: `git diff --stat <last release tag>..HEAD -- docs/user/content`. A feature that changed a guide page is worth a link to it.
-- The feature pages under `docs/memory/content/features/` for what a feature is for, when a subject alone does not say.
+- The commits since the last release, with bodies: `git log --format='%h %s%n%b' <last release tag>..HEAD`. The draft's comment lists the subjects only.
+- Every `Breaking:` line in those bodies: the upgrade notice, already phrased for the reader ([Commits and branches](/conventions/commits)).
+- `git diff --stat <last release tag>..HEAD -- docs/user/content`: a feature that changed a guide page is worth a link to it.
+- The memory's feature pages, when a subject alone does not say what a feature is for.
 
-Drop what nobody outside the repository notices: `refactor`, `test`, `chore`, `ci`, `style` and memory-only `docs` commits, unless one of them changes behavior. Fold several commits about one feature into one entry.
+Drop what nobody outside the repository notices (`refactor`, `test`, `chore`, `ci`, `style`, memory-only `docs`) unless it changes behavior. Fold several commits about one feature into one entry.
 
 ## Fill the frontmatter
 
-Keep every value in double quotes, as the draft writes them: unquoted YAML cuts a value at ` #` and trips over a leading backtick.
+**Every value stays in double quotes**, as the draft writes them: unquoted YAML cuts a value at ` #` and trips over a leading backtick.
 
-- `title` - `"vX.Y.Z — "` and a headline naming the release's biggest visible change, phrased as an outcome: `"v1.1.0 — Steps point at their ingredients"`.
-- `description` - one sentence covering the release. It also becomes the tag message and the summary of the GitHub release, so it carries no links and stands on its own.
-- `date` - the day `release:start` ran; move it if the release slips.
-- `upgrade` - only when something is breaking, and then required. One line, imperative, concrete, built from the `Breaking:` lines: what to change, where. Several actions are separated by semicolons. Only backticks render as markup on the page, so no links here; the body explains and links. `release:finish` asks for the field whenever a subject carries `!`, because it reads subjects, not judgment: when the maintainer decides such a change breaks nothing anyone runs, the release stays minor, `upgrade` says so - `"Nothing breaks coming from 1.3.1; back up your data directory, then pull and start …"`, as v1.3.0 and v1.4.0 do - and the change is described under `## API` as what is different now, never as breaking.
+| Field | What it holds |
+| --- | --- |
+| `title` | `"vX.Y.Z — "` and the biggest visible change as an outcome: `"v1.1.0 — Steps point at their ingredients"` |
+| `description` | One sentence covering the release. It is also the tag message and the GitHub release summary, so no links |
+| `date` | The day `release:start` ran; move it if the release slips |
+| `upgrade` | Required when anything breaks: one imperative line from the `Breaking:` lines, actions separated by semicolons, backticks but no links |
+
+**`release:finish` asks for `upgrade` whenever a subject carries `!`**, because it reads subjects, not judgment. When the maintainer decides such a change breaks nothing anyone runs, the release stays minor and `upgrade` says so ("Nothing breaks coming from 1.3.1; back up your data directory, then pull and start …"). The change then goes under `## API` as what is different now, never as breaking.
 
 ## Write the body
 
-1. **Highlights** - one to three `##` sections for what people will notice most, each headed with the outcome for the reader ("Steps point at their ingredients", not "Ingredient references"). Two to four sentences: what you can do now, and where to find it, linking the guide page (`/guide/…` in the user docs). Add a `<Screenshot name="…" caption="…" />` where seeing it helps; the names are the specs in `docs/user/screenshots/`, and a new one follows [Add a screenshot](/howtos/add-screenshot).
-2. **Breaking changes** - each one also gets a sentence or two in the body saying what changed and why, next to the related highlight or in its own `##` section. The frontmatter `upgrade` says what to do; the body says what happened.
-3. **API** - changes only API clients notice go under `## API`, so people who only cook can skip them.
-4. **Also in this release** - everything else worth a line, as a list, one line each, prefixed **New:**, **Improved:**, **Fixed:**, **Security:** or **Removed:**, in that order. The heading is `## Also in this release` on every page, the name the draft already carries; where there is nothing to list line by line - a first release, where everything is new - a short paragraph under the same heading points to the guide instead.
+1. **Highlights**: one to three `##` sections for what people notice most, each headed with the outcome ("Steps point at their ingredients", not "Ingredient references"). Two to four sentences: what you can do now and where, linking the guide page (`/guide/…`). Add a `<Screenshot name="…" caption="…" />` where seeing it helps; a new one follows [Add a screenshot](/howtos/add-screenshot).
+2. **Breaking changes**: each also gets a sentence or two in the body saying what changed and why. The frontmatter says what to do; the body says what happened.
+3. **API**: changes only API clients notice go under `## API`, so people who only cook can skip them.
+4. **Also in this release**: everything else worth a line, one line each, prefixed **New:**, **Improved:**, **Fixed:**, **Security:** or **Removed:** in that order. The heading is the same on every page; a first release puts a short paragraph pointing to the guide under it.
 
-Remove the `{/* DRAFT */}` line and the commit comment. Every `FILL IN` must be gone.
+Remove the `{/* DRAFT */}` line and the commit comment; no `FILL IN` may remain.
 
 ## A stable release after release candidates
 
-The page of a stable release that follows candidates, say `v1.2.0` after `v1.2.0-rc2`, is the one most people land on: `latest` and the GitHub release point at it, while a candidate was out only for the few who tried it. So that page stands on its own and covers the whole release, candidates included:
+**The stable page covers the whole release, candidates included**, because `latest` and the GitHub release point at it while a candidate reached only a few.
 
-- The highlights are those of the whole release. Carry over the candidate's highlights, updated to what is true now, and add what came after it.
-- Say in the opening lines which candidate it follows, link that candidate's page (`/changelog/<rc version>`), and tell whoever ran the candidate how to upgrade.
-- Mark what is new since the last candidate - "New since rc1:" at the start of a highlight, "Changes since rc1:" above the `## API` list, "Since rc1:" above the `## Also in this release` list - so that people who tried it find the difference at a glance.
-- The frontmatter speaks for the whole release, since it becomes the tag message and the GitHub release for people upgrading from the last stable version: `description` covers everything since that version, and `upgrade` carries every breaking change since then, including those a candidate already announced - `release:finish` requires it whenever any commit since the last stable release is breaking.
+- Carry over the candidates' highlights, updated to what is true now, and add what came after.
+- Name and link the candidate it follows (`/changelog/<rc version>`) in the opening lines, and tell whoever ran it how to upgrade.
+- Mark the difference: "New since rc1:" at the start of a highlight, "Changes since rc1:" above the `## API` list, "Since rc1:" above the `## Also in this release` list.
+- `description` and `upgrade` speak for everything since the last stable version, including breaking changes a candidate already announced; `release:finish` requires that.
 
-Gather the material both ways: `git log --format='%h %s%n%b' <last rc tag>..HEAD` for what is new since the candidate, and the draft's comment for the whole release. `release:start` classifies a stable release from the last release that is not a candidate (`classificationBase` in `mise/lib/release/version.ts`), so that comment lists everything since the last stable version - or every commit, when there is none.
+Gather both ways: `git log … <last rc tag>..HEAD` for what is new since the candidate, the draft's comment for the whole release. `release:start` classifies from the last release that is not a candidate (`classificationBase` in `mise/lib/release/version.ts`).
 
 ## A finished page
 
@@ -75,16 +79,14 @@ A recipe's `author` and `editor` are people now - objects with `username`, `name
 
 ## Mark what is new in the user docs
 
-The docs mark what a release brought, in the sidebar, beside the heading and in the page's table of contents, for as long as that release is in the newest minor line ([Documentation sites](/architecture/docs#the-changelog-chapter)). Mark what the highlights describe, nothing from "Also in this release":
+**Mark what the highlights describe, nothing from "Also in this release".** How the badges render and how long they show is in [heading badges](/architecture/docs#heading-badges); earlier marks need no cleanup.
 
-- a page that is new or largely rewritten: `new: v1.3.0` in its frontmatter;
-- a new section of an existing page: `<NewIn release="v1.3.0" />` straight after the heading text, with no space, and `import { NewIn } from '@/components/new-in';` under the frontmatter, as for `<Audience>`. The page's sidebar entry gets the badge by itself; do not add `new:` for a section.
-
-The marks of earlier releases need no cleanup: they stop showing when the next minor release becomes the newest - a patch release keeps the marks of its minor release beside its own - and stay as a record of when a page or section arrived. A version with no changelog page fails the docs build, so a typo cannot hide a mark.
+- A page that is new or largely rewritten: `new: v1.3.0` in its frontmatter.
+- A new section of an existing page: `<NewIn release="v1.3.0" />` straight after the heading text, plus the page's own `import { NewIn } from '@/components/new-in';`. The sidebar entry gets the badge by itself; add no `new:` for a section.
 
 ## Check and hand over
 
-- `mise run release:finish --dry-run` in the release worktree: it refuses a page with leftovers, missing fields or no `upgrade` despite breaking commits, and exits 0 once the page is ready.
-- Look at the rendered page: `mise run //docs/user:dev`, then a Playwright screenshot of `/changelog/<version>/` in light and dark (see [Verify UI with Playwright](/howtos/verify-ui)). The "Before you upgrade" callout sits at the top of the body.
-- `mise run release:notes <version>` prints the GitHub release body built from the frontmatter; read it once as someone who only sees that.
-- Commit on the release branch as [Release](/howtos/release) describes, with the stamped `openapi.json` and the Roadmap update. Then the maintainer reads the page and runs `release:finish`.
+- `mise run release:finish --dry-run` in the release worktree refuses a page with leftovers, missing fields or a missing `upgrade`, and exits 0 once the page is ready.
+- Render it with `mise run //docs/user:dev` and screenshot `/changelog/<version>/` in light and dark with Playwright ([Verify UI](/howtos/verify-ui)). The "Before you upgrade" callout sits at the top of the body.
+- `mise run release:notes <version>` prints the GitHub release body; read it once as someone who only sees that.
+- Commit on the release branch as [Release](/howtos/release) describes. Then the maintainer reads the page and runs `release:finish`.

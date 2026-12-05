@@ -1,0 +1,53 @@
+---
+title: Plan dates on a recipe
+description: The days a recipe is planned on, shown on its page to the signed-in reader from all their plans, and switched off in the profile
+---
+
+A signed-in reader sees on a recipe's page when it is planned, in every plan they are in. The service side is `RecipeDates` in `service/internal/mealplan/recipedates.go`; the client side is `#lib/mealplan/recipe-dates.ts`, `RecipePlanDate` and `RecipePlanOverview`. The plans are [Meal plan](/features/meal-plan).
+
+<Callout type="warn" title="Traps">
+
+- A plan route under `/recipes/{id}/…` collides with the recipe routes ([The route](#the-route)).
+- Dates that arrive after the first render grow the page's head under the page transition ([Loading](#loading)).
+
+</Callout>
+
+## How it works
+
+### The route
+
+**`GET /meal-plans/dates?recipeId&today` lists where one recipe stands in the reader's plans.** `RecipeDates` answers the live dated entries from 365 days before `today`, each with its plan (`planName` nil for the personal plan) and `people`. It needs `plan:read`.
+
+**A recipe that does not exist answers an empty list, never a 404** (`TestRecipeDatesUnknownRecipe`). A plan the reader is only invited to adds nothing (`TestRecipeDatesHidesPendingAndForeign`), and neither do the tray or removed entries.
+
+**The dates are a route of their own, a sibling of `week`.** Under `/recipes/{id}/…` a `GET` collides in ServeMux ([HTTP API](/architecture/api#rules-the-document-does-not-show)).
+
+### What the page shows
+
+**The recipe page shows one date and every date behind it.** `pickShown` picks the first date from today on, else the latest within `RECENT_DAYS`; the service encodes no such rule. `RecipePlanDate` opens `RecipePlanOverview`, whose rows link to the meal (`planJumpHref`).
+
+### Loading
+
+**The dates come with the recipe page's `load`, only while `showPlanDates` is on.** They fail soft to none. They must not arrive after the first render, or the head grows under the page transition.
+
+**The dates reload after the page's own "Add to plan" (`onplanned`) and on a new day** (`onNewDay` in `#lib/mealplan/new-day.ts`, which the plan page shares).
+
+### The switch
+
+**`users.show_plan_dates` decides whether a person sees the dates at all**; [Profiles and people](/features/people) owns how it travels. Off, the page asks for nothing.
+
+**`/settings?show=plan-dates` lands on the switch.** The settings page drops the parameter and `revealAndFlash` lights the row (`data-setting="plan-dates"`); the overview's "Hide on recipes" link uses it.
+
+## Why it is this way
+
+**The dates are not a field of the recipe** because the recipe feeds public pages, cook mode, the PDF and MCP, which must not carry plan data.
+
+## Rejected
+
+- **A route under `/recipes/{id}/…`.** ServeMux cannot hold a `GET` there beside the recipe's own routes.
+- **The "recent" cut in the service.** Which date to show is the page's choice; the service answers every date of the last 365 days.
+
+## Limits
+
+- A plan change made elsewhere reaches an open recipe page only on its next visit or new day.
+- Switching the dates on shows them on the next recipe opened, not on the open one.

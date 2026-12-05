@@ -1,0 +1,86 @@
+---
+title: Setup, reset and confirmation links
+description: Single-use links that set a password, reset one or confirm an address
+---
+
+An admin invites a person with a setup link instead of a handed-over password; a person who forgot theirs asks for a reset link. A new address gets a confirmation link. The logic lives in `service/internal/auth` (`setup.go`, `recovery.go`, `confirm.go`), the landing pages in `frontend/src/routes/welcome/` and `frontend/src/routes/confirm-email/`. [Email](/features/email) owns the sender, queue and templates; [Roles and rank](/features/roles#rank) owns who may issue a link for whom. The mail that follows a changed password, address or sign-in method, and what a redeemed link sends, is [Security notices](/features/security-notices).
+
+<Callout type="warn" title="Traps">
+
+- **Hash the new password before consuming the link**, or a full argon2 queue spends it ([Setup links](#setup-links)).
+- **`/welcome` passes `history.state` on when it removes the token**, or Back onto the page shows the page before ([The landing page](#the-landing-page)).
+- **A reset link never replaces an open setup link** ([Reset links](#reset-links)).
+
+</Callout>
+
+## How it works
+
+### Setup links
+
+**A setup link is a single-use token whose SHA-256 is stored, and only the raw token leaves, once.** Creating a user without `password` stores an empty hash and returns a link in the same response; `auth.Service.IssueSetupLink` stores `hashToken` in `setup_links`. One row per account (unique `user_id`), so `ReplaceSetupLink`'s upsert is the whole of "issuing another replaces it". `auth.SetupPath` puts the token in the fragment (`/welcome#…`), which reaches no server log or `Referer`. A link lives `SetupLinkTTL` and is swept with expired sessions.
+
+- Issuing and revoking run `user.GuardTarget`, the rule of a reset. An admin reset closes the open link in `SetPassword`'s transaction, or the invite would overwrite the password just set (`TestResetClosesTheOpenSetupLink`).
+- Every setup operation is session-only. A token cannot create a user without a password either (`422` at `body.password`, decided by `auth.ViaToken`), since only the admin UI can show the link.
+- `GET /api/v1/users` folds `setupLinkExpiresAt` into each row from one `OpenSetupLinks` call; `hasPassword` rides on every row.
+
+**Redeeming spends the link exactly once.** `POST /api/v1/auth/setup/inspect` (`PeekSetupLink`) answers who to greet and, for a link issued by someone else, the `inviter`, never a picture id. `POST /api/v1/auth/setup/password` hashes **before** touching the link, so `user.ErrBusy` (`503`) leaves it open. Then one transaction runs the delete-returning consume (`consumeWith`), the password write and `DeleteUserSessionsExcept` with no session kept. Of two racing redemptions exactly one wins (`TestRedeemSetupLinkOnlyOnce`). Unknown, expired and used all answer `404` (`ErrNoSetupLink`). Success signs in through `StartSession`. What the redeem mails afterwards is decided by [`afterConsume`](/features/security-notices#after-a-redeem).
+
+**A mailed link remembers where it went and verifies that address on redeem.** `MarkSetupLinkSent` sets `setup_links.sent_to`, keyed by the link's hash, only once the mail server took the mail. On redeem, `consumeWith` marks the account's address verified when `sent_to` still equals the stored address (`TestConsumeVerifiesOnlyMatchingAddress`).
+
+**The create and issue answers say whether the link was mailed, and always carry the link.** `mailedTo` names the address. `mailError: "send_failed"` is added when the send failed inside the call. Both are absent while mail is off or the account has no address, and the answer is `201` either way. `mail.Invite.Existing` marks an invitation for an account that can already sign in (`auth.Service.CanSignIn`).
+
+**`userapi` and `auth` reach mail through seams**: `userapi.Mailer.SendInvite` and `auth.Mailer`, wired by `auth.Service.SetMail(mailer, provider)` in `main.go`. A nil `Mailer` or `mail.ErrDisabled` means mail is off, which is what most tests pass.
+
+**Links the person issued outlive them** (`setup_links.created_by` is `ON DELETE SET NULL`): the invitation still works after the issuer's account is deleted.
+
+**In the UI**, "Add account" (`CreateUserDialog.svelte`) defaults to a setup link and opens `SetupLinkDialog.svelte`, which leads with where the link was mailed and always shows it. With mail on, the person page asks first in `SendSetupLinkDialog.svelte`; a changed address there becomes the account's (`issue-setup-link {email}`).
+
+### The landing page
+
+**`/welcome` reads the token from `location.hash` once, on mount, and removes it from the address at once with `history.replaceState`**, whether or not the form is ever finished. An abandoned invite therefore never sits in browser history as a live token. `/confirm-email` clears its token the same way.
+
+**That `replaceState` call passes `history.state` on.** The state is SvelteKit's entry for the page. With `null`, a Back onto `/welcome` changes only the address and leaves the previous page on screen.
+
+**Only a `404` shows "This link no longer works"**; any other failure offers a retry, since the token is still in the page's memory. A setup link shows the inviter and how others see the person, without a picture. `/welcome` skips the root layout's login redirect, so a browser signed in as someone else shows a notice naming both accounts.
+
+### Reset links
+
+**A reset link is a `setup_links` row with `purpose = 'reset'`**, issued by `IssueResetLink` for `ResetLinkTTL` with `created_by` the account itself.
+
+- It replaces an older reset link but never an open setup link: the upsert updates nothing, `issueLink` answers `errSetupLinkOpen`, and nothing is mailed.
+- The trigger `users_change_closes_reset_link` deletes it on any write of `email` (case folded) or `password_hash`, and leaves a setup link alone.
+- `/welcome` in reset mode offers no provider button and ends every other session; `PeekSetupLinkByHash` refuses a reset link, so a hand-made `intent=setup` post cannot attach an identity.
+- `ListOpenSetupLinks` counts only `purpose = 'setup'`.
+
+**`auth.Service.ForgotPassword` decides who gets a reset mail.** Input with an `@` first matches confirmed addresses (`ListByVerifiedEmail`), else it is a username whose address must be confirmed. The owner is always dropped. A per-account `cooldown` (`resetMailEvery`) lets one mail through per period. An account with a password gets the link; one with only a provider identity gets a hint naming the provider; one never set up, or with an open setup link, gets nothing.
+
+**`forgot-password` answers `204` at once and works in a goroutine after the commit**, so neither answer nor timing reveals an account. A stop waits for it (`Service.Wait`) before the queue drains. A failed lookup logs a fixed message, never the typed text, and `/login` hands the name over in navigation state (`App.PageState.login`), never the URL.
+
+**The forgot-password page never tells names apart either.** It answers a `422`, which a name longer than any account's gets, with the same "check your inbox" state as a success.
+
+### Address confirmation
+
+**`auth.Service.ConfirmChangedAddress(before, after, by)` alone decides whether a confirmation goes out**: for a new, unconfirmed, non-empty address. It is `EmailChanged` then `ConfirmNewAddress`, and runs on the profile save, an admin's `PATCH` (naming the admin) and `create-user` with an address and a password. `issue-setup-link {email}` calls `EmailChanged` when the address is written, then mails the link, which confirms by itself, or calls `ConfirmNewAddress`. The notice to the old address is [Security notices](/features/security-notices#the-three-notices).
+
+- `email_confirmations` holds one row per account, keyed like `setup_links` by the token's SHA-256, for `ConfirmationTTL`, kept past expiry so the row can say it ran out. `Confirm` verifies only while the address still equals the mailed one, and never signs anybody in.
+- "Send again" (`resend-email-confirmation`, `resend-user-email-confirmation` for an admin, session-only) and the holder's own save share one per-account minute (`confirmMailEvery`). Inside it "Send again" answers `429` with `Retry-After` (`auth.ResendError`), while a save succeeds and mails nothing, so repeated saves cannot mail a stranger endlessly. An admin's change starts no minute.
+- `resend-user-email-confirmation` runs under `user.GuardTarget` and answers `409` for the admin's own address (`problem.OwnAddress`) and for the owner's (`userError`).
+- A confirmation whose send finally failed is dropped by its own token in `OnFail`, and the minute is given back; `emailConfirmationPending` says pending only while the mail is on its way.
+
+**`auth.Service.MailStatuses` tells the email row what went out.** It answers up to two `MailWindow`s per unconfirmed address: `Confirmation`, and `SetupLink` for an open setup link whose `sent_to` equals the stored address exactly. They ride on `/auth/me` and on every `UserAccount` as `emailConfirmation` and `emailSetupLink`. Each is absent when there is none, since huma refuses `nullable` on a struct reference.
+
+**`EmailRow.svelte` renders them through `emailState` (`#lib/user/email-state.ts`).** A setup link shows before a confirmation, because redeeming it confirms the address. `mailNotice` (`#lib/user/mail-notice.ts`) says before a save whether a mail will go. The toast reports a mail only when `emailConfirmation.sentAt` changed (`mailWentOut`).
+
+## Why it is this way
+
+The token sits in the fragment because a path lands in proxy logs and `Referer` headers. A typed address proves nothing; opening a link from that mailbox does, which is why verification happens on redeem, never on send.
+
+## Rejected
+
+- **A throttle on redeeming.** A 256-bit token cannot be guessed.
+- **The token in the path.** Proxy logs and `Referer` headers.
+
+## Limits
+
+- Reset and confirmation mails are limited per account, never per IP: a stranger can make Rezepte mail an account one reset link per `resetMailEvery`, and nothing more.
+- A confirmation the holder's second save within the minute swallowed shows as "No mail sent" (`TestMailStatusAfterSwallowedSave`).

@@ -1,0 +1,57 @@
+---
+title: Login throttle
+description: The per-username lock on failed logins and password changes, and the cap on concurrent argon2 runs, with their 429 and 503 answers
+---
+
+A username that keeps failing is locked for a growing time, and argon2 runs only a few at a time. The lock is `service/internal/auth/throttle.go`; the cap is `deriveKey` in `service/internal/user/password.go`. [Sessions and sign-in](/features/users-and-auth) owns the login around both, and [Passwords](/features/passwords) the own-password change that shares the lock.
+
+<Callout type="warn" title="Traps">
+
+- **An attempt counts when it begins, never after the password check**, or a parallel burst passes ([Why](#why-it-is-this-way)).
+- **Unknown names are throttled and queued exactly like real ones**, or the answer tells which accounts exist ([Why](#why-it-is-this-way)).
+- **huma writes error responses without headers**, so `Retry-After` is declared through `auth.DeclareRetryAfter` ([The argon2 cap](#the-argon2-cap)).
+
+</Callout>
+
+## How it works
+
+### The lock
+
+**A name that keeps failing is locked, on login and on the own password change alike.** `auth.Service.Login` and `auth.Service.ChangePassword` ask the throttle before they touch the password. Both count on one counter per username, so a lock from either path holds on both (`TestChangeOwnPasswordSharesTheLoginThrottle`). Someone at a shared tablet holding another person's open session therefore cannot guess that person's password at argon2 speed.
+
+- It counts attempts per username, folded the way the `users` column compares it: trimmed like `Authenticate` trims it, ASCII letters lowercased and every other letter left alone, which is what `COLLATE NOCASE` does.
+- `freeAttempts` are free, the last of them arms `firstLock`, and every attempt after a lock has run out doubles it, up to `maxLock`.
+- A locked name gets `*auth.ThrottledError` at once, which the handler turns into `429` with `Retry-After` in whole seconds, rounded up. The SPA shows `login_throttled`, on the login and in the password dialog.
+- A successful login or password change forgets the name, and so does `forgetAfter` without attempts, swept on the same tick as expired sessions.
+
+### The argon2 cap
+
+**Argon2 runs a few at a time.** `deriveKey` runs at most `maxConcurrentArgon` derivations at once, for logins, password changes and new hashes alike, and lets at most `maxQueuedArgon` more wait for a slot. A waiter whose request context ends gives up its place.
+
+**A caller that finds the queue full gets `user.ErrBusy`.** `auth.BusyError` turns it into `503` with `Retry-After: 1` on every operation that hashes or checks a password. `auth.DeclareRetryAfter` puts that header into the OpenAPI document too, because huma writes error responses from an operation's `Errors` list without headers.
+
+## Why it is this way
+
+**The throttle keys on the username alone.** Behind a reverse proxy the only address Rezepte sees is the proxy's, and reading `X-Forwarded-For` safely takes a list of trusted proxies that an operator can get wrong without anything telling them.
+
+**An attempt counts when it begins, not when its password turns out wrong.** Counted afterwards, a burst of parallel requests would all pass the check before the first failure landed.
+
+**Unknown names are counted exactly like real ones**, so a `429` never tells anyone which accounts exist. A full argon2 queue is reported for an unknown name exactly as for a real one, for the same reason, and `dummyHash` derives its one key outside the queue so that it can never fail.
+
+**Counting unknown names is why the map is capped (`throttleCapacity`) and not limited to names that exist.** When it is full, idle names go first, then the least recently seen name that still has free attempts, and a name that has used them only when every tracked name has. Evicting a locked name hands it its free attempts back, and entries are made before the argon2 queue, so a flood of fresh names must not be able to reach one.
+
+**The lock sits on the name, not on the password check**, which keeps a locked attempt free: no query, no argon2.
+
+**The concurrency cap covers what the lock cannot: many different names at once.** It bounds memory, the resource an argon2 flood exhausts. The queue bound keeps waiting bounded too: a caller turned away learns it at once, instead of every login, a member's included, waiting behind whatever an attacker has queued.
+
+## Rejected
+
+- **Limiting logins per client IP.** Behind a proxy a per-IP limit locks everyone on the instance out together unless a trusted-proxy list, which fails silently in both directions, is right.
+- **Counting failures after the password check.** Parallel requests all pass; see [Why](#why-it-is-this-way).
+
+## Limits
+
+- Whoever knows a username can keep that account locked by failing on purpose, for at most `maxLock` after their last attempt. That is accepted, because the alternative keys need client addresses Rezepte cannot see behind a proxy. The owner is not exempt. Sessions already signed in are untouched, and `rezepte --reset-superadmin-password` does not go through the throttle.
+- Because an attempt counts when it begins, several correct logins for one name started at the same moment count against each other, and past the free attempts they are refused with `429`. People do not sign in that way; a script sharing one account across parallel workers would have to.
+- The throttle lives in memory: a restart forgets every lock, and it counts per process, which is all a single-binary SQLite deployment runs.
+- A flood of logins that keeps the argon2 queue full turns everybody else away with `503` for as long as it lasts: the cap trades availability for bounded memory, and a member retries.

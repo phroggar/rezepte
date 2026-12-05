@@ -7,9 +7,9 @@ Every member reads every recipe, but who may change one is a rule with two input
 
 <Callout type="warn" title="Traps">
 
-- **Guard inside the write transaction**, through `recipe.GuardEdit`: checked before `BEGIN`, a policy change or a flip of the switch slips in between the check and the write ([It runs inside the write transaction](#how-it-works)).
-- **An absent `editPolicy` on update keeps the stored one**: treating it as Default resets every recipe a script saves, and trips `CanChangePolicy` for a member.
-- **Never re-derive the rule in the SPA**: show and hide by the `can*` flags the service sends.
+- **Guard inside the write transaction**, through `recipe.GuardEdit` ([How it works](#how-it-works)).
+- **An absent `editPolicy` on update keeps the stored one**; it never means Default ([Why](#why-it-is-this-way)).
+- **Never re-derive the rule in the SPA**; show and hide by the `can*` flags ([Why](#why-it-is-this-way)).
 
 </Callout>
 
@@ -37,21 +37,21 @@ A recipe on Default follows the switch live: nothing is copied onto the row when
 
 `open` never grants delete: only the author and admins delete a recipe, whatever its policy. "Images" means upload, delete, reorder and set cover.
 
-**The rule is pure and lives once.** `permission.go` holds `Policy`, `Guarded` (the two fields the rule reads, `CreatedBy` and `Policy`), `Locked`, `CanEdit`, `CanDelete` and `CanChangePolicy`, plus the two refusals `ErrEditForbidden` (`recipe edit locked`) and `ErrDeleteForbidden` (`recipe delete not allowed`), both answered as `403`. No function in it touches the database, which is what lets `permission_test.go` run both tables above as table-driven tests.
+**The rule is pure and lives once.** No function in `permission.go` touches the database, so `permission_test.go` runs both tables above; its refusals `ErrEditForbidden` and `ErrDeleteForbidden` answer `403`.
 
-**It runs inside the write transaction.** `recipe.GuardEdit` loads the recipe row and `instance_settings` through the transaction's queries and returns `ErrEditForbidden` unless `CanEdit` holds. `Service.Update` calls it first, then additionally checks `CanChangePolicy` when the submitted `editPolicy` differs from the stored one. `Service.Delete` loads the row in its transaction and checks `CanDelete`. `image.Service` runs `Upload`, `Delete`, `Reorder`, `SetCover` and `AddCommentImageToRecipe` (`service/internal/image/comment.go`, a comment photo copied into the recipe's photos) through the same `GuardEdit`, via its own `guard` that maps not-found to the image package's error; `Upload` also runs it once before reading the body, so a refused caller is turned away before the upload is read and decoded. Checking inside the transaction follows `GuardTarget` in [Users and authentication](/features/users-and-auth): the write lock is held from `BEGIN`, so a policy change or a flip of the switch cannot slip in between the check and the write.
+**It runs inside the write transaction.** `recipe.GuardEdit` reads the recipe row and `instance_settings` through the transaction's queries. The write lock is held from `BEGIN`, so a policy change or a flip of the switch cannot slip in between check and write. `Service.Update` also checks `CanChangePolicy` when `editPolicy` changes; `Service.Delete` checks `CanDelete` in its transaction. Every recipe-photo write in `image.Service`, `AddCommentImageToRecipe` included, goes through `GuardEdit` via its own `guard`; `Upload` also runs it before reading the body, so a refused upload is never decoded.
 
-**An update without `editPolicy` keeps the stored policy.** `Input.EditPolicy` is optional. On create, absent or `default` stores `NULL`; on update, absent keeps what is stored. The editor always submits the field (`frontend/src/lib/recipe/form.ts`), so this only matters to other clients.
+**An update without `editPolicy` keeps the stored policy.** On create, absent or `default` stores `NULL`; on update, absent keeps what is stored. The editor always sends the field (`frontend/src/lib/recipe/form.ts`), so this matters to other clients.
 
-**Every recipe response states what the caller may do, except the list.** `Recipe` carries `editPolicy`, `locked` (the effective state) and `canEdit`, `canDelete`, `canChangePolicy` for the caller. `Service.FillAccess` computes them against the current instance setting; the handler's `fillCaller` calls it, together with the favorite lookup, on get, get by slug, create and update. `Card` carries none of them, since a card has no actions.
+**Every recipe response states what the caller may do, except the list.** `Recipe` carries `editPolicy`, `locked` (the effective state) and `canEdit`, `canDelete`, `canChangePolicy` for the caller. `Service.FillAccess` computes them; the handler's `fillCaller` calls it on get, create and update. `Card` carries none, having no actions.
 
-**The SPA shows and hides; it never re-derives the rule.** The detail page renders "Edit" (top bar and menu) only with `canEdit` and "Delete" only with `canDelete`; the menu stays even when "Copy link" is all that is left, so the top bar keeps its shape. `frontend/src/routes/recipes/[slug]/edit/+page.ts` redirects with `307` to the recipe when `canEdit` is false, so a bookmark or the back button lands on the recipe rather than on an editor that cannot save. `frontend/src/lib/recipe/access.ts` holds the two sentences: `lockNotice`, the colophon line shown for every viewer whenever `locked` is true, and `policyHint`, the line under the editor's control. Both say "you" to the author and name the author to anyone else.
+**The SPA shows and hides by the flags.** "Edit" needs `canEdit`, "Delete" `canDelete`. `frontend/src/routes/recipes/[slug]/edit/+page.ts` redirects with `307` to the recipe without `canEdit`, so a bookmark lands on the recipe rather than an editor that cannot save. `frontend/src/lib/recipe/access.ts` holds `lockNotice` (the colophon line whenever `locked`) and `policyHint` (under the editor's control).
 
-**The editor's last section is the policy.** `frontend/src/lib/components/editor/EditingSection.svelte` is a `SegmentedControl` of Default, Everyone and Locked, with a hint that states what applies right now; for Default it reads the instance setting through `GET /api/v1/settings`. Without `canChangePolicy` - a member editing someone else's recipe - it shows a sentence instead of the control: who opened the recipe when it is `open`, the Default hint otherwise. A locked recipe never reaches that branch, because such a member never reaches its editor.
+**The editor's last section is the policy** (`frontend/src/lib/components/editor/EditingSection.svelte`); for Default its hint reads `GET /api/v1/settings`. Without `canChangePolicy` it shows a sentence instead of the control.
 
-**The switch is the owner's.** `settings.Service.Update`, the one write every instance setting goes through, refuses anyone but `Role.IsSuperadmin` with `ErrOwnerRequired`, checks every value of the patch before it writes any, and writes them in one transaction, so a refused `PATCH` changes nothing. `PATCH /api/v1/settings` takes `auth.SessionSecurity` only and answers a non-owner `403` `superadmin role required`, the wording `userapi` uses; `GET /api/v1/settings` takes any session or a token carrying `recipes:read`. `frontend/src/lib/components/settings/RecipeEditingCard.svelte` sits below the people list: a `Switch` that applies on flip for the owner, a sentence naming the owner for every other admin, and a link to the user guide's page.
+**The switch is the owner's.** `settings.Service.Update`, the one write for every instance setting, refuses anyone but `Role.IsSuperadmin` with `ErrOwnerRequired` and checks every value before writing any, in one transaction. `PATCH /api/v1/settings` is session-only; `GET` takes any session or a `recipes:read` token. `frontend/src/lib/components/settings/RecipeEditingCard.svelte` on the People page is a `Switch` for the owner and a sentence for other admins.
 
-**Deleting a user keeps the policies.** `ReassignRecipes` moves `created_by` and `updated_by` to the acting admin and does not touch `edit_policy`, so a locked recipe stays locked to its new author.
+**Deleting a user keeps the policies**: the recipes move to the acting admin with `edit_policy` untouched ([Roles](/features/roles#deleting-an-account)).
 
 ## Why it is this way
 
@@ -59,24 +59,24 @@ People who share a collection mostly want to share editing too, which is why not
 
 Delete stays with the author and admins even on an open recipe. Opening a recipe invites corrections; it does not hand the recipe away, and a deleted recipe takes its photos with it and cannot be restored.
 
-The rule is decided once on the server and shipped as `can*` flags, so the SPA and any API client read the same answer and the frontend has no copy of the tables above to drift.
+The rule is decided once on the server and shipped as `can*` flags, so the SPA and any API client read the same answer and no copy of the tables can drift.
 
 An update without `editPolicy` keeps the stored one because a client may not know the field. A script that omits it would otherwise reset every recipe it saves to Default, and a member's script saving an open recipe would trip `CanChangePolicy` on a change it never asked for.
 
-The switch sits on the People page because it is an instance setting and that page is where admins administer the instance; `/settings` is the personal page. Members see the list without the card, and admins see the card with a sentence rather than a disabled switch, because a value you can only read is a fact, not a field. The lock line sits in the colophon, where authorship already lives, and only for locked recipes: the lock is about editing, and browsing or cooking should not notice it - no badge on cards, no icon beside the title, no banner, and no tooltip, since phones have none.
+The switch sits on the People page, where admins administer the instance; `/settings` is personal. Other admins get a sentence, not a disabled switch: a value you can only read is a fact. The lock line sits only in the colophon, beside authorship, because browsing and cooking should not notice a lock: no badge, icon or banner.
 
 ## Rejected
 
 - **A key-value `settings` table.** Untyped values and parsing on every read, for one boolean. `instance_settings` is a typed row with `CHECK (id = 1)`, and a second setting is a second column.
-- **A column on the owner's `users` row.** It puts a fact about the instance on an account - the same shape [Users and authentication](/features/users-and-auth) already refuses for an owner flag.
+- **A column on the owner's `users` row.** It puts a fact about the instance on an account.
 - **Per-user grants or groups** ("Ben may edit Anna's recipes"). A small instance needs a default and an exception, not an access-control list to maintain.
 - **Locking reading.** Every member still sees every recipe; a private recipe is a different feature with different questions (search, the author filter, favorites).
-- **Re-deriving the rule in the SPA** from `editPolicy`, `createdBy` and the role. It would be a second copy of the tables above, and the instance setting would have to be fetched on every recipe page to evaluate it.
+- **Re-deriving the rule in the SPA** from `editPolicy`, `createdBy` and the role: a second copy of the tables, and an instance-setting fetch on every recipe page.
 
 ## Limits
 
 - `Card` carries no access fields, so the overview cannot say which recipes are locked, and there is no filter for it.
 - Authorship cannot be handed to another member; only deleting the author moves their recipes, to the admin who deleted them.
 - The instance setting is changed only in a browser session, by the owner. No API token can change it, whatever its scopes.
-- A token acts with its issuer's current role ([API tokens](/features/api-tokens)), and only an admin's authenticates, so a token that may write recipes may edit every recipe, locked or not, and one that also carries `recipes:delete` may delete every recipe, over REST and [MCP](/features/mcp) alike.
+- Only an admin's token authenticates, acting with the issuer's current role ([API tokens](/features/api-tokens)). So a token that may write recipes edits every recipe, locked or not, and with `recipes:delete` deletes any, over REST and [MCP](/features/mcp) alike.
 - The editor's Default hint reads the instance setting once, when the editor opens; a flip while it is open shows after the next load, while the service always checks the current value.

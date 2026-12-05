@@ -1,0 +1,30 @@
+---
+title: Go tests
+description: What a Go test runs against, how the test cache is kept honest, and when to use the race detector
+---
+
+Go tests use the standard library only and run against the real database and the real server. The frontend's tests are on [Testing](/conventions/testing).
+
+<Callout type="warn" title="Traps">
+
+- Go's test cache does not see a file a test opens outside `service/` ([Inputs outside the module](#inputs-outside-the-module)).
+- `httptest.ResponseRecorder` shows a streaming handler nothing ([Streaming responses](#streaming-responses)).
+
+</Callout>
+
+## What a Go test is built from
+
+- Standard `testing`, table tests with `t.Run`, no assertion or mocking libraries ([Go](/conventions/go)).
+- **Database tests run against a real migrated database** from `dbtest.Open(t)` in `service/internal/db/dbtest/`, never a mock or a hand-built schema. [Data model](/architecture/data-model) owns what it opens.
+- **Handler tests build the real server**: `httpserver.New` with `auth.Middleware`, the package's `Register` and a `dbtest.Open(t)` database, driven through `srv.Handler()` with `net/http/httptest`, so every request passes the production middleware. `humatest` skips the middleware; only a test of a schema, validator or middleware on its own uses it.
+- **A test that costs seconds calls `t.Parallel()`**; one that swaps package-level state stays serial.
+- **`//service:test` runs `go test -trimpath`**, so a new worktree reuses the main checkout's results.
+- **`check` runs without `-race`.** Run `go test -race` on the packages with real concurrency that you touched: `internal/oidc`, `internal/auth`, `internal/user` and `internal/userapi`. Never run it on `./...`, where argon2 and the demo's image rendering crawl.
+
+## Streaming responses
+
+**A test of a server-sent-events handler runs against a real `httptest.Server`.** `httptest.ResponseRecorder` sees nothing until the handler returns, which a stream never does (`service/internal/shopping/stream_test.go`).
+
+## Inputs outside the module
+
+**A Go test reads a file outside `service/` through a relative symlink in its package's `testdata/`.** Go keys the test cache only on files inside the module, so a direct read answers `ok (cached)` after the file changed. Under `testdata/` Go stats the link's target. After a Go upgrade, check it still works: run `mise run //service:test` twice, `touch frontend/messages/en.json`, run again; `mail`, `ai`, `recipeimport` and `i18n` must rerun.

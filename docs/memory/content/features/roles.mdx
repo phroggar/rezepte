@@ -1,0 +1,80 @@
+---
+title: Roles and rank
+description: Three ranked roles, who may act on whom, the instance owner and what deleting an account does
+---
+
+Every account holds one of three ranked roles; the rank decides who may manage whom. The rules live in `service/internal/user/permission.go` and `service/internal/user/service.go`, the SPA's mirror in `frontend/src/lib/roles.ts` and `frontend/src/lib/settings/row-permissions.ts`. Recipes carry the one per-resource rule, which [Editing rights](/features/editing-rights) owns.
+
+<Callout type="warn" title="Traps">
+
+- **Ask the role, never compare it**: a check against `RoleAdmin` or `role === 'admin'` locks the owner out ([Rank](#rank)).
+- **Never hash inside the write transaction**: argon2id under `BEGIN IMMEDIATE` blocks every writer ([Rank](#rank)).
+- **A deleted account's comments stay**, read "Former member" and are never reassigned ([Deleting an account](#deleting-an-account)).
+
+</Callout>
+
+## How it works
+
+### Rank
+
+**Three roles, in ascending rank: `user.RoleUser`, `user.RoleAdmin`, `user.RoleSuperadmin`.** The superadmin is the instance owner and is an admin. *Member* names the role `user` and nothing else; *account* names the login and its management, *person* who takes part.
+
+- **Ask the role, never compare it.** `Role.IsAdmin` and `Role.IsSuperadmin` are the only way to ask what a role carries; the SPA asks `isAdminRole`. `roleLabel` (the only place a role becomes text) and `roleRank` (list order) sit in `roles.ts` too.
+- **`auth.RequireRole(ctx, user.RoleAdmin)`** answers `401` without a user and `403` `admin role required` when `IsAdmin` is false; every user-management operation calls it first. A handler that needs only someone signed in calls `auth.CurrentUser`; `UserFrom` is for code where no caller is fine. Services keep their own guards (`GuardProfileEdit`, the settings' owner check), since MCP reaches them without a handler.
+- **`GuardTarget` is the whole rank rule:** an admin manages plain users; anything touching an admin or the owner belongs to the owner; nobody deletes or demotes the owner, the owner included. Applied to a role instead of a row, it says who may hand out which role, which the create path uses.
+- **A token acts as its issuer**, so a `users:write` token of a non-owner admin cannot hand out `admin` ([API tokens](/features/api-tokens)).
+
+**The matrix**, rows the caller and columns the target, so it need not be re-derived. `docs/user/content/(guide)/guide/users.mdx` states the same as what a person sees, since a refused action is never rendered.
+
+| Caller | A member | An admin | The owner |
+|---|---|---|---|
+| member | `403` `admin role required` | same | same |
+| admin | delete, reset, setup link, email, sharing switch; role change and profile write `403` `superadmin role required` | `403` `superadmin role required` | `409` `the superadmin cannot be modified` |
+| owner | everything | everything | `409` for delete, reset, email, role and sharing switch; profile write lands |
+
+- **The profile write never reads the target's rank.** `GuardProfileEdit` asks only whether the caller is the owner, so a rename is the owner's alone on every row.
+- **An admin aiming at their own row aims at an admin**, so nobody resets their own password through the admin path or re-grants themselves a withdrawn right. Self-delete is `409` `cannot delete yourself` (`ErrSelfDelete`), checked before the transaction.
+- Creation has no target row: an admin may ask for `user`, only the owner for `admin`, and `superadmin` is refused by huma's `enum:"admin,user"` with `422`.
+
+**The guard runs inside the write transaction.** `SetRole`, `Delete` and `SetPassword` run `GuardTarget` on the row they just read inside `db.Tx`, whose lock is taken at `BEGIN`, so a concurrent promotion cannot slip past a passed check. `SetRole` runs it again on the role it writes. `SetPassword` hashes before the transaction opens. `ErrSuperadminProtected` is `409`, a fact about the instance; `ErrSuperadminRequired` is `403`, about the caller. Two triggers refuse deleting or demoting the owner underneath Go ([Data model](/architecture/data-model)).
+
+### The owner
+
+**The bootstrap account is the owner for the life of the instance.** `EnsureSuperadmin` runs at start. An empty instance gets the `REZEPTE_ADMIN_USER` account (default `admin`) with `REZEPTE_ADMIN_PASSWORD`, created through `Create` with the usual profile defaults. An instance with an owner is left alone. Users without an owner are `ErrNoSuperadmin`, and the service does not come up. Both variables are read after `--demo` substitutes its own ([Demo mode](/features/demo-mode)).
+
+**Only a shell resets the owner's password.** `superadmin` is never an assignable role, and the admin reset refuses the owner for every caller. `rezepte --reset-superadmin-password` takes `REZEPTE_ADMIN_PASSWORD`, ends the owner's sessions, mails a notice ([Security notices](/features/security-notices)) and exits without serving; shell access makes the caller the operator.
+
+### Deleting an account
+
+**Recipes pass to the acting admin, in the same transaction.** `ReassignRecipes` moves the recipes the person created or last edited to the caller (a token's issuer for a bearer call). Otherwise `created_by` and `updated_by` have no `ON DELETE` and would hold the delete. `edit_policy` stays, so each recipe keeps its [editing rights](/features/editing-rights).
+
+**Everything else goes with the row or passes on.**
+
+- Comments stay with `author_id` set to `NULL`, reading "Former member", since a person's words must not become the admin's ([Recipe comments](/features/recipe-comments)).
+- Sessions and kept [scan](/features/scan-jobs) rows cascade; running scans are dropped after the commit (`Service.OnDeleted` → `Jobs.DropUser`).
+- A shopping list or meal plan with an accepted member passes to the member who accepted first, lowest id on a tie (`HandOverShoppingLists`, `HandOverMealPlans`); the rest cascade, the personal plan always.
+- Setup links the person issued stay open (`setup_links.created_by` is `ON DELETE SET NULL`).
+- `delete-user` removes the picture after the row is gone.
+
+**The confirm dialog lists every kind of data in one line each** (`users_delete_details_*`), so a new table referencing `users` adds its line there.
+
+## Why it is this way
+
+**The rank makes `admin` a role handed out and taken back.** Without an account above every other, any admin can delete or demote whoever installed the instance; a minimum admin count protects nobody from that.
+
+**Renaming somebody is not administration**, so the profile write has its own guard. `GuardTarget` fits a role change or reset, which keep the instance usable without waiting for the owner; deciding what another adult is called has nothing operational in it.
+
+At this scale authorization stays a comparison of two fields, the actor's rank and the target's.
+
+## Rejected
+
+- **A permission table or per-resource ACLs.** A schema and a lookup in place of two comparisons, for three roles.
+- **An `is_owner` flag beside the role.** Two columns holding one fact that every writer must keep agreeing.
+- **An `instance` table pointing at the owner.** The partial unique index and two triggers already guarantee one owner.
+- **Soft-deleting users.** A status column every query filters, where reassigning, orphaning and cascading suffice.
+- **Handing ownership over.** No endpoint promotes a second owner.
+
+## Limits
+
+- No account can use the admin reset on itself; that falls out of the rank rule. The own change goes through [the profile](/features/passwords#changing-a-password).
+- A forgotten owner password has no reset inside the application, not even by mail.

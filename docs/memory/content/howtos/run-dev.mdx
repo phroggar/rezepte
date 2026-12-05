@@ -18,13 +18,13 @@ description: Dev servers, builds and the check gate
     ```bash
     mise run dev
     ```
-    Go API on `http://localhost:8060` (`RZP_BACKEND_PORT`; restarts on `.go` changes), SvelteKit on `http://localhost:9060` (`RZP_FRONTEND_PORT`; proxies `/api`, `/images`, `/avatars` and `/healthz` to Go, so the browser sees one origin and the API's origin check still matches) - both by default; run `mise run ports` to see the numbers for this worktree, see [Work in a worktree](/howtos/work-in-a-worktree).
+    The Go API listens on `RZP_BACKEND_PORT` (default 8060) and restarts on `.go` changes. SvelteKit listens on `RZP_FRONTEND_PORT` (default 9060) and proxies `/api`, `/images`, `/avatars`, `/calendar` and `/healthz` to Go, so the browser sees one origin and the API's origin check matches. `mise run ports` gives this worktree's numbers ([Work in a worktree](/howtos/work-in-a-worktree)).
 
-    Log in as `admin` / `admin1234` at `http://localhost:9060/login` (`RZP_FRONTEND_PORT`, or the frontend port `mise run ports` gives this worktree); the task prints the pair as it starts. `REZEPTE_ADMIN_PASSWORD` has no default in the binary - an empty `users` table without it is `ErrAdminPasswordRequired` and the service refuses to start, see [Users and auth](/features/users-and-auth) - so `//service:dev` defaults it to the username with `1234` appended, like every bootstrapped account here ([Development credentials](/conventions/dev-credentials)); a value set in the environment still wins. That password creates the instance owner on the very first start and is read again only by `rezepte --reset-superadmin-password`.
+    **Log in as `admin` / `admin1234`** on the frontend port; the task prints the pair. The binary has no default owner password, so `//service:dev` sets `REZEPTE_ADMIN_PASSWORD` unless the environment does ([Development credentials](/conventions/dev-credentials), [The owner](/features/roles#the-owner)).
 
-    For an instance that already has recipes in it, `mise run demo` starts the built binary with the twelve samples on the demo port and keeps it up until Ctrl-C (`demo` / `demo1234`) - nothing to fill in. Beside it runs a Vite dev server on `RZP_DEMO_FRONTEND_PORT` (`http://localhost:9070` at offset 0) that proxies to the demo, so frontend changes hot-reload against the demo data; Go changes need a restart ([Demo mode](/features/demo-mode)).
+    **For an instance with recipes, run `mise run demo`** (`demo` / `demo1234`): the built binary with the samples on the demo port, up until Ctrl-C ([The demo task](/architecture/toolchain#the-demo-task)). A Vite dev server beside it on `RZP_DEMO_FRONTEND_PORT` hot-reloads frontend changes against the demo data; Go changes need a restart.
 
-    Uploads land in `$REZEPTE_DATA_DIR/images/<recipeId>/` (default `./data/images/` relative to where the binary runs, so under `service/` for `mise run dev`; git-ignored with the database, see [Architecture overview](/architecture/overview)); delete that directory together with `rezepte.db` when resetting local data.
+    **Uploads land in `$REZEPTE_DATA_DIR/images/`**, by default `./data/` where the binary runs, so under `service/` for `mise run dev`. Delete it together with `rezepte.db` to reset local data.
 
   </Step>
   <Step>
@@ -33,7 +33,7 @@ description: Dev servers, builds and the check gate
     ```bash
     mise run docs
     ```
-    `mise run docs` starts the memory site on `http://localhost:4000` (`RZP_DOCS_MEMORY_PORT`) and the user docs on `http://localhost:4001` (`RZP_DOCS_USER_PORT`) by default - run `mise run ports` for this worktree's numbers, see [Work in a worktree](/howtos/work-in-a-worktree). Both sites listen on `0.0.0.0` and both `next.config.mjs` files pass this machine's own IPv4 addresses as `allowedDevOrigins`, so a phone on the same network can open them: without that, Next answers the HTML but 403s every `/_next/*` chunk, and the page renders once and never hydrates.
+    The memory site listens on `RZP_DOCS_MEMORY_PORT` (default 4000), the user docs on `RZP_DOCS_USER_PORT` (default 4001). Both listen on `0.0.0.0`, and both `next.config.mjs` pass this machine's IPv4 addresses as `allowedDevOrigins`. A phone on the same network can then open them; without that, Next 403s every `/_next/*` chunk and the page never hydrates.
 
   </Step>
   <Step>
@@ -42,7 +42,7 @@ description: Dev servers, builds and the check gate
     ```bash
     mise run build
     ```
-    The frontend is built into `service/internal/web/dist` and embedded in `service/bin/rezepte`. To run it with sample data, use `mise run demo`; started by hand against an empty data directory, it needs `REZEPTE_ADMIN_PASSWORD` and refuses to start without it. `go run ./cmd/rezepte` without a build serves no frontend at all, because `dist` holds only `.gitkeep` in a fresh checkout.
+    The frontend is built into `service/internal/web/dist` and embedded in `service/bin/rezepte`. Started by hand against an empty data directory it needs `REZEPTE_ADMIN_PASSWORD`. `go run ./cmd/rezepte` without a build serves no frontend, because `dist` holds only `.gitkeep` in a fresh checkout.
 
   </Step>
   <Step>
@@ -51,20 +51,11 @@ description: Dev servers, builds and the check gate
     ```bash
     mise run check
     ```
+    `mise tasks --all` lists every task, package-local ones like `//service:test` included.
 
   </Step>
 </Steps>
 
-<Callout type="info">
-
-  Use `mise tasks --all` to list every task, including package-local ones like `//service:test`.
-
-</Callout>
-
 ## Known issues
 
-<Callout type="warn">
-
-  - An e2e run where every test that logs in fails with "That username or password is wrong" means a stale process on the port, not your change - see the trap under [Running a probe](/howtos/verify-ui#running-a-probe).
-
-</Callout>
+**A stale process on the port shows as a run where only the tests that log in fail**, with "That username or password is wrong". `mise run e2e` and `mise run demo` refuse a busy port, but a process started otherwise still answers `/healthz` with its own data. Find it with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, the port from `mise run ports`.

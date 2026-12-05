@@ -12,13 +12,13 @@ description: Hand-written SQL compiled into typed Go
     -- name: ListUsers :many
     SELECT * FROM users ORDER BY username COLLATE unicode, id;
     ```
-    Suffixes: `:one`, `:many`, `:exec`, `:execrows`. Placeholders are `?` in order, or `sqlc.arg(name)` - but never both in one statement: SQLite numbers a plain `?` after the highest explicit index a `sqlc.arg()` compiles to, and the driver then never binds it, silently. All or none per statement; see [Recipes and search](/features/recipes). An alphabetical order over user text names `COLLATE unicode`, and an order ends on a unique column so ties stay stable ([Data model](/architecture/data-model#storage)).
+    Suffixes: `:one`, `:many`, `:exec`, `:execrows`. Placeholders are `?` in order or `sqlc.arg(name)`, never both ([Traps](#traps)). User text sorts with `COLLATE unicode`, and an order ends on the row's id ([Storage](/architecture/data-model#storage)).
 
   </Step>
   <Step>
 
     ### Generate
-    `mise run //service:generate` writes `service/internal/db/sqlc/<table>.sql.go`. Commit the generated files.
+    `mise run //service:generate` writes `service/internal/db/sqlc/<table>.sql.go`. Commit the generated files; `mise run check` fails when they are stale (`sqlc diff`).
 
   </Step>
   <Step>
@@ -29,4 +29,10 @@ description: Hand-written SQL compiled into typed Go
   </Step>
 </Steps>
 
-`mise run check` fails when the generated code is stale (`sqlc diff`).
+## Traps
+
+Each of these fails silently, at neither generation nor run time.
+
+- **One statement uses `sqlc.arg()` or plain `?`, never both.** `sqlc.arg()` compiles to a numbered `?N`, SQLite numbers plain placeholders after the highest explicit index, and the driver never binds them.
+- **`sqlc.slice()` beside `sqlc.arg()` binds only for exactly one item**, failing for zero and for two or more. A query needing both passes the ids as one JSON array read with `json_each(sqlc.arg(ids))` (`ListFavoriteRecipeIDs`).
+- **sqlc drops the parameters of `BETWEEN sqlc.arg(a) AND sqlc.arg(b)`** from the generated function. Write a range as `>=` and `<=` (`ListMealPlanEntries`).

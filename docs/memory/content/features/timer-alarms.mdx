@@ -1,0 +1,64 @@
+---
+title: Timer alarms
+description: The push that tells a hidden page or a locked phone a cook timer ended - one alarm per timer, scheduled from the page, sent once by the server
+---
+
+A [cook timer](/features/cook-timers) lives in the browser, so a hidden tab or a locked phone needs the server to say it ended. Each running timer therefore schedules one alarm, and the server pushes it at the timer's end. The page side is `frontend/src/lib/push.svelte.ts` with the client `frontend/src/lib/api/push.ts`; the server side is `service/internal/push`. [Push](/features/push) owns the worker, the device subscription and the send path.
+
+<Callout type="warn" title="Traps">
+
+- The permission prompt must come from the tap that starts the timer ([Asking for permission](#asking-for-permission)).
+- Sign-out must cancel the alarms while the session still exists ([Sign-out](/features/cook-timers#sign-out)).
+
+</Callout>
+
+## How it works
+
+### One alarm per timer
+
+**An ended timer reaches a hidden page through one push alarm.** With the page in view, the banner and the chime are all there is. With the page in the background or the phone locked, the server pushes at `endsAt`. One path serves both, so a timer never notifies twice.
+
+**Without push only the page tells.** Where [Push](/features/push#limits) does not work or the permission is denied, the dock says so once under its rows (`timer_push_unavailable`).
+
+### Asking for permission
+
+**`push.svelte.ts` asks for notification permission only from the timer's tap.** It listens on `timers.listen`. On `start` and `resume` it calls `Notification.requestPermission()` while the permission is `default`, synchronously in the tap, because a prompt outside a gesture is refused ([User activation](/conventions/svelte#user-activation)). The device subscription follows the grant ([Push](/features/push#subscribing)).
+
+### Scheduling and canceling
+
+**Each timer schedules one alarm when it starts or resumes.** The page posts `POST /api/v1/push/alarms` with `fireAt = endsAt`, the title `timer_notify_title`, the body `timer_name` and the cook url ([deep links](/features/cook-timers#deep-links-into-a-step)). All copy is in the member's UI language, so the server needs no catalog. The returned id goes on the timer through `timers.setAlarm`.
+
+**Pause and stop cancel the alarm.** They send `DELETE /api/v1/push/alarms/{id}` and close a shown notification with that tag. An answer to the `POST` that arrives after a pause or stop is canceled at once.
+
+**Every failure is swallowed, and the in-page timer runs on.** Offline, a refused push host and a browser without a push service all leave the timer as it is.
+
+### On the server
+
+**The server keeps alarms, never timers.** A `timer_alarms` row belongs to a push subscription and cascades with it ([Push](/features/push#the-server)). `service/internal/push` checks each alarm: `fireAt` lies at most `maxLate` in the past and `maxAhead` ahead, the url starts with `/recipes/`, and a subscription holds at most `maxAlarms`.
+
+**A cancel always succeeds.** An alarm already sent, another account's and one that never existed all answer success, so the page never has to tell them apart.
+
+**`Service.Start` sends each due alarm at most once.** It deletes a due alarm before sending it, so there is no retry and no double send. One later than `staleAfter`, after the server was down, is dropped unsent.
+
+**An alarm is a push of `kind: "timer"` with its id as the tag.** On a visible page the worker shows it silently and closes it, because the page already rings ([Push](/features/push#the-worker)).
+
+### Tests
+
+**Push is faked in the browser tests.** Headless Chromium has no push service ([What Playwright cannot do](/howtos/verify-ui#what-playwright-cannot-do)). The alarm test in `frontend/e2e/cook-timers.test.ts` overrides `Notification.permission`, fakes `PushManager.subscribe` and stubs the push routes; the `cook-mode-timers` screenshot does the same. `push-store.test.ts` covers the store with stubbed browser APIs.
+
+## Why it is this way
+
+- **One push path for a hidden tab and a locked phone.** It means exactly one notification per timer.
+- **A timer's copy is built in the browser.** The language and the timer are known there, and the server sends the alarm as given. A notification's copy is built on the server instead, because no page is involved ([Notifications](/features/notifications#pushes)).
+
+## Rejected
+
+- **A `Notification` from page JS for a background tab.** It would be a second notification beside the push.
+- **Timer state on the server.** Only the alarm is needed for the push; the timer stays a promise about this kitchen.
+
+## Limits
+
+- A denied permission is not asked again; the dock's line stays until the cook allows notifications in the site settings.
+- The alarm is fixed at start or resume: a phone clock that is off shifts the push against the in-page banner.
+- An alarm is sent once and never retried.
+- Delivery to a locked phone is checked only by hand; the browser tests stop at the alarm request.

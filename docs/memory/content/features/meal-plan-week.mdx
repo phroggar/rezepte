@@ -1,0 +1,90 @@
+---
+title: The plan page
+description: One plan's days at every width, the page's address, the add sheet and the plans overview
+---
+
+`/plans/<id>` shows one plan's days and `/plans` every plan of the reader's. Its parts are in `#lib/components/mealplan/` and `routes/plans/`. The plan's rules and API are [Meal plan](/features/meal-plan); the desktop's strip of days is [The plan's day strip](/features/meal-plan-strip), and dragging a meal is [Dragging plan cards](/features/meal-plan-drag).
+
+<Callout type="warn" title="Traps">
+
+- A `goto` that changes only `from` runs no load; one that needs other days must pass `refreshAll` ([The address](#the-address)).
+- The page's `goto` must never run while another navigation is on its way ([The address](#the-address)).
+- The server's `plan.unlisted` and `plan.lists` cover every loaded week, not the days in view ([The week view](#the-week-view)).
+- The router refuses a `replaceState` before it is up ([The address](#the-address)).
+
+</Callout>
+
+## How it works
+
+### The address
+
+**The load reads its query untracked.** A `goto` that changes only `from` (the strip at rest) runs no load; a navigation that needs other days passes `refreshAll`. A link to the plan itself is followed by `afterNavigate` (`follow`).
+
+**The address goes through `goto` with `replace`, never `replaceState`.** A shallow entry keeps the old `page.url`, which Back returns to. That `goto` cancels or replaces any navigation on its way, so `sync` checks `navigating` first and makes up a skipped write afterwards.
+
+**`?from=` holds the first day in view; none means around today.** A phone loads its week, from `md` six weeks around it (`matchMedia`, read per load, within the server's 62 days). Paging replaces the history entry, so Back leaves the plan.
+
+**`?day=&entry=` jumps to a meal** (`planJumpHref`). The page unfolds a folded day, scrolls, focuses and lights the card (`revealAndFlash` in `#lib/ui/reveal.ts`), then drops both parameters with `replaceState`, so a reload does not jump again.
+
+**The plan page loads again on a new day.** `onNewDay` in `#lib/mealplan/new-day.ts` calls the page's `newDay` when the reader comes back to the tab and at local midnight, so `today`, the folded days and the badge move on together.
+
+**`routes/plans/[id]/+layout.svelte` keys the page on the plan's id**, so another plan mounts afresh and keeps no folds or dialogs; paging weeks keeps the page.
+
+**A plan the reader cannot open leaves for the overview, and Back never reopens it.** The `load` turns a 404 into a redirect to `/plans?gone` and never toasts, since SvelteKit runs loads to preload links. The overview toasts `plan_gone` once and drops `gone` with `replaceState`. It does so in `afterNavigate`, never at mount, since the router refuses a `replaceState` before it is up. A stale card goes back instead. A 404 on a change, deleting or leaving leaves through `leaveTo` ([Interaction rules](/architecture/design-system#interaction-rules)).
+
+### The week view
+
+**Every week shows its days, however empty, each with its "+".** A phone shows a `DayRow` per day and folds this week's past days into `PastDays`; from `md` the loaded days are `DayColumn`s in [the strip](/features/meal-plan-strip). The tray (`TrayStrip`) heads both.
+
+**The pager never moves, so repeated taps land.**
+
+**A screen reader hears the days only once they rest**, from an `sr-only` live line after the heading.
+
+**On a phone only the pager turns the page.** While the next week loads the days dim, and a tap meanwhile steps on from the week on its way (`aim`). Only the latest turn ends the dim, since SvelteKit settles an abandoned navigation early.
+
+**The week bar's "Put on the list" (`plan_to_list`) counts and offers the days at rest.** Its badge is `countUnlisted` and its stamps are `listsOf`, both over `shownEntries`, the days at rest and the tray. The page never shows `plan.unlisted` or `plan.lists`: they cover every loaded week and serve the overview. The dialog is [Plan to shopping list](/features/meal-plan-shopping#the-dialog).
+
+**The button shows whenever the days at rest or the tray hold a recipe** (`listable`). That is looser than its count on purpose: for past days or listed recipes the dialog still says why nothing is left.
+
+**A card and its lists point at each other.** An entry's list stamps go by name (`byListName`), so none moves when counts change. Cards reach the dialog through `setToList` / `getToList` (`#lib/mealplan/to-list.ts`), not props.
+
+**Every change is optimistic through `PlanState.apply`.** `placeEntry` (`#lib/mealplan/entries.ts`) renumbers both days as the server will; a refused change puts the plan back, and a 404 for the entry refetches. Adding waits for the server, which names the entry.
+
+**A moved or removed card takes its ⋯ with it, so `WeekView` hands the focus on** (`focusAfter`): to the card's ⋯ in its new day, the next card's ⋯, or the day's "+". Driving the entry menu in e2e follows [the Bits menu rule](/conventions/testing#bits-menus).
+
+**A tap on a recipe entry opens `/recipes/<slug>?servings=<n>`.** `servingsParam` keeps it as the reader's choice and drops it from the address, or a reload would undo a later change.
+
+### Adding an entry
+
+**`AddEntrySheet` plans a recipe or a note in one field.** Day chips preset to the "+" that opened it. The combobox searches `listRecipes` and offers the typed text as a note last. `addRows` lists only an answer for the exact text in the field, so a note taken before its search answers stays a note.
+
+**A phone's sheet opens with focus on the sheet, so no keyboard covers the recipes**; a desktop opens on the field (`focusField`, `softKeyboard`). While typing on a phone the field heads the full-height sheet and the picked day rides on its label ([Sheets](/architecture/design-system#sheets)).
+
+**`pinWhileTyping` starts only once `TypingFold` has folded** (its `transitionend`, or at once under reduced motion). A `scrollIntoView` pin while the sheet's top still folds scrolls the field out of view as the top shrinks; while it folds, `TypingFold` scrolls the sheet to its top instead.
+
+**A note is never cut.** The field carries `rules.plan.entryTitle`; over it Enter takes no note, and a refusal lands on the field (`refuseOn`).
+
+### The plans overview
+
+**`/plans` is built from one request**, `getPlansWeek` for the reader's week. The client orders the cards (`byUse`).
+
+**Every plan is a card, however empty its week.** A week empty but for later meals names the next one (`next`), which opens the plan on that meal.
+
+**Nothing streams the overview, so it reads again on return.** Focus, a visible tab and a back-forward cache page each `invalidateAll`, at most once in two seconds. One stream per card would be one connection per plan.
+
+**A new plan starts as `/plans/new`**, the name over an `inert` empty week. Creating replaces the draft with the plan and `page.state.created`, which focuses Share once in `onMount`. An effect would pull the focus back after every live update.
+
+**The address is `/plans`, never `/week`**, since the page holds every plan. An invitation link is `/plans/<id>`: an invitee lands on the overview under the card. Accepting drops the shell's count before it opens the plan.
+
+## Why it is this way
+
+**The Week side lands on the overview, not the plan opened last**: it matches the lists, and each card makes today one tap away.
+
+## Rejected
+
+- **A plan pull-down on the week.** It hid switching plans and showed no link between plans and lists.
+- **A stream for the overview.** It would be one connection per plan.
+
+## Limits
+
+- The overview has no stream; a change shows when the reader returns to the tab.

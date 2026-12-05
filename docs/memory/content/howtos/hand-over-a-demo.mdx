@@ -1,0 +1,65 @@
+---
+title: Hand a running demo to the owner
+description: Start a demo of the change, set it up, and end the message with the Demo block
+---
+
+**Green tests are not the hand-over; the owner clicks through the change on real data before it lands.**
+
+Once a change is done, or at a checkpoint worth trying, start a demo from its worktree and hand it over before asking whether to land.
+
+<Steps>
+  <Step>
+
+    ### Start the demo
+
+    ```bash
+    mise run demo
+    ```
+
+    Run it in the background and wait for `/healthz`. The URL is the demo line of `mise run ports`; the accounts are on [Development credentials](/conventions/dev-credentials). [The demo task](/architecture/toolchain#the-demo-task) owns how it starts.
+
+  </Step>
+  <Step>
+
+    ### Set it up so the change shows at once
+
+    - **Data every demo should show belongs in the seed, not in the hand-over.** A feature that needs examples gets them from the demo seed ([Demo mode](/features/demo-mode)), so every screenshot run and later demo has them too.
+    - **The hand-over adds only what the seed leaves out on purpose**: an instance switch that starts off (public sharing, link previews, locked recipes), turned on with `PATCH /api/v1/settings`.
+    - **Drive it through the HTTP API** with the credentials the owner gets ([HTTP API](/architecture/api)), and read each object back once to confirm the setup took.
+    - **Pick the viewpoint the change is about**: a member's login when it shows one person's doing to another, the public URL for a private window when it is what a stranger sees.
+
+    A restarted demo starts fresh, so the setup is redone after every restart.
+
+  </Step>
+  <Step>
+
+    ### End the message with the Demo block
+
+    **Whenever an instance is left running for the owner, the message ends with this block, in the owner's language**, never with the URL or the login inside a sentence. It is the part they act on, so it must be found at a glance and complete on its own.
+
+    ```markdown
+    ### Demo
+
+    | | |
+    |---|---|
+    | **URL** | http://localhost:8170 |
+    | **Login** | `demo` / `demo1234` |
+    | **Other accounts** | `mila` / `mila1234`, `jonas` / `jonas1234` |
+    | **Build** | `edef0152` on `feat/overview-tiles` |
+    | **Data** | 29 recipes, tasty marks from mila and jonas |
+    | **Runs** | in the background until you say stop |
+
+    **Look at:**
+    1. `/` at 360px, a card without a photo: the initials sit on the star's axis.
+    2. Hover a three-line title on desktop: the wave is whole under the last line.
+    ```
+
+    - **URL** is clickable, with the path when one page is meant.
+    - **Build** is the commit the binary was built from, or "uncommitted": a demo started before the last edit shows the old code.
+    - **Data** names what was set up beyond the seed, so the owner knows which cases the instance can show.
+    - **Look at** lists concrete checks, each a page or width and what should be true there; leave it out only when nothing changed since the last block.
+
+    After every restart the block comes again, even when only the build changed.
+
+  </Step>
+</Steps>

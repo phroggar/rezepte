@@ -7,38 +7,35 @@ description: Token classes, Bits UI wrapping, svelte-autofixer
   <Step>
 
     ### Place it
-    A generic, reusable primitive (button, input, dialog, chip, ...) goes in `src/lib/components/ui`. A feature-specific component goes next to the feature it belongs to: `src/lib/components/recipe`, `editor`, `cook`, `import`, `nav`, `settings`, `auth` or `shell`; `brand` holds the logo and wordmark, `icons` the icon components that are not plain Lucide imports.
+    A generic primitive (button, input, dialog, chip) goes in `src/lib/components/ui`. A feature component goes into the folder of its feature, one of `src/lib/components/*/`; `brand` holds the logo and wordmark, `icons` the icons that are not plain Lucide imports.
 
   </Step>
   <Step>
 
     ### Wrap a Bits UI primitive when one exists
-    Import the Bits UI part(s) and give the wrapper the same shape as `Button.svelte`: typed `Variant`/`Size` unions for visual variants, props destructured inline in `$props()`, and the caller's `class` appended last in the class string so it can override. A new dialog or sheet wraps `ui/ResponsiveDialog.svelte`, `ui/BaseDialog.svelte` or `ui/BottomSheet.svelte` (as `ConfirmDialog` wraps `ResponsiveDialog`) rather than Bits UI's `Dialog` directly: they hold the `forceMount` pattern - `Dialog.Overlay` and `Dialog.Content` with a `child` snippet that gates the markup on `isOpen` - because Bits UI's own unmount does not run svelte transitions. Three components use Bits UI's `Dialog` directly, each because its layout is not a dialog or sheet, and each mounts its own `Dialog.Content` with `forceMount` and the dim as `ui/Overlay.svelte` (the Lightbox has none): `ui/Lightbox.svelte`, `ui/CommandPalette.svelte` and `recipe/FilterPanel.svelte`. Nothing else does. A dialog or sheet built on the wrappers closes on Android's Back for free; any other covering layer (a direct `Dialog`, a hand-rolled view) calls `closeOnBack`, and its Escape handler calls `preventDefault()` ([Back and focus](/architecture/design-system#back-and-focus)).
+    Give the wrapper the shape of `Button.svelte`: typed `Variant` and `Size` unions, props destructured inline in `$props()`, and the caller's `class` appended last so it can override.
+
+    **A new dialog or sheet wraps `ui/ResponsiveDialog.svelte`, `ui/BaseDialog.svelte` or `ui/BottomSheet.svelte`**, never Bits UI's `Dialog` directly. They hold the `forceMount` pattern, because Bits UI's own unmount runs no svelte transitions, and they close on Android's Back. A layer that is not a dialog or sheet may use `Dialog` directly (`ui/Lightbox.svelte`); it then mounts `Dialog.Content` with `forceMount`, calls `closeOnBack`, and its Escape handler calls `preventDefault()` ([Back and focus](/architecture/design-system#back-and-focus)).
 
   </Step>
   <Step>
 
     ### Style with tokens only
-    Every color, radius, shadow and font size is a Tailwind utility generated from `src/app.css`'s `@theme` tokens (`bg-primary`, `rounded-2xl`, `shadow-dialog`, `text-body-sm`, ...) - see [Design system](/architecture/design-system). No raw hex values and no arbitrary Tailwind values (`bg-[#...]`) for color, radius or font.
+    Every color, radius, shadow and font size is a Tailwind utility generated from the `@theme` tokens in `src/app.css`; no raw hex and no arbitrary values (`bg-[#...]`) for them ([Design system](/architecture/design-system)).
 
   </Step>
   <Step>
 
     ### Text comes from Paraglide
-    Import `m` from `#lib/paraglide/messages` for every visible string - see [Add a translation](/howtos/add-translation). Never hard-code UI text in either language in a component.
+    Every visible string is an `m.<key>()` call ([Add a translation](/howtos/add-translation)).
 
   </Step>
   <Step>
 
     ### Validate and commit
-    Run the svelte MCP `svelte-autofixer` tool on every new or changed `.svelte` file before committing - this is a hard rule, not optional. Then `mise run //frontend:fmt` and `mise run //frontend:check`.
+    Run the svelte MCP `svelte-autofixer` tool on every new or changed `.svelte` file, then `mise run //frontend:fmt` and `mise run //frontend:check`.
 
   </Step>
 </Steps>
 
-<Callout type="info">
-
-  Prefer a plain text input with its own suggestion list over Bits UI's `Combobox` when the field must also accept a value that is not in the suggestion list yet (a new tag, a custom unit) - see [Svelte conventions](/conventions/svelte). `Combobox` fits a closed set of choices.
-
-</Callout>
-
+A field that takes a suggestion or a value of its own is a plain input, not a `Combobox` ([Bits UI](/conventions/bits-ui)).

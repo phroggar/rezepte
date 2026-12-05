@@ -1,0 +1,56 @@
+---
+title: The public page
+description: The page a stranger opens from a public link, without the app shell or a session, with the instance's credit and, when the owner allows it, the sharer's name and picture
+---
+
+A public link opens `/s/[token]` (`frontend/src/routes/s/[token]`): the recipe read-only, for someone without an account. It reads only the public API, whose `PublicRecipe` type, identical `404` and headers [Public shares](/features/public-shares#the-public-api) owns, together with links, lifetimes and the settings.
+
+<Callout type="warn" title="Traps">
+
+- **The sharer's picture is only ever `/public-images/{token}/sharer.jpg`**, never an `/avatars/` address ([The sharer](#the-sharer)).
+- **The page never learns the recipe's real id** ([The page](#the-page)).
+
+</Callout>
+
+## How it works
+
+### The page
+
+**`/s/[token]` renders the shared `RecipeView` without the app shell.** `+layout.ts` lets `/s/…` through without a session and without calling `me()`, so neither a stranger nor a member with a stale cookie is redirected to the login.
+
+**`PublicRecipe` carries no recipe id.** The client builds a synthetic one, `"share:" + token`, only for `RecipeView`'s own bookkeeping such as the servings memory key; nothing sends it back to the server.
+
+**Images load through `publicImageUrl`.** `RecipeView`, `ImageGallery` and `Lightbox` take an optional `src` override that defaults to the session-authenticated `imageUrl`. The public page passes `publicImageUrl`, which points at `/public-images/{token}/…`.
+
+**A token that serves nothing renders the page's own "This link has expired" state, never SvelteKit's error page.** Every dead case reads the same, because the API's `404` is the same ([Design system](/architecture/design-system#wordmark-and-lockups) owns the pose). `e2e/public-shares-stateless.test.ts` holds it.
+
+**A stranger gets two theme states, light and dark, starting from the device's.** The button calls the app's `setTheme`, so an owner opening their own link keeps the theme chosen in the app.
+
+### The credit
+
+**The credit at the page's foot follows `instance_settings.public_share_attribution`**, owner only and on by default. The same setting switches the foot of the [recipe card](/features/recipe-card). The page has no session to read `GET /settings` with, so it gets the setting as `PublicRecipe.attribution`, re-read on every request.
+
+### The sharer
+
+**The page names the sharer only while the owner allows it.** `instance_settings.public_share_sharer` (owner only, off by default) adds `PublicRecipe.sharedBy`: `{displayName, color, avatarUrl?}` of the link's `created_by`, re-read on every request (`TestPublicRecipeNamesTheSharerOnlyWhenAllowed`).
+
+**`avatarUrl` is only ever `/public-images/{token}/sharer.jpg`.** The server sets it only when the sharer has a picture (`openSharerAvatar`). An `/avatars/{userId}/…` address would leak the user id, and it needs a session. `e2e/public-shares.test.ts` checks that a share page loads no `/avatars/` image.
+
+**A revoke stops the picture at once.** The picture route sends the public routes' `private, no-cache`, so the browser revalidates on every use, and a new picture is picked up although its address stays the same.
+
+**The sharer renders as a `PersonRibbon` under the title** (`RecipeView`'s `belowSource` snippet), because a stranger reads who handed the recipe on before the ingredients.
+
+## Why it is this way
+
+**The sharer switch is the owner's consent to the name and to the face.** It is the one exception to "no photo where a stranger looks" ([Design system](/architecture/design-system#user-colors)). The credit switch did not fit, since it names the project, not a person, and is on by default.
+
+**The page reuses the recipe page's components**, fed by the narrow `PublicRecipe`, so one place draws a recipe.
+
+## Rejected
+
+- **A server-rendered public page.** A second rendering path for the same content would drift from `RecipeView` the next time either changes.
+
+## Limits
+
+- The page is read-only: the servings scaler, ticking off ingredients and copying the list work, but there is no editing, cook mode, favorite, tasty mark or comment.
+- A token that serves nothing gets no credit and no sharer, since the `404` stays identical.

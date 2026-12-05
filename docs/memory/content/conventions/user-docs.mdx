@@ -9,18 +9,18 @@ The user docs are read by people who cook from Rezepte and people who host it, a
 
 - The page opens with what the reader can do, in one or two sentences.
 - A task is numbered steps, one action each; options, roles, fields and states are a table.
-- No paragraph or list item past 80 words, no sentence past 35, no page past 1,200 words of prose - `prose-audit.ts` fails on all three.
+- The word walls of [the audit](#the-audit) hold.
 - Nothing the screen already shows, no "why it works this way", no implementation detail.
 - A fact shared by several pages is stated on its owner page ([below](#one-owner-per-fact)); the others give one line and a link.
 - Warnings about data loss, irreversible actions, privacy and security stay, in a `Callout`, never inside a paragraph or a collapsed `Accordion`.
-- A heading with `<Audience />` or `<NewIn />` keeps the page's own `import` of it - removing it as "already registered" silently breaks the table of contents ([why](/architecture/docs)); the audit checks it.
-- Headings that another page, `README.md`, `CONTRIBUTING.md`, `frontend/src/lib/docs.ts` or a changelog links to keep their exact text, since the anchor is made from it. A published anchor never disappears: a heading that is renamed or removed keeps its old id as an empty `<span id="old-anchor" />` where its content now is, and the links inside the repository move to the new one. The published-URLs audit fails on any heading or kept span of the last release whose id is gone from the build, and the Markdown view drops the spans. A page is published too: one that moves or goes away stays as a short page that names and links where its content is now.
+- A heading with `<Audience />` or `<NewIn />` keeps the page's own `import` of it ([Heading badges](/architecture/docs#heading-badges)); the audit checks it.
+- A published heading or page never disappears: a renamed heading keeps its old id as an empty `<span id="old-anchor" />`, a moved page stays as a short pointer ([Sections](/architecture/docs#sections)).
 
 </Callout>
 
 ## What a page holds
 
-**A page answers what the reader can do and how, and stops.** Measured on real readers, cutting words alone made web text more usable than any formatting did, and readers take in about a quarter of the words on a page. So the first cut is always words, the second is shape.
+**A page answers what the reader can do and how, and stops.** Readers take in about a quarter of a page's words, and cutting words helps them more than any formatting. So the first cut is words, the second is shape.
 
 - **Leave out what the screen shows.** Name a button when a step needs the reader to press it; never describe it. Where a sheet slides in from, what a badge looks like, how a list narrows as you type: the reader sees it the moment they get there, and the screenshot shows the rest.
 - **Leave out the why.** A sentence explaining a design decision belongs in the memory's `Why it is this way`, not here. Keep a reason only when the reader needs it to act ("so a lost phone stops getting notifications" does not; "renaming keeps the address, so links already sent keep working" does).
@@ -30,7 +30,7 @@ The user docs are read by people who cook from Rezepte and people who host it, a
 
 ### Rare cases
 
-**A rare case gets one line or a collapsed `Accordion`, never a paragraph.** A case most readers never meet (a member deleted while sharing a list, a link from a link with a sort order) either drops, or goes into one `Accordion` at the end of its section. Only two levels of disclosure: page and accordion, never an accordion inside an accordion.
+**A rare case gets one line or a collapsed `Accordion`, never a paragraph.** A case most readers never meet either drops or goes into one `Accordion` at the end of its section. Never an accordion inside an accordion.
 
 ## Shape
 
@@ -42,7 +42,7 @@ The user docs are read by people who cook from Rezepte and people who host it, a
 | Independent tasks on one page | `##` or `###` sections, one per task, headed with a verb - never `<Steps>`, which reads as a sequence |
 | Options, roles, fields, states, error messages | A table |
 | Two to seven things of a kind | A bullet list, items parallel and short; never a list of one |
-| Environment variables | A Markdown table per group (Variable, Default, What it does) under a `###` of its own, never a `<TypeTable>`: its entries reach neither the search index nor the Markdown view `llms-full.txt` is built from, so a variable searched by name was not found |
+| Environment variables | A Markdown table per group (Variable, Default, What it does) under a `###` of its own, never a `<TypeTable>`, whose entries reach neither the search index nor `llms-full.txt` |
 | A warning | A `Callout`; `warn` for loss or exposure, `info` for the rest |
 | Something the reader has to see | A `<Screenshot>` ([Add a screenshot](/howtos/add-screenshot)) |
 | The same task for alternatives the reader picks once (Docker or binary, Caddy or nginx, one client or another) | `<Tabs>`, never one section per alternative; Docker/Binary tabs carry `groupId="install" persist`, so the choice follows the reader to every hosting page |
@@ -57,7 +57,7 @@ The user docs are read by people who cook from Rezepte and people who host it, a
 
 ## One owner per fact
 
-**A fact several pages need is written once, on its owner page; every other page gives the fact in one line and links there.** A one-line restatement is fine and keeps a page readable on its own; a second explanation is not, because the two drift apart. The owners:
+**A fact several pages need is explained once, on its owner page.** Every other page gives it in one line and links there; a second explanation drifts. The owners:
 
 | Fact | Owner |
 | --- | --- |

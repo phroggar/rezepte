@@ -1,0 +1,58 @@
+---
+title: Step photos in the editor
+description: Linking a phrase of a step to a photo in the recipe editor, links kept by tile key, what stops a save, and the second write of a new recipe
+---
+
+In the recipe editor an author marks a phrase of a step and picks one of the recipe's photos for it. `StepPhotoPicker.svelte` and `step-photos.ts` in the editor hold it. The editor shares the step-document machinery of [ingredient references](/features/ingredient-references) and [step times](/features/step-times). The wire format, validation and the reading side are [Step photos](/features/step-photos); the photo tiles are [Photos in the editor](/features/images-editor).
+
+<Callout type="warn" title="Traps">
+
+- A new recipe's links go out in a second write after the uploads, and its failure must not throw ([A new recipe](#a-new-recipe)).
+- A link to a photo without an id must stop the save, or the server skips it as deleted and the link vanishes unseen ([Saving](#saving)).
+
+</Callout>
+
+## How it works
+
+### Linking a phrase
+
+**"Link photo" sits beside "Link word" and "Mark as time" while the recipe has a photo.** It takes the selection or the word at the caret and keeps `fitsWordLimit`. It refuses a phrase across a line break (`editor_photo_one_line`: each line is a paragraph the marking cannot cross) and, through `photoBlocker`, one overlapping a stored time or another visible photo link. The phrase is framed as a decoration, never a document change, so undo is untouched; on a phone the native selection is dropped.
+
+### The picker
+
+**`StepPhotoPicker.svelte` holds the choice by tile key.** It is a `BottomSheet` on a phone and the editor's popup elsewhere, opens on the linked photo or the first, and a photo restored, reloaded or moved meanwhile leaves the choice in place. On a phone it keeps the phrase in sight with `revealPhrase`, which shares `revealAbove` with the word sheets ([Sheets](/architecture/design-system#sheets)). Its button sits in a footer that never scrolls; `step-photos-edit.test.ts` measures it on a short phone.
+
+### Links by tile key
+
+**The editor keeps photo links by tile key.** `FormStep.photos` holds `{ phrase, imageKey }`, a third attribute of the step document beside `references` and `times` (`STEP_WORDS`); a pick is one `closeHistory` transaction. The key is the `ImagesSection` tile's `key`, so a photo can be linked before it has an id, and `toInput(form, photoIds)` resolves it, leaving out a link whose key is unknown. `toInput` writes no `photos` on a step without links (`TestStepWithoutPhotosDropsItsLinks`).
+
+**A hidden photo hides its links, and the form never changes.** The section exposes the linkable tiles as a bindable `visible`: stored, queued and uploading, not a pending removal or a failed upload. Everything that reads links skips keys outside it (`visiblePhotos` in `step-photos.ts`). Since the form itself stays, undoing a removal brings the links back with no coupling between document history and the toast.
+
+### Saving
+
+**The save resolves keys after the section settles** ([Settle and flush](/features/images-editor#settle-and-flush)). `photoIds` maps a stored tile's key to its id, so a removed photo's links go nowhere. The keys `flush()` returns as failed deletes had their links left out already, so a toast says so (`editor_photo_link_dropped`).
+
+**`photoErrors` in `form.ts` stops the save on what "Link photo" cannot prevent.** It runs once after the wait and refuses under the step:
+
+- a sent link overlapping a sent time or another sent link, which undo or an edit moving a time's first occurrence can create;
+- a link to a photo whose upload failed (`failedKeys()`) or that has no id yet, with `editor_photo_upload_failed`, since the server would skip it as deleted and the link would vanish unseen.
+
+### A new recipe
+
+**A new recipe links its photos in a second write.** Its tiles are only queued, so `routes/recipes/new` creates the recipe without links, uploads the queued files (`QueuedPhoto`) recording key to id, and sends one update with the links resolved (`resolvePhotos`). A failed update or a failed linked upload shows `editor_photo_links_failed` and opens the new recipe's editor (`savedHref`). Throwing instead would leave the author on the create form, and the next Save would create the recipe again.
+
+## Why it is this way
+
+Links name the tile's key rather than the image id because a photo can be linked while it is still uploading, and the key survives the upload landing.
+
+The form never changes when a photo is hidden, so undoing a removal needs no coupling between the step document's history and the photo section's undo toast.
+
+## Rejected
+
+- **A carousel or square grid in the picker**: long swipes, or similar shots that look alike.
+- **Throwing when a new recipe's link write fails.** A second Save then repeats the create, photos included ([A new recipe](#a-new-recipe)).
+
+## Limits
+
+- A new recipe's links exist only after its second write; when that fails, the author links again in the new recipe's editor.
+- A phrase cannot cross a line break, since each line is a paragraph of its own.

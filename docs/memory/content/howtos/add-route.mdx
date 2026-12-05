@@ -3,56 +3,56 @@ title: Add a route
 description: Page, +page.ts load, guard, messages
 ---
 
+<Callout type="warn" title="Traps">
+- A page `load` that calls the API without `await parent()` redirects a signed-out visitor with the wrong `next` ([auth guard](#auth-guard)).
+- A full-screen page is a route id in `isFullscreenRoute`, never a layout of its own ([full-screen routes](#full-screen-routes)).
+</Callout>
+
 <Steps>
   <Step>
 
     ### Create the route file(s)
-    `src/routes/<path>/+page.svelte`. Add a `+page.ts` only when the page needs a typed `load` - for example to parse the URL into initial state before the component reads `data` (the overview route's `+page.ts` just calls `parseListQuery(url)`; see `src/lib/recipe/query.ts`).
+    `src/routes/<path>/+page.svelte`. Add a `+page.ts` only when the page needs a typed `load`, for example to parse the URL into initial state (the overview's `+page.ts` calls `parseListQuery(url)` from `src/lib/recipe/query.ts`).
 
   </Step>
   <Step>
 
     ### Fetch client-side
-    `ssr = false` is set once, in the root `+layout.ts`, for the whole app - there is no server render to hydrate. From there, either the component fetches in `onMount` (so it can render a skeleton while the request is in flight, as the overview page does), or `load` awaits the fetch directly when there is nothing meaningful to show before the data arrives (as `recipes/[slug]/+page.ts` awaits `loadRecipeBySlug` from `src/lib/recipe/load.ts`). Pick whichever fits the page; do not fetch in both places.
+    The root `+layout.ts` sets `ssr = false` for the whole app. Either the component fetches in `onMount` and shows a skeleton meanwhile (the overview), or `load` awaits the fetch when nothing is worth showing before the data (`recipes/[slug]/+page.ts` awaits `loadRecipeBySlug` from `src/lib/recipe/load.ts`). Never both.
 
   </Step>
   <Step>
 
     ### Auth guard
-    Every route is already guarded by the root `+layout.ts`: without a session it calls SvelteKit's `redirect()` to `/login?next=<path>`. Do not add a per-route guard. A page that must open without a session (sign-in, password reset, email confirmation) goes into `authPages` in `src/lib/auth.svelte.ts`, which does two things: the root `+layout.ts` lets that exact path through without a session, and `+layout.svelte` renders every path that starts with it bare, without the app shell, for signed-in members too; public shares under `/s/` are exempted in the layout itself, before it asks for a session.
-    A page `load` runs beside the root layout's, not after it. One that calls the API without a session gets a `401`, and `api()` answers that with its own redirect to the login, built from the page the browser is still on - so a signed-out click from `/unsubscribe` to Settings → Notifications came back with `next=/unsubscribe`. A page `load` that calls the API starts with `await parent()`, as `settings/notifications/+page.ts` does.
-    A route whose own `load` can't find its resource throws `error(404, m.not_found())` (see `loadRecipeBySlug` in `src/lib/recipe/load.ts`) - a 404 is not a redirect.
-    A settings page only some roles see adds a `+page.ts` whose `load` is `({ parent }) => requirePage('<id>', parent)` (`#lib/settings/pages.ts`): it redirects to `/settings` with a `307` whenever `settingsPages` does not list the page for the viewer's role, so the nav and the guard share one rule; the API still enforces the role.
+    - **The root `+layout.ts` already guards every route**, redirecting to `/login?next=<path>` without a session. Add no per-route guard ([signed-out requests](/features/users-and-auth#signed-out-requests)).
+    - **A page that opens without a session** (sign-in, password reset, email confirmation) goes into `authPages` in `src/lib/auth.svelte.ts`. The layout lets that path through, and renders every path starting with it without the shell, for members too. Public shares under `/s/` are exempted in the layout itself.
+    - **A page `load` that calls the API starts with `await parent()`**, as `settings/notifications/+page.ts` does. It runs beside the root layout's `load`, so a signed-out call gets `401`, and `api()` redirects with `next` set to the page the browser is still on.
+    - **A missing resource throws `error(404, m.not_found())`** (see `loadRecipeBySlug`); a 404 is not a redirect.
+    - **A settings page only some roles see** has a `+page.ts` whose `load` is `({ parent }) => requirePage('<id>', parent)` (`#lib/settings/pages.ts`). It redirects to `/settings` with `307` when `settingsPages` does not list the page for the viewer's role, so nav and guard share one rule; the API still enforces the role.
 
   </Step>
   <Step>
 
     ### Wire up navigation
-    Link to the new route with `resolve('/path')` from `$app/paths`, never a raw string `href` - `resolve` is checked against the route tree at compile time. Add the link wherever a user should reach the page (`TopBar`, `BottomNav`, a card, ...). A page that ends (save, cancel, delete, a resource gone) leaves with `leaveTo`, never a plain `goto`, and asks `cameFrom` instead of keeping its own flag ([Interaction rules](/architecture/design-system#interaction-rules)).
+    Link with `resolve('/path')` from `$app/paths`, never a raw string `href`; `resolve` is checked against the route tree at compile time ([Navigation](/conventions/svelte#navigation)). Add the link wherever a user should reach the page (`TopBar`, `BottomNav`, a card). A page that ends (save, cancel, delete, a resource gone) leaves with `leaveTo` and asks `cameFrom` ([Interaction rules](/architecture/design-system#interaction-rules)).
+
+    A link to a route a later task adds cannot pass `resolve()` yet. Use a plain `<a>` inside `<!-- eslint-disable svelte/no-navigation-without-resolve -->` with a `TODO(<task>)`, and switch it in the task that adds the route.
 
   </Step>
   <Step>
 
     ### Messages and title
-    Every string on the page goes through Paraglide - see [Add a translation](/howtos/add-translation). The page renders its own `<svelte:head><title>` ([Svelte conventions](/conventions/svelte)).
+    Every string goes through Paraglide ([Add a translation](/howtos/add-translation)). The page renders its own `<svelte:head><title>` ([Svelte conventions](/conventions/svelte)). The title is `<page> · {m.app_name()}`; the editor and cook mode use `<recipe> · <mode>`, and the overview uses `{m.app_name()}` alone.
 
   </Step>
   <Step>
 
     ### Validate and commit
-    svelte-autofixer on every changed `.svelte` file, then `mise run //frontend:fmt` and `mise run //frontend:check`. A page users reach gets an e2e spec ([Verify UI](/howtos/verify-ui)), and a page the user docs show gets its screenshots ([Keep the user docs in step with the UI](/howtos/update-user-docs)).
+    Run svelte-autofixer on every changed `.svelte` file, then `mise run //frontend:fmt` and `mise run //frontend:check`. A page users reach gets an e2e spec ([Verify UI](/howtos/verify-ui)); a page the user docs show gets its screenshots ([Add a screenshot](/howtos/add-screenshot)).
 
   </Step>
 </Steps>
 
-<Callout type="info">
+## Full-screen routes
 
-  `resolve()` cannot type-check against a route that does not exist yet. When a change is split across tasks and a link's target route ships later, use a plain `<a>` with `<!-- eslint-disable svelte/no-navigation-without-resolve -->` around it as a stopgap, with a `TODO(<task>)` comment, and switch it to `resolve()` in the task that adds the route.
-
-</Callout>
-
-<Callout type="info">
-
-  A route that must fill the whole screen (cooking mode) is not a layout of its own: add its route id to the `isFullscreenRoute` check in `src/routes/+layout.svelte`, which then renders the page without `AppShell` and the command palette. See [Cooking](/features/cooking).
-
-</Callout>
+**A route that fills the whole screen adds its route id to `isFullscreenRoute` in `src/routes/+layout.svelte`.** The layout then renders it without `AppShell` and the command palette. It is never a layout of its own, and never hides shell parts from the page ([Cooking](/features/cooking)).

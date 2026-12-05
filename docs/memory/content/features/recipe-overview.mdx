@@ -1,0 +1,88 @@
+---
+title: Recipe overview
+description: The overview page in the browser - its default and remembered order, the URL as its state, paging, tag counts, the masonry grid, card size and the restored scroll
+---
+
+The overview at `/` shows the recipe list as a grid and keeps the search, the filters, the order and the page in its URL. It is `frontend/src/routes/+page.svelte` with `RecipeGrid.svelte`, `frontend/src/lib/recipe/query.ts` and `frontend/src/lib/recipe/masonry.ts`. [Recipe search](/features/recipe-search) owns what the service finds and how it ranks; [Focusing a card in the tick row](/features/ingredient-search-page) owns the ingredient ticks on the same page.
+
+<Callout type="warn" title="Traps">
+
+- The hover tilt inflates `getBoundingClientRect`, so the masonry measures computed heights ([The grid](#the-grid)).
+- The router restores the scroll before the list is fetched, and the browser clamps it ([Back lands where the reader left](#back-lands-where-the-reader-left)).
+- `syncUrl` must not write while another route loads ([The URL is the state](#the-url-is-the-state)).
+- Offset paging can repeat a recipe, and a repeated key breaks a keyed `{#each}` ([Paging](#paging)).
+
+</Callout>
+
+## How it works
+
+### The default order
+
+**The overview defaults to newest first, not to the API's default.** Its `DEFAULT_SORT` (`''` in `frontend/src/lib/recipe/query.ts`) stays out of the URL, and `serverSort` resolves it per request. Without a search it sends `created`. With a search text or an ingredient chip it sends `updated`, which the API ranks as best match ([Ranking](/features/recipe-search#ranking)). An edit therefore never moves a recipe up the start page; "Recently changed" (`?sort=updated`) is a choice of its own.
+
+### Remembered sort
+
+**The last chosen order lives in `localStorage` through `#lib/recipe/sort-preference.ts`, per device.** Only the browser needs it, so the account has no column for it. `setSort` in `+page.svelte` is the only writer, and it stores the default as no entry.
+
+**`applyRememberedSort` applies the stored order wherever the address names no `sort` and no ingredient chip.** It runs in `load` and in `followUrl` alike, because arriving at a bare `/` would otherwise read as a change of order. A link that names an order shows it without becoming the reader's own. With chips the order is best match ([Ingredient search](/features/ingredient-search#state-in-the-url)).
+
+### The URL is the state
+
+**`syncUrl` writes the page's state into the address with `replaceState`, and `followUrl` reads an address the page did not write.** The shell's links to `/`, the command palette's `?q=`, Back and a shared link all change the URL from outside, and `followUrl` reseeds the filter state from it.
+
+**`followUrl` first lets the page's own writes through untouched.** It compares the address with `lastQuery`, the string `syncUrl` last wrote. `syncUrl` leaves the default order out, so a link with an unknown `?sort=` is written back as a bare `/`. Without the comparison that bare `/` would pick up the remembered order and fetch again.
+
+**`syncUrl` writes nothing while the reader is on, or on the way to, another route.** A list request can answer after the reader has moved on, for example when an import finished first, and its `replaceState` would pull them back to the overview.
+
+### Paging
+
+**The browser's `?page=N` means pages 1 to N.** A reload or a shared link after "Load more" fetches page 1 first, and its total caps N at the last page there is, so `?page=9999` costs one request (`fetchPage`).
+
+**The overview drops a recipe it already shows.** Pages are cut by offset, so a recipe saved between two pages repeats on the second, and a repeated key breaks a keyed `{#each}`. The list is then a card short of the total, so `lastPage`, not the count, takes "Load more" away.
+
+**Search results are grouped whenever the list carries `sections`**, never by the order control: the control changes on the click, the cards only when the new list arrives ([Ranking](/features/recipe-search#ranking)).
+
+### Tag counts on screen
+
+**The page fetches tag counts twice, for two different grids.** The search suggestions leave the search text out, since a reader types to find a tag and picking it clears the text; their counts describe the grid after the pick. The desktop tag row keeps the text when a tag is picked, so while there is a text it fetches a second list with `q` (`textTags`). [Tag counts follow the filters](/features/recipe-search#tag-counts-follow-the-filters) owns the service side.
+
+**The page adds back, with a count of 0, a chosen tag the server no longer returns.** A filter that empties the grid, or a link to a tag since removed, would otherwise take the chosen tag off the screen, with nothing left to say what narrows the grid.
+
+### The grid
+
+**The overview is a masonry: each card is as tall as its content and goes into the shortest column, in sort order.** `RecipeGrid.svelte` uses `display: grid-lanes` under `@supports`. Elsewhere `placeCards` (`frontend/src/lib/recipe/masonry.ts`) positions the cards absolutely, because Gecko caps grid lines at 10 000 and a long list on 1px rows would stack every later card on the last line.
+
+**Placement only looks back, so "Load more" never moves a card already shown.** A card is measured by its computed height, never by `getBoundingClientRect`, which the hover tilt inflates. The grid keeps its old height until the new one is known, or the browser would clamp the scroll of a reader far down the list.
+
+**A new size, filter or order glides the cards.** `glide` in `+page.svelte` runs the change inside a view transition; the rules it follows are [View transitions](/architecture/design-system#view-transitions).
+
+### Card size
+
+**The reader sets the card size per device.** `frontend/src/lib/recipe/card-size.svelte.ts` keeps it in `localStorage`, as the order is kept: two or one cards per row on a phone, `small`, `medium` or `large` from `md` up. There a size is the minimum width of `auto-fill` tracks in `RecipeGrid.svelte`, so the window decides the column count; `large` never drops below two columns, where one would stand a portrait photo almost screen-tall. One card per row on a phone sets `data-wide` on the grid, and that is what switches the card's `desk:` look on below `md` ([Recipe card](/architecture/design-system#recipe-card)).
+
+### Back lands where the reader left
+
+**The overview restores its own scroll position.** The router restores the scroll the moment the page mounts, before `onMount`'s fetch has filled the grid, so the browser clamps it to the short page. The page's `snapshot` therefore keeps `scrollY` with the history entry, and `fetchPage` scrolls back to it (`restoreY`) once the first list is laid out.
+
+**The recipe's back button steps back to the overview rather than pushing a fresh `/`**, which would drop the filters; that is `leaveTo` ([Interaction rules](/architecture/design-system#interaction-rules)). The e2e test `back from a recipe returns to the same place in the list` covers both halves.
+
+## Why it is this way
+
+**Search, filters and "Load more" live in the URL** so that Back, a reload and a shared link all show the same list.
+
+**Newest first by default** because a start page ordered by last change reshuffles whenever anybody fixes a typo.
+
+**The order is remembered on the device, not the account**, since a phone and a laptop may well want different orders.
+
+## Rejected
+
+- **CSS `columns`.** It orders cards down each column, so newest-first would read top to bottom and then jump; the masonry keeps the order across the row.
+- **Counting or narrowing tags in the browser.** The pages already fetched hold only part of the grid, so the result would depend on how far the reader scrolled.
+- **Clearing the search text on a pick from the desktop row too.** One list of counts would then do, but someone who searched "soup" and clicks "vegetarian" wants vegetarian soups.
+- **Pinch and Ctrl/⌘ + wheel to change the card size.** Both are the browser's zoom, and taking them over the grid takes zoom away from the people who need it.
+- **Sizing a card by likes or favorites.** A recipe's size would then say how popular it is.
+
+## Limits
+
+- The order and the card size are per device; a new browser starts with the defaults.
+- After a repeated recipe was dropped, the list shows one card fewer than the total says.

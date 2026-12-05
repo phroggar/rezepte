@@ -1,0 +1,65 @@
+---
+title: Drag and drop
+description: Which drag library a list uses, and the rules each one needs on keyboard, touch and phone
+---
+
+Two drag libraries, one per kind of list. **Rows of editable fields and plan cards use `svelte-dnd-action`; keyed photo grids use `#lib/sortable`.** The choice is not free: `svelte-dnd-action` removes its dragged element on drop while Svelte reuses that element by key, so on a keyed grid a drag deleted a tile and saved the old order.
+
+<Callout type="warn" title="Traps">
+
+- A `<button>` drag handle never starts a keyboard drag ([Handles and zones](#handles-and-zones)).
+- A zone without `type` lets items wander into any other list ([Handles and zones](#handles-and-zones)).
+- Under reduced motion `getAnimations()` still lists `flashPlaced`'s light ([Keyboard drags](#keyboard-drags)).
+- A scroller with mandatory snap undoes every auto-scroll step of a drag ([Touch and scrolling](#touch-and-scrolling)).
+- Anything past the right edge for one layout lowers a phone's scroll for good ([Phone traps](#phone-traps)).
+
+</Callout>
+
+## svelte-dnd-action
+
+### Handles and zones
+
+**Rows reorder with `dragHandleZone` / `dragHandle`, and every zone's `consider` and `finalize` go through `applyDrag` from `#lib/recipe/dnd`.** The file's comments hold the lift mechanics (`pickUp`, `liftDragged`).
+
+- **The handle is a `<div role="button" tabindex="0">` with an `aria-label`.** The library ignores Space and Enter on a target with a `disabled` property, which every `<button>` has.
+- **Every zone names its kind in `type`** (`ingredient`, `step`). Zones without one share the library's default type; zones that trade items share one on purpose, as the ingredient groups do.
+- **Every zone takes its options from `zoneOptions`** (`zoneTabIndex: -1`), or the list itself becomes a Tab stop beside the handles.
+
+### Keyboard drags
+
+**`applyDrag` adds what the library lacks for a keyboard drag.** Escape puts back every list the drag touched, noted in the capture phase, since the library drops the item where it stands. Focus returns to the handle. The library gets its window click before the real one; otherwise a click into another item reached that item first and dropped the drag.
+
+**`flashPlaced` lights the placed item as a Web Animation.** Under reduced motion the light holds and goes out at once, yet `getAnimations()` still lists it, so a test must not read it as motion.
+
+### Touch and scrolling
+
+- **After a touch that never became a drag, the library clicks the item again.** A link inside drops that untrusted click (`event.isTrusted`, `PlanEntryCard.svelte`).
+- **The library stops a press at the item**, so a delegated Svelte `ontouchstart` on the list never runs; listen with `on(…, { capture: true })`.
+- **The drag copy is lifted into `<body>`**, so a long-press guard sits on the window, not on the list.
+- **The library auto-scrolls every parent whose computed `overflow` is `auto`**, and mandatory scroll snap undoes each step. Such a scroller turns `overflow-hidden` on both axes while a drag runs (`DayStrip`'s `free`); `overflow-x: hidden` alone computes `overflow-y` to `auto`.
+- A link on a dragged card is a `CardLink` ([Touch and iOS](/conventions/svelte#touch-and-ios)).
+
+## #lib/sortable
+
+**`#lib/sortable` lifts an item by long-press on touch and by a short press or small move under a mouse.** The thresholds sit in the comments of `sortable.svelte.ts`.
+
+**The caller's `onmove` only updates its list.** The sortable runs it inside `flip` (`#lib/sortable/flip.ts`), which makes the other items slide to their new places.
+
+**An item held near the window's top or bottom edge scrolls the page.** After each scroll step the sortable picks the slot under the pointer again.
+
+**The sortable and `flip` only read the items and set transforms; Svelte alone inserts and moves them.** Items are keyed, and nothing else touches their DOM.
+
+- **Alt+Arrow on an item never reaches the browser**, moving or not, since Alt+Left is Back on Windows and Linux. After `onmove` the sortable reads where the item really went, so a move that went nowhere is not announced.
+- **A control inside an item carries `data-sortable-ignore`**, or a press that moved a little lifts the item under it.
+- **A click after the lift is swallowed**; only the drop's own click, not the next one.
+- **A finger-lifted item lets pointers through** (`pointer-events: none`). A mouse-held one keeps them for its cursor, and the sortable skips it with `elementsFromPoint`.
+- **The held item keeps its picked-up size**; `faceFollowsSlot` makes it ease to the size of the slot under it instead.
+
+### Phone traps
+
+- **An overhang widens Chrome's mobile layout viewport.** At the page's end Chrome then lowers the scroll and leaves it lowered. `[data-app]` in `+layout.svelte` carries `overflow-x: clip`: `clip` makes no scroll container, so sticky bars keep sticking, and clipping `html` or `body` does not help.
+- **The held face is placed over its new slot in `flip`'s `after` hook, before anything is measured.** Placed later, the face overhangs the right edge for one layout, which is enough to trigger the trap above.
+- **The target comes from `offsetLeft` / `offsetTop` through the held slot, never `elementFromPoint`**: the hit test sees a neighbor where it slides, and two items traded places back and forth on a diagonal drag.
+- **Chrome's own long-press would select a word behind a finger-lifted item and end the drag.** From press to release the sortable prevents `selectstart` and `contextmenu` and clears any selection on the lift; photos carry `draggable="false"` and `-webkit-user-drag: none`.
+
+Testing a drag: [Testing](/conventions/testing#touch).

@@ -54,7 +54,7 @@ What the thing deliberately does not do.
 
 A capability earns a page when it carries facts no component file states: a contract with the service, a rule that has to hold across several places, or a refused alternative someone would still propose.
 
-A capability whose facts are exhausted by its look already has an owner: the design-system page or a conventions page, as Rezepte's command palette and tag filter have.
+A capability whose facts are exhausted by its look already has an owner: the design-system page or a conventions page, as Rezepte's command palette has.
 
 ## Writing rules
 
@@ -91,7 +91,7 @@ A capability whose facts are exhausted by its look already has an owner: the des
 
 Paragraphs, list items and table cells count toward the page. Code blocks, headings and frontmatter do not.
 
-- **Pay for what you add.** On a full page, new words replace old ones. Cut what the code shows first, then history, then what another page owns.
+- **The budget is a ceiling, not a target.** New words replace what the code shows, then history, then retellings, never a needed fact. From 90% the budget task says to split.
 - **A page over its budget splits by thing.** A part with its own name and contract becomes a sibling page (`meal-plan-week` beside `meal-plan`); the parent keeps one sentence and a link. No page is exempt, and a split along the overflow ("part 2") is not a split.
 - **Twelve words in a row shared by two paragraphs fail**, on one page or two; a `Traps` bullet and its own page's detail are excepted. The check finds copies, not retellings: only the search below proves a fact has one place.
 
@@ -129,6 +129,5 @@ Paragraphs, list items and table cells count toward the page. Code blocks, headi
 - **Entry file:** `AGENTS.md` lists only the hard rules, each with a `→` to its page. `CLAUDE.md` is a symlink to it; never replace the symlink with a copy.
 - **Pages:** `docs/memory/content/`, a Fumadocs site. Each folder's `meta.json` lists its pages in order. `docs/memory/content/howtos/index.mdx` holds one `<Card>` per how-to, its text the page's `description`.
 - **Gate:** `mise run //docs/memory:check` while writing; `mise run check` before a commit.
-- **Budget of one page:** `mise run //docs/memory:budget features/recipes.mdx` prints each line to fix; without a page it lists every page that fails.
+- **Budget of one page:** `mise run //docs/memory:budget features/recipes.mdx` prints each line to fix and says when the page is nearly full; without a page it lists every page that fails.
 - **Audit:** `docs/memory/scripts/memory-audit.ts`; its header and config block name every check. Write paths from the repository root so they are checked.
-- **Edit hook:** in Claude Code, `.claude/hooks/memory-budget.sh` answers each edit of a memory page with its words against its budget. It never blocks.

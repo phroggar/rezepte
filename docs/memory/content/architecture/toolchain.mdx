@@ -5,116 +5,112 @@ description: One repository, four mise packages, every tool pinned and every por
 
 Rezepte is one repository with a Go service in `service/`, a SvelteKit SPA in `frontend/` and two documentation apps under `docs/`. The service binary embeds the built SPA, so those two version together and release together.
 
+<Callout type="warn" title="Traps">
+- A green `mise run check` is not a green CI gate ([Check and CI](#check-and-ci)).
+- A `mise.local.toml` that sets the offset under `[env]` silently runs at offset 0 ([Worktrees and ports](#the-offset-is-a-var)).
+- A nested `mise run demo` re-applies the config env and overrides the caller's port and locale ([The demo task](#the-demo-task)).
+- A file inside `mise/tasks/` is a task, whatever it holds ([Writing a task](#writing-a-task)).
+</Callout>
+
 ## Tasks
 
-The root `mise.toml` is the monorepo root (`monorepo_root = true`) and names its packages in `[monorepo] config_roots`: `service`, `frontend`, `docs/memory` and `docs/user`. Each of those has its own `mise.toml` holding the tasks that only make sense inside it — `//service:generate`, `//frontend:build`, `//docs/user:screenshots`. Root tasks are thin and depend on package tasks through `//package:task`:
+**The root `mise.toml` is the monorepo root and names four packages** in `[monorepo] config_roots`: `service`, `frontend`, `docs/memory`, `docs/user`. Each package's `mise.toml` holds the tasks that only make sense inside it (`//service:generate`, `//frontend:build`); root tasks stay thin and depend on them through `//package:task`. `mise tasks --all` is the only list of tasks; nothing repeats it.
 
-| Task | What it pulls in |
+| Task | What it does |
 |---|---|
-| `mise run setup` | `setup:deps` plus the Playwright browsers; `setup:deps` installs every package's dependencies and the Git LFS hooks, then runs `go mod download`, and is what CI runs |
+| `mise run setup` | `setup:deps` (every package's dependencies, the Git LFS hooks, `go mod download`; what CI runs) plus the Playwright browsers |
 | `mise run dev` | `//service:dev` (watchexec restarts the API on `.go` changes) and `//frontend:dev` |
-| `mise run check` | the gate before every commit: `test:release` (`bun test` over the release tooling and the two guards in `mise/lib/guards`), `playwright:image:check` (the e2e job's Playwright container matches the installed `@playwright/test`), `docker:compose:check` (validates `docker-compose.yaml` and `docker-compose.test.yaml`; skipped out loud where `docker compose` is missing) and the four package `check` tasks: `//service:check`, `//frontend:check`, `//docs/memory:check`, `//docs/user:check`; plus `commits:check` (every commit from `develop` to `HEAD` against [Commits](/conventions/commits): type, title length, no tool trailers, `!` with a `Breaking:` line; merges, reverts, `fixup!`, `squash!` and `amend!` skipped; a no-op on `develop`, without a `develop` ref and in a shallow clone, so in CI) and `spelling:check` (American spelling over the tracked files, [Language](/conventions/language)) |
-| `mise run build` | `//service:build`, which depends on `//frontend:build` — the SPA lands in `service/internal/web/dist` and is embedded |
-| `mise run docs` | both documentation sites |
-| `mise run e2e` | builds, starts the binary on a temporary data directory, runs the frontend Playwright suite |
-| `mise run demo` | builds, starts `rezepte --demo` on the demo port and keeps it up; with `-- <cmd>` it runs that command against it instead |
-| `mise run oidc:up` / `oidc:down` | starts or stops only Dex, the test identity provider `mise run e2e` and `mise run demo` sign in against when it is running ([Test OIDC sign-in](/howtos/test-oidc)) |
-| `mise run mail:up` / `mail:down` | starts or stops only Mailpit, the test mail server `mise run e2e` and `mise run demo` send into when it is running; its SMTP and inbox ports come from the worktree's offset and `mise run ports` lists them ([Email](/features/email)) |
-| `mise run ai:up` / `ai:down` | `ai:up` starts a native Ollama on `localhost:11434`, shared by every worktree, and pulls `gemma4:e4b`; `ai:down` stops only that one ([AI models](/features/ai-models#try-a-model-locally)) |
+| `mise run check` | the gate before every commit; its `depends` in `mise.toml` is the list of what it runs |
+| `mise run build` | `//service:build`, which depends on `//frontend:build` and embeds the SPA from `service/internal/web/dist` |
+| `mise run e2e` / `demo` | start the binary on a temporary data directory, for the Playwright suite or to click through ([The demo task](#the-demo-task)) |
+| `mise run oidc:up` / `mail:up` (`:down`) | start or stop only Dex or Mailpit, which `e2e` and `demo` use while they run ([Test OIDC sign-in](/howtos/test-oidc), [Email](/features/email)) |
+| `mise run ai:up` / `ai:down` | start or stop a local model for the demo and `ai:eval` ([below](#tasks)) |
 
-**`mise run check` must pass before every commit**, on every commit of a branch before it lands ([Commits](/conventions/commits#tidy-the-branch-before-it-lands)). CI runs more besides (see below).
+**`mise run check` must pass before every commit**, on every commit of a branch before it lands ([Commits](/conventions/commits#tidy-the-branch-before-it-lands)). It runs the four package `check` tasks plus repository guards: `commits:check` ([Commits](/conventions/commits)), `spelling:check` ([Language](/conventions/language)), `test:release`, `playwright:image:check` (the e2e container matches `@playwright/test`) and `docker:compose:check`, which skips out loud where `docker compose` is missing.
 
-Docker and Ollama (pinned, native) are not in `[tools]`: nothing else here needs them, so a contributor who never runs `oidc:up`, `mail:up` or `ai:up` and never touches `docker-compose*.yaml` does not have to install them, and `frontend/e2e/oidc.test.ts` and `frontend/e2e/mail.test.ts` skip themselves when Dex or Mailpit is not running, except on CI, which runs both and fails without them ([Test OIDC sign-in](/howtos/test-oidc#on-ci)).
+**`mise run ai:up` runs a native Ollama on `localhost:11434`, shared by every worktree.** It is native because Docker on macOS cannot reach the GPU. Ollama is pinned through `mise exec`, not in `[tools]`. `ai:up` starts a server only when none answers on that port, then pulls the `RZP_AI_MODEL` model if it is missing. `ai:down` stops only the server `ai:up` started, never a desktop app. `mise run demo` and `ai:eval` reach the model through `RZP_AI_URL`, `RZP_AI_MODEL` and `RZP_AI_NAME` in `mise.toml`; e2e keeps its stubs ([AI models](/features/ai-models)).
 
-`//frontend:brand:export` regenerates the lockups, the favicon, the touch and manifest icons, the per-locale manifests and the social preview from the logo sources in `assets/brand/`, and `//frontend:brand:check`, which `//frontend:check` depends on, holds the committed outputs to their shape ([Design system](/architecture/design-system#logo)). `//docs/user:brand-assets` copies the lockups, the favicon and the social preview into the docs site, which cannot import them from outside its package. `//docs/user:readme-images` rounds the overview and the phone cook-mode timers screenshots into `assets/readme/` for the README, `//docs/user:hero-images` paints the mascot scenes with the current screenshots on their screens into `docs/user/public/heroes/`, `//docs/user:screenshots:compress` quantizes the new screenshots and README images to a palette with sharp, and `//docs/user:screenshots` runs all three after every regeneration.
+**Docker and Ollama are not in `[tools]`:** nothing else needs them, so a contributor who never starts Dex, Mailpit or a model never installs them. The Dex and Mailpit specs skip themselves locally when the service is down, but CI runs both and fails without them ([Test OIDC sign-in](/howtos/test-oidc#on-ci)).
 
-`//frontend:build` empties `service/internal/web/dist` before it writes, which would take the tracked `.gitkeep` with it, so the task restores that file afterwards and a clean checkout still has the directory the Go build embeds.
+**`//frontend:build` restores `service/internal/web/dist/.gitkeep`** after it empties the directory, so a clean checkout still has the directory the Go build embeds. The brand, README and hero image tasks live in `frontend/mise.toml` and `docs/user/mise.toml` with their descriptions ([Design system](/architecture/design-system#logo)).
 
 ### Writing a task
 
-**A task's body lives in `mise.toml` while it is a command, and in `mise/tasks/` once it is a program.** A body that holds state (a trap, a poll loop, a lock), that wraps a command of its own through `"$@"`, or that is simply longer than a screen belongs in a file; a body of one to three commands stays a string in `mise.toml`, where the task list reads as a map of the build. The traps:
+**A task's body moves from `mise.toml` to `mise/tasks/` once it is a program**; one to three commands stay a string. A program holds state (a trap, a poll loop, a lock), wraps a command through `"$@"`, or runs longer than a screen.
 
-- **mise reads every file under `mise/tasks/` as a task of its own.** The name comes from the path (`mise/tasks/demo.sh` is `//:demo`, `mise/tasks/release/binaries.sh` is `//:release:binaries`), and `#MISE description=` and `#MISE depends=[…]` in the header carry what a TOML table would. The file runs with the config root as its working directory and the `[env]` block already resolved, so nothing in it has to locate the repository or default a port.
-- **A file task declares its arguments in `#USAGE` lines** (`//USAGE` in a Bun file). Without them mise still passes arguments through, but `mise run <task> --help` claims the task takes none. `//:demo` declares its wrapped command with `double_dash="required"`, so everything after `--`, flags included, reaches the script untouched.
-- **A TOML task that takes arguments declares them in a `usage` field, and then has to place them itself.** Without the field mise appends whatever follows the task name to the `run` command; with it, mise appends nothing.
-- **Arguments are quoted one by one.** The test tasks (`//frontend:test`, `//frontend:e2e`, `//service:test`, `//docs/user:screenshots`, `//docs/user:screenshots:check`) all use `usage = 'arg "[args]..." var=#true help="..."'` and `{% for a in usage.args %} {{ a | quote }}{% endfor %}` at the end of `run`, which shell-quotes each argument so a filter with spaces or a `$` arrives as typed. A bare `{{usage.args}}` renders the list as JSON.
-
-`mise/lib/` holds what is not a task. `mise/lib/instance.sh` is the port guard and the `/healthz` wait that `//:demo` and `//:e2e` both source rather than run; it cannot live beside them, because a file inside `mise/tasks/` would become a task itself, and `mise/lib/` is not scanned. `mise/lib/release/` is the TypeScript behind the release tasks (`release:start`, `release:finish`, `release:notes`, which are Bun files with a `//MISE` header): version and changelog logic as pure functions with `bun test` beside them, run by `//:test:release` inside `check`, and the few git calls apart from them. There is no `scripts/` directory.
+- **mise reads every file under `mise/tasks/` as a task.** The name comes from the path (`mise/tasks/release/binaries.sh` is `//:release:binaries`); `#MISE description=` and `#MISE depends=[…]` carry the TOML fields. It runs from the config root with `[env]` resolved. Shared shell code therefore lives in `mise/lib/` (`instance.sh`: the port guard and `/healthz` wait), which mise does not scan; `mise/lib/release/` is the tested TypeScript behind the release tasks. There is no `scripts/` directory.
+- **A file task declares its arguments in `#USAGE` lines** (`//USAGE` in a Bun file); without them `mise run <task> --help` claims it takes none.
+- **A TOML task with a `usage` field must place its arguments itself**: without the field mise appends them to `run`, with it mise appends nothing. Quote each one with `{% for a in usage.args %} {{ a | quote }}{% endfor %}`; a bare `{{usage.args}}` renders the list as JSON.
 
 ### Pinned tools
 
-`[tools]` pins Go, Bun, golangci-lint, sqlc, watchexec, git-lfs, syft, yq and Typst, and `[settings] lockfile = true` keeps a lockfile beside it, so adding a tool is one line and a lockfile update rather than a README instruction. `mise tasks --all` is the only authority on what tasks exist; nothing repeats that list.
+**`[tools]` pins every tool, and `[settings] lockfile = true` locks it in `mise.lock`**, so adding a tool is one line plus `mise lock`, not a README instruction. A tool only one task needs is a task-level `tools` instead: `//docs/user:film` pins ffmpeg from conda (the build with libx264), locked in `docs/user/mise.lock`, so `check` and the Pages build never install it.
 
-`//docs/user:film` pins ffmpeg from conda (the registry's backend whose build carries libx264) as a task-level `tools`, locked in `docs/user/mise.lock`: it encodes only the product film, and a tool in a `[tools]` table would be installed for every task of the config, `check` and the Pages build included.
+**Node is deliberately not pinned:** Bun puts its own `node` shim in front of every `#!/usr/bin/env node` shebang. So build, lint, test and docs run on Bun alone; the Svelte MCP server in `.mcp.json` runs through `bunx`. Re-add Node only for a tool that breaks under the shim, and name it here.
 
-Git LFS holds the generated originals: the demo photos under `assets/demo-photos/`, the demo avatars and the logo mascot under `assets/brand/mascot/`. `.lfsconfig` keeps every clone, CI included, from downloading the demo photos, and `mise run demo-photos:pull` fetches them when a photo is regenerated. CI checks out no LFS file at all, so `//frontend:brand:check` reads only what `brand:export` generated. So the OCR files in `frontend/src/lib/scan/tessdata/`, which the binary embeds, are plain git ([size](/features/photo-scan#loading-the-files)).
+## Git LFS
 
-**Node is deliberately not pinned.** Every JavaScript tool here - Next, Vite, svelte-check, ESLint, Prettier, Playwright - ships a `#!/usr/bin/env node` shebang, but Bun puts its own `node` shim in front of them, so the whole build, lint, test and docs-export chain runs on Bun alone and a pinned Node would only be a download CI repeats per job. The Svelte MCP server in `.mcp.json` runs through `bunx` for the same reason. Re-add Node only for a tool that actually breaks under the shim, and say in this paragraph which one.
+**Git LFS holds generated originals**: the demo photos in `assets/demo-photos/`, the demo avatars and the mascot in `assets/brand/mascot/`. `.lfsconfig` excludes the demo photos from every clone's fetch, and `mise run demo-photos:pull` fetches them when a photo is regenerated. CI checks out no LFS file, so a check must read only generated outputs, never an LFS original. Files the binary embeds, such as the OCR data in `frontend/src/lib/scan/tessdata/`, are plain git ([size](/features/photo-scan-ocr#loading-the-files)).
 
-CI installs the same pinned tools through `jdx/mise-action`, runs `mise run setup:deps` in every job (no gate opens a browser, and the e2e job's image carries them) and splits the gate across runners ([GitHub Actions](/conventions/github-actions)). A green `mise run check` locally does not guarantee a green CI gate: CI also regenerates the API reference and fails on any uncommitted diff ([Documentation sites](/architecture/docs)), and runs `mise run e2e`, neither of which `check` does. [Releases](/architecture/releases) owns the workflow a version tag runs.
+## Check and CI
+
+**`check` is not CI.** CI installs the same pinned tools through `jdx/mise-action`, runs `mise run setup:deps` in every job and splits the gate across runners ([GitHub Actions](/conventions/github-actions)). It also runs `mise run e2e` and regenerates the API reference, failing on any uncommitted diff ([Documentation sites](/architecture/docs)); `check` does neither. [Releases](/architecture/releases) owns the workflow a version tag runs.
+
+**`.github/workflows/ci.yml` calls `.github/workflows/check.yml` and runs a `docker` job beside it**, which builds the multi-arch image without pushing. In `check.yml`, `plan` turns `check`'s depends into a matrix, `generated` regenerates the API reference and fails on a diff, and `e2e` runs in four shards with Mailpit and Dex as service containers ([Test OIDC sign-in](/howtos/test-oidc#on-ci)).
+
+**`.github/actions/setup` restores the Go, golangci-lint and Bun caches**, keyed on its `cache-key` input and the lockfiles, and runs `setup:deps`. That installs no Playwright browsers: the e2e container carries them.
+
+**A green local `bun run lint` can be stale.** Prettier and ESLint keep caches in the frontend's `node_modules` (`eslint --cache` in `frontend/package.json`), and a cached pass can miss a type change in another file; CI lints without a cache and catches it. Those caches, like the docs sites' `.next/cache`, key their entries by absolute path. So never copy them from the main checkout into a new worktree: a copy never hits, and a seeded `.next/cache` builds slower than none.
 
 ## Typst inside the binary
 
-**The binary carries the Typst CLI that renders PDFs, so a release archive stays one file with nothing to install.** `//service:build:only` runs `service/internal/pdf/typstbin/fetch.sh <goos> <goarch>` and then `go build -tags typst`; the Dockerfile's Go stage runs the same script for `linux $TARGETARCH`. `fetch.sh` writes `typst_<goos>_<goarch>` next to itself, which `embed_<goos>_<goarch>.go` embeds under the `typst` tag. For a build for the machine it runs on, with a `typst` that reports exactly `VERSION` (`mise which typst`, else PATH), it copies that binary: mise installs it from the release and checks it against `mise.lock`, so dev and every CI job need no download. Any other build downloads the official release archive, checks it against `SHA256SUMS` and extracts it with `tar -xJOf`; the archive stays beside it, gitignored, so a rebuild downloads nothing; `.dockerignore` keeps both out of the image context, so the image fetches for its own target. A build without the tag or for a platform Typst publishes no binary for gets `embed_none.go` and an empty binary.
-
-- **One version in four places:** `[tools]` in `mise.toml` (dev, tests and CI run that `typst` from PATH), `mise.lock`, `service/internal/pdf/typstbin/VERSION` and the four archive hashes in `SHA256SUMS`, taken from the release (Typst publishes no checksum file; GitHub's asset digests and `mise.lock` carry the same values). `TestVersionMatchesMise` fails when `mise.toml` and `VERSION` disagree; `fetch.sh` fails when a hash does not.
-- **The download needs `curl` and `tar`, and `xz` when `tar` is GNU tar** (bsdtar on macOS reads xz itself); `fetch.sh` stops with a message naming the missing one. The `golang` image lacks `xz` and has no typst, so the Dockerfile installs `xz-utils` in that stage. The real path of `typst` is resolved first, so a mise shim is never copied as the binary.
-- **At run time** `typstbin.Path` writes the embedded binary once per process to `<os temp dir>/rezepte-typst-<version>-<8 hex of its sha256>/typst` (directory 0700, file 0500), verifies its hash after the write, and on later calls compares size and mode only, rewriting it when a temp cleaner removed it. A directory of that name that is a symlink, belongs to another user or is not 0700 is never used; a fresh `rezepte-typst-*` directory from `MkdirTemp` takes its place. Without an embedded binary `Path` returns `typst` from PATH, else `ErrUnavailable`. `SweepStale` removes this user's `rezepte-typst-*` directories that are not the current one.
-- **To inspect a build:** `go version -m service/bin/rezepte` lists `-tags=typst`; the binary is about 45 MB larger with Typst linked, the gzip archive about 22 MB; `go test -tags typst ./internal/pdf/typstbin/... -run TestEmbeddedRuns` extracts it and runs `typst --version`.
+**The binary carries the Typst CLI that renders PDFs**; how it is fetched, pinned in four places and embedded is on [Typst inside the binary](/architecture/typst-embed).
 
 ## Dependency updates
 
-Renovate keeps every pinned version current, configured in `renovate.json5` at the repository root. It opens its pull requests against `develop`, once a week, with `chore(deps):` titles, and keeps an open "Dependency Dashboard" issue listing everything it found and everything pending. It reads `mise.toml` as well as `go.mod`, the three `package.json` files, the `Dockerfile` and the workflows, so the tools in `[tools]` get updates too.
-
-**Versions that live in several files move in one pull request.** Go is pinned in `mise.toml`, in the `go` directive of `service/go.mod` and in the `Dockerfile`'s `golang` image; Bun in `mise.toml` and the `oven/bun` image; Playwright in the `package.json` files and the e2e job's `mcr.microsoft.com/playwright` container, whose browsers belong to one release, which `playwright:image:check` enforces. A package rule groups each of them, because a pull request that moves one copy would build locally with one version and in the image with another. Minor and patch updates are grouped per ecosystem (Go modules, JavaScript packages, GitHub Actions); a major update always gets a pull request of its own.
-
-**Some updates need a local step before they merge.** Renovate's hosted app cannot run mise tasks, so it does not regenerate anything. It notes the step in the pull request body where it knows one is needed:
-
-- a `mise.toml` update leaves `mise.lock` behind: run `mise lock` on the branch and commit it;
-- a sqlc update changes the header of every generated file, so `generate:check` fails until `mise run //service:generate` is committed;
-- an update to huma or another dependency that shapes the OpenAPI document fails CI's API reference diff until the reference is regenerated ([Regenerate the API reference](/howtos/regenerate-api-reference));
-- a golangci-lint update can bring new findings;
-- a Typst update in `mise.toml` also needs `service/internal/pdf/typstbin/VERSION` and the four hashes in its `SHA256SUMS` from the new release; `TestVersionMatchesMise` fails until `VERSION` matches.
-
-CI runs on every pull request, so each of these shows up as a red check rather than on `develop`.
-
-**A major the surrounding tools cannot take yet waits for approval.** Such an update gets `dependencyDashboardApproval` in `renovate.json5`, with the blocker named beside the rule, and sits under "Pending Approval" in the dashboard instead of opening a pull request that fails every week. Ticking it there opens the pull request; the rule is deleted once the update has landed.
+**Renovate keeps every pinned version current**, the tools in `[tools]` included; which updates need a local step before they merge is on [Dependency updates](/architecture/dependency-updates).
 
 ## Worktrees and ports
 
-The unit of feature work is a git worktree under `.worktrees/<name>`, branched off `develop` as `feat/<name>` and created with `mise run worktree:new <name>` (`mise/tasks/worktree/new.sh`) and removed with `mise run worktree:remove <name>` (`mise/tasks/worktree/remove.sh`), which also deletes the branch once it is merged. [Work in a worktree](/howtos/work-in-a-worktree) owns the procedure; this page is the scheme behind it.
+**Feature work happens in a worktree under `.worktrees/<name>`**, made by `mise run worktree:new` and removed by `mise run worktree:remove`; [Work in a worktree](/howtos/work-in-a-worktree) owns the steps, this section the scheme.
 
-**Every port derives from one offset.** The root `mise.toml` `[env]` block defines `RZP_BACKEND_PORT`, `RZP_FRONTEND_PORT`, `RZP_DEMO_PORT`, `RZP_DEMO_FRONTEND_PORT`, `RZP_E2E_PORT`, `RZP_SCREENSHOTS_PORT`, `RZP_DOCS_MEMORY_PORT`, `RZP_DOCS_USER_PORT`, `RZP_DEX_PORT`, `RZP_MAILPIT_SMTP_PORT` and `RZP_MAILPIT_UI_PORT` as `base + REZEPTE_PORT_OFFSET * 100`, reading the offset from `[vars]` in the worktree's `mise.local.toml`. The main checkout runs at offset 0 and keeps the project's default numbers exactly; a worktree gets an offset of its own, so two full stacks never bind the same socket. `mise run ports` (`mise/tasks/ports.sh`) prints this worktree's map — never write a port number into a file, and never assume one in a command.
+**Every port derives from one offset.** Each `RZP_*_PORT` in the root `[env]` is `base + REZEPTE_PORT_OFFSET * 100`, with the offset read from `[vars]` in the worktree's `mise.local.toml`. The main checkout runs at offset 0 on the default numbers; each worktree gets its own, so two stacks never share a socket. The instances tasks start for themselves (e2e, screenshots, OpenAPI fetch) have ports apart from dev and demo. `mise run ports` prints the map: never write a port number into a file or assume one in a command.
 
-- Within one worktree the instances the tasks start for themselves - the e2e suite's, the docs screenshots' and OpenAPI fetch's - have ports of their own too, apart from the dev server's and the demo's, so nothing has to be stopped first.
-- The docs tasks reach `demo.sh` through a nested `mise run demo`, which applies the config env again and would put `RZP_DEMO_PORT` back; they pass `RZP_DEMO_INSTANCE_PORT` instead, which `demo.sh` prefers, the same way `RZP_DEMO_LOCALE` beats `REZEPTE_LOCALE`.
+**Every consumer reads the variable, never a literal.** `REZEPTE_ADDR` stays the exception: it is operator configuration taking an address, so `//service:dev` sets `REZEPTE_ADDR="${REZEPTE_ADDR:-:$RZP_BACKEND_PORT}"` and no Go code knows the offset.
 
-Every consumer reads the variable rather than a literal: `frontend/vite.config.ts`, both Playwright configs, `mise/tasks/demo.sh`, `mise/tasks/e2e.sh`, `docs/user/scripts/fetch-openapi.ts` and both documentation `package.json` dev scripts. `REZEPTE_ADDR` is the exception and stays one: it is the operator-facing configuration of a self-hosted service and takes an address, not a port, so `//service:dev` translates instead, with a default expansion — `REZEPTE_ADDR="${REZEPTE_ADDR:-:$RZP_BACKEND_PORT}"`, so an address the operator set still wins — and no Go code knows about the offset.
+**The live worktrees are the register.** `worktree:new` walks `git worktree list --porcelain`, reads each `mise.local.toml` and takes the lowest free offset in 1–9; removing a worktree frees its offset. A `mkdir` lock under the main checkout's `.git` serializes the scan, or two creations would take the same offset. A tenth worktree fails with the list of holders.
 
-**The live worktrees are the register.** `worktree:new` walks `git worktree list --porcelain`, reads each worktree's own `mise.local.toml`, and takes the lowest offset free in 1–9; removing the worktree takes that file with it and frees the offset the same moment. There is no state file to reconcile. A `mkdir` lock under the main checkout's `.git` serializes the scan-and-write, because two creations started together would otherwise both see the same lowest free offset.
+**`mise.local.toml` is never committed.** It is gitignored at every depth, so only `git add -f` can commit one; an offset in the main checkout would shift its ports invisibly.
 
-**`mise.local.toml` must never be committed.** It is where the offset lives, gitignored at every depth and covered again by `.worktrees/`, so the only way one reaches a commit is a deliberate `git add -f` - never force-add it. An offset loose in the main checkout would shift its ports for a reason nobody can see in the diff.
+### The offset is a var
+
+**The offset must sit under `[vars]`, never `[env]`:** file tasks and `mise env` render the root `[env]` first. There `env.REZEPTE_PORT_OFFSET` reads 0, and `mise run ports` and `//:demo` then bind offset-0 ports and nothing fails until two stacks collide. `get_env(name=…)` fails the same way. Fix it by renaming the header to `[vars]`.
+
+## The demo task
+
+**`mise run demo` keeps `rezepte --demo` up on the worktree's demo port** (`mise/tasks/demo.sh`). `mise run demo -- <cmd>` runs one command against it and stops it, which is how the screenshot and OpenAPI tasks get an instance of their own. [Demo mode](/features/demo-mode) owns what the binary seeds.
+
+- **It refuses a busy port** (`rzp_require_free_port` in `mise/lib/instance.sh`) rather than seeding into someone else's instance, and waits for `/healthz`.
+- **It runs on a temporary data directory**, removed on exit; an exported `REZEPTE_DATA_DIR` wins and is kept.
+- **It strips the developer's owner and OIDC settings** with `env -u`, so a personal `mise.local.toml` cannot change the demo's sign-in.
+- **Without a command it also starts Vite on `RZP_DEMO_FRONTEND_PORT`, proxying to the demo**, so the frontend hot-reloads and Go does not. It runs `node_modules/.bin/vite` itself: `bun run dev` would leave Vite running when killed.
+- **A nested `mise run demo` applies the config env again**, so callers pass `RZP_DEMO_INSTANCE_PORT` and `RZP_DEMO_LOCALE`, which beat `RZP_DEMO_PORT` and `REZEPTE_LOCALE`.
 
 ## Why it is this way
 
-The binary embeds the frontend. Splitting the two across repositories would put a cross-repo coordination step in front of every release of a single artifact, so they share a repository and a version.
+**The binary embeds the frontend**, so separate repositories would put cross-repo coordination in front of every release of one artifact.
 
-One command is the gate. `mise run check` runs the same gates a reviewer, an agent and CI run, which is only true while the tool versions are pinned in the repository rather than installed by hand.
+**One command is the gate.** `mise run check` runs what a reviewer, an agent and CI run, which holds only while tool versions are pinned in the repository.
 
-Deriving the port register from the worktrees that exist cannot go stale. Any scheme that records offsets separately has a cleanup obligation, and the one time it is skipped, the register hands out an offset that is still in use — which is the exact failure the scheme exists to prevent.
+**A register derived from live worktrees cannot go stale.** Any separate record has a cleanup obligation, and the one skipped cleanup hands out an offset still in use.
 
 ## Rejected
 
-- **Separate repositories per package.** Simpler in isolation, but the binary embeds the frontend, so every release would need cross-repo coordination for one artifact.
-- **Dependabot.** Built into GitHub and needs no app, but it does not read `mise.toml`, so Go, Bun, sqlc and golangci-lint — the tools the whole gate rests on — would never get an update.
-- **A Makefile or `just`.** Both run tasks; neither pins the toolchain. mise covers tasks and tools with one lockfile.
-- **An offset hashed from the worktree name.** No state and no script, but two names can hash to the same slot — a silent collision, which is the failure the scheme exists to prevent.
-- **A registry file of assigned offsets.** Unique by construction, but it goes stale the first time a worktree is removed by hand, and then hands out an offset that is still in use.
-- **A convention in `AGENTS.md` alone,** with each agent picking a free number by inspection. Least code, and it relies on every agent checking what is taken — an assumption that fails quietly, and exactly when several agents are running at once, which is the only case that matters.
+- **A Makefile or `just`.** Both run tasks; neither pins the toolchain.
+- **An offset hashed from the worktree name.** Two names can collide silently.
+- **A registry file of offsets.** It goes stale the first time a worktree is removed by hand.
+- **Agents picking a free number by inspection.** It fails quietly exactly when several agents run at once.
 
 ## Limits
 
-- The offset is a mise var, never an env. The templates read only `vars.`, so a `mise.local.toml` that sets the offset under `[env]` runs every task at offset 0; rewriting its header to `[vars]` fixes it.
-  - File tasks (`mise/tasks/*`) and `mise env` render the root `[env]` block before `mise.local.toml`'s `[env]` applies, so a template reading `env.REZEPTE_PORT_OFFSET` resolves to 0 there while TOML tasks see the real value — `mise run ports` and `//:demo` then report and bind offset-0 ports inside a worktree, and nothing fails until two stacks collide. `[vars]` have no such ordering.
-  - `get_env(name=…)` is wrong for the same reason: it reads only the process environment.
-- Offsets run 1–9, so nine worktrees can run beside the main checkout. A tenth has nowhere to go and `worktree:new` fails with the list of who holds what rather than guessing.
+- Offsets run 1–9: nine worktrees beside the main checkout.

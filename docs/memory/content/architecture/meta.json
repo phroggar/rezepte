@@ -1,1 +1,1 @@
-{ "title": "Architecture", "pages": ["overview", "toolchain", "releases", "data-model", "api", "design-system", "docs"] }
+{ "title": "Architecture", "pages": ["overview", "toolchain", "typst-embed", "dependency-updates", "releases", "data-model", "api", "api-errors", "design-system", "docs", "docs-landing", "docs-publishing"] }

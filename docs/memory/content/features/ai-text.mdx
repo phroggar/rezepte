@@ -1,0 +1,48 @@
+---
+title: Text through the AI
+description: The switch that sends a member's own text to the owner's model instead of the plain reader, who sets it, and how such a text runs as a job
+---
+
+A member can paste or dictate loose text and let the owner's model write it up, for a recipe or a shopping list. `PasteForm` in `frontend/src/lib/components/import/` draws the switch and `AiText` (`ai-text.svelte.ts`) holds its state. The reader the switch bypasses is [Recipe text format](/features/recipe-text-format); the list's side is [Shopping list import](/features/shopping-list-import).
+
+<Callout type="warn" title="Traps">
+
+- The browser never judges whether text needs the AI; the switch follows `check-recipe-text` ([Text through the AI](#the-service-sets-the-switch)).
+
+</Callout>
+
+## How it works
+
+### One shared piece
+
+**`PasteForm` holds the AI's part of a text import for recipes and lists alike.** Its `kind` (`recipe` or `list`) picks the copy and the instruction, and its `ai` is an `AiText`. Where `modelFor(ai, 'text')` finds a model, the field's foot shows the switch "AI writes the recipe". With the switch on, the one submit turns into "Recipe with AI" or "List with AI"; off, or for a link, it stays "Import", the instant parse.
+
+**The `help` snippet shows the `AiInstruction` card, or the dictation tip while the switch is on.** Both share one grid cell, so flipping the switch moves nothing below. Without a model only the card shows ([The instruction](/features/ai-prompts#the-instruction)).
+
+**The form's owner makes the `AiText`**, so the choice outlasts the scan screen that unmounts the form, and the owner decides from `ai.on` what the submit does.
+
+### The service sets the switch
+
+**The service sets the switch, never the browser.** `AiText` asks its `check`, for a recipe `check-recipe-text` (`POST /api/v1/recipe-drafts/check`), whether the text is laid out as a recipe ([`structured`](/features/recipe-text-format#reading-text)). A structured text turns the switch off, and any other text turns it on. An empty field, and a text not judged yet, import plainly.
+
+**A paste or dictation is judged at once, typing after a pause**, and the switch moves only when the answer changes. A flip by hand (`hand`) wins until the field is emptied. A scan's fallback text turns the switch off, since the AI just failed on it.
+
+### Running the text
+
+**With the switch on, a recipe text runs as a scan job of text alone.** `ScanRun.write` sets the text as typed and as recognized, so recognition is skipped and `startScan` sends `mode=text` without a `photo` part. The job, its stream and its limits are [Scan jobs](/features/scan-jobs) and [Scan limits](/features/scan-limits).
+
+**The job's list entry carries `text`, and only a job without photos has one.** The capsule therefore reopens such a job on the text side, and a failed one puts the text back into the field.
+
+**A run of the member's own text is never called a scan.** The dialog title, the done and failure lines, the cancel question, the chip's label, the capsule and the push (`mail_push_write_*` in `notify/scan.go`) each have own-text copy.
+
+## Why it is this way
+
+The browser never judges a text, because every reading of recipe text lives in the service's one parser ([Recipe text format](/features/recipe-text-format#why-it-is-this-way)).
+
+## Rejected
+
+Nothing was weighed and refused for the switch alone; [Recipe text format](/features/recipe-text-format#rejected) holds the rejection of a reader in the browser.
+
+## Limits
+
+- Without a model that serves text there is no switch, and only the instruction card shows.

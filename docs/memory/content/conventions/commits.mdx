@@ -17,7 +17,7 @@ Format: `type(scope): summary` following [semantic commit messages](https://gist
 | `ci` | the GitHub Actions workflows |
 | `build` | the build and the gates: mise tasks, scripts, bundler and lint configuration |
 
-**`check` enforces these rules before a branch lands**: `commits:check` (`mise/tasks/commits/check.ts`) reads every commit from `develop` to `HEAD` and fails on an unknown type, a title past 70 characters, a `Co-Authored-By` or generated-with trailer, or a `!` without a `Breaking:` line. It skips merge commits and `git revert`'s `Revert "…"` titles, ignores `fixup!`, `squash!` and `amend!` commits, and it does nothing on `develop` itself, without a local `develop` ref or in a shallow clone - so in CI it passes without looking ([Toolchain](/architecture/toolchain)).
+**`check` enforces these rules before a branch lands**: `commits:check` reads every commit from `develop` to `HEAD` and fails on an unknown type, a title past 70 characters, a `Co-Authored-By` or generated-with trailer, or a `!` without a `Breaking:` line. The rules live in `mise/lib/guards/commits.ts`, the exemptions in `mise/tasks/commits/check.ts`. It skips a shallow clone, so in CI it passes without looking.
 
 Scopes name the area a commit touches - a part of the repository (`service`, `frontend`, `docs`, `memory`, `e2e`, `mise`, `demo`) or a feature area (`api`, `settings`, `user`, `i18n`) - or are left out when no one area fits.
 
@@ -97,9 +97,9 @@ opposite failure — split those.
 
 ## Tidy the branch before it lands
 
-**A branch gets its final shape in its worktree, and lands on `develop` as a fast-forward whose tip passes `mise run check` and the full `mise run e2e`.** The gates run once, on the rebased tip, not on every commit ([Testing](/conventions/testing#which-run-when)): re-running them per commit costs minutes of full load each for a `bisect` guarantee that `git bisect skip` already covers. Each commit is still meant to stand on its own, because `check` runs before it is made. Until the merge, rewriting the branch is free and expected. Squash the fixups, fold regenerated artifacts into the commits that caused them, and leave each commit with a title that still makes sense in a year.
+**A branch gets its final shape in its worktree and lands on `develop` as a fast-forward.** Its rebased tip passes `mise run check` and the full `mise run e2e` once, not per commit ([Testing](/conventions/testing#which-run-when)); `git bisect skip` covers the rest. Each commit is still meant to stand on its own, because `check` runs before it is made. Until the merge, rewriting the branch is free and expected. Squash the fixups, fold regenerated artifacts into the commits that caused them, and leave each commit with a title that still makes sense in a year.
 
-A branch lands only after the maintainer says yes to that landing ([Work in a worktree](/howtos/work-in-a-worktree)). The full sequence:
+**A branch lands only after the owner says yes to landing it, asked as a question of its own**; then the agent lands it itself. Review findings that take minutes to fix are fixed before landing, not deferred. The full sequence:
 
 ```bash
 # in the worktree, while working: mark a fix for an earlier commit

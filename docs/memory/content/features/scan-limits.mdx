@@ -1,0 +1,44 @@
+---
+title: Scan limits
+description: How many AI tasks may run on a model at once, the room a member is told before uploading, and how a request without a job takes a slot
+---
+
+Each of the owner's models runs a bounded number of AI tasks at once, and a member learns whether there is room before any photo goes up. The count lives in `Jobs` (`service/internal/ai/jobs.go`) beside the [scan jobs](/features/scan-jobs) it counts; the owner's number per model is [AI tasks at once](/features/ai-models#ai-tasks-at-once).
+
+## How it works
+
+### One function gives the limit
+
+**How many scans may run comes from one function, `Limits(mode) (model, n)`.** It names the model a new scan goes to, and the job keeps that model from its start. That model runs at most `n` scans, counted for the whole instance and for one member alike. A busy text model therefore never blocks the image model, and a model that serves both modes counts both.
+
+**`Jobs.SetLimits` is the one place a limit plugs in, before the first start.** `DefaultLimits`, one at a time with each mode on its own model, holds while nothing is plugged in. `main.go` sets `SettingsService.Limits`, which reads the settings on each call, so a saved change counts from the next start. The mode's model comes from `Settings.kindFor`: a text scan without a text model runs on the image model. Without a model, or when the settings cannot be read, `DefaultLimits` holds (`TestJobsTakeEachModelsScansAtOnceFromTheSettings`).
+
+### The room
+
+**`Jobs.Room(user, mode)` answers `own`, `full` or `free`.** `own` means the member's own running scans on the model reach `n`; `full` means everyone's do. `Start` asks the same `room` under the jobs' lock and answers `429` `rate_limited` without room. `get-recipe-scan-room` (`…/scans/room`) serves the answer for both modes. The limits come from the database, so they are read before the lock is taken, and only the count runs under it.
+
+**The start handler asks `Room` before it copies, decodes or crops a page**, so a refused retry costs no decode ([Starting a job](/features/scan-jobs#starting-a-job)).
+
+### A request without a job
+
+**A request that asks the model without a job takes a slot with `Jobs.Hold(user, mode)` and gives it back when it ends.** A [shopping list's AI write](/features/shopping-list-import) is such a request. `room` counts holds as running scans. On a model that runs one task at a time, a list write and a scan therefore block each other, and both are answered `429` by `errBusy` (`TestJobsHoldCountsAsARunningScan`).
+
+### The browser's poll
+
+**The browser reads the room again every `POLL_MS` (`frontend/src/lib/scan/jobs.svelte.ts`) while the member's scan runs, or while the open import dialog finds a mode `full`.** A dialog whose Scan button is disabled sends no start request, so no `429` could ever tell it that the model is free again; only the poll lets the member through without a reload. The first read after the dialog closed stops it ([The job list](/features/photo-scan-run#the-job-list)).
+
+## Why it is this way
+
+**The room is asked before the upload.** A member with a running scan, or on a busy model, learns it before taking photos, not after an upload of up to `maxScanBody`.
+
+**The limit counts per model.** The text and the image model are often different machines, so one's queue says nothing about the other's. It counts per member with the same number, since a cloud model may well run several of one member's scans.
+
+## Rejected
+
+Nothing was weighed and refused for the limits alone; [Scan jobs](/features/scan-jobs#rejected) holds the feature's rejections.
+
+## Limits
+
+- The room on an open dialog follows other members' scans up to `POLL_MS` late.
+- The busy state does not show how long another member's scan has run: the service does not say.
+- A canceled job stops counting at once while its model request may take a moment to end, so a cancel and a new start can briefly run one more than the limit.

@@ -1,0 +1,51 @@
+---
+title: Shopping departments
+description: How a shopping item's name becomes a key, how the key finds its store department, and how moving an item teaches the whole instance
+---
+
+A shopping list sorts its items by store department, and items with the same name meet on one row. Both hang on the item's name key. The key is `ingredient.Key` in `service/internal/ingredient/key.go`; the departments are `DefaultDepartment` and `SetDepartment` in `service/internal/shopping` (`departments.go`, `service.go`). The list page that draws the rows is [Shopping lists](/features/shopping-lists#the-list-page).
+
+<Callout type="warn" title="Traps">
+
+- A demo ingredient that lands in the `other` department fails `TestDemoIngredientsAreSorted` ([Every demo ingredient has a department](#every-demo-ingredient-has-a-department)).
+- A changed `ingredient.Key` does not rewrite the keys already stored with items ([The name key](#the-name-key)).
+
+</Callout>
+
+## How it works
+
+### The name key
+
+**Names meet through `ingredient.Key`, which the [ingredient search](/features/ingredient-search) shares.** It lowercases, trims and collapses spaces, folds French and Spanish accents (é, ç, ñ, but never ä, ö, ü or ß) and strips a German or English plural ending from the last word. `irregularPlurals` covers what the suffix rules cannot reach, such as "Äpfel" and "Eier". "Zwiebel", "Zwiebeln" and " zwiebeln " therefore share one key.
+
+**The key is stored with the item when the item is written, and never again.** `shopping_list_items.name_key` is not recomputed on read, so a change to `ingredient.Key` leaves existing items under their old keys.
+
+### Finding the department
+
+**A department comes from an override or from the word list.** A row in `shopping_department_overrides` wins. Otherwise `DefaultDepartment` looks the key up in `words` in `departments.go`, one German and English word list per department. An exact match wins; after that the longest known word the key ends with decides, so "rinderhackfleisch" lands with "hackfleisch". That ending needs four letters or a word boundary, so "graham" never lands on "ham".
+
+**Every name is looked up in German and English at once**, because recipes carry no language. A qualifier after a comma or in parentheses is cut off for the lookup only. Unknown names go to `other`. The order of `Departments` is the aisle order on the page.
+
+### Every demo ingredient has a department
+
+**`TestDemoIngredientsAreSorted` (`service/internal/shopping/departments_test.go`) puts every ingredient of both demo sample sets through the lookup.** It fails on any that lands in `other` without a reason in `demoOther`, which is empty. The sample recipes stand for real ones, and a common ingredient in `other` defeats the sorting.
+
+### Moving an item teaches the whole instance
+
+**The item sheet's department choice calls `PUT /api/v1/shopping-departments` with the row's name.** `SetDepartment` upserts the override for that name's key, and every list of every person reads it on its next load (`TestDepartmentOverrideAppliesToAllLists`). An unknown department is a 422 (`Department.Valid`). The change raises the revision of every list and signals every open stream ([Live updates](/features/live-updates#the-hub)). An [import from text](/features/shopping-list-import) never writes an override.
+
+## Why it is this way
+
+**Overrides are instance-wide**, because one person teaching Rezepte where capers go helps everyone on the instance. A per-person or per-list override would have to be taught again by each.
+
+**The word list is a short table, not a dictionary.** The ingredients that matter are a few hundred words, and a table in Go needs no dependency.
+
+## Rejected
+
+- **A dictionary or stemming library for name keys.** It is a dependency against "standard library first" ([Go](/conventions/go)), for a few hundred words that matter.
+- **An override per list or per person.** Each list or person would have to teach the same placement again.
+
+## Limits
+
+- Irregular plurals beyond `irregularPlurals` stay separate keys.
+- An override is per name key, and nothing lists or resets overrides except moving the item again.

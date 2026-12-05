@@ -1176,7 +1176,7 @@ test.describe('diary, settings and sign-in', () => {
 // The owner's evidence that every validated field scales: each one near and
 // over its limit, with its format, count, server and bar states, at seven
 // widths from 320 to 1920, light and dark, in German (English for the
-// editor's basics). Run with GALLERY=1 (see docs/memory/content/howtos/verify-ui.mdx);
+// editor's basics). Run with GALLERY=1 (see docs/memory/content/howtos/add-a-validated-field.mdx);
 // it writes $GALLERY_DIR/<area>/<field>-<state>-<viewport>-<theme>.png and an
 // index.html, and checks each count and bubble while it is there.
 test.describe('gallery', () => {

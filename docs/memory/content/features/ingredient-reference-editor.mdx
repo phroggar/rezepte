@@ -1,0 +1,82 @@
+---
+title: Linking ingredients in the editor
+description: Proposals, choices, cards and the list under a step for ingredient links in the recipe editor
+---
+
+The recipe editor proposes ingredient links in each step, lets the author accept, pick or make them, and counts them in a list under each step. The parts live in `frontend/src/lib/components/editor/` (`StepField.svelte` owns the Tiptap editor and the form bridge) and `frontend/src/lib/recipe/step-references.ts`; what a stored link is and how the server resolves it is [Ingredient references](/features/ingredient-references).
+
+<Callout type="warn" title="Traps">
+
+- A save takes no open proposal; nothing remembers a dismissal ([accepting](#a-save-takes-no-proposal)).
+
+</Callout>
+
+## How it works
+
+### Proposals and choices
+
+**Proposals are ProseMirror decorations, never document text.** `decorate` in `step-decorations.ts` draws them; what is stored is only what the author accepted or made, and every stored link is identical however it was produced. The matcher runs nowhere outside the editor.
+
+- **`suggestReferences` in `references.ts`:** an exact match on an ingredient's head noun always wins and is never filtered. Failing that, a compound overlap in either direction (`Hackfleisch` in `Rinderhackfleisch`), gated by minimum head and remainder lengths so `Kreis` never hits `Reis`, and filtered by `NOT_INGREDIENTS` (verb prefixes and intermediate-product endings).
+- **A head noun in several groups becomes a choice, not a proposal.** `matchStep` reports the candidates and `choicesFor` makes one option per group, guessing the group most of the step's other links come from when exactly one leads. A guessed choice counts as a proposal (`pendingFor`), so "Accept all" takes it; an unguessed one waits (`waitingChoices`). A compound match into two groups is dropped and left to `@`.
+- **Without a guess nothing is preselected and "Accept" stays disabled,** so a stray tap never links the wrong group. Options are a Bits UI `RadioGroup` valued by row index, since an option's `ingredientId` may be null; `guessFirst` orders them.
+- **A row in a group whose name occurs twice gets no proposal,** since resolution would refuse it. An empty unnamed group that "Add group" leaves behind does not count, or adding one would break every link into the unnamed group above.
+- **`pendingFor` keeps only proposals found in the picker's own list,** which also hands each its row id; an unusable one would fail the next save under a step nobody looked at.
+
+### Three ways to link
+
+**Accept a proposal, type `@`, or use "Link word".** The `@` picker (Tiptap Suggestion) lists every ingredient with amount and group. It keeps rows of one name together (`matchEntries`), and inserts the name with a trailing space when the `@` stood right before a word. "Link word" links a word already in the sentence (`wordAt` grows the selection to whole words), writes no text, and refuses a selection over the 120-character word limit (`fitsWordLimit`). Both pickers show every match, never the first few, because a capped scrolling list reads as complete. A press outside the `@` picker closes it (`closePickerOutside`).
+
+### Cards and the phone sheet
+
+**From `md` up a card is a popup at the word, and it never takes focus.** The caret stays in the word. The card opens only with the caret strictly inside a marked word (`wordAtCaret`), so it never pops up under someone finishing a word. Escape closes it until the caret moves (`escapedAt`).
+
+**`placeCard` keeps a card inside `visibleArea()`.** The arithmetic is `cardPlacement` in `popup-position.ts`. Cards are sized in `rem` and measured, never assumed, so they grow with the reader's text size.
+
+**On a phone a tap on a marked word opens the card as the app's `BottomSheet`; the caret opens nothing.** `tap.ts` tells a tap from a scroll. How the sheet keeps the word in sight and leaves it out of the dim is [Sheets](/architecture/design-system#sheets).
+
+**The sheet's keyboard button and "Change" act inside the tap**, or iOS raises no keyboard ([User activation](/conventions/svelte#user-activation)).
+
+**One frame renders every kind of card.** `StepRefCard.svelte` draws a proposal, a choice, a link and a time alike, as a popup or inside the sheet. An e2e test reaches a card through `openWordCard` in `frontend/e2e/helpers.ts`, which taps on a phone and places the caret elsewhere.
+
+### The list under a step
+
+**The sentence shows a link; the folded list under it counts it.** `StepLinks.svelte` is the keyboard and screen-reader path to every link, which a decoration is not. `refView` shows a group only where it tells two rows apart.
+
+**A link whose ingredient is gone is never folded away**, because it blocks the save ([Stale links](/features/step-document#stale-links)).
+
+**After a button the list says what it did and keeps the focus in place.** The answer is a `role=status` line. Focus moves to the button that now stands where the pressed one stood, so a run of accepts needs no walk back.
+
+**"Accept all" says how many links it took.** `acceptAll` returns the number. Focus then moves to the row's own box, never into a step.
+
+**Only a word's first occurrence is linked, and the editor says so.** Later occurrences carry the faint `ref-repeat` line. "Link word" on one of them says that only the first is linked (`repeatAtCaret`) instead of re-linking it.
+
+### A save takes no proposal
+
+**Only what the author accepted is linked;** an open proposal stays open and comes back the next time the recipe is edited. That is what lets "Remove" turn a link back into a proposal. **Nothing remembers a proposal turned down:** "Dismiss" only closes the card (`closed` in `StepField.svelte`) until the caret leaves the word.
+
+### Duplicate names
+
+**The editor flags names that would block a link before one is tried.** `findDuplicates` applies the picker's rule (`shapeGroups`): a repeated group name, or a second unnamed group holding a row, is an error `validate` refuses (`group:<id>`); a row named twice in its group gets a gray "can't be linked" line and still saves unless a step links into it (`editor_validation_reference_duplicate`). A clash shows only once its field is left, so typing through a clashing prefix shows nothing.
+
+### The form model and undo
+
+**While a recipe is open, a link is anchored to its ingredient row and lives in the step's document**, so renames carry it and Cmd+Z covers it; [The step document](/features/step-document) owns that model, undo and stale links.
+
+## Why it is this way
+
+**The matcher may be eager because a person reviews every proposal** in the sentence it will appear in; a wrong proposal costs one click. On the German samples compound splitting lifted step coverage from about two thirds to over four fifths, at the price of the false hits `NOT_INGREDIENTS` filters.
+
+**Accepting is explicit so removing can mean "back to a proposal".** If a save took open proposals, "Remove" would have to dismiss too, leaving a word neither linked nor offered, and a remembered dismissal would silence every later mention invisibly.
+
+## Rejected
+
+- **A card docked on the keyboard or hung at the word on a phone.** No way pins a popup to the keyboard in every browser: iOS keeps `position: fixed` behind it, the VirtualKeyboard API is Chromium only. And at the word a card covers the sentence. A sheet after closing the keyboard has the screen to itself everywhere.
+- **Inflection stemming:** on the sample corpus it bought one real hit (`Semmelbröseln`) for three false ones (`salzen` → Salz).
+- **A stop-list of generic ingredients** (salt, water): it would stop "Salz" from ever matching "Salz"; `NOT_INGREDIENTS` filters compound endings instead.
+- **A save that accepts every open proposal:** it links what nobody reviewed, guessed groups included; "Accept all" is one click.
+- **A count of open proposals behind an icon:** the count belongs beside the button that acts on it.
+
+## Limits
+
+- **The matcher misses about a fifth of the German sample steps** and fewer English ones; its compound rules are German. A word unlike the ingredient's name ("Fleisch" for `Rinderbraten`) is never proposed: `@` or "Link word" makes it.

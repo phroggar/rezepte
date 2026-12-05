@@ -3,52 +3,35 @@ title: Regenerate the API reference
 description: mise run //docs/user:openapi, and the configuration behind it
 ---
 
-<Callout type="warn" title="Hard rule">
-
-  Never hand-edit anything in `docs/user/content/api/reference/`. It is generated; any manual change is overwritten by the next regeneration.
-
-</Callout>
-
 <Callout type="warn" title="Traps">
 
-- An operation `Description` with a double quote breaks the `docs/user` build: the generated card page carries it into an MDX attribute as `\"`, which MDX cannot parse. Word descriptions without double quotes.
+- Never hand-edit `docs/user/content/api/reference/`: the next regeneration overwrites it.
+- A double quote in an operation's `Description` breaks the `docs/user` build ([descriptions](#descriptions)).
+- A removed operation leaves its page on disk, and CI does not notice ([removed operations](#removed-operations)).
 
 </Callout>
 
-## What the task does
+## Run it
 
 ```bash
 mise run //docs/user:openapi
+mise run //frontend:limits
 ```
 
-1. Builds the Go binary (`//service:build`).
-2. `mise run demo --` starts it with `--demo` on the screenshots' port, apart from a running demo's, against a throwaway data directory and waits for `/healthz`.
-3. `docs/user/scripts/fetch-openapi.ts` logs in as the demo admin (`docs/user/scripts/demo-user.ts`, shared with the screenshot specs), fetches `/api/v1/openapi.json` from that instance with the session cookie and writes `docs/user/public/openapi.json`, keeping the `info.version` already committed there rather than the binary's build version, so a regeneration between releases never changes it (see [HTTP API](/architecture/api#version)). The login step is not optional: the document sits behind the session (see [Users and authentication](/features/users-and-auth)), which is also why this task needs a demo instance rather than any running server - it has to be one whose credentials we know.
-4. `docs/user/scripts/generate-api.ts` reads `docs/user/public/openapi.json` (no running server needed for this step) and hands it to `generateFiles` from `fumadocs-openapi`, which writes `content/api/reference/`: one page per operation in a folder per tag, a card page per folder, one over all of them, and the `meta.json` files that order them.
-5. `//:demo` stops the binary and deletes the data directory.
+**Run both whenever an endpoint, parameter, schema or tag changes**, in the same commit. The first starts the binary with `--demo` on its own port and data directory, writes `docs/user/public/openapi.json` and generates the pages; how that works is on [Documentation sites](/architecture/docs#api-reference). It keeps the committed `info.version`, so a regeneration between releases never changes it ([version](/architecture/api#version)). CI reruns the task and fails on any `git diff`.
 
-Run it whenever an endpoint, parameter or schema changes - see [Keep the user docs in step with the UI](/howtos/update-user-docs). CI runs the same task and then `git diff --exit-code`, so a forgotten regeneration fails the build, not just a review.
+**The second writes `frontend/src/lib/api/limits.gen.ts`** from the new document: the request constraints the forms check before sending, and the `errorCodes` the app holds copy for ([API errors](/architecture/api-errors)). `mise run check` fails when it is stale.
 
-**Then regenerate the form limits.** After `openapi.json` changes, run `mise run //frontend:limits`: `frontend/scripts/limits.ts` reads the document and writes `frontend/src/lib/api/limits.gen.ts`, the request-side constraints (lengths, bounds, item counts, patterns) keyed by `operationId` and JSON path that the forms check before they send, and `errorCodes`, the enum of `ErrorDetail.code` the app holds copy for ([Errors](/architecture/api#errors)). `mise run check` compares it with a fresh generation without writing and fails on a difference, so a schema change without it does not land.
+**A new tag needs its declaration** in `apiTags` first ([API tags](/architecture/api#tags)); undeclared, it still renders, but with a raw title, no description and the last position.
 
-**A removed operation leaves its page behind.** `generateFiles` writes pages, it never deletes one, so after an endpoint goes its `content/api/reference/<tag>/<operation-id>.mdx` stays on disk while the regenerated `meta.json` and card page no longer list it - and CI's `git diff --exit-code` passes, since nothing regenerated changed it. Delete that page by hand in the same commit.
+## Removed operations
 
-## A new tag still needs a declaration
+**Delete a removed operation's page by hand.** `generateFiles` writes pages and never deletes one, so `content/api/reference/<tag>/<operation-id>.mdx` stays while the regenerated `meta.json` and card page drop it. CI's `git diff --exit-code` passes, since nothing regenerated touched the file.
 
-`groupBy: 'tag'` groups by the tags an operation carries, so an undeclared tag does produce a folder — but a shabby one: the raw tag name as its title, no description on its card, and a position after every declared tag, both in the sidebar and among the cards of the top-level page, since the declaration order in `apiTags` (`service/internal/httpserver/api.go`) is what `beforeWrite` restores onto the top-level `meta.json` and follows when it writes those cards.
+## Descriptions
 
-`TestEveryTagIsDeclared` in `service/internal/httpserver/wiring_test.go` fails on both halves of the mistake: a tag an operation uses but the document does not declare, and a declaration no operation uses (which would generate an empty folder). The fix is to add the tag with its description where the others live. That order is also the order the Scalar page at `/api/v1/docs` presents.
+**Word operation descriptions without double quotes.** The generated card page carries the description into an MDX attribute as `\"`, which MDX cannot parse.
 
 ## Changing how it renders
 
-`docs/user/scripts/generate-api.ts` configures the generator; `docs/user/components/api-page.tsx` configures the renderer. Between them:
-
-- **`per` / `groupBy`** - `'operation'` foldered by `'tag'`, so the sidebar lists the endpoints themselves. `per: 'tag'` would collapse each tag into one long page and the sidebar back to one entry per tag.
-- **`includeDescription`** - deliberately `false`, which keeps the description in the page frontmatter instead of moving it into the body. Every other page on the site carries its description there, and it is where `<DocsDescription>`, the search index and `/llms.txt` read it.
-- **`index`** - the card pages: one per tag folder, one over all of them. Without the per-folder ones a tag is a bare navigation node, `/api/reference/recipes` is a 404 and the breadcrumb above an operation leads nowhere. `generateFiles` only makes cards for operations and skips groups, and every operation sits in a tag folder, so the top-level page comes out as an empty `<Cards>`; `beforeWrite` fills it.
-- **`beforeWrite`** - does four things `generateFiles` has no option for: retitles each page with its route (the summary moves to the description), fills the top-level card page with one card per tag folder in tag-declaration order, each carrying its tag's description, prepends `index` to every generated `meta.json`, and puts the top-level one back into tag-declaration order. It throws when the top-level page or its empty `<Cards>` is missing, so a `fumadocs-openapi` upgrade that changes that output fails the task instead of shipping an empty page.
-- **`playground`** - off, and [Documentation sites](/architecture/docs) says why it has to be.
-
-After any change there, run the task and read the diff in `docs/user/content/api/reference/` before committing.
-
-`fetch-openapi.ts` finds the instance through `SCREENSHOT_BASE_URL`, which [Add a screenshot](/howtos/add-screenshot) owns: its default and when to override it.
+**The generator's options are explained in their comments** in `docs/user/scripts/generate-api.ts`; the renderer is `docs/user/components/api-page.tsx`. `beforeWrite` throws when `fumadocs-openapi`'s output changes shape, so an upgrade fails the task instead of shipping an empty page. After any change, run the task and read the diff in `docs/user/content/api/reference/` before committing. The fetch finds the instance through `SCREENSHOT_BASE_URL` ([Add a screenshot](/howtos/add-screenshot)).

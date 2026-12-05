@@ -5,13 +5,15 @@ description: One worktree per feature, one port offset per worktree
 
 <Callout type="warn" title="Hard rule">
 
-  Feature work happens in a worktree created with `mise run worktree:new <name>`. Never hand-edit a port; `mise run ports` shows the map. See [Toolchain](/architecture/toolchain).
+  Feature work happens in a worktree created with `mise run worktree:new <name>`. Never hand-edit a port; `mise run ports` shows the map. [Toolchain](/architecture/toolchain#worktrees-and-ports) owns the port scheme.
 
 </Callout>
 
 <Callout type="warn" title="Traps">
 
-- **Every worktree shares one stash stack.** `git stash pop` in one worktree takes whatever entry is on top, which may be another worktree's work; two agents stashing in parallel swap each other's changes. Set work aside with a temporary WIP commit instead.
+- Every worktree shares one stash stack; set work aside with a WIP commit ([Set work aside](#set-work-aside)).
+- Two instances on `localhost` sign each other out ([Read the port map](#read-the-port-map)).
+- The harness's own worktree tool branches off the wrong base ([Without the task](#without-the-task)).
 
 </Callout>
 
@@ -21,21 +23,20 @@ description: One worktree per feature, one port offset per worktree
     ### Create the worktree
 
     ```bash
-    mise run worktree:new <name>
+    mise run worktree:new <name> [branch]
+    cd .worktrees/<name> && mise run setup
     ```
 
-    Creates `.worktrees/<name>`, branched off `develop` as `feat/<name>`, and assigns it the lowest port offset not already in use by another live worktree (1-9). The offset is written to that worktree's `mise.local.toml`, under `[vars]`, and printed along with the rest of the port map. `cd` into the new directory and run `mise run setup` there before anything else: a fresh worktree has no `node_modules`, and `worktree:new` does not install them. Its first `mise run check` reuses the main checkout's Go test results but lints and builds the frontend and docs cold ([Testing](/conventions/testing)).
+    **`worktree:new` branches `feat/<name>` (or the given branch) off `develop` and assigns the lowest free port offset.** Run `mise run setup` in it before anything else: a fresh worktree has no `node_modules`. Its first `check` reuses the main checkout's Go test results but lints and builds the frontend and docs cold.
 
-    Where the worktree opens next - a terminal multiplexer, an editor, nowhere - is each developer's own choice, so the repository does not make it. When the main checkout's `mise.local.toml` defines a task `worktree:after-new` and the call carries `--open`, `worktree:new` runs it last, in the main checkout, with `WORKTREE_DIR` and `WORKTREE_NAME` set. It inherits the caller's environment, which is how it takes switches of its own. A failing task only warns, because the worktree is already there. Pass `--open` only when the owner asked for the worktree: one an agent makes for its own work - a subagent's, a parallel bundle's - stays out of the owner's workspace. `release:start` passes it, because a release worktree is the owner's. The task is looked up with `mise -C <main checkout>`, because a worktree's own `mise.toml` is a monorepo root of its own and does not see the main checkout's tasks.
-
-    An optional second argument names the branch; without it the branch is `feat/<name>`. `release:start` uses it for `release/vX.Y.Z` (see [Release](/howtos/release)).
+    **Pass `--open` only when the owner asked for the worktree.** With it, `worktree:new` runs the main checkout's `worktree:after-new` task last, if its `mise.local.toml` defines one, with `WORKTREE_DIR` and `WORKTREE_NAME` set. Where a worktree opens is each developer's choice, so the repository defines no such task. A worktree an agent makes for its own work (a subagent's, a parallel bundle's) stays out of the owner's workspace. `release:start` passes `--open`, because a release worktree is the owner's.
 
   </Step>
   <Step>
 
     ### Bring `develop` in before writing code
 
-    Other worktrees land on `develop` while a branch is being discussed and planned. Right before the first line of a plan or of code, look at `git log HEAD..develop`; if `develop` moved, `git rebase develop` while the branch is still yours, so the work is built on what is there now and lands as a fast-forward.
+    **Right before the first line of a plan or of code, check `git log HEAD..develop`; if `develop` moved, `git rebase develop`** while the branch is still yours, so the work lands as a fast-forward.
 
   </Step>
   <Step>
@@ -46,81 +47,38 @@ description: One worktree per feature, one port offset per worktree
     mise run ports
     ```
 
-    Prints this worktree's offset and every port derived from it. Run it whenever you need a number for a browser tab, a `curl`, or another tool that needs one spelled out.
+    **Every number a browser tab, a `curl` or a tool needs comes from this task.** A page that needs a port names its `RZP_*_PORT` variable, never a number.
 
-    A worktree at offset *n* adds `n * 100` to each port; the main checkout is always offset 0. The task is the only list of ports - a page that needs a number names the `RZP_*_PORT` variable and the offset-0 default, never a table of its own.
-
-    Cookies ignore the port, so two instances on one hostname (`localhost` with two ports) share the session cookie and sign each other out. Open each worktree's instance under a hostname of its own (`localhost` for one, `127.0.0.1` for another) or in a separate browser profile ([Users and authentication](/features/users-and-auth)).
-
-    Every instance a task starts for itself has a port of its own, so `mise run e2e` and `mise run //docs/user:screenshots` run while `mise run dev` and `mise run demo` stay up.
+    **Cookies ignore the port**, so two instances on `localhost` share the session cookie and sign each other out ([The session cookie](/features/users-and-auth#the-session-cookie)). Open a second one on `127.0.0.1` or in another browser profile.
 
   </Step>
   <Step>
 
-    ### Never commit `mise.local.toml`
+    ### Set work aside
 
-    It is gitignored on purpose - it is where the offset lives, and it must stay local to the worktree. `.gitignore` covers it at every depth, so never force-add it with `git add -f`. If one slips into a commit anyway, `git rm --cached mise.local.toml` and keep it untracked.
-
-  </Step>
-  <Step>
-
-    ### Hand the maintainer a demo
-
-    Once a feature is done, or has reached a solid state worth trying, start a demo instance from the worktree and hand over its address before asking whether to merge:
-
-    ```bash
-    mise run demo
-    ```
-
-    Run it in the background, wait for `/healthz`, and give the URL from `mise run ports` (the demo line) together with the login `demo` / `demo1234` ([Demo mode](/features/demo-mode)). Green tests are not the hand-over: the maintainer clicks through the change on real data before it lands.
-
-    Set the instance up so the change can be tried at once, not after a round of clicking to reach it:
-
-    - **Data every demo should show belongs in the seed, not in the hand-over.** A feature that needs examples - recipes in some state, marks, links, tokens - gets them from the demo seed as part of the feature ([Demo mode](/features/demo-mode)), so every demo, screenshot run and later hand-over has them too. The hand-over only adds what the seed deliberately leaves out: an instance switch the demo starts with off, like every instance does (public sharing, link previews, locked recipes), turned on with `PATCH /api/v1/settings`.
-    - **Drive it through the HTTP API**, logged in with the same credentials the maintainer gets ([HTTP API](/architecture/api)): switch settings, create or look up the objects the change acts on (a public link, a token, a recipe in the state that shows the change), and read them back once to confirm the setup took - a public link that answers, a setting that reads back on.
-    - **Pick the viewpoint the change is about.** When it shows one person's doing to another - a tasty mark, a lock, a member without a right - hand over the member's login too (`mila` / `mila1234`, `jonas` / `jonas1234`), or the public URL to open in a private window when it is what a stranger sees.
-    - **Hand over direct links** to every page that shows the change, the account for each, and what to try; not only the root URL.
-
-    A restarted demo starts fresh, so the setup is redone after every restart, including the ones that pick up a fix.
+    **Every worktree shares one stash stack**, so `git stash pop` takes whatever is on top, possibly another worktree's work. Use a temporary WIP commit instead.
 
   </Step>
   <Step>
 
-    ### Tidy the history, then merge
+    ### Hand over and land
 
-    Before the branch lands, give its history the shape you want to read later: one commit per finished change, no fixup trail. Squash while the branch is still yours - after the merge it is final.
-
-    Review findings that take minutes - a missing error toast, a limit, a test hook, a doc sentence - are fixed on the branch before it lands, not listed as deferred. Only a costly or debatable one stays open, and the hand-over says why.
-
-    **A branch lands only after the maintainer says yes to that landing, asked as a question of its own** - a yes to anything else beside it is not one. Then the agent lands it itself rather than handing over a command, with the sequence in [Tidy the branch before it lands](/conventions/commits#tidy-the-branch-before-it-lands). Pushing, `main` and tags stay with the maintainer ([Commits](/conventions/commits#branches-git-flow)).
+    Show the change as a running demo ([Hand a running demo to the owner](/howtos/hand-over-a-demo)). Tidying the history and landing follow [Tidy the branch before it lands](/conventions/commits#tidy-the-branch-before-it-lands).
 
   </Step>
   <Step>
 
-    ### Clean up when the feature is done
+    ### Remove the worktree
 
     ```bash
     mise run worktree:remove <name>
     ```
 
-    Removes the worktree with `git worktree remove`, then the whole directory, then the branch - but only once it is merged into `develop`; an unmerged branch is kept and named. It never passes `--force`: a worktree holding changes or untracked files you created makes git refuse and list them, and the decision stays yours. `mise.local.toml` is gitignored, so it never blocks the removal.
-
-    Its counterpart is `worktree:after-remove`, run the same way after the branch is handled. It runs last on purpose: it may close the very terminal that ran the removal.
-
-    There is no separate offset registry to update. The live worktrees *are* the register - `worktree:new` finds a free offset by reading `mise.local.toml` out of each one still on disk, so removing the worktree frees its offset immediately, and nothing can go stale.
-
-    IntelliJ writes `.idea/` back into a worktree it still had open after the worktree is gone. `worktree:new` treats a directory holding nothing but `.idea/` as that residue and clears it, so the name can be reused.
-
-  </Step>
-  <Step>
-
-    ### The ceiling is nine
-
-    Offsets run 1-9; the main checkout holds 0. A tenth simultaneous worktree has nowhere to go, and `worktree:new` fails with the list of who holds what rather than guessing. Remove one first.
+    **It deletes the branch only once it is merged into `develop`, and never passes `--force`**: a worktree holding changes or untracked files makes git refuse and list them, and the decision stays yours. Removing the worktree frees its offset. A main-checkout task `worktree:after-remove` runs last, since it may close the terminal that ran the removal. A directory left with nothing but `.idea/` (IntelliJ writes it back) counts as free, so the name can be reused.
 
   </Step>
 </Steps>
 
-## If you use the native `git worktree` tool directly
+## Without the task
 
-`mise run worktree:new` is the supported path because it names `develop` explicitly as the base branch and assigns the offset for you. The harness's own worktree tool would default to `origin/main` (the release branch, far behind `develop`); `.claude/settings.json` sets `worktree.baseRef` to `head`, which is only correct when you happen to be standing on `develop` already. If you create a worktree any other way, check the base yourself, then run `mise run worktree:new` without a name from inside it: it creates nothing and only writes that worktree's `mise.local.toml` with the lowest free offset. It refuses in the main checkout, which keeps offset 0, and in a worktree that already has a `mise.local.toml`.
+**A worktree made any other way needs its base checked and its offset assigned.** The harness's own tool branches off `origin/main` unless `.claude/settings.json`'s `worktree.baseRef` (`head`) applies, which is right only when you stand on `develop`. Inside such a worktree, `mise run worktree:new` without a name only writes its `mise.local.toml` with the lowest free offset; it refuses in the main checkout and in a worktree that already has one.

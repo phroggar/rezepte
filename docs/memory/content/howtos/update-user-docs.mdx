@@ -5,11 +5,17 @@ description: What to edit when a UI or API change lands, and the docs refresh th
 
 <Callout type="warn" title="Hard rule">
 
-  **The pictures are refreshed all at once, the prose with every change.** A UI or API change is not done until the affected page under `docs/user/content/` reflects it, in the same commit. The screenshots, the product film and the README images are refreshed together in a [docs refresh](#refresh-the-pictures): in the release worktree before a release, or when the owner asks for one. A feature commit renders only the screenshots it adds ([Add a screenshot](/howtos/add-screenshot)), never the ones it changes. Your own verification screenshots do not count, and a green `screenshots:check` does not prove the PNGs current (see below).
+  **The prose changes with every change; the pictures are refreshed all at once.** A UI or API change updates the affected page under `docs/user/content/` in the same commit. Screenshots, the product film and the README images are rendered together in a [docs refresh](#refresh-the-pictures), before a release or when the owner asks. A feature commit renders only the screenshots it adds ([Add a screenshot](/howtos/add-screenshot)).
 
 </Callout>
 
-**Why the pictures wait.** The docs go live only with a release (`main` publishes them, see [Release](/howtos/release)), so a screenshot rendered per change shows nobody anything sooner. Chromium's renders are not pixel-stable, so every run rewrites about a third of the PNGs with nothing changed (about 8 MB as palette PNGs) and re-records the film, which is never byte-identical twice either (another 2.5 MB). One refresh per release keeps the history and the diffs small.
+<Callout type="warn" title="Traps">
+
+- Your own verification screenshots do not count, and a green `screenshots:check` does not prove the PNGs current ([render everything](#render-everything)).
+
+</Callout>
+
+**The pictures wait because nobody sees them sooner**: the docs go live only with a release, when `main` publishes them ([Release](/howtos/release)). Chromium's renders are not pixel-stable either, so every run rewrites about a third of the PNGs and re-records the film with nothing changed. One refresh per release keeps the history and the diffs small.
 
 ## Every change
 
@@ -17,67 +23,63 @@ description: What to edit when a UI or API change lands, and the docs refresh th
   <Step>
 
     ### Edit the affected page
-    Find the page under `docs/user/content/` (its sections are in [Documentation sites](/architecture/docs#sections)) and update its prose the way [Writing the user docs](/conventions/user-docs) says: one owner per fact, nothing the screen already shows. Never edit anything in `content/api/reference/` by hand - see [Regenerate the API reference](/howtos/regenerate-api-reference).
+    Find the page under `docs/user/content/` ([sections](/architecture/docs#sections)) and update its prose as [Writing the user docs](/conventions/user-docs) says.
 
   </Step>
   <Step>
 
     ### Regenerate the API reference when the contract changed
-    ```bash
-    mise run //docs/user:openapi
-    ```
-    Run this whenever an endpoint, parameter or schema changed - see [Regenerate the API reference](/howtos/regenerate-api-reference) for what the task does.
+    `mise run //docs/user:openapi`, as [Regenerate the API reference](/howtos/regenerate-api-reference) says.
 
   </Step>
   <Step>
 
     ### Keep the specs running when you change a screen they click through
-    The screenshot specs and the film (`docs/user/film/demo.spec.ts`: recipe page, editor, cook mode, comments, Pass on, meal plan, a shopping list) find controls by role and name. A change that renames or moves one fixes the spec in the same commit, so the refresh before a release does not stop on it. To see them pass, run the specs that open the screen (`grep -n "/settings/users" docs/user/screenshots/*.spec.ts` names them) with `mise run //docs/user:screenshots -- --grep <names>`, or `mise run //docs/user:film`, then throw the rendered files away: `git restore docs/user/public/screenshots docs/user/public/heroes docs/user/public/film assets/readme` (not all of `public/`, which holds `openapi.json`).
+    **A change that renames or moves a control fixes the screenshot specs and the film in the same commit**, since they find controls by role and name; otherwise the refresh before a release stops on it. Find the specs with `grep -n "<route>" docs/user/screenshots/*.spec.ts docs/user/film/demo.spec.ts` and run them with `mise run //docs/user:screenshots -- --grep <names>` or `mise run //docs/user:film`. Then throw the renders away: `git restore docs/user/public/screenshots docs/user/public/heroes docs/user/public/film assets/readme` (not all of `public/`, which holds `openapi.json`).
 
   </Step>
   <Step>
 
     ### Commit docs with the feature
-    Stage the changed content page, any new screenshot's PNGs and everything the reference regenerated under `content/api/reference/` in the same commit as the code change, not a separate docs commit.
+    The changed page, a new screenshot's PNGs and the regenerated `content/api/reference/` go into the feature's commit, not a separate docs commit.
 
   </Step>
 </Steps>
 
 ## Refresh the pictures
 
-Before every release, in the release worktree ([Release](/howtos/release)), and whenever the owner asks for a docs refresh, where Chromium starts:
+Before every release in the release worktree ([Release](/howtos/release)), and when the owner asks for a docs refresh, on a machine where Chromium starts:
 
 <Steps>
   <Step>
 
     ### Render everything
     ```bash
-    mise run //docs/user:screenshots   # every PNG, the README images, the hero scenes, then the palette
-    mise run //docs/user:film          # the product film: public/film/demo-light.{mp4,jpg}
+    mise run //docs/user:screenshots   # every PNG, README images, hero scenes, then the palette pass
+    mise run //docs/user:film          # docs/user/public/film/demo-light.{mp4,jpg}
     ```
-    `screenshots` rewrites every PNG under `docs/user/public/screenshots/` against a `rezepte --demo` of its own, on the port [Add a screenshot](/howtos/add-screenshot#screenshot_base_url) names, which runs beside `mise run demo`, then repaints the README images (`assets/readme/`) and the hero scenes (`docs/user/public/heroes/`), and last quantizes every new PNG to a 256-color palette (`screenshots:compress`, about a third of the bytes, invisible, and skipping files that already hold one). A full run takes about 3 minutes: Playwright on four workers, the palette in seconds. `--grep <names>` renders only some, serially, for a new screenshot or a retry; it is a Playwright pattern and matches part of a name, so `login` also catches `first-login`. `film` records the scene in about a minute and encodes the MP4 for the landing page and its poster ([Documentation sites](/architecture/docs#the-product-film)). If Chromium does not start, leave the files untouched and say so.
+    `screenshots` renders against its own `rezepte --demo` beside `mise run demo` ([Documentation sites](/architecture/docs#screenshots)), repaints `assets/readme/` and `docs/user/public/heroes/`, and quantizes new PNGs to a palette (`screenshots:compress`). `--grep <names>` renders some, serially; it matches part of a name, so `login` also catches `first-login`. The film is described on [the landing page](/architecture/docs-landing#the-product-film). If Chromium does not start, leave the files untouched and say so.
 
-    `mise run //docs/user:screenshots:check` reports drift without updating. A green check does not prove the PNGs current: it passes anything under `maxDiffPixelRatio` (1%), and a word added beside a heading on a 1440x900 page stays below that.
+    **A green `screenshots:check` proves little**: it passes anything under `maxDiffPixelRatio` (1%), and a word added beside a heading on a 1440x900 page stays below that.
 
   </Step>
   <Step>
 
     ### Review changed PNGs and the film
-    A spec that types into a dialog waits for the dialog's focus before the first `fill`, or a field gets another's text in a picture that looks right at a glance ([Testing](/conventions/testing)).
+    **Read every changed file under `docs/user/public/screenshots/`, `docs/user/public/heroes/` and `assets/readme/` with the Read tool**, never a browser extension, and compare it with the design system. Read each diff rather than committing the batch:
 
-    Read the changed files under `docs/user/public/screenshots/`, `docs/user/public/heroes/` and `assets/readme/` with the Read tool (agents: this is how you check a screenshot - never a browser extension, see [Verify UI with Playwright](/howtos/verify-ui)) and compare against the design system before committing. The screenshot suite retries a test once (the reason is in `docs/user/playwright.config.ts`) and loses one more often while another worktree's e2e runs, so a PNG can change for no reason of yours - read each diff rather than committing the batch. Watch the film once: a scene that still runs can still show a toast over a beat or a list scrolled to the wrong place. Check the landing page's tiles too, whose `focus` and `zoom` are tuned to the picture as it was.
+    - **A PNG can change for no reason of yours.** The screenshot suite retries a test once, and it loses one more often while another worktree's e2e runs.
+    - **A field can hold another field's text in a picture that looks right at a glance.** That happens when a spec types into a dialog before the dialog has its focus ([Testing](/conventions/testing#end-to-end-tests)).
+    - **Watch the film once.** A scene that still runs can show a toast over a beat or a list scrolled to the wrong place.
+    - **Check the landing page's tiles.** Each tile's `focus` and `zoom` were tuned to the picture as it was, so a changed picture can show the wrong part.
 
   </Step>
   <Step>
 
     ### Commit the refresh on its own
-    `docs(user): refresh the screenshots and the film`, holding only the rendered files. Before a release it goes in before the release notes.
+    `docs(user): refresh the screenshots and the film`, holding only the rendered files; before a release, ahead of the notes.
 
   </Step>
 </Steps>
 
-<Callout type="info">
-
-  CI checks only the API reference (`mise run //docs/user:openapi` then a diff check), never the screenshots ([why](/architecture/docs#limits)). A stale screenshot is caught by review, not by CI.
-
-</Callout>
+**CI checks only the API reference, never the screenshots** ([why](/architecture/docs#limits)); a stale screenshot is caught by review.

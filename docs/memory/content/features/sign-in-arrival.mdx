@@ -1,0 +1,52 @@
+---
+title: Sign-in arrival
+description: The greeting a picked card or the login form grows into, and the colored panel that carries it over the full page load after a switch or a sign-in
+---
+
+A switch on "Who's cooking?" and a sign-in through the login form end the same way. The card or the form grows into a greeting ("Hello, Jo!"), the page makes a full load, and a panel in the person's color closes onto their avatar. The greeting is `frontend/src/lib/components/switch/HelloSplash.svelte`, the panel `frontend/src/lib/arrival.ts` with an inline script in `frontend/src/app.html`. [Who's cooking?](/features/user-switch) and [Sessions and sign-in](/features/users-and-auth#a-sign-in-reloads-the-page) own what happens around it.
+
+<Callout type="warn" title="Traps">
+
+- **The pick's view transition needs the root's old image hidden**, or the other cards reappear as they fade ([The greeting](#the-greeting)).
+- **`markArrival` runs only for a client route**, or the mark paints a later load of the tab ([The arrival panel](#the-arrival-panel)).
+- **The panel's rule lives in `app.html` with a resolved color**, since a token name resolves to nothing there ([The arrival panel](#the-arrival-panel)).
+
+</Callout>
+
+## How it works
+
+### The greeting
+
+**The pick is a view transition named `chosen-card`, started by `grow` in `HelloSplash.svelte`.** The picked card, or the login's sheet or card, carries the name and grows into the splash, which takes the name over while the transition runs (`named`). [View transitions](/architecture/design-system#view-transitions) owns the general rules.
+
+**The transition's root rules hang off `html[data-switching]`**, which `grow` sets only for this transition, so the app's own page transitions keep their cross-fade.
+
+**The root's old and new image get `animation: none`, and the old one `opacity: 0`.** The update callback also makes the other cards fade out, and they do so in the live new image. With the static old image still underneath, they showed again while they faded.
+
+**The greeting shows only once the request has answered**, so a refused sign-in or a failed switch never greets anybody. A skipped or failed transition still shows the splash.
+
+### The arrival panel
+
+**The arrival carries the splash over the reload.** After the greeting, `markArrival` in `arrival.ts` stores the person's resolved `--color-user-<color>` in `sessionStorage` under `rezepte-arrival`, and the page loads its target with `location.replace`.
+
+**`markArrival` stores the mark only when the target is a client route**, decided by `match` from `$app/paths`. A page outside the app, such as the API's docs, never reads the key, and the mark would then paint the next load in that tab.
+
+**The inline script in `app.html` reads and deletes the key before the first paint.** It sets `html[data-arrival]`, and an inline `<style>` there paints a full-screen panel. The rule sits in `app.html` with the resolved color because the fallback page links no stylesheet, so a token name would resolve to nothing. The script removes the panel itself when the app never takes it over, so a failed load cannot leave it stuck.
+
+**Once the root layout mounts, `arrive` closes the panel into the visible `[data-arrival-target]`.** That is the account menu's avatar from `md` and the You tab below. Without a visible target the panel fades instead. `arrive` waits, with a cap, for the avatar's photo to decode, or the circle would close onto an empty ring.
+
+## Why it is this way
+
+**A full load follows every switch and sign-in**, because every cache in memory belongs to the person before. The panel exists so that load does not read as a flash between the greeting and the app.
+
+**The color travels as a resolved value in `sessionStorage`**, because the design tokens only arrive with the bundle, after the first paint.
+
+## Rejected
+
+- **Swapping `session.user` in place of the load.** It would need no panel, and it would leave the previous person's data in every store.
+
+## Limits
+
+- Under `prefers-reduced-motion: reduce` there is no transition and no panel; the splash still shows before the load.
+- A sign-in through an identity provider is the server's redirect and shows neither the greeting nor the panel.
+- The mark is one-shot: a later reload of the tab shows nothing.

@@ -1,0 +1,34 @@
+---
+title: Dependency updates
+description: Renovate keeps the pinned tools, modules, packages, images and actions current; which updates travel together and which need a local step
+---
+
+**Renovate keeps every pinned version current** (`renovate.json5`): weekly pull requests against `develop` with `chore(deps):` titles, and a "Dependency Dashboard" issue. It reads `mise.toml`, `go.mod`, the `package.json` files, the `Dockerfile` and the workflows. [Toolchain](/architecture/toolchain#pinned-tools) owns where each version is pinned.
+
+<Callout type="warn" title="Traps">
+- Renovate regenerates nothing: a `mise.toml`, sqlc, huma or Typst update fails CI until its local step is committed ([Local steps](#local-steps)).
+</Callout>
+
+## Grouping
+
+**A version that lives in several files moves in one pull request.** Go sits in `mise.toml`, `service/go.mod` and the Dockerfile's `golang` image; Bun in `mise.toml` and `oven/bun`; Playwright in the `package.json` files and the e2e container (`playwright:image:check`). A package rule groups each, or one copy builds locally with one version and in the image with another. Minor and patch updates group per ecosystem; a major gets its own pull request.
+
+## Local steps
+
+**Some updates need a local step, because Renovate cannot run mise tasks:**
+
+- a `mise.toml` update: run `mise lock` and commit;
+- sqlc: commit `mise run //service:generate`, or `generate:check` fails;
+- huma or anything shaping the OpenAPI document: [regenerate the API reference](/howtos/regenerate-api-reference);
+- golangci-lint: fix new findings;
+- Typst: update `VERSION` and `SHA256SUMS` too ([Typst inside the binary](/architecture/typst-embed)).
+
+CI runs on every pull request, so a missed step shows as a red check there, never on `develop`.
+
+## Held majors
+
+**A major the surrounding tools cannot take yet gets `dependencyDashboardApproval`** in `renovate.json5`, with the blocker named beside the rule, and waits under "Pending Approval" instead of failing weekly. Delete the rule once the update lands.
+
+## Rejected
+
+- **Dependabot.** It does not read `mise.toml`, so Go, Bun, sqlc and golangci-lint would never update.

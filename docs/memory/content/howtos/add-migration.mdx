@@ -3,11 +3,14 @@ title: Add a database migration
 description: Sequential goose migrations, embedded and applied at startup
 ---
 
-<Callout type="warn" title="A released migration is never edited">
-
-  Every tagged release, a release candidate included, has installed databases behind it. goose records each migration's version in those databases and never runs it again, so a column, an index or a table added to a migration that already shipped never reaches them: the next binary starts against a schema that lacks it. Every schema change is therefore a new, additive migration with a working `Down`.
-
+<Callout type="warn" title="Traps">
+- A released migration is never edited; goose never runs it again on installed databases ([why](#a-released-migration-is-never-edited)).
+- Dropping a table others reference with `ON DELETE CASCADE` deletes their rows ([rebuilds](#know-what-sqlites-alter-table-cannot-do)).
 </Callout>
+
+## A released migration is never edited
+
+**Every schema change is a new, additive migration** with a `Down` that works. Installed databases sit behind every tagged release, a release candidate included. goose records each migration's version there and never runs it again, so a change to a shipped migration never reaches them.
 
 <Steps>
   <Step>
@@ -34,12 +37,16 @@ description: Sequential goose migrations, embedded and applied at startup
   <Step>
 
     ### Know what SQLite's `ALTER TABLE` cannot do
-    It adds, renames and drops columns, and nothing else. A column's type, default, `NOT NULL`, primary key or a table-level constraint cannot be changed after the fact, so that change is a rebuild: create `<table>_new`, copy the rows with `INSERT ... SELECT`, `DROP TABLE` the old one, `ALTER TABLE <table>_new RENAME TO <table>` (`0021_notification_channels.sql`). The connection runs with `foreign_keys(ON)` and goose wraps a migration in a transaction, where that pragma cannot be switched off, so dropping a table that others reference with `ON DELETE CASCADE` deletes their rows: rebuild such a table only after copying its children away, or add a column instead. A trigger that names the table (even one on another table) makes the `RENAME` fail with "no such table", so drop it before the rebuild and create it again after, in Up and Down, with its text unchanged (`0039_setup_link_outlives_issuer.sql`).
+    It adds, renames and drops columns, and nothing else. Changing a column's type, default, `NOT NULL`, primary key or a table-level constraint is a rebuild: create `<table>_new`, copy with `INSERT ... SELECT`, `DROP TABLE` the old one, `ALTER TABLE <table>_new RENAME TO <table>` (`0021_notification_channels.sql`).
+
+    **A rebuild cascades.** The connection runs with `foreign_keys(ON)`, and goose wraps a migration in a transaction where that pragma cannot be switched off. Dropping a table others reference with `ON DELETE CASCADE` therefore deletes their rows: copy the children away first, or add a column instead.
+
+    **A trigger that names the table makes the `RENAME` fail** with "no such table", even one on another table. Drop it before the rebuild and create it again after, in Up and Down, with its text unchanged (`0039_setup_link_outlives_issuer.sql`).
 
     - `ADD COLUMN` takes only a constant default. A random or computed value is written by a following `UPDATE`, as `0004_link_previews.sql` does for `link_preview_key` with `randomblob(32)`.
-    - A new `NOT NULL` column carries a default, which is also what an upgraded instance holds until it is changed: `DEFAULT FALSE` or `DEFAULT 0` on a feature switch means an upgrade changes nothing ([Public shares](/features/public-shares)).
+    - A new `NOT NULL` column carries a default, which is what an upgraded instance holds: `DEFAULT FALSE` on a feature switch means an upgrade changes nothing. A text column follows the [storage rules](/architecture/data-model#storage).
     - A cross-column rule cannot be a table-level `CHECK` on an existing table. Put it as a column `CHECK` on the column added last, since a column constraint may only name columns that already exist by then (`public_share_max_days` in `0005_public_shares.sql`).
-    - An id that must never be handed out twice, such as a watermark, is `INTEGER PRIMARY KEY AUTOINCREMENT`: without `AUTOINCREMENT` SQLite reuses a deleted newest row's id ([Data model](/architecture/data-model)).
+    - An id that must never be handed out twice, such as a watermark, is `INTEGER PRIMARY KEY AUTOINCREMENT`: without it SQLite reuses a deleted newest row's id ([Storage](/architecture/data-model#storage)).
 
   </Step>
   <Step>
@@ -67,4 +74,4 @@ description: Sequential goose migrations, embedded and applied at startup
 
 </Callout>
 
-A new column on a recipe or a step is one part of a wider change; follow [Adding a field to a recipe or a step](/features/recipes#adding-a-field-to-a-recipe-or-a-step).
+A new column on a recipe or a step is one part of a wider change: follow [Add a field to a recipe or step](/howtos/add-a-recipe-field).

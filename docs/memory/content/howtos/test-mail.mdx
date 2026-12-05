@@ -1,0 +1,38 @@
+---
+title: Test mail
+description: Mailpit as the mail server in development, in the e2e suite and in the demo
+---
+
+<Callout type="warn" title="Traps">
+
+- Without Mailpit the mail spec skips locally, so that green run proves nothing about mail ([In the e2e suite](#in-the-e2e-suite)).
+- A second e2e file that writes the mail settings races `mail.test.ts` ([In the e2e suite](#in-the-e2e-suite)).
+- The demo must never set `REZEPTE_SMTP_*`, or the Email card is locked ([In the demo](#in-the-demo)).
+
+</Callout>
+
+[Email](/features/email) is tested against Mailpit, a real SMTP server with an inbox, never against a mocked sender. To look at a letter without sending it, render the preview instead ([Mail templates](/features/email-templates#previewing)).
+
+## Start it
+
+```bash
+mise run mail:up     # mise run mail:down stops it
+```
+
+**`mail:up` runs the pinned Mailpit from `docker-compose.test.yaml` and prints the inbox URL.** Mailpit accepts any login. Its ports follow the worktree offset ([Toolchain](/architecture/toolchain)).
+
+## In the e2e suite
+
+**`mise run e2e` hands a running Mailpit to the suite.** It exports `MAILPIT_URL`, `MAILPIT_SMTP_HOST` and `MAILPIT_SMTP_PORT`. `frontend/e2e/mail.test.ts` sets mail up through the UI and reads the inbox with `frontend/e2e/mailpit.ts`.
+
+**Locally the spec skips without Mailpit; CI fails instead.** A local run that is green without `mail:up` therefore says nothing about a change that sends mail.
+
+**Every flow that needs a sent mail goes into `mail.test.ts`.** The mail settings are instance-wide ([Instance-wide settings](/conventions/instance-wide-settings)), so a second file that writes them would race it.
+
+**Every other spec answers `mailEnabled` instead of setting mail up.** It stubs `GET /api/v1/settings` with `page.route` and sets the field to the state it needs ([Email](/features/email#configuration)).
+
+## In the demo
+
+**With Mailpit up, `mise run demo` stores it as the mail server.** `mise/tasks/demo.sh` does that through the API (`rzp_mailpit_up` in `mise/lib/instance.sh`), only while the mail source is `none`, and best-effort. `RZP_DEMO_MAIL=off` skips it; the screenshot and OpenAPI tasks pass that.
+
+**The demo never sets `REZEPTE_SMTP_*`.** The environment would lock the card ([Email](/features/email#configuration)). It does set `REZEPTE_PUBLIC_URL` unless the caller did, because mail is off without it.

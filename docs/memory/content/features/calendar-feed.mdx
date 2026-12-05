@@ -1,0 +1,57 @@
+---
+title: Calendar feed
+description: A secret iCalendar address that shows a person's meal plans in any calendar app, made, replaced and revoked by its owner
+---
+
+A signed-in person subscribes to every plan they are in from a calendar app, through one secret address. The service side is `feed.go` and `ical.go` in `service/internal/mealplan`; the client side is `CalendarFeedDialog`. The plans themselves are [Meal plan](/features/meal-plan).
+
+<Callout type="warn" title="Traps">
+
+- The secret is part of the URL path, so the request log writes it ([Reading the feed](#reading-the-feed)).
+- A fold test with a mixed summary passes with a fold that splits runes ([The iCalendar text](#the-icalendar-text)).
+- The dev server reaches the feed only through its own `/calendar` proxy entry ([Reading the feed](#reading-the-feed)).
+
+</Callout>
+
+## How it works
+
+### The secret
+
+**`POST /api/v1/calendar-feed` makes the address, for a session only, never a token.** It makes a 32-byte secret and stores only its SHA-256 in `calendar_feeds`, one row per person. It answers `REZEPTE_PUBLIC_URL/calendar/<secret>.ics`, or the bare path, which the client completes with the page's origin.
+
+**A new secret revokes the old one, and `DELETE` revokes it** (`TestFeedReplaceRevokesOld`). `GET /api/v1/calendar-feed` answers only `{active, createdAt}`, since the secret is not stored and cannot be shown again.
+
+### Reading the feed
+
+**`GET /calendar/{file}` needs no session, since a calendar app has none.** ServeMux cannot match `{secret}.ics`, so the handler takes the segment whole and cuts `.ics` off. Anything else, and an unknown or revoked secret, is the same 404.
+
+**The feed holds every live, dated entry of every plan the person can access, from 365 days back.** The tray, removed entries and plans the person is only invited to never show (`TestFeedShowsOnlyAccessiblePlans`, `TestFeedSkipsTrayAndRemoved`).
+
+**The request log writes the secret with the path** ([Runtime](/architecture/overview#runtime)).
+
+**The dev server proxies `/calendar` to the service like `/api`** (`frontend/vite.config.ts`), since the path sits outside `/api` ([Run the dev environment](/howtos/run-dev)).
+
+### The iCalendar text
+
+**`ical.go` writes RFC 5545 by hand, with the standard library.** Each entry is one all-day event. `UID` is `<entryID>@<host of REZEPTE_PUBLIC_URL>`, so a calendar keeps an entry across moves. `SUMMARY` is the title, prefixed with a shared plan's name; the personal plan's entries stay bare.
+
+**Without `REZEPTE_PUBLIC_URL` the events carry no recipe `URL`.** With it, `URL` is the recipe's permalink when the entry has a recipe.
+
+**Lines end in CRLF and fold at 75 octets, never inside a rune.** `TestICalFoldsAtOctetsNotRunes` folds an all-umlaut summary: a mixed one lands its cuts on ASCII and passes with a rune-splitting fold.
+
+### The dialog
+
+**`CalendarFeedDialog` opens from `plan_calendar` in every plan's ⋯, the personal plan's too**, since the feed covers every plan the reader is in. It shows a new address once, with a `webcal:` link, and never shows an old one.
+
+## Why it is this way
+
+**The feed has its own secret instead of an API token.** Tokens are admin-only and reach the whole API; the feed is for everyone and reads one thing. A leaked feed URL is fixed by making a new one.
+
+## Rejected
+
+- **An iCalendar library.** All-day events need a handful of lines, escaping and folding; a dependency is against "standard library first".
+
+## Limits
+
+- A calendar app refreshes the feed on its own schedule, often hours apart.
+- The feed is all of a person's plans or none; it has no address per plan.

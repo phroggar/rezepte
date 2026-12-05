@@ -7,10 +7,7 @@ Rezepte tells its owner when a newer stable release exists. `service/internal/up
 
 <Callout type="warn" title="Traps">
 
-- Demo, e2e and `dev` builds never check: `--demo`, `REZEPTE_UPDATE_CHECK=false` (set by `mise/tasks/e2e.sh`) and an unparsable version all give state `off`. Stub the endpoint with `page.route` ([Testing](#testing)).
-- The e2e filter matches the full path, so a word that is also in the worktree's name matches every spec; pass the file path (`e2e/update.test.ts`).
-- The app's service worker bypasses `page.route`; the test context needs `serviceWorkers: 'block'`.
-- The account's own locale beats `pinLocale`, and the shared `admin` account must never be flipped: route `/auth/me` to get German.
+- Demo, e2e and `dev` builds never check, so a test stubs the endpoint ([Testing](#testing)).
 
 </Callout>
 
@@ -22,11 +19,11 @@ Rezepte tells its owner when a newer stable release exists. `service/internal/up
 
 **The note is per version and per browser.** The × stores the dismissed version in `localStorage` key `rezepte-update-dismissed`; a newer release shows the note again. `update.svelte.ts` loads only for the owner and resets on sign-in.
 
-**In the You sheet only an update stays in view.** `available` renders below the sheet's scroller as its foot, so the list and the sheet's scroll thumb end above it; every other state is a card at the end of the list, scrolled with it, since a band saying nothing is to do would only take room if it stuck. `VersionBand`'s `place` (`sheet` inside the scroller, `sheet-foot` after it) picks which one renders.
+**In the You sheet only an update stays in view.** `available` renders below the sheet's scroller as its foot, so the list and its scroll thumb end above it. Every other state is a card at the end of the list and scrolls with it: a band saying nothing is to do would only take room if it stuck. `VersionBand`'s `place` (`sheet` inside the scroller, `sheet-foot` after it) picks which one renders.
 
 ### Testing
 
-`frontend/e2e/update.test.ts` stubs the endpoint per state; no real GitHub call happens anywhere in tests.
+**Demo, e2e and `dev` builds report `off`.** `--demo`, `REZEPTE_UPDATE_CHECK=false` (set by `mise/tasks/e2e.sh`) and an unparsable version all turn the check off, so `frontend/e2e/update.test.ts` stubs the endpoint per state with `page.route`; no test calls GitHub. Stubbing needs the e2e setup [Testing](/conventions/testing#end-to-end-tests) describes: a blocked service worker, a German account through a routed `/auth/me` rather than `pinLocale`, and a spec filter by file path.
 
 ## Why it is this way
 

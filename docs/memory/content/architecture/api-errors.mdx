@@ -1,0 +1,64 @@
+---
+title: API errors
+description: The refusal contract, from the code the service sets to the words the SPA shows
+---
+
+Every refusal is an RFC 9457 `application/problem+json` body whose entries carry a code. The service lives in `service/internal/problem`, the SPA side in `frontend/src/lib/validation/server-errors.ts` and `frontend/src/lib/api/client.ts`.
+
+<Callout type="warn" title="Traps">
+- A new refusal that shares a status gets a code of its own, never the status's ([codes](#codes)).
+- A `422` without a coded detail panics under `go test` ([drift gates](#what-keeps-it-from-drifting)).
+- The SPA tells refusals apart by code, never by `error.status` ([the SPA](#the-spa)).
+</Callout>
+
+```json
+{ "title": "Unprocessable Entity", "status": 422, "detail": "validation failed",
+  "errors": [{ "code": "too_long", "limit": 200, "location": "body.title", "message": "expected length <= 200" }] }
+```
+
+## Codes
+
+**The server names every refusal with a code; a client picks its words by the code and never reads server prose.** `errors[].code` is one of `problem.Codes`, an enum in the document. An entry may add `limit` for a bound, `line` for a line of pasted text and `pageText` for `no_recipe`. `detail` and `message` are English for logs and may change; `ErrorDetail` in the SPA does not carry `message`. A code is never renamed or reused.
+
+**The only server text a person reads** is a mail server's reply to a test mail (`502`) and the AI connection test's `message` ([Email](/features/email), [AI models](/features/ai-models)).
+
+**Every 4xx carries at least one code, and a refusal of a value names its field in `errors[].location`.** A missing property is named itself (`body.title`), not its parent. An entry without a location is about the whole request.
+
+**Distinct refusals have distinct codes, whatever status they share.** A wrong password is `bad_credentials`, a missing session `unauthenticated`; `cannot_delete_self` and `owner_protected` are both `409`. Such a refusal is `problem.Coded(status, code, message)`, or `problem.Refuse(code, message)` for a `422` no field is to blame for. Only an error with nothing to say beyond its status falls to `problem.Model`, which gives it its status's code.
+
+## Where a code comes from
+
+- **A handler's own refusal sets its code**: `problem.At(location, code, message)` or `problem.Limited(...)` inside `huma.Error422UnprocessableEntity`. A service error naming a field carries its code (`shopping.FieldError`, `mail.ConfigError`). Prefer the schema's code (`blank`, `too_long`, `required`), a specific one where a form says something particular (`unreachable`), and `invalid` only for what has no better name.
+- **Upload refusals go through `image.UploadRefusal`**, for recipe photos and avatars alike.
+- **huma's schema refusals are translated in one place, `FromHuma` in `problem.go`.** huma exposes only a message, so each row of `rules` matches it against the exported variable huma built it from (`validation.MsgExpectedMaxLength`), never a copied text. `patterns` names what each struct-tag `pattern` refuses. A caller running `huma.Validate` itself (`transfer`) calls `FromHuma` too.
+- **Importing `problem` installs it**: its `init` sets `huma.NewError`, in a bare test API too. An error body with fields of its own embeds `problem.ErrorModel` (`share.RefusedError`); embedding huma's would register a second `ErrorDetail` schema.
+
+## What keeps it from drifting
+
+- **`TestHumaValidationIsCoded`** runs huma's real validation per row of `rules`, so a huma upgrade that rewords a message fails there.
+- **A `422` without a coded detail panics in `problem.Model` under `go test`** (`testing.Testing()`); production reads `invalid`. `TestEvery4xxIsCoded` holds the codes by status.
+- **`TestEveryRefusalHasACode`** (`httpserver/wiring_test.go`) fails on a schema keyword, format, type or pattern `problem` has no row for, so a new struct-tag keyword needs a row first.
+- **A code is declared once**: each `var X = code("x")` in `problem.go` joins `Codes`; a duplicate panics at start.
+- **`readings` in `server-errors.ts` is a `Record<ErrorCode, …>`** over the generated `errorCodes` (`limits.gen.ts`), so a new code fails `svelte-check` until it has a reading.
+- **The e2e fakes are typed `Refusal`** (`frontend/e2e/helpers.ts`), and `hasCode` and `refusedWith` take an `ErrorCode`, so an invented code does not compile.
+- **`limits.test.ts` fails on a `minItems` other than 1**, which is what lets `too_few` read as missing.
+
+### A new code
+
+Declare it in `problem.go`, [regenerate the API reference](/howtos/regenerate-api-reference) (which regenerates `errorCodes`), then give it a reading in `readings` in both catalogs. A reading is a shared problem kind, a why and a how of its own, or one sentence (`says`) for a refusal no field shows. A code that never reaches a field reads `generic`, with the reason beside it.
+
+## The SPA
+
+**`serverProblems` reads a `422` back onto its fields by code.** It maps each `code` through `readings` to words and each `location`, minus `body.`, to a field. A code this build does not know still lands on its field: the field's own rule is checked, failing that it reads `generic`. The limits come from the document: `mise run //frontend:limits` writes `limits.gen.ts` ([Add a validated field](/howtos/add-a-validated-field)).
+
+**A form with better words for its field asks `hasCode(problem, '<code>')`**, never the location alone: the location says which field, the code says what is wrong. A form whose local check has words gives the server refusal the same ones (`titleProblem`, `sourceUrlProblem` in `#lib/recipe/form.ts`). `hasCode` and `refusedWith` live in `#lib/api/client.ts`, free of the message catalog, and `server-errors.ts` re-exports them.
+
+**A refusal that names no field is told apart by `refusedWith(error, '<code>')`, never by its status.** The page says it in its own words, and the code reads `generic` in `readings`. `refusalSentence` makes one sentence where no field stands, such as an upload's toast or the line under the mail test.
+
+**The model's own failure codes are worded once, in `aiReadings` in `server-errors.ts`.** `ai_refused`, `ai_timeout` and `ai_cut` read from it, and any request that waits on a model asks it, as the list import's dialog does ([Importing a list from text](/features/shopping-list-import#the-ai-write)).
+
+**`generic` is one shared constant**, written beside a code with the reason it never reaches a field; `server-errors.test.ts` fails on a row that reads so without being that constant.
+
+**`error.status` is read only where a status carries no code**: the `422` gate in front of `serverProblems`, the `401` redirect, a `404` page, status `0`, a `502`, a proxy's `504` or bodiless `413`, and `startScan`'s `413`. The forgot-password page answers any `422` like an unknown name on purpose, so it reveals no names. `ApiError` in `client.ts` carries the status.
+
+**An error handler returns on `isSignedOut(error)` instead of toasting.** It is true for the `401` that `api` already turned into the signed-out redirect ([Signed-out requests](/features/users-and-auth#signed-out-requests)), so the browser is leaving the page anyway.

@@ -3,49 +3,58 @@ title: Favorites
 description: A per-user star kept in its own join table, derived from the session and loaded one batch per page
 ---
 
-Everyone on the instance shares one recipe collection, but a star on a recipe is personal: several people use the same instance, and one person's favorites are not another's. The overview can narrow down to the caller's own stars, and every card shows the star as the person looking at it set it. [Data model](/architecture/data-model) owns the table; [HTTP API](/architecture/api) owns the endpoints.
+Everyone on the instance shares one recipe collection, but a star on a recipe is personal: one person's favorites are not another's. The overview can narrow down to the caller's own stars, and every card shows the star as the person looking at it set it. [Data model](/architecture/data-model) owns the table; [HTTP API](/architecture/api) owns the endpoints.
+
+<Callout type="warn" title="Traps">
+
+- `ByID` and `BySlug` leave `Recipe.Favorite` false: a new handler or tool that loads a recipe must call `fillCaller` ([The caller's marks](#the-callers-marks)).
+- An empty user id must switch the favorites lookup off, never match `user_id = ''` ([One batch per page](#one-batch-per-page)).
+
+</Callout>
 
 ## How it works
 
-**One row per (user, recipe).** A star is a row in `favorites`, declared in `service/internal/db/migrations/0002_recipes.sql`: starring inserts it, unstarring deletes it, and there is no per-recipe state to update. [Data model](/architecture/data-model) owns the columns, the key and the cascades.
+### Storage and API
 
-**The caller comes from the auth context and from nowhere else.** `set-favorite` (`PUT /api/v1/recipes/{id}/favorite`) and `delete-favorite` (`DELETE` on the same path) each read `auth.CurrentUser(ctx)`, which answers `401` when there is none; the list handler takes the caller from the same place and falls back to an empty id rather than to a parameter, and `fillCaller` returns without touching the flag when there is no caller. MCP's `add_favorite` and `remove_favorite` act the same way, through a token, as the token owner - see [MCP](/features/mcp). No path, query or body parameter names a user anywhere on this surface, so one person cannot address another person's stars — by construction, rather than by a check somebody has to remember to repeat on the next endpoint.
+**One row per (user, recipe).** A star is a row in `favorites` (`service/internal/db/migrations/0002_recipes.sql`): starring inserts it, unstarring deletes it, and nothing on `recipes` changes.
 
-**The star is a state, not an event.** `SetFavorite` in `service/internal/recipe/service.go` writes with `INSERT OR IGNORE`, so starring twice is not an error, and clears with a plain `DELETE`, so unstarring something that was never starred is not one either. Starring checks the recipe exists first and maps a missing one to `ErrNotFound`, which the handler turns into `404`: `favorites.recipe_id` carries a foreign key, and `INSERT OR IGNORE` swallows only its own uniqueness conflict, never a foreign-key violation, so an unchecked insert against a missing recipe would surface as a raw constraint error instead. Unstarring is deliberately not checked that way — deleting a favorite that was never there is the same "already in the desired state" idempotency `DELETE` has everywhere else in the package.
+**The caller comes from the auth context and from nowhere else.** `set-favorite` (`PUT /api/v1/recipes/{id}/favorite`) and `delete-favorite` (`DELETE` on the same path) read `auth.CurrentUser(ctx)`, which answers `401` without one. MCP's `add_favorite` and `remove_favorite` act as the token owner ([MCP](/features/mcp)). No path, query or body parameter names a user anywhere on this surface, so nobody can address another person's stars.
 
-**Every list request carries the caller's id, not only a filtered one.** The list handler fills `ListParams.UserID` from the context on every request, because `Card.Favorite` has to be right on every card of every page, not only on the pages a `favorites=true` request returns. The filter itself is one more condition on `sqlc.RecipeFilter`: `List` sets `FavoritesOf` to the caller's id when `favorites=true`, which adds `r.id IN (SELECT recipe_id FROM favorites WHERE user_id = ?)`. An empty `UserID` leaves it unset, so a request without a caller gets the unfiltered list rather than an empty one. [Recipes and search](/features/recipes) owns how the filter is built.
+**The star is a state, not an event.** `SetFavorite` in `service/internal/recipe/service.go` writes with `INSERT OR IGNORE`, so starring twice is no error, and clears with a plain `DELETE`. Starring checks that the recipe exists and maps a missing one to `ErrNotFound` (`404`): `INSERT OR IGNORE` swallows only the uniqueness conflict, so a foreign-key violation would surface as a raw constraint error. Unstarring is not checked; a `DELETE` of nothing is already the desired state.
 
-**One batched lookup per page, not one per card.** `toCards` marshals the page's recipe ids to a JSON array and runs `ListFavoriteRecipeIDs` once, beside the tag batch it already runs, then reads each card's state out of the resulting set. A detail page takes the same query with a one-element array through `(*Service).IsFavorite`, called by `(*Service).FillCaller`.
+### One batch per page
 
-**An empty user id disables the lookup rather than matching rows.** `IsFavorite` returns false without querying, `toCards` skips the batch entirely, and `List` copies the id into `FavoritesOf` only when the request asks for favorites, while `sqlc.RecipeFilter` adds the favorites condition only for a non-empty `FavoritesOf` - so an empty id turns the filter off instead of comparing `user_id` against an empty string. `(*Service).Count` - the one caller with no user behind it, used by demo seeding to decide whether a database already holds recipes - passes an empty `sqlc.RecipeFilter{}` and so counts every recipe.
+**Every list request carries the caller's id, not only a filtered one.** The list handler fills `ListParams.UserID` on every request, because `Card.Favorite` has to be right on every card. With `favorites=true`, `List` sets `FavoritesOf` on `sqlc.RecipeFilter`, which adds `r.id IN (SELECT recipe_id FROM favorites WHERE user_id = ?)`. [Recipe search](/features/recipe-search) owns how the filter is built.
 
-**The star is optimistic in the browser.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast. It never sits inside a link: a `<button>` inside an `<a>` is invalid HTML and a focus trap, and the whole card *is* one link, so `RecipeCard.svelte` wraps both in a `relative` container and positions the star absolutely over the image as the anchor's sibling — Tab then reaches the star and the card link as two separate stops. The detail page puts it in the line under the title, outside any link, for the same reason. The component guards its click with `preventDefault` and `stopPropagation` anyway, since it sits visually over a link on a card.
+**One lookup per page, not one per card.** `toCards` runs `ListFavoriteRecipeIDs` once over a JSON array of the page's ids, beside the tag batch, and reads each card's state from the set.
 
-**Every card carries the star, in its top-right corner, on every width.** It is concentric with the card's corner and the [tasty](/features/tasty) chip's twin in the opposite one: same height, same ground - the card's surface on a text card, the same surface raised by `shadow-chip` over a photo - and a set star filled in `primary` ([Recipe card](/architecture/design-system#recipe-card)). Unlike the heart it stays a button on a phone and shows unset too: saving a recipe while scrolling the list is what the list is for, and an outline star says it can be pressed. The chip is under the 44px phone floor for an action, so its `::after` grows the target to 44px below `md`, inside the corner, and a text card's drawing starts below it. Setting a star confirms only by the star itself; there is no toast with an undo. The recipe page's star is 44px on a phone and 36px from `md` up. The split follows the layout, not the card's size: `md` is where the whole app turns from bottom nav to top bar, so the controls change exactly once while a window is resized. The room they need from `md` up is the grid's to guarantee - `RecipeGrid.svelte` never lets a column fall below 220px (three columns just past `md`, where four fixed ones would leave 160px cards mostly covered) and never adds a fifth.
+**An empty user id disables the lookup rather than matching rows.** `IsFavorite` returns false without a query, `toCards` skips the batch, and `sqlc.RecipeFilter` adds the condition only for a non-empty `FavoritesOf`. A request without a caller therefore gets the unfiltered list. `(*Service).Count`, used by demo seeding, passes an empty filter and counts every recipe.
+
+### The caller's marks
+
+**`fillCaller` sets the caller's own marks on one recipe.** `ByID` and `BySlug` return what every reader shares; the get, get-by-slug, create and update handlers then call `fillCaller` (`service/internal/recipe/handler.go`), which takes the caller from the auth context and runs `(*Service).FillCaller`. That one method sets the star (`IsFavorite`), the [tasty](/features/tasty) mark and the [editing rights](/features/editing-rights) fields. MCP's `get_recipe`, `create_recipe` and `update_recipe` reach it through `caller.fill` ([MCP](/features/mcp)). Any other path that loads through `ByID` or `BySlug` answers `false` for all of them.
+
+### In the browser
+
+**The star is optimistic.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast; there is no undo toast on success. It never sits inside a link, since a `<button>` inside an `<a>` is invalid HTML: on a card it is the link's sibling, on the recipe page it sits in the line under the title. Its click still calls `preventDefault` and `stopPropagation`. [Recipe card](/architecture/design-system#recipe-card) owns where the star sits on a card and how it pairs with the tasty chip. The card's controls never hide below a card width; `RecipeGrid` keeps every column wide enough for them instead.
 
 ## Why it is this way
 
-A column on `recipes` can hold exactly one answer, and the question has as many answers as the instance has members. A join table is the shape that has somewhere to put "whose" — and, as a side effect, the referential integrity that keeps a favorite from outliving either end of it.
+A column on `recipes` holds one answer, and the question has as many answers as the instance has members. A join table has somewhere to put "whose", and its foreign keys keep a favorite from outliving either end.
 
-Deriving the user from the session makes isolation a property of the code's shape rather than of its discipline. There is no parameter to forget to validate, because there is no parameter.
+Deriving the user from the session makes isolation a property of the code's shape rather than of its discipline: there is no parameter to forget to validate.
 
-Loading the state one batch per page keeps a list at a fixed number of queries however many cards it shows, which is the same bargain the tag lookup beside it already made. Loading it on every list rather than only on a filtered one is what keeps the star from lying: a page that showed every star empty until the reader switched a filter on would be wrong far more often than right.
+One batch per page keeps a list at a fixed number of queries however many cards it shows. Loading it on every list, not only a filtered one, keeps the star from lying on an unfiltered page.
 
 ## Rejected
 
-- **The star in a phone card's footer, beside the tasty count.** At 320px the star, the count and two initials need about 130px of the footer's 115, so the initials wrap onto a line of their own.
-- **The lightbox's near-black disc on a phone card's photo.** It read as part of the photo, but beside the tasty chip it made two different marks of one pair; the card's surface, raised by `shadow-chip`, does both.
-- **Display only on phone cards, like the heart.** It would keep every tap for the recipe, but saving while scrolling is the list's job; the 44px target stays inside the corner instead.
-- **Hiding the controls on cards below a width (a container query).** It would cover the photo less, but a button that appears and vanishes several times while a window is resized, with no visible reason, reads as broken. The grid keeps cards wide enough instead.
-
-- **A `favorite` boolean column on `recipes`.** One flag for an instance of several people: there is nowhere to put the second person's answer, which is the whole requirement.
-- **A JSON array of user ids on `recipes`.** It avoids the join table, but turns "is this one of mine" into a per-row JSON scan instead of an indexed lookup, and gives up the foreign keys that clean up after a deleted user.
-- **Taking the user id from the request and trusting it for an authenticated caller.** It makes whose favorites are being read a value the client chooses rather than a fact the server derives — exactly the class of mistake the session-only rule exists to rule out.
-- **Asking per card.** A star per card is a query per card on the busiest page in the app, for state a single `IN (...)` already answers for the whole page.
+- **A `favorite` boolean column on `recipes`.** There is nowhere to put the second person's answer.
+- **A JSON array of user ids on `recipes`.** It turns "is this mine" into a per-row JSON scan and gives up the foreign keys that clean up after a deleted user.
+- **Taking the user id from the request.** Whose favorites are read would become a value the client chooses rather than a fact the server derives.
+- **Asking per card.** A query per card on the busiest page, for state one `IN (...)` answers.
 
 ## Limits
 
-- `Recipe.Favorite` is filled by the handler, not by `ByID` or `BySlug`: get, get by slug, create and update each call `fillCaller`, which takes the caller from the auth context and hands it to `(*Service).FillCaller`; that one method sets the star, the tasty mark and the [editing rights](/features/editing-rights) fields, and MCP's `get_recipe`, `create_recipe` and `update_recipe` call it too, through `caller.fill` (see [MCP](/features/mcp)). Any further handler or tool that loads through `ByID` or `BySlug` answers `false` unless it calls `fillCaller` or `IsFavorite` itself.
-- Favorite rows disappear with the user (`ON DELETE CASCADE`), which is what personal state should do and worth knowing before deleting an account.
-- `favorites.created_at` is written and nothing reads it. There is no "recently starred" order and no date on the star.
-- An authenticated list costs one query more than an unauthenticated one would, per page.
+- Favorite rows disappear with the user (`ON DELETE CASCADE`).
+- `favorites.created_at` is written and nothing reads it: no "recently starred" order.
+- An authenticated list costs one query more per page than an anonymous one.

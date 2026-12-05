@@ -1,0 +1,39 @@
+---
+title: Inspect motion frame by frame
+description: Freeze or slow the browser's animation clock in a probe and read an animation as a strip of frames
+---
+
+<Callout type="warn" title="Traps">
+
+- A `tick`-driven Svelte transition, or an `in:` with a `delay`, never moves on a frozen clock ([Reading the frames](#reading-the-frames)).
+- A playback rate below 1 crashes the renderer when an API token is created through its dialog ([Reading the frames](#reading-the-frames)).
+
+</Callout>
+
+A screenshot after an animation says nothing about the animation, and one taken during it lands wherever the clock happened to be. This runs inside a probe ([Running a probe](/howtos/verify-ui#running-a-probe)).
+
+## Freeze the clock
+
+**Freeze the clock to look at an animation**: CDP's `Animation.setPlaybackRate` with `0` holds every CSS and Web Animation and view transition at its first frame. Run the action, list `document.getAnimations()`, set each one's `currentTime` after `pause()`, and screenshot each point; `finish()` them and set the rate back to `1` afterwards.
+
+```ts
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Animation.enable');
+await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+await page.locator('#overview-filters').click();
+for (const t of [0, 40, 80, 120, 200]) {
+    await page.evaluate((t) => document.getAnimations().forEach((a) => (a.pause(), (a.currentTime = t))), t);
+    await page.screenshot({ path: `test-results/filters-${t}.png` });
+}
+```
+
+## Reading the frames
+
+- **Read the first and last frame**: a first frame that already shows the end, or a last one that is not the resting layout, is a jump.
+- **Run it under `reducedMotion: 'reduce'` too**; the list of animations should then be empty for anything that moves.
+- **A hover left by the click is in the `getAnimations()` list too** (the card under the pointer); read the targets, not the count.
+- **A `tick`-driven Svelte transition or an `in:` with a `delay` never moves on a frozen clock**: slow it to `playbackRate: 0.05` and shoot in real time.
+- **Freeze only once the setup has settled**, or leftover focus transitions look caused by the action.
+- **One theme change per page**: a frozen theme circle leaves its view transition behind. Delete `Document.prototype.startViewTransition` first to see a control's motion alone.
+- **A rate below 1 crashes the renderer when an API token is created through its dialog**; create it through the API.
+- **Each refused sign-in counts toward the login throttle**; fail with a fresh unknown name every time.

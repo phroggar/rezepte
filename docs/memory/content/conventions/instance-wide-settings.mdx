@@ -1,0 +1,33 @@
+---
+title: Instance-wide settings in e2e
+description: Which spec file may flip each instance-wide setting, and how such a file keeps its tests from racing
+---
+
+The e2e suite runs every spec file in parallel against one instance, so a setting that holds for the whole instance is shared by all of them. This page names the one file that may write each such setting. The other e2e rules are on [Testing](/conventions/testing#end-to-end-tests).
+
+<Callout type="warn" title="Traps">
+
+- `mode: 'serial'` does not keep the desktop and mobile copies of one file apart ([Running an owning file](#running-an-owning-file)).
+- `--repeat-each` on an owning file makes its copies race ([Running an owning file](#running-an-owning-file)).
+
+</Callout>
+
+## The owning files
+
+**Each instance-wide setting has one spec file that flips it, and only that file does**, because files run in parallel against one instance.
+
+| Setting | Owning file |
+|---|---|
+| Public sharing, lifetimes, attribution, the sharer switch | `public-shares.test.ts` |
+| Link previews | `link-preview.test.ts` |
+| The instance-wide lock | `editing-rights.test.ts` |
+| Mail ([Test mail](/howtos/test-mail#in-the-e2e-suite)) | `mail.test.ts` |
+| Sign-in (OIDC) and the shared Dex accounts ([Test OIDC](/howtos/test-oidc)) | `oidc.test.ts` |
+| AI models | `ai-settings.test.ts` |
+
+## Running an owning file
+
+- The owning file runs `test.describe.configure({ mode: 'serial' })`. Serial orders tests within one project only, so an owning file runs on desktop alone: it sits on the mobile `testIgnore`, and its stateless phone tests live in a file beside it (`public-shares-stateless.test.ts`).
+- `editing-rights.test.ts` is the exception and stays on both projects. The one test that flips the lock skips on mobile and resets the lock itself, inside the test.
+- A spec that only needs to see a setting's state answers its `GET` with `page.route` (`sign-in-settings.test.ts`).
+- Never `--repeat-each` an owning file: its copies flip the setting on each other.

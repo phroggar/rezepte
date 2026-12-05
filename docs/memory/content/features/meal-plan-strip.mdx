@@ -1,0 +1,55 @@
+---
+title: The plan's day strip
+description: The desktop strip of days on a plan page, how it steps, snaps and rests, and how a load that arrives mid-step is kept from moving it
+---
+
+From `md` a plan's days are one horizontal strip that the reader steps, scrolls and pages. The strip is `DayStrip` with its ruler `DayTimeline` in `#lib/components/mealplan/`; the page around it, and the address it writes, are [The plan page](/features/meal-plan-week).
+
+<Callout type="warn" title="Traps">
+
+- Setting `scrollLeft` does not stop the strip's smooth scroll in flight ([A load during a step](#a-load-during-a-step)).
+- Scroll snap left on during a smooth step snaps the strip back on any layout change ([Stepping](#stepping)).
+
+</Callout>
+
+## How it works
+
+### Stepping
+
+**From `md` the days are one strip that snaps by the day** (`DayStrip`). It opens with today in the middle (`aroundToday`). Every input steps it a day, and with Shift a week.
+
+**A step adds up and snaps only at rest.** `scrollToIndex` remembers the day it is on its way to (`aiming`), so quick taps go one day each. Until the step ends, snap is off and the rest timer is cleared: with snap on, any layout change during a smooth step snaps the strip back and drops a tap.
+
+**A week's step is a week, counted from where the strip is heading.** The page steps from `aimed`, the day asked for or the running step's target. When the loaded days hold the new target, the strip scrolls there; otherwise `jumpTo` loads the weeks around it and lands there.
+
+### A load during a step
+
+**A load that arrives mid-step jumps the strip to that day and keeps it as `landing`.** Setting `scrollLeft` does not stop a smooth scroll, whose last frames would carry it on; the rest sets it back before it settles. The fault shows only with slow loads, so the e2e spec holds the plan's `GET` back to catch it.
+
+**`sync` keeps a week of loaded days beyond the view on either side**, so a step from a rest always fits. It also writes the address ([The address](/features/meal-plan-week#the-address)).
+
+### At rest
+
+**`start` follows the scroll frame by frame, and `rested` changes only once the scroll rests** (`onsettle`). The heading's dates read `start`. The badge, the list stamps, the address and the live line read `rested`, so none of them flickers while days pass.
+
+**The timeline (`DayTimeline`) pans only when its lens nears its ends**, so a load only fills in dots.
+
+### Under a dragged card
+
+**A dragged card changes how the strip scrolls and when the page loads** ([Dragging plan cards](/features/meal-plan-drag#loads-wait-for-the-drop)).
+
+## Why it is this way
+
+**The strip snaps only at rest** because snap and a smooth step fight: each layout change, a photo loading or a refetch, hands the scroll position back to snap.
+
+**Two values follow the scroll, `start` and `rested`,** because the dates should move with the days while counts and the address should not change per frame.
+
+## Rejected
+
+- **Snap left on during a step.** It dropped quick pager taps whenever the layout changed under the step.
+- **Stopping a smooth scroll by setting `scrollLeft`.** The browser carries the scroll on; only the rest can put the strip back.
+
+## Limits
+
+- A step followed at once by a card's recipe link leaves the address on the days before the step, so Back opens there.
+- A dragged card cannot step the strip past the loaded days.

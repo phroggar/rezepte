@@ -1,9 +1,17 @@
 ---
 title: Data model
-description: Tables, conventions and relationships
+description: Tables, storage rules and relationships
 ---
 
-The diagram shows every table, every relation, the keys and the columns that carry a rule; plain columns (titles, timestamps, positions, the nullable recipe fields) are left to the migrations in `service/internal/db/migrations/`, which are the schema.
+The migrations in `service/internal/db/migrations/` are the schema; the diagram shows every table with its keys and relations, and each table's meaning lives on the feature page that owns it ([Tables and their owners](#tables-and-their-owners)). The FTS5 indexes `recipes_fts` and `recipes_trigram` hold no relations and are left out ([Recipe search](/features/recipe-search)).
+
+<Callout type="warn" title="Traps">
+- A text column added by `ALTER TABLE` that readers treat as always present is `NOT NULL DEFAULT ''`; only an optional field or a missing timestamp is nullable ([Storage](#storage)).
+- An `ORDER BY` on a timestamp needs the row's `id` as tiebreak, or rows from one second come back in any order ([Storage](#storage)).
+- `COLLATE unicode` and `recursive_triggers` exist only on the service's own connections, not in a `sqlite3` CLI session ([Storage](#storage), [The owner](#the-owner)).
+- `recipes.cover_image_id` has no foreign key on purpose ([Deleting rows](#deleting-rows)).
+- Mixing `sqlc.arg()` with `?` in one statement, or `BETWEEN` over two args, fails silently ([Add a query](/howtos/add-query#traps)).
+</Callout>
 
 ```mermaid
 erDiagram
@@ -11,7 +19,7 @@ erDiagram
   users ||--o{ api_tokens : issues
   users ||--o{ setup_links : has
   users ||--o| email_confirmations : has
-  users ||--o{ user_identities : "signs in as"
+  users ||--o{ user_identities :
   users ||--o{ recipes : creates
   recipes ||--o{ ingredient_groups : has
   ingredient_groups ||--o{ ingredients : has
@@ -19,163 +27,137 @@ erDiagram
   steps ||--o{ step_references : has
   steps ||--o{ step_times : has
   steps ||--o{ step_photos : has
-  images ||--o{ step_photos : "shown by"
-  ingredients ||--o{ step_references : "named by"
+  images ||--o{ step_photos :
+  ingredients ||--o{ step_references :
   recipes ||--o{ recipe_tags : tagged
   tags ||--o{ recipe_tags : tags
   recipes ||--o{ images : has
   users ||--o{ favorites : stars
   recipes ||--o{ favorites : starred
   users ||--o{ tasty : marks
-  recipes ||--o{ tasty : "marked tasty"
-  recipes ||--o{ recipe_comments : "comments on"
+  recipes ||--o{ tasty :
+  recipes ||--o{ recipe_comments :
   users |o--o{ recipe_comments : writes
-  users ||--o{ recipe_comment_reads : "has seen"
-  users ||--o{ notification_optouts : "switched off"
-  users ||--o{ notification_group_optouts : "switched off"
+  users ||--o{ recipe_comment_reads :
+  users ||--o{ notification_optouts :
+  users ||--o{ notification_group_optouts :
   recipe_comments ||--o{ comment_images : carries
   recipes ||--o{ comment_images : has
-  recipes ||--o{ recipe_comment_reads : "seen on"
-  users ||--o{ push_subscriptions : "gets pushes on"
-  sessions ||--o{ push_subscriptions : "stored by"
+  recipes ||--o{ recipe_comment_reads :
+  users ||--o{ push_subscriptions :
+  sessions ||--o{ push_subscriptions :
   push_subscriptions ||--o{ timer_alarms : schedules
   users ||--o{ shares : creates
-  recipes ||--o{ shares : "shared by"
+  recipes ||--o{ shares :
   users ||--o{ shopping_lists : creates
-  users ||--o{ shopping_list_members : "invited to"
+  users ||--o{ shopping_list_members :
   shopping_lists ||--o{ shopping_list_members : shares
   shopping_lists ||--o{ shopping_list_entries : holds
   shopping_lists ||--o{ shopping_list_items : holds
-  shopping_list_entries |o--o{ shopping_list_items : "copied as"
-  recipes |o--o{ shopping_list_entries : "copied from"
-  users |o--o{ shopping_list_items : "typed in"
-  users |o--o{ shopping_list_items : "ticked"
-  users |o--o{ shopping_department_overrides : "last set"
+  shopping_list_entries |o--o{ shopping_list_items :
+  recipes |o--o{ shopping_list_entries :
+  users |o--o{ shopping_list_items :
+  users |o--o{ shopping_list_items :
+  users |o--o{ shopping_department_overrides :
   users ||--o{ meal_plans : creates
-  users ||--o{ meal_plan_members : "invited to"
+  users ||--o{ meal_plan_members :
   meal_plans ||--o{ meal_plan_members : shares
   meal_plans ||--o{ meal_plan_entries : holds
-  meal_plans ||--o{ meal_plan_staples : "always has"
-  recipes |o--o{ meal_plan_entries : "planned from"
-  users |o--o{ meal_plan_entries : "added"
-  meal_plan_entries |o--o{ shopping_list_entries : "put on a list as"
+  meal_plans ||--o{ meal_plan_staples :
+  recipes |o--o{ meal_plan_entries :
+  users |o--o{ meal_plan_entries :
+  meal_plan_entries |o--o{ shopping_list_entries :
   users ||--o| calendar_feeds : subscribes
-  users ||--o{ ai_scans : "finished scans"
+  users ||--o{ ai_scans :
   ai_scans ||--o{ ai_scan_photos : pages
   users {
     text id PK
-    text username UK "COLLATE NOCASE"
-    text display_name "shown wherever the UI names this person"
-    text password_hash "empty while the account has no password"
-    text role "superadmin, admin or user"
-    text color "palette token"
-    text locale "en or de, interface language"
-    boolean can_share_publicly "an admin's per-person switch"
-    boolean show_plan_dates "whether recipe pages show the person's plan dates"
-    text avatar_id "nullable, names the current picture file"
-    text email "profile data, not unique, empty means none"
-    boolean email_verified "true when a provider vouched for it, a setup link mailed to it was redeemed, or its confirmation link was opened"
-    text last_active_at "nullable, up to an hour behind"
+    text username UK
+    text display_name
+    text password_hash
+    text role
+    text color
+    text locale
+    boolean can_share_publicly
+    boolean show_plan_dates
+    text avatar_id
+    text email
+    boolean email_verified
+    text last_active_at
   }
   shares {
     text id PK
-    text token UK "16 random bytes, base64url, plain text"
+    text token UK
     text recipe_id FK
     text created_by FK
-    text starts_at "current lifetime began; the instance maximum counts from here"
-    text expires_at "nullable, null is permanent"
+    text starts_at
+    text expires_at
   }
   sessions {
-    text id PK "sha256 of the session token"
+    text id PK
     text user_id FK
   }
   setup_links {
-    text id PK "sha256 of the setup token"
-    text user_id FK UK "one open link per account"
-    text created_by FK "who issued it: an admin, or the account itself for a reset; NULL once the issuer is deleted"
-    text sent_to "address the link was mailed to, empty if not"
-    text purpose "setup or reset, CHECK"
+    text id PK
+    text user_id FK UK
+    text created_by FK
+    text sent_to
+    text purpose
   }
   email_confirmations {
-    text id PK "sha256 of the confirmation token"
-    text user_id FK UK "one open confirmation per account"
-    text address "the address the link was mailed to"
+    text id PK
+    text user_id FK UK
+    text address
   }
   user_identities {
-    text user_id FK "one per account per issuer"
-    text issuer PK "the provider's iss"
-    text subject PK "the provider's sub"
-    text created_at "when the account was connected"
+    text user_id FK
+    text issuer PK
+    text subject PK
+    text created_at
   }
   api_tokens {
-    text id PK "uuidv7, not the hash"
+    text id PK
     text user_id FK
-    text token_hash UK "sha256 of the raw token"
-    text token_prefix "first 8 chars, for display"
-    text scopes "space-separated"
-    text expires_at "nullable, never expires when absent"
-    text last_used_at "nullable, accurate to the hour"
+    text token_hash UK
+    text token_prefix
+    text scopes
+    text expires_at
+    text last_used_at
   }
   recipes {
     text id PK
     text slug UK
-    text cover_image_id "nullable, no FK - see below"
+    text cover_image_id
     text created_by FK
     text updated_by FK
-    text edit_policy "nullable: open or locked"
-    boolean announce_pending "waits for the new recipes digest"
+    text edit_policy
+    boolean announce_pending
   }
   push_subscriptions {
     text id PK
     text user_id FK
-    text session_id FK "ends with its session"
-    text endpoint UK "https on a known push host"
-    blob p256dh "the device's public key"
-    blob auth "the device's auth secret"
+    text session_id FK
+    text endpoint UK
+    blob p256dh
+    blob auth
   }
   timer_alarms {
-    text id PK "the push's tag"
+    text id PK
     text subscription_id FK
-    text fire_at "RFC 3339, indexed"
+    text fire_at
   }
   instance_settings {
-    integer id PK "always 1"
-    boolean recipes_locked_by_default
-    boolean link_previews
-    integer link_preview_minutes "15, 60 or 1440"
-    blob link_preview_key "32 bytes, never in an API"
-    boolean public_shares "owner switch, off by default"
-    integer public_share_default_days "nullable, 1/7/30/365, null is permanent"
-    integer public_share_max_days "nullable, 1/7/30/365, null is no maximum"
-    boolean public_share_attribution "owner switch, on by default"
-    boolean public_share_sharer "owner switch, off by default"
-    text smtp_host "empty means mail is not configured here"
-    integer smtp_port "587 by default"
-    text smtp_security "starttls, tls or none"
-    text smtp_password "plain text, never in an API"
-    text smtp_from_name "Rezepte by default"
-    text oidc_issuer "empty means sign-in is not configured here"
-    text oidc_client_secret "plain text, never in an API"
-    boolean oidc_create_accounts "owner switch, off by default"
-    boolean oidc_allow_unverified_email "owner switch, off by default, stored off while oidc_create_accounts is off"
-    integer recipe_digest_hour "0 to 23, 17 by default"
-    text recipe_digest_last_day "local YYYY-MM-DD of the last digest, empty before"
-    blob vapid_key "nullable, raw 32-byte P-256 scalar, written on first use, never in an API"
-    text mail_alert_last_at "last mail-failing push to the owner, empty before"
-    text ai_text_base_url "empty means no text model"
-    text ai_text_key "plain text, never in an API"
-    text ai_image_base_url "empty means no image model"
-    text ai_image_key "plain text, never in an API"
+    integer id PK
   }
   notification_optouts {
-    text user_id PK "also FK to users.id"
-    text kind PK "comment, recipe, tasty, list_invite, plan_invite, scan_done, invite_accepted or mail_failing"
-    text channel PK "mail or push"
+    text user_id PK
+    text kind PK
+    text channel PK
   }
   notification_group_optouts {
-    text user_id PK "also FK to users.id"
-    text grp PK "household, own or admin"
-    text channel PK "mail or push"
+    text user_id PK
+    text grp PK
+    text channel PK
   }
   ingredient_groups {
     text id PK
@@ -190,261 +172,226 @@ erDiagram
     text recipe_id FK
   }
   step_references {
-    text step_id PK "also FK to steps.id"
+    text step_id PK
     text ingredient_id FK
     text word PK
   }
   step_times {
-    text step_id PK "also FK to steps.id"
+    text step_id PK
     text phrase PK
-    integer max_seconds "nullable, upper end of a range"
+    integer max_seconds
   }
   step_photos {
-    text step_id PK "also FK to steps.id"
+    text step_id PK
     text phrase PK
-    text image_id FK "images.id"
+    text image_id FK
   }
   tags {
     text id PK
     text name UK
   }
   recipe_tags {
-    text recipe_id PK "also FK to recipes.id"
-    text tag_id PK "also FK to tags.id"
+    text recipe_id PK
+    text tag_id PK
   }
   favorites {
-    text user_id PK "also FK to users.id"
-    text recipe_id PK "also FK to recipes.id"
+    text user_id PK
+    text recipe_id PK
   }
   tasty {
-    text user_id PK "also FK to users.id"
-    text recipe_id PK "also FK to recipes.id"
-    text created_at "orders tastyBy"
+    text user_id PK
+    text recipe_id PK
+    text created_at
   }
   recipe_comments {
-    integer id PK "AUTOINCREMENT, the watermark"
+    integer id PK
     text recipe_id FK
-    text author_id FK "nullable, SET NULL: former member"
+    text author_id FK
   }
   recipe_comment_reads {
-    text user_id PK "also FK to users.id"
-    text recipe_id PK "also FK to recipes.id"
-    integer last_seen "highest recipe_comments.id seen"
+    text user_id PK
+    text recipe_id PK
+    integer last_seen
   }
   comment_images {
     text id PK
     text recipe_id FK
-    integer comment_id FK "nullable: staged until sent"
-    text uploader_id FK "nullable, SET NULL"
-    text recipe_image_id FK "nullable, SET NULL: in the recipe photos"
+    integer comment_id FK
+    text uploader_id FK
+    text recipe_image_id FK
   }
   images {
     text id PK
     text recipe_id FK
-    integer size_bytes "all three variants"
-    real focus_x "0..1, default 0.5"
-    real focus_y "0..1, default 0.5"
+    integer size_bytes
+    real focus_x
+    real focus_y
   }
   shopping_lists {
     text id PK
-    text created_by FK "the owner"
-    text updated_by FK "nullable, SET NULL: who changed it last"
-    integer revision "counts changes, sent on the live stream"
+    text created_by FK
+    text updated_by FK
+    integer revision
   }
   shopping_list_members {
-    text list_id PK "also FK to shopping_lists.id"
-    text user_id PK "also FK to users.id"
+    text list_id PK
+    text user_id PK
     text invited_at
-    text accepted_at "nullable: null is a pending invitation"
+    text accepted_at
   }
   shopping_list_entries {
     text id PK
     text list_id FK
-    text recipe_id FK "nullable, SET NULL: title stays"
-    text plan_entry_id FK "nullable, CASCADE: the plan entry it came from"
-    text added_by FK "nullable, SET NULL: who put it on the list"
-    integer base_servings "the recipe's, at the copy"
-    integer servings "1 to 99"
+    text recipe_id FK
+    text plan_entry_id FK
+    text added_by FK
+    integer base_servings
+    integer servings
   }
   shopping_list_items {
     text id PK
     text list_id FK
-    text entry_id FK "nullable: a free item"
-    text name_key "ingredient.Key(name)"
-    real quantity "unscaled for an entry's item"
-    text added_by FK "nullable, SET NULL: free items only"
-    text checked_at "nullable, set when ticked"
-    text checked_by FK "nullable, SET NULL: who ticked it"
+    text entry_id FK
+    text name_key
+    real quantity
+    text added_by FK
+    text checked_at
+    text checked_by FK
   }
   shopping_department_overrides {
     text name_key PK
     text department
-    text updated_by FK "nullable, SET NULL"
+    text updated_by FK
   }
   meal_plans {
     text id PK
-    text name "nullable: NULL only on the personal plan"
-    integer personal "0 or 1, one per person (partial unique index)"
-    text created_by FK "the owner"
-    text updated_by FK "nullable, SET NULL: who changed it last"
-    integer revision "counts changes, sent on the live stream"
+    text name
+    integer personal
+    text created_by FK
+    text updated_by FK
+    integer revision
   }
   meal_plan_members {
-    text plan_id PK "also FK to meal_plans.id"
-    text user_id PK "also FK to users.id"
-    text accepted_at "nullable: null is a pending invitation"
+    text plan_id PK
+    text user_id PK
+    text accepted_at
   }
   meal_plan_entries {
     text id PK
     text plan_id FK
-    text day "nullable YYYY-MM-DD: null is the tray"
-    integer position "order within its day"
-    text recipe_id FK "nullable, SET NULL: title stays"
-    integer servings "nullable (free text), else 1 to 99"
-    text created_by FK "nullable, SET NULL"
-    text removed_at "nullable: set is a soft delete"
+    text day
+    integer position
+    text recipe_id FK
+    integer servings
+    text created_by FK
+    text removed_at
   }
   meal_plan_staples {
-    text plan_id PK "also FK to meal_plans.id"
-    text name_key PK "ingredient.Key(name)"
+    text plan_id PK
+    text name_key PK
   }
   calendar_feeds {
-    text user_id PK "also FK to users.id"
-    text token_hash UK "SHA-256 of the feed secret"
+    text user_id PK
+    text token_hash UK
   }
   ai_scans {
-    text id PK "the scan job's id"
-    text user_id FK "CASCADE"
-    text job "the ScanJob as JSON"
-    text finished_at "pruned after 7 days"
+    text id PK
+    text user_id FK
+    text job
+    text finished_at
   }
   ai_scan_photos {
-    text scan_id PK "also FK to ai_scans.id, CASCADE"
-    int n PK "page, from 0"
-    blob data "the page as uploaded"
+    text scan_id PK
+    int n PK
+    blob data
+  }
+  mail_log {
+    integer id PK
+    text kind
+    text recipient
+    text status
   }
 ```
 
-## Conventions
+## Storage
 
-### Storage
+- **IDs are UUIDv7 strings** (`uuid.NewV7().String()`), sortable by creation time. The exception is a watermark id that must never be handed out twice: `INTEGER PRIMARY KEY AUTOINCREMENT`, as `recipe_comments.id` ([Add a migration](/howtos/add-migration)).
+- **Timestamps are RFC 3339 UTC strings at second resolution**, through `db.FormatTime` / `db.ParseTime`. Should a fraction ever be added, it must be fixed-width: `time.RFC3339Nano` trims trailing zeros, and a shortened fraction no longer sorts like the full value.
+- **An `ORDER BY` on a timestamp ends with the row's `id`** (or `rowid` where the id is not UUIDv7), in the timestamp's direction. Two writes in one second share a value, and the UUIDv7 tiebreak keeps creation order; `recipeOrderBy` in `service/internal/db/sqlc/recipe_list.go` holds the recipe list's orders.
+- **The DSN in `service/internal/db/db.go` sets the pragmas**, among them `foreign_keys(ON)`, `recursive_triggers(ON)` and `_txlock=immediate`, so every transaction takes the write lock at `BEGIN`. `recursive_triggers` is there because SQLite fires a `BEFORE DELETE` trigger for the delete half of a `REPLACE` only with it on ([The owner](#the-owner)).
+- **A stable closed set gets a column `CHECK`; a set that grows is validated in Go alone.** `role`, `edit_policy`, `purpose`, `channel` and the lifetime columns carry one, so a raw write cannot store a value the UI cannot show. Colors, languages, notification kinds and departments grow with the product: a `CHECK` would be a second copy, and each new value a table rebuild.
+- **An optional field a person fills in is `NULL` when unset, never `''`**; the service turns an empty string into `nil` on write. `recipes.description` is the one recipe field stored as `NOT NULL DEFAULT ''`.
+- **A text column added with `ALTER TABLE` to a table that has rows is `NOT NULL DEFAULT ''`**, so the migration needs no backfill and no reader handles `NULL`; `''` means "not set". The exceptions are nullable: an optional field a person fills in (`recipes.source_name`), a file id (`users.avatar_id`) and a missing timestamp.
+- **"No timestamp yet" is a nullable `TEXT`** (`users.last_active_at`, `recipe_comments.edited_at`). Only the single-row `instance_settings` spells it `TEXT NOT NULL DEFAULT ''` (`recipe_digest_last_day`, `mail_alert_last_at`). A new column follows its neighbors.
+- **An alphabetical `ORDER BY` over user text uses `COLLATE unicode`**, registered by `service/internal/db/collate.go` on every connection the package opens. `NOCASE` and `BINARY` fold ASCII alone, so a word with a non-ASCII initial would sort after `z`; a query naming the collation fails in a `sqlite3` CLI session.
+- **A secret a person never needs to read back is stored as its SHA-256 digest**: session ids, setup, reset and confirmation link ids, `api_tokens.token_hash`, `calendar_feeds.token_hash`. The raw value lives only in the cookie, link or client. A public share's token is plain text, because its member copies the link again ([Public shares](/features/public-shares)).
+- **Position columns are 0-based and gapless**, rewritten in full on every save or reorder, never edited in place.
+- **`instance_settings` holds exactly one row** (`CHECK (id = 1)`, inserted by its migration), so a read never handles "no row" and a write is an `UPDATE`. Each column belongs to the feature that reads it; secrets in it are plain text and never leave through the API.
 
-- IDs: UUIDv7 strings (`uuid.NewV7().String()` from the standard `uuid` package), sortable by creation time. `recipe_comments.id` is the one exception, below.
-- Timestamps: RFC 3339 UTC strings via `db.FormatTime` / `db.ParseTime`, with **second** resolution (`time.RFC3339`, no fractional part).
-  - **An `ORDER BY` on a timestamp ends with the row's `id`** (or `rowid` where the id is not UUIDv7), in the timestamp's direction: two writes in the same second share a value, and UUIDv7 ids sort lexicographically by creation time, so the tiebreak keeps the newest row first (`id DESC`) or the oldest first (`id`). Without it, rows from one second come back in whatever order SQLite reads them - two recipes saved in the same second would list oldest first. The recipe list's orders are `recipeOrderBy` in `service/internal/db/sqlc/recipe_list.go`.
-  - If a fractional part is ever added to `FormatTime`, it must be fixed-width - `time.RFC3339Nano` trims trailing zeros, and a shortened fraction no longer sorts lexicographically the same as the full value.
-- The connection DSN in `service/internal/db/db.go` sets the pragmas: `journal_mode(WAL)`, `busy_timeout(5000)`, `synchronous(NORMAL)`, `foreign_keys(ON)`, `recursive_triggers(ON)` and `_txlock=immediate`. The recursive triggers are not for the one trigger that writes (`users_change_closes_reset_link`, which deletes rows of another table and recurses into nothing) but because SQLite fires a `BEFORE DELETE` trigger for the delete half of a `REPLACE` only when that pragma is on.
-- Foreign keys are enforced; deletes cascade, except the `ON DELETE SET NULL` columns named here and one with no constraint. `recipe_comments.author_id` is `SET NULL`, so an entry outlives its author; `comment_images.uploader_id` and `comment_images.recipe_image_id` are too, so a former member's comments keep their photos and deleting a recipe photo only clears `inRecipe`. On shopping lists, `shopping_list_entries.recipe_id`, `shopping_list_entries.added_by`, `shopping_list_items.added_by`, `shopping_list_items.checked_by`, `shopping_lists.updated_by` and `shopping_department_overrides.updated_by` are `SET NULL` (below). The unconstrained one, `recipes.cover_image_id`, is a plain nullable `TEXT` with no `REFERENCES` constraint at all: it points at `images.id`, but the image service keeps it consistent itself (set on first upload, moved on delete of the cover), and a FK with `ON DELETE SET NULL` would silently clear it instead of promoting the next image (see [Images](/features/images)).
-- **A closed set that is stable gets a column `CHECK`; a set that grows is validated in Go alone.** `role`, `edit_policy`, `purpose`, `channel`, `link_preview_minutes` (migration 0004) and the two `public_share_*_days` columns (0005) carry one, the last three although Go holds the same values (`settings.PreviewLifetimes`, `settings.ShareLifetimes`): a lifetime set changes only by a product decision, so the price - a new value is a migration that rebuilds the table - is rarely paid, and the `CHECK` keeps a raw write from storing a lifetime the UI cannot show. Colors and languages grow with the product, so a `CHECK` there would be a second copy and every new value a table rebuild ([Users and credentials](#users-and-credentials)).
-- **An optional field a person fills in is `NULL` when unset, never `''`**: `prep_minutes`, `cook_minutes`, `source_url`, `source_name`, `cover_image_id`, `ingredient_groups.name`, `ingredients.unit` and `ingredients.note` (the service converts an empty string to `nil` on write). `recipes.description` is the one recipe field that is `NOT NULL DEFAULT ''`, so an unset description reads as `''`, never `NULL`.
-- **A text column added with `ALTER TABLE` to a table that already has rows is `NOT NULL DEFAULT ''`** - `users.email`, the `smtp_*` and `oidc_*` columns, `setup_links.sent_to`, `recipe_digest_last_day`, `mail_alert_last_at`, `shares.starts_at` - so the migration needs no backfill and no reader handles `NULL`; `''` is "not set". `shares.starts_at` uses the default only as a placeholder: its migration copies `created_at` into every row at once, and every write sets it.
-- "No timestamp yet" has two spellings: a nullable `TEXT` (`api_tokens.last_used_at`, `users.last_active_at`, `recipe_comments.edited_at`, `shopping_list_members.accepted_at`, `shopping_list_items.checked_at`), the usual form, and `TEXT NOT NULL DEFAULT ''` on `instance_settings` (`recipe_digest_last_day`, `mail_alert_last_at`), single-row values only Go reads, added with `ALTER` like the rest of that table. A new column follows its neighbors.
-- An alphabetical `ORDER BY` over user text uses `COLLATE unicode`, which `service/internal/db/collate.go` registers on every connection the package opens: `NOCASE` and `BINARY` fold ASCII alone, so every word with a non-ASCII initial would sort after `z`. The collation exists only inside the Go driver, so a query that names it fails in a `sqlite3` CLI session ([Recipes](/features/recipes) for the title sort).
-- `recipes_fts` and `recipes_trigram` are not in the diagram: an FTS5 virtual table is a search index rather than a relation - it holds no copy of the text and no foreign keys, so there is nothing for the diagram to connect it to. [Recipes](/features/recipes) owns how they are declared, keyed and kept in step.
+## Deleting rows
 
-### Users and credentials
+**Deletes cascade, with two kinds of exceptions.** A column that names who did something (an author, uploader, issuer, editor, ticker or adder) is `ON DELETE SET NULL`, so the row outlives the person and reads as a former member's. A reference to a recipe or a recipe photo from a row that keeps its own copy (a list or plan entry with its title, a comment photo) is `SET NULL` too. Each feature page names its own columns; the migrations hold the list.
 
-- Usernames are unique case-insensitively (`COLLATE NOCASE`).
-- `users.role` holds `superadmin`, `admin` or `user`, and a `CHECK` admits nothing else. `users_superadmin_idx` is unique and partial on `role = 'superadmin'`, so "at most one instance owner" is a property of the database rather than of the code writing to it.
-- Two triggers carry the other half of that guarantee: `users_superadmin_undeletable` aborts a `DELETE` of the owner's row, `users_superadmin_role_locked` aborts an `UPDATE OF role` on it. They are the net underneath [Users and authentication](/features/users-and-auth), which owns the refusals a person sees; on every connection the service opens they hold for a raw query and for a code path that forgets to ask as well. They catch an `INSERT OR REPLACE` over the owner's row only because the DSN sets `recursive_triggers(ON)` - the pragma is per connection, so a `sqlite3` CLI session against the file, which defaults to off, can still `REPLACE` past a `BEFORE DELETE` trigger.
-- `users.display_name`, `users.color` and `users.locale` are `NOT NULL` and carry no `CHECK`, while `role` beside them does.
-  - `role` is a closed set the database itself has to hold: its values back `users_superadmin_idx` and the two triggers, so a row outside the set would quietly make all three meaningless.
-  - Nothing in the schema reads the other three, so their rules live in Go - `normalizeDisplayName`, `ParseColor` and `ParseLocale` in `service/internal/user/profile.go`, over the palette `user.Colors` owns and the languages in `service/internal/i18n/locales.json`. A `CHECK` would be a second copy, and adding a color or a language would then take a migration ([Languages](/features/languages)).
-  - `NOT NULL` is the half the database keeps, and it lets every reader print a name without a fallback of its own: `user.Create` is the single writer of a user row and substitutes the username when no display name is given. Neither column is unique - `username` is the only thing that identifies an account.
-- `user.ErrNoSuperadmin` refuses to start against a non-empty `users` table without an owner, and it has to stay that strict: it turns a database without `users_superadmin_idx` and the two triggers into a refusal at startup rather than an instance with no storage backstop, where the Go guards would be the only thing holding the invariant. Anything that relaxes it - promoting the first admin to owner on start, say - removes that net. A database whose `users` table lacks a column the current schema has fails on the query that finds the owner instead, loudly (`no such column`); the fix for both is to delete the file and let the migrations recreate it.
-- `users.email` is `NOT NULL DEFAULT ''`, profile data like `display_name`, so no migration had to backfill existing rows and no reader has to handle `NULL`; it carries no `UNIQUE` or `CHECK`, because nothing signs in by it. `users.email_verified` is `NOT NULL DEFAULT 0`; [Users and authentication](/features/users-and-auth) owns who writes each column and when the mark is dropped.
-- `users.avatar_id` is nullable: `NULL` is no picture, otherwise it is the UUID that names `<REZEPTE_DATA_DIR>/avatars/<users.id>/<avatar_id>.jpg`. It carries no foreign key because the file is not a row; [Users and authentication](/features/users-and-auth) owns the order of a replace, which keeps the column from naming a missing file.
-- `users.can_share_publicly` is `NOT NULL DEFAULT 1`: an admin's per-person switch for [public shares](/features/public-shares), separate from the instance-wide `instance_settings.public_shares`.
-- `users.show_plan_dates` is `NOT NULL DEFAULT 1`: the person's own switch for the plan dates on a recipe page ([Meal plan](/features/meal-plan#dates-on-a-recipe)); on for every existing row, so no migration had to backfill.
-- `users.last_active_at` is nullable, `NULL` until the account shows activity. `touchActive` in `service/internal/auth/service.go` writes it (`TouchUserActive`) on `StartSession` (every login - password, setup link or OIDC) and, at most once per `touchAfter` (an hour), when `Authenticate` serves a session or an API token's `last_used_at` is touched, so it adds at most one write per person and hour and lags real activity by up to an hour. Throttling on the session's 24-hour `renewAfter` instead would make someone who opens the app every morning read "active yesterday". It does not move `updated_at`, which tracks changes to the account, not its use. An account's first value is the later of its newest session renewal (`expires_at` minus the 30-day `SessionTTL`, which is the row's last write) and its newest `api_tokens.last_used_at`, computed in `0025_user_last_active.sql`; `TestUserLastActiveMigration` pins that.
-- A session id is the SHA-256 digest of the session's own random token; the raw value exists only in the cookie and is never stored. Sessions and API tokens cascade with their user.
-- `api_tokens.token_hash` is `UNIQUE`, which doubles as the lookup index for authentication. `id` is a separate UUIDv7 rather than the hash, because a token is deleted from a list at a moment the raw value no longer exists to hash again. `token_prefix` keeps the first 8 characters in clear, for matching a row in the list against an entry in a client configuration. See [API tokens](/features/api-tokens).
-- `setup_links.id` is the SHA-256 digest of the setup token, following `sessions.id`: the raw value exists only in the link. `setup_links_user_idx` is a unique index on `user_id`, so a second `ReplaceSetupLink` for the same account is an `UPDATE` by construction - no state has two links resolving to one account. Both foreign keys cascade: deleting the account the link is for or the one that issued it removes the row. `sent_to` is `NOT NULL DEFAULT ''`, read when the link is redeemed to decide whether to verify the account's address ([Email](/features/email)).
-- `setup_links.created_by` is nullable with `ON DELETE SET NULL` (`0039_setup_link_outlives_issuer.sql`), so an invitation outlives the admin who issued it; the link's own account (`user_id`) still cascades.
-- `setup_links.purpose` is `'setup'` or `'reset'` under a `CHECK`, `'setup'` by default: a reset link is a forgotten-password link the person asked for, valid for an hour and never usable to connect a provider. `users_change_closes_reset_link` (migration 0015) deletes an account's reset row whenever an update changes `email` (case folded) or `password_hash`, so no writer can leave one open for an address or password the account no longer has.
-- `email_confirmations` follows `setup_links`: `id` is the SHA-256 of the token, `user_id` is unique so an account has at most one open confirmation, `address` is the one it was mailed to, and an expired row stays until it is replaced, used or the account goes, so the email row can say the link ran out. See [Email](/features/email).
-- `user_identities` is keyed by `(issuer, subject)`, the pair an OIDC ID token names a person by, so one identity belongs to at most one account; the unique `user_identities_user_idx` on `(user_id, issuer)` gives an account at most one identity per provider. `issuer` is stored although an instance has one provider, so that pointing the instance at another provider cannot match a subject some other provider issued. `user_id` cascades. Nothing is keyed by email. See [OIDC](/features/oidc).
+**A foreign-key child column gets an index.** SQLite finds a parent's children by the child column, so a cascade or `SET NULL` without one scans the whole table per deleted row (`shopping_list_items_entry_idx`, `step_photos_image_idx`, `meal_plan_entries_recipe_idx`, `comment_images_recipe_image_idx`).
 
-### Recipes
+**`recipes.created_by` and `recipes.updated_by` have no `ON DELETE` at all**: deleting an account hands its recipes to the acting admin ([Roles](/features/roles#deleting-an-account)). `updated_by` is never `NULL`; a new recipe seeds it from `created_by`.
 
-- `LatestRecipesByCreator` (the people list's covers) ranks every recipe with `ROW_NUMBER() OVER (PARTITION BY created_by ORDER BY created_at DESC, rowid DESC)` and keeps four per person: one scan of `recipes` for the whole list, fine at a small instance's size; `rowid` breaks ties between recipes created in the same instant. `recipes_created_by_idx` on `(created_by, created_at)` serves it and the reassignment of a deleted account's recipes.
-- `recipes.created_by` and `recipes.updated_by` are both `NOT NULL` without `ON DELETE`; deleting a user moves every recipe they wrote **or last edited** to the acting admin (see [Users and authentication](/features/users-and-auth)).
-- `updated_by` always names somebody: a new recipe seeds it from `created_by`, so "never edited" is "both columns still match their `created_*` twin" rather than a NULL. Reading it needs both — with second resolution, an edit in the same second as the create moves only `updated_by`. Every write that moves `updated_at` moves `updated_by` with it, image uploads and cover changes included (see [Recipes and search](/features/recipes)).
-- `ingredient_groups.position`, `ingredients.position` and `steps.position` are 0-based integers, rewritten sequentially in full on every recipe save (see [Recipes and search](/features/recipes)) - never edited in place, so there are no gaps or renumbering to reason about between saves.
-- Tags are implicit: `tags` only ever holds names currently used by at least one recipe (see [Recipes and search](/features/recipes)); there is no separate tag-management table or endpoint.
-- `step_references` is keyed by `(step_id, word)`, following `recipe_tags`: a word carries at most one reference per step. Both foreign keys cascade, so deleting the step or the ingredient it names removes the reference with it - a dangling reference is a state the database cannot hold. See [Ingredient references](/features/ingredient-references).
-- `step_times` is keyed by `(step_id, phrase)`, like `step_references`: a phrase carries at most one time per step. The foreign key cascades with `DeleteStepsByRecipe`, which every save runs. `seconds` is the duration (the lower end of a range) and `max_seconds` its upper end, `NULL` for a single duration; the phrase is the anchor, no unit text or ISO 8601 string is stored. See [Step times](/features/step-times).
-- `step_photos` is keyed by `(step_id, phrase)`, like `step_times`: a phrase opens at most one photo per step. `image_id` is the image's id, never its position, so reordering photos keeps every link on its picture. Both foreign keys cascade: `DeleteStepsByRecipe` (every save) clears the rows with their steps, and deleting an image removes its links while the step's text stays as written; `step_photos_image_idx` on `image_id` serves that cascade. A link disappears when its image is deleted or when a save leaves it out (a step sent without `photos` has none); a save that still names a deleted image skips that link. The service refuses a link to an image of another recipe (or, on create, to any image) before it writes. Migration `0028_step_photos.sql`.
-- `images.filename` is `<id>.jpg`; the three variants (`<id>.jpg`, `<id>_detail.jpg`, `<id>_thumb.jpg`) live in `<REZEPTE_DATA_DIR>/images/<recipe_id>/`, outside the database; `width`/`height` are the largest variant's; `size_bytes` sums all three; `position` is compact `0..n-1` like the other position columns, rewritten on delete and reorder; `focus_x`/`focus_y` are the photo's focus point as fractions of the upright image, `CHECK`ed to `0..1` and centered by default. See [Images](/features/images).
-- `comment_images` holds a comment's photos and the unsent ones (`comment_id` NULL, `comment_images_staged_idx` serves the sweep; `comment_images_recipe_idx` serves the recipe's comment list and its cascade, `comment_images_recipe_image_idx` the `ON DELETE SET NULL` from `images`). It is a table of its own, not rows of `images`, so the recipe photo cap, the cover, the export and the public pages never see it; files live in `images/<recipe_id>/comments/<id>/`. See [Images](/features/images) and [Recipe comments](/features/recipe-comments).
-- `favorites` is keyed by `(user_id, recipe_id)` and both foreign keys cascade, so a star never outlives the user or the recipe it belongs to. The primary key serves lookups by user; `favorites_recipe_idx` on `recipe_id` serves the reverse direction, which the per-page card lookup uses. See [Favorites](/features/favorites).
-- `tasty` has the same key, cascades and reverse index (`tasty_recipe_idx`); the index also serves the correlated count behind `sort=tasty`. Unlike a favorite, a row's `created_at` is read: it orders the people a recipe names as having marked it. See [Tasty](/features/tasty).
-- `recipe_comments.id` is `INTEGER PRIMARY KEY AUTOINCREMENT`, because it doubles as the watermark and must never be handed out twice ([Add a migration](/howtos/add-migration)). `recipe_comments_recipe_idx` on `(recipe_id, id)` serves a recipe's list and the card batch, `recipe_comments_author_idx` the "has a comment here" check. `author_id` is `SET NULL`: deleting a member leaves their comments as a former member's rather than giving them to the admin who inherits their recipes. `recipe_comment_reads` keeps one `last_seen` per (user, recipe), both keys cascading; a comment is new when its `id` is above it. See [Recipe comments](/features/recipe-comments).
-- `notification_optouts` holds one row per (user, kind, channel) an account switched off, and `notification_group_optouts` one per (user, group, channel) whose master switch is off (`grp`: `group` is an SQL keyword); both cascade with the user, and `channel` is `mail` or `push` under a `CHECK`, while kinds and groups have none, so a new one needs no migration. Every switchable notification is on until a row says otherwise, so a new kind or a new account needs no rows; a group row silences every kind of the group on that channel, later kinds too, and leaves the kind rows alone. See [Notifications](/features/notifications).
-- `recipes.announce_pending` is `NOT NULL DEFAULT FALSE`, so an upgraded instance announces nothing it already had. `recipe.Service.CreateAnnounced` sets it in the create's own insert, and only the HTTP `create-recipe` and MCP `create_recipe` call that; archive import and the demo seed use `Create` and leave it false. `ListDueAnnouncements` reads the pending rows older than a cutoff, oldest first, through the partial index `recipes_announce_pending_idx` on `created_at WHERE announce_pending`, and `ClearAnnouncements` drops the mark. A deleted recipe takes its mark with it. See [Notifications](/features/notifications).
-- `recipes.edit_policy` is `NULL`, `'open'` or `'locked'` (a `CHECK` constraint); `NULL` means "follow the instance setting" and is never written as a string. [Editing rights](/features/editing-rights) owns what it decides.
+**`recipes.cover_image_id` is a plain `TEXT` with no `REFERENCES`.** The image service keeps it consistent and promotes the next photo when the cover goes; a foreign key with `SET NULL` would clear it instead ([Images](/features/images)). A file on disk, like `users.avatar_id`, is never a foreign key either.
 
-### Shopping lists
+## The owner
 
-- `shopping_lists.created_by` cascades: a list goes with its creator's account unless `user.Service.Delete` has handed it to a member first (`meal_plans.created_by` likewise; [Users and authentication](/features/users-and-auth)). `shopping_lists_creator_idx` on `(created_by, updated_at DESC)` serves the overview, newest first; every change to a list moves `updated_at`.
-- `shopping_list_entries` is a recipe copied onto a list: `title` and `base_servings` are copied, `recipe_id` is `SET NULL`, so deleting the recipe leaves the entry and its items with the title as plain text. Entries and items cascade with their list, items with their entry; `shopping_list_items_entry_idx` on `entry_id` is what that cascade looks items up by, since SQLite finds a parent's children by the child column and scanned every item per deleted entry without it.
-- `shopping_list_items` holds the recipe's **unscaled** quantity for an entry's item and scales it on every read to the entry's `servings`, which is what lets a servings change rescale without touching an item and keep its tick. A free item (`entry_id` `NULL`) holds its amount as typed. No item references an `ingredients` row: a recipe save rewrites those rows.
-- `name_key` is written with the item and never recomputed, so a change to `ingredient.Key` leaves existing items under their old key until they are added again.
-- `shopping_department_overrides` is keyed by `name_key` with no list column: one row sorts that name on every list of the instance. `department` has no `CHECK`; `shopping.Department.Valid` guards the one writer.
-- `shopping_list_members` is one row per invited person; `accepted_at` null is a pending invitation that grants nothing, set it grants everything but deleting and sharing. Both keys cascade, so a deleted list or account takes its rows; `shopping_list_members_user_idx` serves "my memberships" and invitations. `shopping_lists.updated_by` is `SET NULL` and names who changed the list last.
-- All five tables belong to [Shopping lists](/features/shopping-lists).
+**At most one instance owner is a property of the database.** `users.role` is `superadmin`, `admin` or `user` under a `CHECK`, and `users_superadmin_idx` is unique and partial on `role = 'superadmin'`. Usernames are unique under `COLLATE NOCASE`; display name, color and locale are `NOT NULL` without a `CHECK`, validated in `service/internal/user/profile.go`.
 
-### Meal plans
+**Two triggers are the net under the Go guards.** `users_superadmin_undeletable` aborts a `DELETE` of the owner's row, `users_superadmin_role_locked` an `UPDATE OF role` on it. They hold for a raw query and a code path that forgets to ask, and catch an `INSERT OR REPLACE` only through `recursive_triggers(ON)`. That pragma is per connection, so a `sqlite3` CLI session can still `REPLACE` past them. [Roles](/features/roles#the-owner) owns the refusals a person sees.
 
-- `meal_plans` copies the lists' ownership: `created_by` cascades, `meal_plan_members` is the same pending/accepted row with both keys cascading, and the access predicate (creator or accepted member) is repeated verbatim in every query of `queries/mealplan.sql`, as in `shopping.sql`.
-- `personal = 1` marks each person's own plan, created lazily on first read with `InsertPersonalMealPlan` (`ON CONFLICT DO NOTHING` against the partial unique index `meal_plans_personal_idx`), so two first reads at once still make one. Its `name` is `NULL` and the client words it; every other plan has a name. The queries that rename and delete carry `personal = 0`.
-- `meal_plan_entries.day` is `NULL` for the tray ("some time"), so a day's queries compare with `day IS ?`, which matches `NULL` too. `position` orders a day, and the live entries of a day always sit at 0..n-1: a new entry takes the next one, and a move or a removal renumbers the days it touches. A removed entry keeps its old position, and Restore re-inserts it there, clamped to the end of the day.
-- `removed_at` is a soft delete so Undo brings an entry back with its list blocks and their ticks; `PurgeRemovedMealPlanEntries` drops a plan's removals older than a cutoff, and the linked list entries cascade with them.
-- `meal_plan_entries_recipe_idx` on `(recipe_id, day)` serves the plan row every recipe page asks for (`ListRecipePlanDates`) and the `ON DELETE SET NULL` from `recipes`; without it each recipe view scans every entry ever planned, removed ones included.
-- `shopping_list_entries.plan_entry_id` links a list entry to its plan entry, one plan entry to many lists. Every read of a list's entries, items and row counts in `shopping.sql` hides what hangs on a removed plan entry (a `LEFT JOIN` or `NOT EXISTS` on `meal_plan_entries.removed_at`), so a list forgets a removed entry without losing its rows.
-- `shopping_list_entries.added_by` is who put a recipe on the list, by hand or from a plan; rows from before migration 0032 have none. `ListShoppingEntries` and `ListShoppingEntryTitlesForUser` join `meal_plans` with the reader's plan predicate in the `ON` clause, so the plan's name comes back only for a reader in the plan and `added_by`'s name stands in for everyone else ([Shopping lists](/features/shopping-lists#planned-entries)).
-- `meal_plan_staples` is keyed per plan by `ingredient.Key`; `calendar_feeds` holds one feed secret per person as a SHA-256 digest, `UNIQUE` for the lookup, replaced by an upsert.
-- sqlc drops the parameters of `BETWEEN sqlc.arg(a) AND sqlc.arg(b)` from the generated function; write a range as `>=` and `<=` (`ListMealPlanEntries`).
+**`user.ErrNoSuperadmin` refuses to start against a non-empty `users` table without an owner**, and must stay that strict. It turns a database without the index and triggers into a refusal at startup instead of an instance whose Go guards hold the invariant alone; promoting the first admin on start would remove that net. A database missing a current column fails loudly on the owner query (`no such column`); for both, delete the file and let the migrations recreate it.
 
-### Scans
+## Tables and their owners
 
-- `ai_scans` and `ai_scan_photos` keep finished [photo scans](/features/scan-jobs#jobs) for 7 days, the pages as `BLOB`s: only `ai.Jobs` reads them, once at start, and the database is the one place a backup already covers. A running scan has no row.
-
-### Settings and shares
-
-- `instance_settings` holds exactly one row: `id INTEGER PRIMARY KEY CHECK (id = 1)`, inserted by the migration that creates the table, so reading it never has to handle "no row" and writing it is an `UPDATE`. It stands alone in the diagram because nothing references it. Its columns belong to their features:
-  - `recipes_locked_by_default` to [Editing rights](/features/editing-rights).
-  - `link_previews` (off by default), `link_preview_minutes` (15, 60 or 1440 under a `CHECK`, 15 by default) and `link_preview_key` to [Link previews](/features/link-previews), whose key the unsubscribe links of [Notifications](/features/notifications) sign with too, under their own label. The key is 32 random bytes the migration writes with `randomblob`, since SQLite refuses a non-constant default in `ADD COLUMN`; `GetInstanceSettings` names its columns so the key never rides along.
-  - `public_shares`, `public_share_default_days`, `public_share_max_days`, `public_share_attribution` and `public_share_sharer` to [Public shares](/features/public-shares). The rule that the default may never exceed the maximum is a `CHECK` on `public_share_max_days` alone ([Add a migration](/howtos/add-migration)).
-  - `recipe_digest_hour` and `recipe_digest_last_day` to [Notifications](/features/notifications): the owner's hour of the new recipes digest in the server's time zone (`settings.Service.SetRecipeDigestHour`, 0 to 23, `ErrUnknownHour` otherwise) and the local date of the last run. `ClaimRecipeDigestDay` writes the date only when it differs and reports the rows it changed, so of two runs on one day only the first gets a row back.
-  - `mail_alert_last_at` to [Notifications](/features/notifications): when the owner's mail-failing push last went, kept here so a restart does not re-arm it, `TEXT NOT NULL DEFAULT ''` (empty: no alert since mail last worked or was set up). `GetMailAlertLastAt` reads and `SetMailAlertLastAt` writes it, only from `notify/mailalert.go`.
-  - The seven `smtp_*` columns to [Email](/features/email): the mail configuration the owner saves in the UI, `smtp_host = ''` meaning not configured here, the password stored as plain text like `link_preview_key`, and `GetMailSettings` the one query that reads them.
-  - The eight `ai_*` columns, `ai_text_*` and `ai_image_*` each a name, base URL, key and model id, to [AI models](/features/ai-models#settings--ai): the two models the owner saves in the UI, a model set only when its base URL and model id are both non-empty, the keys plain text like `smtp_password`, and `GetAISettings` the one query that reads them.
-  - The `oidc_*` columns to [OIDC](/features/oidc): the provider the owner saves in the UI, `oidc_issuer = ''` meaning not configured here, the client secret plain text like `smtp_password`, the two create-accounts switches (`BOOLEAN NOT NULL DEFAULT 0`), and `GetOIDCSettings` the one query that reads them.
-  - `vapid_key` to [Cook timers](/features/cook-timers): the VAPID signing key as the raw 32-byte P-256 scalar, `NULL` until the push service first needs it and then generated and stored, so a migration does not have to make a key and an instance that never pushes never has one.
-- `push_subscriptions.endpoint` is `UNIQUE`: one device belongs to one account at a time, and subscribing it for another account moves the row, and alarms already scheduled on it stay with the endpoint and still fire (`TestSubscribeMovesEndpointWithItsAlarms`). `p256dh` and `auth` are the raw bytes the browser handed out, base64url only on the wire. `session_id` is the session that stored the subscription, and the row cascades with it: signing out, a password change, a reset or the expiry sweep ends the device's pushes, and `ListPushSubscriptionsOfUser` also skips a session past `expires_at` that the daily sweep has not reached yet. Storing the endpoint again moves it to the calling session. Migration 0021 deleted the rows from before the column, with their alarms; a device stores its subscription again on its next sign-in. `timer_alarms` cascades with its subscription, which cascades with its user and its session; `fire_at` is an RFC 3339 `TEXT` like every timestamp, indexed for the sender's due query, and `title`, `body` and `url` are the copy the browser built. Nothing stores a timer. See [Cook timers](/features/cook-timers).
-- `shares.token` is a plain `UNIQUE TEXT`, not a hash: unlike a session id or an API token, this credential is a link a member sends to someone else and has to be able to read again to copy it a second time. `UNIQUE (recipe_id, created_by)` caps a person at one live link per recipe; both foreign keys cascade. `shares_created_by_idx` serves the member's own list; there is no index on `token` beyond the `UNIQUE` constraint's own, which is what a public request resolves against. See [Public shares](/features/public-shares) for the validity rule.
+| Tables | Owner |
+| --- | --- |
+| `users` profile columns, `last_active_at` | [People](/features/people) |
+| `sessions` | [Users and authentication](/features/users-and-auth) |
+| `setup_links`, `email_confirmations` | [Account links](/features/account-links) |
+| `user_identities` | [OIDC](/features/oidc) |
+| `api_tokens` | [API tokens](/features/api-tokens) |
+| `recipes`, `ingredient_groups`, `ingredients`, `steps`, `tags`, `recipe_tags` | [Recipes](/features/recipes) |
+| `recipes.edit_policy`, `recipes_locked_by_default` | [Editing rights](/features/editing-rights) |
+| `recipes.announce_pending`, `notification_optouts`, `notification_group_optouts`, `mail_alert_last_at` | [Notifications](/features/notifications) |
+| `recipe_digest_*` | [New-recipes digest](/features/recipe-digest) |
+| `step_references` | [Ingredient references](/features/ingredient-references) |
+| `step_times` | [Step times](/features/step-times) |
+| `step_photos` | [Step photos](/features/step-photos) |
+| `images` | [Images](/features/images) |
+| `favorites` | [Favorites](/features/favorites) |
+| `tasty` | [Tasty](/features/tasty) |
+| `recipe_comments`, `recipe_comment_reads`, `comment_images` | [Recipe comments](/features/recipe-comments) |
+| `shopping_lists`, `shopping_list_members`, `shopping_list_entries`, `shopping_list_items`, `shopping_department_overrides` | [Shopping lists](/features/shopping-lists) |
+| `shopping_list_entries.plan_entry_id` | [Plan to shopping list](/features/meal-plan-shopping) |
+| `meal_plans`, `meal_plan_members`, `meal_plan_entries`, `meal_plan_staples`, `calendar_feeds` | [Meal plan](/features/meal-plan) |
+| `push_subscriptions`, `timer_alarms`, `vapid_key` | [Push](/features/push) |
+| `shares`, `public_share_*` | [Public shares](/features/public-shares) |
+| `link_preview_*` | [Link previews](/features/link-previews) |
+| `mail_log`, `smtp_*` | [Email](/features/email) |
+| `oidc_*` | [OIDC](/features/oidc) |
+| `ai_*`, `ai_scans`, `ai_scan_photos` | [AI models](/features/ai-models), [Scan jobs](/features/scan-jobs) |
 
 ## Why it is this way
 
-A recipe collection for a small instance has no use for a database server. SQLite is a file beside the images directory, and `modernc.org/sqlite` is a pure-Go driver, so `CGO_ENABLED=0` holds: the binary is static and the runtime image is `distroless/static`, with no C toolchain anywhere in the build and no libraries to match at runtime.
+**SQLite, because a small instance has no use for a database server.** It is a file beside the images, and `modernc.org/sqlite` is pure Go, so `CGO_ENABLED=0` holds: a static binary on `distroless/static`, no C toolchain in the build.
 
-Queries are hand-written SQL under `service/internal/db/queries/`, compiled by sqlc into typed Go under `service/internal/db/sqlc/`, and the generated code is committed. Writing the SQL by hand is what keeps FTS5 and the recipe aggregate's whole-document write expressible at all; generating the scanning is what makes the compiler check that a query's columns and the struct receiving them still agree after an edit. Committing the output means a checkout builds without sqlc installed, and a query changed without regenerating shows up as a diff the gate fails on rather than as a surprise at runtime. A handful of statements sqlc cannot express are hand-written in the same package against the same `DBTX`; [Recipes and search](/features/recipes) lists them and says why.
+**Queries are hand-written SQL compiled by sqlc, and the generated code is committed.** The SQL lives in `service/internal/db/queries/`, the Go in `service/internal/db/sqlc/`. Hand-written SQL keeps FTS5 and the recipe's whole-document write expressible; generated scanning lets the compiler catch a query and its struct drifting apart. Committed output builds without sqlc, and a query changed without regenerating fails the gate as a diff. The few statements sqlc cannot express are hand-written in the same package ([Recipe search](/features/recipe-search)).
 
-Within one statement, parameters are either all `sqlc.arg()` or all plain `?`. `sqlc.arg()` compiles to an explicitly numbered `?N`, SQLite numbers the plain placeholders after the highest explicit index, and the driver never binds them — a silent mismatch rather than an error at generation or at run time.
+**sqlc reads the goose migrations as its schema** (`schema` in `service/sqlc.yaml`), so the schema has one source.
 
-sqlc reads the goose migration files themselves as its schema - `service/sqlc.yaml` points `schema` at `internal/db/migrations` - so the schema has exactly one source of truth and there is no second declaration to drift from the one that actually runs.
+**Migrations are embedded and applied by `db.Migrate` at start**, so deploying is one binary with no migration step. They are numbered in sequence: timestamps only prevent collisions between parallel streams, and there is one. A shipped migration is never edited ([Add a migration](/howtos/add-migration)).
 
-Migrations are embedded with `go:embed` and applied by `db.Migrate` as the process starts, so deploying is one binary and no separate migration step for an operator who runs this at home. They are numbered sequentially rather than by timestamp: timestamps exist to stop migrations authored on parallel branches from colliding, and a single migration stream gains nothing from them but an unreadable filename.
+**A binary refuses a database a newer binary has migrated.** `db.Migrate` compares the database's highest goose version with the newest embedded one and returns `*db.NewerError`, since goose itself ignores versions it lacks. The way back is the newer binary's `--migrate-down-to <n>` (`db.MigrateDownTo`), because only it embeds those Down sections. The check exists from 1.8.0 on: an older binary starts on a newer database without a warning, so going back below 1.8.0 means restoring the backup (`docs/user/content/(hosting)/operations/updates.mdx`).
 
-**A binary refuses a database a newer binary has migrated.** `db.Migrate` compares the database's highest goose version with the newest embedded one before it runs anything, and returns `*db.NewerError` when the database is ahead: started on it, the older binary would serve a schema it does not know. goose itself ignores versions it lacks, so without this check the start succeeds silently. The error names the way back: the newer binary undoes its own migrations with `--migrate-down-to <n>` (`db.MigrateDownTo`), because only it embeds their Down sections, then the older one starts. The check exists from 1.8.0 on; `docs/user/content/(hosting)/operations/updates.mdx` lists the migration of each earlier release.
-
-Tests run against a real migrated database rather than mocks. `dbtest.Open` opens a throwaway file in the test's own temp directory and applies every migration to it, so a query test meets the same SQLite, the same pragmas and the same schema as production - including the FTS5 table and the `_txlock=immediate` transaction behavior that the rank guards on the `users` table lean on.
-
-[Add a database migration](/howtos/add-migration) owns the procedure, and the rule that a migration which has shipped in a release is never edited: every schema change is a new migration on top.
+**Tests run against a real migrated database**, never mocks ([Go tests](/conventions/go-tests)).
 
 ## Rejected
 
-- **A CGO SQLite driver (`mattn/go-sqlite3`).** It needs a C toolchain in the build image and gives up the static binary, in exchange for performance nothing here is waiting on.
-- **Hand-written scanning.** Boilerplate for every query and no compile-time check that a query and its destination still match.
-- **An ORM (GORM, ent).** It hides the SQL and fights the two things this schema leans on hardest: an FTS5 virtual table maintained by hand, and a save that rewrites the recipe row, every child table and the search index in one transaction.
+- **A CGO SQLite driver (`mattn/go-sqlite3`).** It needs a C toolchain and gives up the static binary for performance nothing here waits on.
+- **Hand-written scanning.** Boilerplate per query and no compile-time check that a query and its destination match.
+- **An ORM (GORM, ent).** It hides the SQL and fights the FTS5 table maintained by hand and the save that rewrites a recipe, its children and the index in one transaction.

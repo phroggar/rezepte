@@ -3,11 +3,13 @@ title: Add a screenshot
 description: A new <Screenshot> name, its spec and its four PNGs
 ---
 
+How the screenshot suite is built (looks, workers, the three places a name lives) is on [Documentation sites](/architecture/docs#screenshots). A new shot of a page that already has one earns its place only by showing something the existing one does not.
+
 <Steps>
   <Step>
 
     ### Add a test to the matching spec
-    Pick the `docs/user/screenshots/*.spec.ts` file for the area of the app (`auth`, `overview`, `recipes`, `cooking`, `settings`, `sharing`) and add a `test('<name>', …)` using the shared helpers:
+    Pick the `docs/user/screenshots/*.spec.ts` file for the area and add a `test('<name>', …)` with the shared helpers:
 
     ```ts
     import { prepare, shot } from './helpers';
@@ -20,9 +22,11 @@ description: A new <Screenshot> name, its spec and its four PNGs
     });
     ```
 
-    `prepare` fixes the clock, sets the theme matching the project (light/dark) and optionally logs in as the demo admin (`demo` / `demo1234`), returning once the overview's `main` renders, like the e2e `login` helper. Use `ensureUser(page, username, role)` first when the shot needs a fixture the demo seed does not provide - it derives the password from the username ([Development credentials](/conventions/dev-credentials)) (it answers an existing name's `409` quietly, so all four projects can ask for the same account without creating it four times; the demo's own members, `mila` and `jonas`, need no call at all - see [Demo mode](/features/demo-mode)). Write every locator against the English strings in `frontend/messages/en.json`: this suite runs against the demo instance's default locale, English, the same language as `frontend/e2e` - see [Languages](/features/languages).
+    `prepare` fixes the clock, sets the theme of the look and optionally signs in as the demo admin ([Development credentials](/conventions/dev-credentials)). **The specs share one demo instance in a fixed order, so a spec never changes what a later shot shows**: `prepare` answers `PUT …/comments/seen` itself, or a detail shot would take the unread dot off a card in every later overview. **Write every locator against the English strings in `frontend/messages/en.json`**: the suite runs in English ([Languages](/features/languages)).
 
-    A shot of one section of a long page scrolls that section to the top itself, with `window.scrollTo` and the element's top minus a gap, as `editor-images` does. `scrollIntoViewIfNeeded` stops as soon as the element is in view, which on a desktop window leaves a heading on the bottom edge and the picture showing the section above it; and in the editor and Settings, where a scroll-spy names the current section, the gap has to put the section into the band the spy counts, or the sidebar names the wrong one.
+    - **A fixture the demo seed lacks**: call `ensureUser(page, username, role)` first. It answers an existing name's `409` quietly, so all four looks can ask; the demo's own members need no call ([Demo mode](/features/demo-mode#the-demo-household)).
+    - **A state the seed cannot produce** (`first-login` shows a fresh instance's empty overview): answer the page's own list calls with `page.route` and leave the session to the instance.
+    - **One section of a long page**: scroll it to the top yourself with `window.scrollTo` and a gap, as `editor-images` does. `scrollIntoViewIfNeeded` stops with the heading on the bottom edge, and where a scroll-spy names the section (editor, Settings), the gap must put it into the band the spy counts.
 
   </Step>
   <Step>
@@ -31,24 +35,25 @@ description: A new <Screenshot> name, its spec and its four PNGs
     ```mdx
     <Screenshot name="<name>" caption="…" />
     ```
-    Add `mobile` for the phone-frame variant instead of the desktop one: `<Screenshot name="<name>" caption="…" mobile />`. The name must be `a-z0-9-` - `docs/user/scripts/screenshots-audit.ts` rejects anything else.
+    Add `mobile` for the phone-frame variant. The name must match `a-z0-9-`.
 
   </Step>
   <Step>
 
-    ### Audit, then regenerate when you can
+    ### Audit, then render
     ```bash
     mise run //docs/user:screenshots:audit
+    mise run //docs/user:screenshots -- --grep <name>
     ```
-    Fails if the name has no matching `test()`, an invalid character or a missing PNG; warns about unused ones. Where a Chromium starts, follow with `mise run //docs/user:screenshots -- --grep <name>` to render the four PNGs the name now needs (`<name>-desktop-light.png`, `<name>-desktop-dark.png`, `<name>-mobile-light.png`, `<name>-mobile-dark.png`) into `docs/user/public/screenshots/`. Commit only the new name's files: a new screenshot is the one picture a feature commit renders ([Keep the user docs in step](/howtos/update-user-docs)), so put back any other PNG the run touched. A screen that exists on one kind of device only skips the other project inside its test, with exactly `test.skip(!isMobile(testInfo), …)` (phones only) or `test.skip(isMobile(testInfo), …)` (desktop only); the audit reads that skip from the test's body and expects just that project's two PNGs, so a phone-only screen is not reported as two missing desktop files. Any other skip still counts all four. Until the PNGs exist, `<Screenshot>` shows a placeholder frame and the audit fails - see [Documentation sites](/architecture/docs).
+    The audit fails until the test and PNGs exist; the render writes `<name>-<look>.png` into `docs/user/public/screenshots/`. **Commit only the new name's files** and put back any other PNG the run touched: a new screenshot is the one picture a feature commit renders ([Keep the user docs in step](/howtos/update-user-docs)).
+
+    **A screen on one kind of device skips the other inside its test** with exactly `test.skip(!isMobile(testInfo), …)` (phones only) or `test.skip(isMobile(testInfo), …)` (desktop only). The audit reads that skip from the test's body and expects two PNGs; any other skip still counts all four.
 
   </Step>
 </Steps>
 
 ## SCREENSHOT_BASE_URL
 
-`docs/user/playwright.config.ts` (the screenshot specs' `baseURL`) and `docs/user/scripts/fetch-openapi.ts` both read `SCREENSHOT_BASE_URL`, defaulting to `http://localhost:8080` (`RZP_SCREENSHOTS_PORT`; offset 0, `mise run ports` gives this worktree's number) - the port the screenshot and OpenAPI tasks start their own `rezepte --demo` on, apart from `mise run demo`'s, so a demo someone is clicking through can stay up. Override it only when you are pointing the specs or the OpenAPI fetch at an instance you started yourself (a different port, a remote host) instead of letting `//:demo` manage one; the mise tasks (`screenshots`, `screenshots:check`, `openapi`) already wrap the specs in `mise run demo --` and need no override for normal use.
+**Leave `SCREENSHOT_BASE_URL` unset for normal use.** The screenshot specs and `docs/user/scripts/fetch-openapi.ts` read it, defaulting to this worktree's `RZP_SCREENSHOTS_PORT` (`mise run ports`). The tasks `screenshots`, `screenshots:check` and `openapi` start their own `rezepte --demo` there, apart from `mise run demo`'s, so a demo someone is clicking through stays up. Set it only to point the specs or the fetch at an instance you started yourself.
 
-The screenshot instance always runs with a placeholder OIDC issuer that answers nothing (`docs/user/mise.toml`), so the login, welcome and profile shots show the neutral "Continue with single sign-on" whether or not a provider runs ([OIDC](/features/oidc)).
-
-A new shot of a page that already has one earns its place only by showing something the existing one does not. Where the demo seed cannot produce a state - `first-login` shows the empty overview of a fresh instance - the test answers the page's own list calls with `page.route` and leaves the session and everything else to the instance.
+The screenshot instance always shows the neutral single sign-on button and jonas's linked row, from a stub issuer ([Test OIDC sign-in](/howtos/test-oidc#the-stub-issuer)).

@@ -1,0 +1,38 @@
+---
+title: Publishing the user docs
+description: How docs/user reaches GitHub Pages at getrezepte.app, the two entry points of pages.yml, the domain and the repository settings
+---
+
+**`.github/workflows/pages.yml` publishes `docs/user/` only**, building it and deploying `docs/user/out` with `actions/upload-pages-artifact` and `actions/deploy-pages`. It is a workflow of its own ([GitHub Actions](/conventions/github-actions)) with two entry points sharing the `pages` concurrency group. `docs/memory/` is never published. [Documentation sites](/architecture/docs) owns what is built.
+
+<Callout type="warn" title="Traps">
+- A `CNAME` file does nothing in an Actions deploy: the domain is a repository setting ([Repository settings](#repository-settings)).
+- A root-relative link in an llms route fails the audit ([The domain](#the-domain)).
+</Callout>
+
+## Entry points
+
+- **`ci.yml` calls it on `main` only** (`workflow_call`, `if: github.ref == 'refs/heads/main'`, `needs: check`), so every green push to `main` republishes and `develop` never does.
+- **A `workflow_dispatch` publishes its own ref at once**, for an urgent wording fix or a change to `pages.yml` itself. Its first step fails for any ref but `main` and `develop`, so an unreviewed branch never reaches the public address.
+
+## The domain
+
+**The site lives at the root of `https://getrezepte.app/`, with no base path**, so a hand-written root-relative URL is written as it is. The origin is `SITE_URL` in `docs/user/lib/shared.ts` for the docs and a constant in `frontend/src/lib/docs.ts` for the app; grep for the domain before moving it, since release tooling, OCI labels, `README.md` and tests name it too. App links to the site are constants, not configuration, with the export's trailing slash.
+
+**The llms routes serve absolute links**: `absoluteLinks` in `docs/user/lib/source.ts` rewrites them to `SITE_URL`, and `published-urls-audit.ts` fails on any `](/` left in `llms.txt` or `llms-full.txt`.
+
+## Repository settings
+
+**Two settings no workflow can perform**, both in Settings → Pages: Source must be **GitHub Actions** (else `deploy-pages` fails with "Get Pages site failed"), and Custom domain must hold `getrezepte.app` with Enforce HTTPS, since an Actions deploy ignores a `CNAME` file. Without the domain the site falls back to the `github.io` sub-path, where every root-relative asset 404s; GitHub redirects that old address to the domain.
+
+## Why it is this way
+
+A domain of its own puts the site at an origin root, where a URL is what it looks like, robots.txt is read, and the address names the project.
+
+A workflow of its own keeps the deploy's permissions, environment and concurrency group out of the gate, and lets a wording fix publish without running the whole gate.
+
+## Rejected
+
+- **The Pages deploy as a job inside `ci.yml`**, or a `gh-pages` branch. The deploy's permissions and concurrency would live in the gate, or built output would need a branch kept in sync.
+- **Serving the docs from the Go binary under `/docs`.** Every docs change would need a service release, and instances would serve docs nobody asked for.
+- **A `github.io` sub-path.** Every hand-built URL carries the prefix, and robots.txt under a sub-path is never read.

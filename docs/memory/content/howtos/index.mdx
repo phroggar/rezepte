@@ -8,8 +8,12 @@ Step-by-step guides for work that comes up repeatedly.
 <Cards>
   <Card href="/howtos/run-dev" title="Run the app locally" description="Dev servers, builds and the check gate" />
   <Card href="/howtos/work-in-a-worktree" title="Work in a worktree" description="One worktree per feature, one port offset per worktree" />
-  <Card href="/howtos/verify-ui" title="Verify UI with Playwright" description="End-to-end tests and screenshots, no browser extensions" />
+  <Card href="/howtos/verify-ui" title="Verify UI with Playwright" description="Look at a change at the widths, language and states that break it, and measure instead of eyeballing" />
+  <Card href="/howtos/inspect-motion" title="Inspect motion frame by frame" description="Freeze or slow the browser's animation clock in a probe and read an animation as a strip of frames" />
+  <Card href="/howtos/run-e2e" title="Run the end-to-end tests" description="mise run e2e, its port, and how to read a failure or a race" />
+  <Card href="/howtos/hand-over-a-demo" title="Hand a running demo to the owner" description="Start a demo of the change, set it up, and end the message with the Demo block" />
   <Card href="/howtos/test-oidc" title="Test OIDC sign-in" description="Running the OIDC login feature against Dex, the test identity provider" />
+  <Card href="/howtos/test-mail" title="Test mail" description="Mailpit as the mail server in development, in the e2e suite and in the demo" />
   <Card href="/howtos/update-user-docs" title="Keep the user docs in step with the UI" description="What to edit when a UI or API change lands, and the docs refresh that renders the pictures before a release" />
   <Card href="/howtos/add-screenshot" title="Add a screenshot" description="A new <Screenshot> name, its spec and its four PNGs" />
   <Card href="/howtos/regenerate-api-reference" title="Regenerate the API reference" description="mise run //docs/user:openapi, and the configuration behind it" />
@@ -18,10 +22,12 @@ Step-by-step guides for work that comes up repeatedly.
   <Card href="/howtos/add-endpoint" title="Add an API endpoint" description="huma operations, security, errors" />
   <Card href="/howtos/add-component" title="Add a UI component" description="Token classes, Bits UI wrapping, svelte-autofixer" />
   <Card href="/howtos/add-route" title="Add a route" description="Page, +page.ts load, guard, messages" />
+  <Card href="/howtos/add-a-recipe-field" title="Add a field to a recipe or step" description="Every place a new recipe or step field has to reach" />
   <Card href="/howtos/add-a-validated-field" title="Add a validated field" description="Bind a schema rule, show its problems, add a message or a fix" />
   <Card href="/howtos/add-translation" title="Add a translation" description="Paraglide message keys" />
   <Card href="/howtos/add-language" title="Add a language" description="A new interface language, end to end" />
   <Card href="/howtos/add-an-import-language" title="Add an import language" description="A language table for the recipe import, so links and pasted text in that language become clean drafts" />
+  <Card href="/howtos/add-a-notification-kind" title="Add a notification kind" description="Every place a new switchable notification has to appear, service to settings" />
   <Card href="/howtos/update-the-memory" title="Update the memory" description="How the memory is built, how to write a page, and which page owns which fact" />
   <Card href="/howtos/release" title="Release" description="Maintainer-only: release:start, write the notes, release:finish, push" />
   <Card href="/howtos/write-release-notes" title="Write release notes" description="Turning a release:start draft into the changelog page people upgrade by" />

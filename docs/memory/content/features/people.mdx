@@ -1,0 +1,92 @@
+---
+title: Profiles and people
+description: Display name, color, picture and address of an account, the people list every account sees, and the person page
+---
+
+Every account carries a display name, a palette color, an optional picture and an optional address on top of its login name; together they are how the UI names and marks a person. Settings → People lists everyone, and the person page holds every account action for one of them. The service side is `service/internal/user`, `service/internal/userapi` and `service/internal/avatar`; the SPA's is `frontend/src/lib/settings/` and `frontend/src/routes/settings/`. Who may change what is [Roles and rank](/features/roles#rank).
+
+<Callout type="warn" title="Traps">
+
+- **A member never sees another account's address or activity**; only the admin-only `GET /users` carries them ([The people list](#the-people-list)).
+- **The people list's order must stay total**, or rows move between loads ([Order](#order)).
+- **Wide and narrow are the card's width, not the viewport's** ([The card](#the-card)).
+
+</Callout>
+
+## How it works
+
+### Profile
+
+**`username` is the only identity; `display_name` and `color` are neither unique nor identities.** `user.Create` is the single writer of a user row and owns both defaults. They are the trimmed username, and the least-used palette color with ties in palette order (`leastUsed` in `service/internal/user/profile.go`). `CreateFromIdentity` runs it too ([OIDC](/features/oidc)).
+
+- `normalizeDisplayName` trims, falls back to the username, and refuses more than `MaxDisplayName` runes or a control character, so no client invents a fallback.
+- `ParseColor` accepts the palette exactly; the API declares it as an `enum`. [Design system](/architecture/design-system#user-colors) owns what a color resolves to.
+- Self-service is `PATCH /api/v1/auth/me/profile` for every role. Writing someone else's profile is the owner's alone (`user.GuardProfileEdit`), checked in `update-user` before anything is written, so a body mixing a rename with a reset changes neither.
+- `users.show_plan_dates` travels as `showPlanDates` on `/auth/me` and the profile `PATCH`; nil keeps the stored value. [Plan dates on a recipe](/features/recipe-plan-dates#the-switch) owns what it hides and the `/settings?show=plan-dates` link to the switch.
+
+**The own profile page saves a color pick as it happens**, debounced and sequenced so a late answer never overwrites a newer pick. Its "Connect" is a form post to `/auth/oidc/start` with `intent=link` ([OIDC](/features/oidc)).
+
+**A picture is `users.avatar_id`; a fresh id per upload makes a changed picture a changed URL.** The account sets its own through `/api/v1/auth/me/avatar`, the owner anyone's through `/api/v1/users/{id}/avatar`. `service/internal/avatar` stores one square JPEG per account under `<REZEPTE_DATA_DIR>/avatars/`, rendered by package image ([Images](/features/images)). `Service.Set` renders first, swaps the row, then removes the old file, so the row never names a missing file. Every session and a `users:read` token may read the files.
+
+**An address is profile data, not an identity**: `email` is not unique and plays no part in signing in. `ParseEmail` takes a bare address, `""` meaning none. Typing a new address clears `email_verified`; the same address in other letters keeps the stored spelling and mails nothing (`nextEmail`). A provider's address fills only an empty column (`SetEmailIfEmpty`, [OIDC](/features/oidc)). [Address confirmation](/features/account-links#address-confirmation) owns verifying it.
+
+- An admin sets another account's address through `PATCH /api/v1/users/{id}` under `GuardTarget`, session-only (a token gets `422` at `body.email`), since an address decides where a credential is mailed. The person page sends `email` alone: a body that also carries a profile field is the owner's write and `403` for a plain admin.
+- `create-user` takes an address from a token too, because a token-created account has a password and no setup link goes to that address.
+- `users.can_share_publicly` is an admin's per-person switch under `GuardTarget`, the owner's row always `409`. [Public shares](/features/public-shares) owns what withdrawing it does.
+
+### Last active
+
+**`users.last_active_at` lags real use by up to an hour, and `NULL` means never**. `touchActive` in `service/internal/auth/service.go` writes it on `StartSession` and at most once per `touchAfter` when a session or token is used. That costs one write per person and hour. Throttling on the daily session renewal would read "active yesterday" for someone who opens the app every morning. It never moves `updated_at`. `0025_user_last_active.sql` seeded the first value (`TestUserLastActiveMigration`). `lastActive` in `frontend/src/lib/settings/last-active.ts` turns it into text; a dormant account gets an attention tone, never `destructive`.
+
+### The people list
+
+**Every session reads `GET /api/v1/people`, the one `userapi` operation without `RequireRole`.** A token reads it only with `users:read`: `list-people` declares the scope like `list-users` and skips only the rank check (`TestPeopleNeedsTheUsersReadScope`). It answers a `PersonEntry` per account: no address, no setup state, no activity. `TestPeopleHidesAccountDetails` pins its key set, so a new field is added to the test on purpose.
+
+- `latestRecipes` is up to four recipes the person created, newest created first, in one windowed query (`LatestRecipesByCreator`).
+- `lastRecipeTitle` on `GET /users` (newest changed, `LastRecipeTitleByCreator`) stays for API compatibility. Nothing in the SPA reads it, and removing it is a breaking change.
+- Recipe, list and plan counts are public; what is on a list is not (`users_lists_privacy`). `planCount` never counts the personal plan, which only shows who opened the plan once.
+- The frontend type is `PersonEntry`, because `Person` in `frontend/src/lib/api/recipes.ts` is the roleless person a recipe names.
+
+**One page for every rank:** `frontend/src/routes/settings/users/+page.svelte` reads `/people`, and admins also `GET /users` (address, setup state, `canSharePublicly`, `lastActiveAt`). The page merges every `PATCH` answer into its `/people` entries, since a `UserAccount` carries no counts. The list acts on nobody but keeps "Add account", off while loading because the form preselects the least-worn color.
+
+### Order
+
+**The page orders on the client** with `groupPeople` in `frontend/src/lib/settings/people-groups.ts`: one group per held role in `roleRank` order, display names by an `Intl.Collator` over Paraglide's `getLocale()`. A collator tie falls through to code points, `compareUsernames`, then the id, because `numeric: true` calls "user2" and "user02" equal.
+
+### The card
+
+**A card is one `<a>` when the viewer may open the person**, decided by `canOpenPerson(rowPermissions(...))`; the own card leads to `/settings`. Otherwise it is a `div` whose circle opens the person card, since a button inside an `<a>` is invalid. The `li` is an `@container`, so a card is wide or narrow by its own width. `rowPermissions` in `frontend/src/lib/settings/row-permissions.ts` asks the viewer's rank first, then mirrors `permission.go`; it grants `toggleSharing` exactly where it grants `manageAccount`.
+
+### The person page
+
+**`/settings/users/[username]` holds every account action for one person**, keyed by username because it never changes. `personPageTarget` sends the own username to `/settings` and anyone the viewer may not act on back to the list; there is no read-only person page. `loadSeq` names the newest load, so an answer for a person already left neither lands nor redirects.
+
+- Groups follow `rowPermissions`: the editable head under `editProfile`, Account under `manageAccount`, Role under `changeRole`, "May share publicly" under `toggleSharing`, Overview for all.
+- A color or role takes effect at once with an Undo toast that sends the old value back.
+- Row buttons carry the person in their accessible name, since every person page has the same three.
+- An opener that disappears when its dialog closes ("Create link" turning into "Manage", a removed identity) hands focus to `focusSetupControl`.
+- The mail step closes one `tick()` before the setup-link result opens. Flipped in one update, both dialogs stay open.
+
+**Three words, three things.** *Account* is the login and its management (`/api/v1/users`, `users:*`); *person* is who takes part (`/api/v1/people`); *member* is the role `user`. The German catalog draws the same line.
+
+## Why it is this way
+
+**Who takes part is no secret among invited people.** Hiding it would leave a member unable to tell who may change their recipes. `/people` is its own operation because it answers a different question to a different audience than `/users`, and one shape per operation keeps both contracts exact.
+
+**The browser picks the crop and the service cuts it.** The dialog sends the original and three fractions, so the UI, API clients and MCP reach one pixel path with one set of limits.
+
+**Least-used rather than first-free color**, because duplicates are allowed and spreading people across the palette is the property worth keeping.
+
+## Rejected
+
+- **Opening `/users` to everyone and trimming by rank.** Fields turn optional for every client.
+- **Growing `/api/v1/authors` into the people list.** It is a recipe-list facet under `recipes:read`.
+- **A unique color per account.** It caps the instance at the palette's size and makes picking a race.
+- **A free color value.** No measured foreground to pair with, and one value cannot serve both themes.
+- **Cropping on a canvas in the browser.** Every client would reimplement the crop, beside a second pixel path.
+- **Email as a login name or match key.** A typed address is unverified and a provider's can be re-registered.
+
+## Limits
+
+- The people list shows every login name, including accounts that wrote nothing; the throttle keys on the name so knowing one buys nothing.
+- A member cannot rename themselves through the person page; the own profile is the one place.

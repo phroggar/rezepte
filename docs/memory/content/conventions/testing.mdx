@@ -5,127 +5,108 @@ description: What to test and how, per package
 
 <Callout type="warn" title="Traps">
 
-- `isVisible()` answers at once and never waits; a test that branches on it before the page rendered skips the branch ([A paused page clock](#a-paused-page-clock)).
-- A layout check on an element's box passes text that spills out of it; measure the text through a `Range` ([Measuring layout](#measuring-layout)).
-- `page.clock` moves only the browser's time; the server keeps the real date. A test pinned to a fixed day must not read what the server answers for "today" or "this week" (a mutation's plan comes back for the server's week): read by an explicit range, or it fails once the real date leaves that week (`plan()` in `frontend/e2e/meal-plan.test.ts`).
-- A timing window under a second (a debounce, a settle delay) is never driven with Playwright key presses: each travels through the test runner and can arrive hundreds of milliseconds late on a loaded CI runner. Type inside the page on its own timers (the staples search test).
-- A leave by `leaveTo` (`frontend/src/lib/history.ts`) from a page the test opened with `page.goto` steps back into the previous document: the URL changes at once, but the app starts over, and a key pressed before it is up (⌘K) is lost. Wait for `getByRole('main')` before the next key (`Keep editing drops the import` in `import.test.ts`).
-- Go's test cache tracks only files a test opens inside the module: a test that reads `../../../frontend/...` directly answers `ok (cached)` after that file changed, in every worktree and on CI. A Go test reads a file outside `service/` through a symlink in its package's `testdata/` ([Inputs outside the module](#inputs-outside-the-module)).
-- Display names repeat between test accounts; pick a person by `@username` ([Picking a person](#picking-a-person)).
-- The people list shows a role's group only while someone holds that role, and every e2e test shares one database. A test that waits on the Admins or Members group passes only while another test happens to hold that role; wait on the Owner group, the one every instance has.
-- A Sonner toast stack can stay open for good under Playwright: when a toast moves out from under a mouse that has not moved, Sonner ignores the `mouseleave` (same coordinates), so the stack stays expanded and every timer stays paused. A click Playwright retries over a toast sets this up. On a phone the stack covers the page's last row; before clicking there, hover a toast, move the mouse off and wait for the toasts to go (`the owner creates, promotes, resets and deletes a user` in `settings.test.ts`).
-- Linux WebKit paints on the CPU, and a repaint at an iPhone's 3x blurs nine times the shadow pixels: on CI a frame took a second and every click waits two frames for its target to hold still. The WebKit phone projects in `frontend/playwright.config.ts` run at `deviceScaleFactor: 1`; a slow WebKit test is profiled (frame gaps from `requestAnimationFrame`, effects switched off one by one) before its timeout is raised.
-- `vi.mock('#lib/paraglide/messages.js')` changes nothing: Paraglide's Vite plugin rewrites every `m.key` to a virtual module of its own, past the mock. Assert against the real message, `m.key()`, instead of a stand-in string.
+- `isVisible()` never waits; a branch on it before the page rendered skips ([A paused page clock](#a-paused-page-clock)).
+- `page.clock` moves only the browser's time, never the server's ([A paused page clock](#a-paused-page-clock)).
+- A Bits menu focuses its first item twice ([Bits menus](#bits-menus)).
+- A mouse ignores `touch-action`, and a long press fires only on macOS ([Touch](#touch)).
+- WebKit's service worker answers before `page.route` ([Stubbing a request](#stubbing-a-request)).
+- An instance-wide setting flipped outside its owning file leaks into parallel tests ([Instance-wide settings](#instance-wide-settings)).
+- A box check passes text that spills out of its element ([Measuring layout](#measuring-layout)).
+- Display names repeat between test accounts ([Picking a person](#picking-a-person)).
+- A Sonner toast stack can stay expanded for good under Playwright ([Toasts](#toasts)).
+- `vi.mock('#lib/paraglide/messages.js')` changes nothing ([Frontend unit tests](#frontend-unit-tests)).
 
 </Callout>
 
-<Tabs items={['Go', 'Frontend']}>
-  <Tab value="Go">
-
-    - Standard `testing` package, table tests with `t.Run`, no assertion libraries, no mocking frameworks.
-    - Database tests run against a real migrated database, never a mock or a hand-built schema: take one from `dbtest.Open(t)` in `service/internal/db/dbtest/`. [Data model](/architecture/data-model) owns what it opens.
-    - Handler tests build the real server - `httpserver.New` with `auth.Middleware`, the package's `Register` and a `dbtest.Open(t)` database - and drive `srv.Handler()` with `net/http/httptest` requests, so every request passes the same middleware, origin check and validation as in production. A handler test does not use `humatest`, which would skip the middleware; a test of a schema, a validator or a middleware on its own may (`service/internal/mcpserver/schema_test.go`, `service/internal/recipeimport/draft_test.go`, `service/internal/transfer/spool_test.go`).
-    - Test names describe behavior: `TestCreateRecipeRejectsEmptyTitle`.
-    - A test that costs seconds calls `t.Parallel()`, as the `demo.Seed` tests in `service/internal/demo/` do: every seed renders all embedded photos, and run one after another they would make that package the longest step of `check`. A test that swaps package-level state, such as `photos` in that package, stays serial; Go finishes the serial tests before it starts the parallel ones.
-    - `//service:test` runs `go test -trimpath`: without it the checkout's directory is part of the test cache key, and a new worktree reruns every package instead of reusing the main checkout's results; the packages that open `testdata` still key on their worktree and rerun once in a new one.
-    - `mise run check` runs the module without `-race`. Run `go test -race` on the packages with real concurrency you touched - `internal/oidc`, `internal/auth`, `internal/user`, `internal/userapi` - never on `./...`: argon2 and the demo's image rendering crawl under the race detector and turn minutes into a quarter of an hour.
-
-  </Tab>
-  <Tab value="Frontend">
-
-    - Vitest for pure logic (`src/**/*.test.ts`, mostly under `src/lib/`, a route's own logic beside its route): API client, scaling, formatting.
-    - A Vitest file that re-imports a `.svelte.ts` store per test (`vi.resetModules()` then `await import(...)`) imports it once in a `beforeAll` with a long timeout first, as `push-store.test.ts` does. The first import compiles the store's whole module graph, which takes seconds under a loaded `mise run check`; inside a test it overruns the 5 s timeout, and the abandoned test keeps running against the next test's mocks. `--testTimeout=100` on the file shows whether the cost still sits in a test.
-    - Playwright end-to-end tests in `frontend/e2e/` against the built binary (`mise run e2e`), a desktop project, a mobile project for the files with a phone path (its `testIgnore` lists the rest, see [Verify UI](/howtos/verify-ui)), plus WebKit projects for the tests that need Safari (`frontend/playwright.config.ts`). One test per user-facing flow.
-    - **A test that flips an instance-wide setting lives in the one file that owns that setting**, never in a feature's own file ([Instance-wide settings](#instance-wide-settings)).
-    - **A test that fills a dialog field other than the first opens the dialog through the helper that waits for focus inside it**, `openDialog` in `frontend/e2e/helpers.ts`. Bits UI focuses a dialog's first field a frame after it opens (`requestAnimationFrame` in its focus scope), and Playwright's `fill` focuses, then types, so a late frame in between types a later field's text into the first one.
-    - What headless Chromium cannot do (software keyboard, touch, clock, push) and the stand-ins for it: [What Playwright cannot do](/howtos/verify-ui#what-playwright-cannot-do).
-    - Users a test bootstraps take their password from their username, through `devPassword` in `frontend/e2e/helpers.ts`; [Development credentials](/conventions/dev-credentials) owns the rule, including what a Go fixture writes.
-    - `bun run lint` keeps Prettier's and ESLint's caches in the frontend's node_modules, so a repeated local lint takes a second instead of ESLint's twenty (its typed `projectService` setup is what `svelte/no-navigation-without-resolve` needs). A cached result can miss a type change in another file; CI starts without a cache, so it catches that.
-    - These caches, like the docs sites' `.next/cache`, key their entries by absolute path, so a new worktree starts cold and a copy from the main checkout never hits; a seeded `.next/cache` even builds slower than none.
-    - `svelte-check` and ESLint are part of the gate; no component tests. `svelte-check` type-checks the Playwright specs and `playwright.config.ts` too: `frontend/tsconfig.json` extends `$app/tsconfig` and lists them in its own `include`. The service worker is its own TypeScript project (`src/service-worker/tsconfig.json`, extending `$app/tsconfig/service-worker` for the worker's globals), excluded from the root one, so `bun run check` runs `tsc -p src/service-worker` after `svelte-check`.
-
-  </Tab>
-</Tabs>
-
 ## Go tests
 
-### Streaming responses
-
-**A test of a streaming handler (server-sent events) runs against a real `httptest.Server`.** `httptest.ResponseRecorder` neither flushes nor streams, so a recorder sees nothing until the handler returns, which a stream never does (`service/internal/shopping/stream_test.go`).
-
-### Inputs outside the module
-
-**A Go test that reads a file outside `service/` (a message catalog, the API document, a stylesheet, `mise.toml`) opens it through a symlink in its own package's `testdata/`, never through a `../` path.** `go test` caches a passing result and reuses it while the test binary and the files the test opened stay the same, but it records only paths lexically inside the module root; with `-trimpath` the binary is the same in every worktree, so a pass recorded on one catalog state is reused on every later one. A path under `testdata/` is inside the module, and Go hashes it with `os.Stat`, which follows the link to the target's size and modification time (for a linked directory, its entry names and their stats). The links are relative, so they hold in every checkout, on CI and in the Docker build, which copies them dangling and never reads them.
-
-After a Go upgrade, re-check that the cache still sees the links:
-
-1. `mise run //service:test` twice; the second run reports every package `(cached)`.
-2. `touch frontend/messages/en.json`.
-3. `mise run //service:test` again: `mail`, `ai`, `recipeimport` and `i18n` run, every other package stays `(cached)`. If they stay cached too, the links no longer work and the outside readers need another way into the cache key.
+Go tests have a page of their own: [Go tests](/conventions/go-tests).
 
 ## End-to-end tests
 
-### Which run when
+**Playwright specs in `frontend/e2e/` run against the built binary, one test per user-facing flow**, on a desktop project, a `mobile` project and WebKit projects for what needs Safari (`frontend/playwright.config.ts`). [Run the end-to-end tests](/howtos/run-e2e) owns running them.
 
-**While working, `check` runs in full before every commit, and only the e2e specs that cover the change run; the full e2e runs once, on a branch's rebased tip before it lands.** `check` takes about a minute with a warm cache, so narrowing it by path would save seconds and could miss a change that crosses folders (a catalog change reaching the audits). `check` does not regenerate `openapi.json`: only CI's `generated` job fails on a stale one, so a change to the API or a Go limit runs `mise run //docs/user:openapi` and `mise run //frontend:limits` and commits the output ([Regenerate the API reference](/howtos/regenerate-api-reference)); `check` then holds the limits and the SPA's hand-written types to that output (`limits:check`, `api:contract`). The e2e suite is the expensive part: about a thousand tests across the projects.
+- **A new spec file without a phone path goes on the `mobile` project's `testIgnore`**; one that grows a phone path comes off it, or its phone branch never runs. Helpers more than one spec needs live in `frontend/e2e/helpers.ts`.
+- **Sign in with `login` from `helpers.ts`.** With the account's development password it posts the login through `page.request`, which shares the context's cookies, and returns once `main` renders; any other password goes through the form. It retries a `429` on the right password, a race between workers. Passwords come from `devPassword` ([Development credentials](/conventions/dev-credentials)).
+- **A test that fills a dialog field other than the first opens the dialog with `openDialog`**: Bits UI focuses the first field a frame late.
+- **`pinLocale` sets the language before the first navigation.** The account's stored language wins after sign-in, so a German page for the shared `admin` answers `GET /auth/me` through `page.route` with `locale: 'de'` (`update.test.ts`).
+- **A `leaveTo` from a page opened with `page.goto` starts the app over**: wait for `getByRole('main')` before the next key.
+- **A timing window under a second (a debounce) is driven inside the page on its own timers**, never with Playwright key presses, which arrive late on a loaded runner.
+- **The WebKit phone projects run at `deviceScaleFactor: 1`**: Linux WebKit paints on the CPU.
+- **A slow renderer must not fail a motion test**: Linux WebKit can paint nothing between a glide's ends, so a card also counts as moved when its `::view-transition-group` animation starts where the card was; a long test sets `test.setTimeout`.
+- **Wait on the Owner group in the people list**, the one group every instance shows.
 
-| When | `check` | e2e |
-|---|---|---|
-| Before each commit | full | the specs for the touched part: `mise run e2e -- <spec names>`, plus `mise run e2e -- --only-changed=develop` for the specs and helpers the branch edited |
-| Before a branch lands | full, once, on the tip | full, once, on the tip ([Tidy the branch before it lands](/conventions/commits#tidy-the-branch-before-it-lands)) |
-| Parallel agents | each bundle as above | no bundle runs the full suite; the controller runs it once on the integrated branch |
+### Bits menus
 
-`--only-changed` only sees spec files and what they import, never the app code under test, so it adds to the hand-picked specs and does not replace them. A change to `frontend/e2e/helpers.ts` selects every spec.
+**A Bits menu focuses its first item twice, the second time a frame after opening**, undoing a pick made before that frame. Wait for a focused `menuitem` and one frame first (`pickByKey` in `frontend/e2e/meal-plan.test.ts`).
 
-**The specs for the touched part are found by grepping `frontend/e2e/` for what the change reaches - the route it calls, the dialog's or button's name - not by the spec's file name.** A flow is often covered in more than one file: the AI list dialog is driven by `shopping-lists.test.ts` and by `scan.test.ts`, and a change to it that runs only the first leaves the second red until the full run.
+### Touch
 
-### A test that fails once
+**A mouse pointer ignores `touch-action`, so a swipe or drag test sends real touches through CDP `Input.dispatchTouchEvent`** and runs on the mobile project only.
 
-**A test that fails once is fixed or explained before the branch lands, never rerun until green.** Locally the suite retries nothing, so a full run under its own load (the machine's load average climbs past 30) shows a race as one red test. Rerun it alone with `--repeat-each` to tell a race from a broken change, then fix the test or the page as [Races on a slow runner](/howtos/verify-ui#races-on-a-slow-runner) describes, even when the branch never touched it. CI retries each test once: a test the retry saved is listed in the job summary ("flaky e2e tests", `frontend/scripts/flaky-summary.ts`), and its failed attempt's trace is in the shard's `playwright-results` artifact. A flaky entry there is the same finding, only caught later.
+**A plain tap is `locator.tap()` or `page.touchscreen.tap`, never the long-press gesture.** On Linux `Input.synthesizeTapGesture` fires no click, so a tap made with it opens the target on a Mac and nothing on CI.
 
+**A long press needs `Input.synthesizeTapGesture` with a `duration` (`longPress` in `helpers.ts`)**; touches held still fire no `contextmenu`. The gesture fires only on Chromium on macOS, and `longPress` cannot move while it holds, so no test covers a long press plus drag. Chromium knows no `-webkit-touch-callout`: test a long-press guard by dispatching a `contextmenu`, not by reading the style.
+
+**A drag test records every frame's scroll and every order change, and drops over the middle of the slot.** A release near the window's edge lands in the band where the page scrolls, so the drop itself moves the page (`e2e/images.test.ts`, `e2e/kitchen-diary.test.ts`).
+
+**Playwright's WebKit runs no iOS gesture recognizers, so no test can produce the click iOS sends after a long press on a link.** The mobile part of `frontend/e2e/meal-plan.test.ts` stands in for that click with a trusted click of its own. It then waits on the page's `clicksHeard` counter, never on a sleep.
+
+### Stubbing a request
+
+**A spec that stubs an endpoint with `page.route` sets `test.use({ serviceWorkers: 'block' })`.** In WebKit the app's service worker answers the request first, and the stub never sees it.
+
+**A route pattern names the full API path**, as `**/api/v1/settings/update` does. A shorter pattern such as `**/update` also matches other requests that end the same way.
 
 ### A paused page clock
 
-**A test that drives time installs `page.clock` before the first navigation, pauses it, and moves it with `runFor` for spans up to about a quarter of an hour and `fastForward` beyond that.** `runFor` fires and renders every timer callback on the way: 15 minutes of one-second ticks is fine, 80 minutes took 25 seconds; `fastForward` jumps and fires each due timer once (`frontend/e2e/cook-timers.test.ts`). While the clock is paused:
+**A test that drives time installs `page.clock` before the first navigation and pauses it.** `runFor` moves it for spans up to about a quarter of an hour and renders every timer callback on the way. `fastForward` jumps beyond that and fires each due timer once. `frontend/e2e/cook-timers.test.ts` shows all of the rules below.
 
-- Svelte transitions wait on it; the file runs under `reducedMotion: 'reduce'` (`test.use({ contextOptions: { reducedMotion: 'reduce' } })`), where every duration is 0 ([Interaction rules](/architecture/design-system#interaction-rules)).
-- A client-side link navigation stalls; `page.clock.resume()` before the click.
-- `isVisible()` does not wait, so a test that branches on it first waits with `expect(…).toBeVisible()` for what must be there.
-
-`frontend/e2e/cook-timers.test.ts` does all of it ([Cook timers](/features/cook-timers#tests)).
+- **Svelte transitions wait on a paused clock**, so the file runs under `reducedMotion: 'reduce'`, where every duration is 0.
+- **A client-side link navigation stalls while the clock is paused.** Call `page.clock.resume()` before the click.
+- **`isVisible()` answers at once and never waits.** A test that branches on it first waits with `expect(…).toBeVisible()` for what must be there.
+- **The server keeps the real date.** A test pinned to a fixed day reads by an explicit range, never what the server answers for "this week", or it fails once the real date leaves that week (`plan()` in `meal-plan.test.ts`).
 
 ### Instance-wide settings
 
-**Each instance-wide setting has one spec file that flips it, and only that file does.** Files run in parallel against one instance, so a flip from anywhere else changes the setting under the owning file mid-test.
+Each instance-wide setting is flipped by one owning spec file only, listed on [Instance-wide settings in e2e](/conventions/instance-wide-settings).
 
-| Setting | Owning file |
-|---|---|
-| Public sharing, its lifetimes, the attribution and the sharer switch | `frontend/e2e/public-shares.test.ts` |
-| Link previews and their lifetime | `frontend/e2e/link-preview.test.ts` |
-| The instance-wide lock | `frontend/e2e/editing-rights.test.ts` |
-| The mail settings | `frontend/e2e/mail.test.ts` ([Mail](/howtos/verify-ui#mail)) |
-| The sign-in (OIDC) settings and the shared Dex accounts | `frontend/e2e/oidc.test.ts` ([Test OIDC](/howtos/test-oidc)) |
-| The AI models | `frontend/e2e/ai-settings.test.ts` ([AI models](/features/ai-models#settings--ai)) |
+### Which run when
 
-- The owning file runs `test.describe.configure({ mode: 'serial' })`, so its own tests do not flip the setting under each other.
-- **`mode: 'serial'` orders tests within one project only.** The desktop and mobile projects run the same file side by side, so an owning file runs on `desktop` alone: the mobile project's `testIgnore` lists `public-shares`, `link-preview`, `ai-settings`, `mail` and `oidc`. Their tests that never flip the setting and need a phone live beside them, as `public-shares-stateless.test.ts` does. The instance-wide lock is flipped and reset inside one test, which skips on mobile (`test.skip(testInfo.project.name.startsWith('mobile'), …)`).
-- A spec that only needs to see a state of a setting answers its `GET` with `page.route` instead of writing it, as `sign-in-settings.test.ts` does.
-- `--repeat-each` on an owning file runs its copies side by side, so they flip the setting on each other; repeat such a file one run at a time.
+**Before every commit `check` runs in full, with only the e2e specs that cover the change.** The full e2e runs once, on a branch's rebased tip before it lands. `check` does not regenerate `openapi.json`, so a change to the API or a Go limit runs `mise run //docs/user:openapi` and `mise run //frontend:limits` and commits the output ([Regenerate the API reference](/howtos/regenerate-api-reference)).
+
+| When | `check` | e2e |
+|---|---|---|
+| Before each commit | full | the touched specs, plus `-- --only-changed=develop` |
+| Before a branch lands | full, on the tip | full, on the tip ([Tidy the branch](/conventions/commits#tidy-the-branch-before-it-lands)) |
+| Parallel agents | each bundle as above | the controller runs the full suite once on the integrated branch |
+
+**Find the touched specs by grepping `frontend/e2e/` for what the change reaches** (a route, a button's name). `--only-changed` sees only specs and their imports, never app code, and a change to `frontend/e2e/helpers.ts` makes it select every spec.
+
+**`check` is never narrowed by path.** Warm it takes about a minute, and a change that crosses folders (a catalog change reaching the audits) would be missed.
+
+### A test that fails once
+
+**A test that fails once is fixed or explained before the branch lands, never rerun until green.** Locally nothing retries. Rerun it alone with `--repeat-each` to tell a race from a broken change, then fix it ([Races](/howtos/run-e2e#races)), even when the branch never touched it. CI retries once and lists a test the retry saved as "flaky e2e tests" in the job summary (`frontend/scripts/flaky-summary.ts`); that is the same finding. The failed attempt's trace is in the shard's `playwright-results-<n>` artifact.
 
 ### Asserting that nothing happens
 
-**A test that asserts something does not happen first waits for a positive signal that the action was handled, then allows one short settle before the negative check.** A negative check made at once passes before the app had a chance to do the wrong thing. The signal is whatever the action produces when it succeeds - an announcement, a request answered, a state attribute; the settle is a single `waitForTimeout` of a few hundred milliseconds, never a loop. The photo reorder in `frontend/e2e/kitchen-diary.test.ts` waits for "Photo moved to position 3 of 3", presses again on the first photo and checks after 300 ms that nothing moved.
+**A negative check first waits for a signal that the action was handled, then settles once with a short `waitForTimeout`.** Checked at once, it passes too early (`kitchen-diary.test.ts`).
 
 ### Measuring layout
 
-**A test that checks where text lands measures the text through a `Range`, not its element's box.** `document.createRange()` with `selectNodeContents` and `getBoundingClientRect()` give the glyphs' extent; a grid or flex cell keeps a clean box while its text spills into its neighbor or past the card, so a box check passes a broken row (the ingredient row in `e2e/cooking.test.ts`).
-
-**Text clipped by an overflow element ends at that element's box, not at its glyphs.** A `Range` measures the whole string, so a `truncate` ellipsis or an `sr-only` label reads as a spill unless the check clamps the text's extent to the nearest ancestor whose `overflow` is not `visible` (the "200% text" test in `e2e/person-page.test.ts`).
+**A test that checks where text lands measures the text through a `Range`, not its element's box**: a grid or flex cell keeps a clean box while its text spills out (`e2e/cooking.test.ts`). A `Range` measures the whole string, so clamp it to the nearest ancestor whose `overflow` is not `visible` for truncated or `sr-only` text (the "200% text" test in `e2e/person-page.test.ts`).
 
 ### Picking a person
 
-**An e2e test picks a person by `@username`, never by display name.** A username is unique; display names repeat, both between accounts that earlier runs left in the database and on purpose, as in the shopping list's share test, which creates two people with one first name ([Sharing](/features/shopping-lists#sharing)).
+**An e2e test picks a person by `@username`, never by display name.** Display names repeat ([Sharing a shopping list](/features/shopping-list-sharing#inviting-is-pick-then-send)).
 
-`mise run check` runs every package gate. CI runs the same gates, each on a runner of its own ([GitHub Actions](/conventions/github-actions)), and more besides, so a green `check` locally is not the whole of the CI job ([Toolchain](/architecture/toolchain)).
+### Toasts
 
-A UI or API change also updates the user-docs pages, the API reference and any new screenshot; the other pictures wait for the docs refresh: [Keep the user docs in step with the UI](/howtos/update-user-docs).
+**A Sonner stack expanded under a still mouse stays open, with every timer paused**: Sonner ignores a `mouseleave` at the same coordinates. Before clicking under it, hover a toast, move off and wait for the toasts to go (`settings.test.ts`).
+
+## Frontend unit tests
+
+- **Vitest for pure logic** (`src/**/*.test.ts`); no component tests. `svelte-check` also type-checks the Playwright specs; the service worker is its own project (`tsc -p src/service-worker`).
+- **A file that re-imports a `.svelte.ts` store per test imports it once in a `beforeAll` with a long timeout first** (`push-store.test.ts`): the first import compiles the module graph and overruns a test's 5 s under load.
+- **Assert against the real message `m.key()`**: Paraglide's Vite plugin rewrites `m.key` past any `vi.mock`.

@@ -4,51 +4,99 @@ description: Bind a schema rule, show its problems, add a message or a fix
 ---
 
 <Callout type="warn" title="Traps">
-
-- Never read the server's `message` or `detail` to decide anything, and never put a word a client must tell apart into them: the server names a refusal with a `code` and the app picks its copy by that code ([Errors](/architecture/api#errors)).
-- Never type a limit into a component or pass native `maxlength`: the number comes from the API schema through `rules.*`, and `maxlength` cuts pasted text without a word.
-- Count with `ruleLength` (or `sentLength`), never `.length`: the server counts runes, and an emoji is two UTF-16 units.
-- A field's count, bubble and save check all measure the trimmed text (`sentLength` in `#lib/validation/check.ts`), so the field must send it trimmed, or its count says less than the server counts. Every form trims, as do `addComment`, `editComment` and the shopping imports in `#lib/api`. A field sent as typed (the password) sets `trim: false` on its rule in `fields.ts`, and `ruleLength` then counts every character, so its count, bubble and save check agree.
-- A typed number goes through `parseNumber` (`#lib/recipe/form.ts`), where a dot is always the decimal point: a German "1.000" reads as 1, not a thousand, so a range check on it passes. A comma is the decimal point too, except an en-style "1,000". A field that is not `integer` also reads the import's fractions (`1/2`, `1 1/2`, `½`, `1½`) and stores the number; the field keeps the typed text until the form is reopened.
-- Never name a module the browser imports `server.ts` (or `*.server.ts`, or put it in a `server/` folder): SvelteKit takes it for server-only code and the build refuses every page that imports it, while `svelte-check` and the unit tests stay green.
-- A search field gets no count: it caps quietly at its rule (`capQuery` in `#lib/recipe/query.ts`), so a long query never ends in a swallowed `422`.
-- A list that opens under a counted box from a plain `relative` wrapper covers the count: the box's room below (the margin `app.css` gives every counted box) collapses through the wrapper. Give the wrapper `flow-root`, as `TagInput` does.
-- A line number from the server counts lines of the trimmed text; add back the blank lines the trim took off the start before showing it (`pastedLine` in `#lib/api/shopping.ts`).
-- Put a bubble above anything that changes height when the field loses focus (a step's links line): pressing its fix takes the focus first, the bubble moves under the pointer, and the click lands on nothing.
-
+- Never decide anything on the server's `message` or `detail`; the app picks its copy by `code` ([API errors](/architecture/api-errors#codes)).
+- A limit typed into a component or a native `maxlength` drifts from the schema and cuts pasted text silently ([limits](#limits-and-lengths)).
+- `.length` counts UTF-16 units, the server counts runes ([limits](#limits-and-lengths)).
+- A German "1.000" parses as 1 ([numbers](#numbers)).
+- A browser module named `server.ts` breaks the build while `svelte-check` stays green ([modules](#module-names)).
 </Callout>
 
-The field pattern itself (line, count, bubble, scroll inset, jump bar and when each shows) is described in [Design system](/architecture/design-system#primitives-in-frontendsrclibcomponentsui).
+The field pattern itself (line, count, bubble, scroll inset, jump bar and when each shows) lives in [Design system](/architecture/design-system#primitives-in-frontendsrclibcomponentsui).
 
 <Steps>
   <Step>
 
     ### Bind the rule
-    Add the field to `rules` in `frontend/src/lib/validation/fields.ts`, keyed from the generated `limits` (`frontend/src/lib/api/limits.gen.ts`). A limit the schema does not carry yet goes into the Go struct tag first, then [Regenerate the API reference](/howtos/regenerate-api-reference) brings it here.
+    Add the field to `rules` in `frontend/src/lib/validation/fields.ts`, keyed from the generated `limits` (`frontend/src/lib/api/limits.gen.ts`). A limit the schema lacks goes into the Go struct tag first; [Regenerate the API reference](/howtos/regenerate-api-reference) brings it here.
 
   </Step>
   <Step>
 
     ### Pass `rule` and `problem`
-    Give `Input` or `Textarea` `rule={rules.<form>.<field>}`; a `maxLength` draws the line and count and shows the over-limit bubble by itself. A counted field of your own puts `LimitEdge` as a direct child of its `data-limit-box`; a multi-line one also marks its excess with `ExcessTwin` before its text area and passes `marked` to its `FieldBubble`. For the other problems, hold a `FormValidation` with one check per field (`check(value, rule)` from `frontend/src/lib/validation/check.ts`, or an app rule returning a `Problem`), call `input`, `blur` and `submit` from the form, and pass `problem={v.problem(key)}`. A dialog keeps one instance and calls `v.reset()` each time it opens, so nothing from the last opening shows. Server refusals go through `serverProblems` (`frontend/src/lib/validation/server-errors.ts`) into `v.server(...)`: it reads each refusal's `code`, and a form with words of its own for one asks `hasCode(problem, '<code>')`. A refusal the schema cannot express is given its code in the handler with `problem.At` ([Where a code comes from](/architecture/api#where-a-code-comes-from)). A field in a row of several fields (the editor's numbers and ingredient rows, the mail server's host and port, the shopping add row) passes `bubble={false}`; the row renders one `FieldBubble` per problem with the `<id>-error` id, its arrow at that field's column (measured, or computed from the container's width), `name` set at every width (the lead names a field exactly where its bubble does not stand under that field alone) and `row` set, in a wrapper exactly as wide as the row's fields, with as much room below it as above. A field repeated in every row of a list passes `quiet` to its `LimitEdge`. A form with more than one field renders `ProblemBar` for its whole life with `count={v.submitted ? v.open : 0}`, never behind an `{#if}`: its status line has to be in the page before its text changes.
+    Give `Input` or `Textarea` `rule={rules.<form>.<field>}`; a `maxLength` draws the line and count and shows the over-limit bubble by itself. For other problems, hold a `FormValidation` with one check per field (`check(value, rule)` from `frontend/src/lib/validation/check.ts`, or an app rule returning a `Problem`). Call `input`, `blur` and `submit` from the form and pass `problem={v.problem(key)}`. The table below covers the other shapes.
+
+  </Step>
+  <Step>
+
+    ### Read server refusals
+    Feed them through `serverProblems` (`frontend/src/lib/validation/server-errors.ts`) into `v.server(...)`. A form with its own words for one refusal asks `hasCode(problem, '<code>')`. A refusal the schema cannot express gets its code in the handler ([Where a code comes from](/architecture/api-errors#where-a-code-comes-from)).
 
   </Step>
   <Step>
 
     ### Say it well
-    Each problem kind has its why and how in `describe` (`frontend/src/lib/validation/messages.ts`) with `validation_*` keys in both catalogs ([Add a translation](/howtos/add-translation)). A field that knows a better fix for text over its limit passes `copy={{ tooLong: m.<key>() }}`; every other kind keeps the general how, so no guard on the kind is needed. A new kind is added to `ProblemKind` in `frontend/src/lib/validation/rule.ts` and to `describe`; a new server code gets its reading in `readings` (`server-errors.ts`): a kind, or words of its own. A server refusal never falls back to the general "does not fit" on a field a person filled in; the test of `generic` holds that.
+    Each problem kind has its why and how in `describe` (`frontend/src/lib/validation/messages.ts`), with `validation_*` keys in both catalogs ([Add a translation](/howtos/add-translation)). A field with a better fix for text over its limit passes `copy={{ tooLong: m.<key>() }}`. A new kind joins `ProblemKind` in `frontend/src/lib/validation/rule.ts` and `describe`; a new server code gets its reading in `readings`. A field a person filled in never falls back to the general "does not fit"; the test of `generic` holds that.
 
   </Step>
   <Step>
 
     ### Offer a fix
-    Only where the fix is unambiguous: attach a `fix` from `frontend/src/lib/validation/fixes.ts` (or a new function there, tested in `fixes.test.ts`) to the problem, named by its result ("Enter 99"). Never for shortening text.
+    Only where the fix is unambiguous: attach a `fix` from `frontend/src/lib/validation/fixes.ts` (tested in `fixes.test.ts`), named by its result ("Enter 99"). Never for shortening text.
 
   </Step>
   <Step>
 
     ### Test it
-    Add the field's id to `gallery` in `frontend/e2e/field-limits.test.ts`, and a test of its own message in the spec for its area.
+    Add the field to the [field gallery](#the-field-gallery), and a test of its own message to the spec for its area.
 
   </Step>
 </Steps>
+
+## Field shapes
+
+| Case | What to pass |
+| --- | --- |
+| A counted field of your own | `LimitEdge` as a direct child of its `data-limit-box` |
+| Multi-line, own text area | `ExcessTwin` before the text area, and `marked` on its `FieldBubble` |
+| A dialog | One `FormValidation`, `v.reset()` on every opening |
+| A field in a row of fields (editor numbers, ingredient rows, mail host and port, the shopping add row) | `bubble={false}`; the row renders one `FieldBubble` per problem with the `<id>-error` id, `row` and `name` set, its arrow at the field's column, in a wrapper as wide as the fields |
+| A field repeated in every row of a list | `quiet` on its `LimitEdge` |
+| A form with more than one field | `ProblemBar` with `count={v.submitted ? v.open : 0}`, rendered for the form's whole life, never behind an `{#if}`, so its status line exists before its text changes |
+| A search field | No count; it caps quietly (`capQuery` in `#lib/recipe/query.ts`) so a long query never ends in a swallowed `422` |
+
+## Rules
+
+### Limits and lengths
+
+**The number comes from the API schema through `rules.*`, never from a component.** Native `maxlength` is never passed. Count with `ruleLength` or `sentLength` (`#lib/validation/check.ts`), which count code points as the server does.
+
+**Count, bubble and save check measure the trimmed text, so the field sends it trimmed.** Every form trims, and so do `addComment`, `editComment` and the shopping imports in `#lib/api`. A field sent as typed (the password) sets `trim: false` on its rule in `fields.ts`, and `ruleLength` then counts every character.
+
+**A server line number counts lines of the trimmed text.** Add back the blank lines the trim took off the start before showing it (`pastedLine` in `#lib/api/shopping.ts`).
+
+### Numbers
+
+**A typed number goes through `parseNumber` (`#lib/recipe/form.ts`), where a dot is always the decimal point.** A German "1.000" reads as 1, so a range check on it passes. A comma is the decimal point too, except in an English "1,000". A non-`integer` field also reads the import's fractions (`1/2`, `1 1/2`, `½`, `1½`); the field keeps the typed text until the form reopens.
+
+### Module names
+
+**A module the browser imports is never named `server.ts`, `*.server.ts` or put in a `server/` folder.** SvelteKit takes it for server-only code and refuses every page that imports it, while `svelte-check` and the unit tests stay green.
+
+### Layout around a field
+
+- **A list opening under a counted box from a plain `relative` wrapper covers the count**, because the box's room below collapses through the wrapper. Give the wrapper `flow-root`, as `TagInput` does.
+- **A bubble goes above anything that changes height on blur** (a step's links line). Otherwise pressing its fix moves the bubble from under the pointer and the click lands on nothing.
+
+## The field gallery
+
+**Every validated field is photographed and measured by the `gallery` block in `frontend/e2e/field-limits.test.ts`**, run on its own. A field moved onto the pattern gets an entry there. It walks each field's states at seven widths, light and dark, in German. It is skipped unless `GALLERY=1` and writes the pictures and an `index.html` to `GALLERY_DIR`.
+
+```sh
+GALLERY=1 GALLERY_DIR=<dir> mise run e2e -- field-limits --grep "gallery editor at" --project desktop --workers=1
+```
+
+- **Run one area per run with one worker**; the whole gallery at several workers runs out of memory.
+- **`GALLERY_ONLY=<field>,<field>` photographs only those entries.** A state the run cannot reach is saved as a full-page picture under `_unreached/`.
+- **It switches `admin` to German** for the mail and sign-in pages, which only a run of the gallery alone can afford ([instance-wide settings](/conventions/instance-wide-settings)).
+
+**Each shot fails on a layout bug**: a count outside the viewport, over another control or in a scrollbar lane. A bubble fails outside the viewport, covered, or with its arrow off its field; so do a label spilling out of its button and any sideways page scroll. A control at a box's end needs `--limit-tip-inset`. Fix the component, never loosen the check.

@@ -7,7 +7,9 @@ description: Paraglide message keys
   <Step>
 
     ### Add the key
-    `frontend/messages/en.json` and `frontend/messages/de.json` are flat JSON objects (inlang message format), each holding the same set of keys. Add a new key to `en.json` first, and to `de.json` in the same commit - the parity gate in `mise run check` (`frontend/scripts/message-parity.ts`) fails the build if the two catalogs' key sets ever differ, or if a catalog names a key twice (a JSON parser keeps the last copy without a word). Name keys `<area>_<name>` (`overview_search_placeholder`, `detail_delete_confirm_title`, ...), grouped under the existing blank-line-separated sections by area. Interpolate with `{param}` placeholders:
+    `frontend/messages/en.json` and `frontend/messages/de.json` are flat JSON objects (inlang message format) holding the same keys. Add a key to `en.json` and to `de.json` in the same commit. **`frontend/scripts/message-parity.ts` in `mise run check` fails when the key sets differ or a catalog names a key twice**, since a JSON parser keeps the last copy silently.
+
+    Name keys `<area>_<name>` (`overview_search_placeholder`) and place them in the area's blank-line-separated section. Interpolate with `{param}`:
     ```json
     "overview_no_results_text": "No recipes found for \"{query}\"."
     ```
@@ -22,21 +24,17 @@ description: Paraglide message keys
     m.overview_load_more();
     m.overview_no_results_text({ query });
     ```
-    Never write a UI string directly in a component, in either language - see the hard rule in `AGENTS.md`.
+    Never write a UI string in a component, in either language.
 
   </Step>
   <Step>
 
     ### Regenerate
-    For the frontend, nothing to run by hand: the Vite plugin (`paraglideVitePlugin`, configured in `frontend/vite.config.ts`) regenerates `src/lib/paraglide/*` whenever the dev server starts or the app builds. If a brand-new key doesn't type-check yet, restart the dev server.
+    Nothing to run for the frontend: `paraglideVitePlugin` (`frontend/vite.config.ts`) regenerates `src/lib/paraglide/*` when the dev server starts or the app builds. A new key that does not type-check yet needs a dev server restart.
 
-    A `mail_*` key is also mail copy the Go service embeds: run `mise run //service:generate`, which copies every catalog's `mail_*` keys into `service/internal/mail/messages/`, and commit the result - `TestMessagesMatchFrontend` fails on drift ([Email](/features/email)).
+    **A `mail_*` key, or a key in `promptKeys` (`service/internal/ai/prompt.go`), is also copy the service embeds.** Run `mise run //service:generate`, which copies them into `service/internal/mail/messages/` and `service/internal/ai/messages/`, and commit the result. `TestMessagesMatchFrontend` in both packages fails on drift ([Mail templates](/features/email-templates)).
 
   </Step>
 </Steps>
 
-<Callout type="info">
-
-  Adding a whole language rather than a key is [Add a language](/howtos/add-language): its code in `service/internal/i18n/locales.json`, a catalog and an import table; its own sample recipes are optional.
-
-</Callout>
+A whole language rather than a key is [Add a language](/howtos/add-language).

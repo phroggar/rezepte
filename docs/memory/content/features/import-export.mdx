@@ -7,36 +7,52 @@ An admin can export a selection of recipes with their photos as one zip and impo
 
 <Callout type="warn" title="Traps">
 
-- A new key in `recipe.json` makes the archive unreadable for every older Rezepte, whose import validates against a strict schema (`unexpected property`): write it only when it carries something, as `photos` and `imageFocus` do.
+- A new key in `recipe.json` makes the archive unreadable for every older Rezepte; write it only when it carries something ([The format](#the-format)).
 
 </Callout>
 
 ## How it works
 
-**Access.** Admins only. The token scopes are `recipes:read` (export) and `recipes:write` (import), and `auth.RequireRole` refuses a non-admin session with `403`. A member-owned API token never gets that far: `TokenService.Authenticate` refuses a non-admin owner, so auth answers `401`. The import checks the role in `spoolBody` before it reads a byte of the body.
+### Access
+
+**Admins only.** The token scopes are `recipes:read` (export) and `recipes:write` (import), and `auth.RequireRole` refuses a non-admin session with `403`. A member-owned API token never gets that far: `TokenService.Authenticate` refuses a non-admin owner, so auth answers `401`. The import checks the role in `spoolBody` before it reads a byte of the body.
 
 Comments and their photos are not exported ([Recipe comments](/features/recipe-comments)); a photo that was added to the recipe photos is an ordinary recipe photo and travels.
 
-**The format.** A zip with one folder per recipe, named by the recipe's slug: `<slug>/recipe.json` and its photos `1.jpg`, `2.jpg` and so on in display order. `recipe.json` is `recipe.Input`, the shape the API accepts on create, plus `format` (`rezepte.recipe`), `version` (`1`), `images` (the photo file names in order) and `cover` (one of them, or null). Photos are the 2400 px variant, stored as they are; the JSON is deflated. Every entry is dated by the recipe's last change. A step photo link is written `{"phrase": …, "imageId": "3.jpg"}`: its `imageId` holds the photo's file name, the way `cover` does, and keeps it in `ImageID` until import swaps in the id of the upload (`archiveStep` in `format.go` embeds `recipe.Step` and shadows its `photos` with an `omitempty` copy, so a step without links writes no `photos` key and such an archive stays readable by a version before step photos). `imageFocus` is a list of `{x, y}` parallel to `images`; it is written only when some photo is off-center, since an older Rezepte's schema refuses the key, and import applies it after the uploads, leaves photos past its end centered, reads a malformed list or entry as centered (`FocusList` decodes leniently) and clamps a point outside `0..1`, so a point never refuses the archive. Left out: `editPolicy`, so the target's default applies; the author, because the importing admin becomes the author; and every id, because the target assigns its own. A reader refuses another `format` and any higher `version`.
+### The format
 
-**Export.** `POST /export` with the recipe ids. `Service.Export` loads every id first, so an unknown id is a `404` that costs no disk, then writes the zip to a temp file in the data directory, checking between recipes whether the client is still there. The handler serves it through `http.ServeContent`, which sets the exact `Content-Length`, and removes the file when the response ends. `SweepTemp` removes any `export-*.zip` and `import-*.zip` a killed process left in the data directory when the service starts.
+**A zip with one folder per recipe, named by its slug**: `<slug>/recipe.json` and its photos `1.jpg`, `2.jpg` and so on in display order. `recipe.json` is `recipe.Input`, the shape the API accepts on create, plus `format` (`rezepte.recipe`), `version` (`1`), `images` (the photo file names in order) and `cover` (one of them, or null). Photos are the largest variant as stored; the JSON is deflated, and every entry is dated by the recipe's last change. A reader refuses another `format` and any higher `version`.
 
-**Import.** `POST /import` with the zip as the body. The `spoolBody` operation middleware streams the body into a temp file (`archive/zip` needs to seek), refusing more than 1 GiB; huma never reads the body, because the operation has no `Body` field and the request schema is a binary string. Then two phases:
+**An optional key is written only when it carries something, so older versions still read the archive.** An older Rezepte's import validates against a strict schema and refuses an unknown key (`unexpected property`). `archiveStep` in `format.go` embeds `recipe.Step` and shadows its `photos` with an `omitempty` copy, so a step without links writes no `photos` key; `imageFocus` is written only when some photo is off-center. A new key follows the same rule.
 
-1. `check` validates the whole zip and writes nothing: entry names (a folder per recipe, only `recipe.json` and `.jpg`; macOS clutter such as `__MACOSX/` and dot files is skipped), sizes measured on the bytes actually inflated, `format` and `version`, `dropBlanks` (an old export may hold a nameless ingredient or an empty step, which it drops as the editor does, after trimming with `recipe.TrimText`), the recipe against the schema huma registered for `recipe.Input` (`InputValidator`), `recipe.ResolveRefs` for ingredient references and step times, `recipe.ValidatePhotos` for step photo links against the folder's `images`, and each photo's header.
+**Archive file names stand in for ids.** A step photo link is written `{"phrase": …, "imageId": "3.jpg"}`, the file name kept in `ImageID` until import swaps in the uploaded photo's id, as `cover` does. `imageFocus` is a list of `{x, y}` parallel to `images`, applied after the uploads. `FocusList` decodes it leniently: photos past its end and a malformed entry stay centered, and a point outside `0..1` is clamped, so focus never refuses an archive.
+
+**Left out:** `editPolicy`, so the target's default applies; the author, because the importing admin becomes it; every id, because the target assigns its own.
+
+### Export
+
+**`POST /export` takes the recipe ids and answers a finished file.** `Service.Export` loads every id first, so an unknown id is a `404` that costs no disk. It then writes the zip to a temp file in the data directory, stopping between recipes when the client is gone. `http.ServeContent` serves it with the exact `Content-Length`, and the file goes when the response ends. `SweepTemp` removes any `export-*.zip` and `import-*.zip` a killed process left in the data directory when the service starts.
+
+### Import
+
+**`POST /import` spools the zip.** The `spoolBody` middleware streams it to a temp file, since `archive/zip` needs to seek. huma never reads the body: the operation has no `Body` field and its request schema is a binary string. Then two phases:
+
+1. `check` validates the whole zip in `check.go` and writes nothing. Sizes are measured on the bytes actually inflated, and macOS clutter such as `__MACOSX/` is skipped. `dropBlanks` drops an old export's nameless ingredient or empty step as the editor does. The recipe is checked against huma's own schema for `recipe.Input` (`InputValidator`), then `recipe.ResolveRefs` and `recipe.ValidatePhotos`.
 2. `Import` creates the recipes in zip order with `recipe.Service.Create`, uploads each photo through `image.Service.Upload` and moves the cover with `SetCover`. Any failure deletes every recipe this call created, using `context.WithoutCancel` so a gone client cannot stop the rollback.
 
 Errors are located by zip path in the `location` of the `422`: `a/recipe.json: body.title` for a schema error, `a/recipe.json: body.steps[0]...` for a bad reference, `a/2.jpg` for a photo.
 
-**The browser.** The page is the last Settings page, admin only; a member who opens its URL is redirected to Settings.
+### The browser
+
+**The page is the last Settings page, admin only**; a member who opens its URL is redirected to Settings.
 
 - `readExport` uses `fflate` to list the chosen file's recipes, inflating only each folder's `recipe.json` and then its cover photo; the other photos stay unread until import. The card keeps the raw bytes, and `packFolder` inflates one folder from them and repacks it, stored rather than deflated.
 - A missing, non-number or zero `version` reads as an unsupported version, a higher one as made by a newer Rezepte, on both sides.
 - The Import card sends one request per recipe, so each row shows its own progress and failure. A screen reader hears only the state changes, through one live region for the card, never the percentages.
 - Rows whose normalized title (trimmed, case-insensitive) matches a recipe already here start unticked; the card waits until the whole recipe list has loaded so that default is right.
-- The Export card loads that list a hundred at a time, most recently updated first, and keys it by id: a recipe saved while the pages load pushes the last row of one page onto the next, and the same row twice would break the keyed list, so the Import card would never appear.
+- The Export card loads that list in pages and dedupes it by id: a recipe saved meanwhile pushes a row onto the next page, and a row twice would break the keyed list.
 - The zip estimate comes from `imageCount` and `imageBytes` on each card; `imageBytes` counts all three variants on disk while an export carries only the largest, so the estimate runs high.
-- **As PDF.** Beside "Export .zip" the card offers "As PDF" when the settings say `pdf.available`; the page loads the settings for it, and without them the button stays away. Its dialog (`ExportPdfDialog.svelte`) sets the remembered print options and closes into the card's progress on that button: the card loads each ticked recipe in full, ten at a time ("Preparing…"), then shows the download percentage from `requestPdf`. Both buttons share one `progress`, so only one export runs at a time. [Print and PDF](/features/print-and-pdf#bulk-pdf) owns the request.
+- Beside "Export .zip" the card offers "As PDF", whose flow and request [Print and PDF](/features/print-and-pdf#bulk-pdf) owns; both buttons share one `progress`, so one export runs at a time.
 - `importZip` uses `XMLHttpRequest` because `fetch` reports no upload progress; it reports 1 on `upload.onload` and rejects on abort and timeout. `saveBlob` revokes its object URL late so the download is not canceled.
 
 ## Why it is this way
@@ -45,7 +61,7 @@ Errors are located by zip path in the `location` of the `422`: `a/recipe.json: b
 
 **A temp file for the export.** A zip cannot report its length before it is written. Writing it first lets the response carry `Content-Length`, so the browser can show a real percentage.
 
-**Photo links come last.** `Create` refuses links to photos that do not exist yet, so an import creates the recipe without them, uploads the photos, then writes the links with one `Update`, each file name replaced by the id its photo was given (the same pass as the cover).
+**Photo links come last.** `Create` refuses links to photos that do not exist yet. An import therefore creates the recipe without them, uploads the photos, then writes the links with one `Update`, file names swapped for photo ids, in the pass that moves the cover.
 
 **Photos are decoded again.** An import is untrusted input, so every photo passes through `image.Service.Upload` like any upload, and the instance renders its own variants.
 

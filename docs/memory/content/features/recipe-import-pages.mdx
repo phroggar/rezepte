@@ -1,0 +1,46 @@
+---
+title: Recipe import pages
+description: How a recipe link is fetched without reaching private addresses, and how a page's JSON-LD or visible text becomes the import's input
+---
+
+A link import fetches the page on the service and reads its recipe from the page's JSON-LD. `service/internal/recipeimport` holds both: `fetch.go` the guarded fetcher, `jsonld.go` the page reader. What happens to the result, the dialog and the draft, is [Recipe import](/features/recipe-import); how ingredient lines are read is [Recipe text format](/features/recipe-text-format).
+
+<Callout type="warn" title="Traps">
+
+- A host-name check before the request, or a proxy in the transport, lets redirects and DNS rebinding reach private addresses ([The fetcher](#the-fetcher)).
+
+</Callout>
+
+## How it works
+
+### The fetcher
+
+**`fetch.go`'s `Fetcher` checks every connection's address in its `net.Dialer.Control` against `PublicOnly`.** That runs after DNS and on every redirect. The transport has no proxy, since the check would then see the proxy instead of the target. `PublicOnly` refuses every non-public range, the IPv6 forms that carry IPv4 included; the code holds the list. Only `http` and `https`, at most 5 redirects, 10 s, 5 MiB per page and 10 MiB per photo. Every failure is one `ErrUnreachable`; the log keeps the cause. `golang.org/x/net/html/charset` decodes a page by its declared charset, so a Latin-1 page keeps its umlauts.
+
+**Other packages reuse `PublicOnly` instead of writing their own check.** The [MCP server](/features/mcp)'s photo fetcher gets it passed in `main.go`.
+
+### Reading a page
+
+**`ReadPage` (`jsonld.go`) takes the first `Recipe` from the page's `application/ld+json` blocks.** It parses with `golang.org/x/net/html`, repairs trailing commas and raw control characters, and looks in top-level lists, `@graph` and nested objects, following `@id`. Servings come from `recipeYield`, minutes from ISO 8601 durations (`totalTime` alone is cook time), steps from strings, `HowToStep` and `HowToSection`, tags from `keywords`, `recipeCategory` and `recipeCuisine`, the photo from the widest image.
+
+- The source is the canonical URL (or `og:url`) when on the page's own site, else the page's URL after redirects; its name is `og:site_name`, else `publisher.name`.
+- A title ending in the author's exact name loses it; the description loses sentences the table's `promo` patterns match.
+
+**A page without a Recipe answers `no_recipe` with `pageText`.** `PageText` reads `<main>`, else `<article>`, else the body, and drops navigation, controls, dialogs, `aria-hidden` (icon-font ligatures) and comment sections. It stops at `maxPageText`, below the text import's limit, so the text fits the field.
+
+## Why it is this way
+
+**The guard sits in the dialer.** A host-name check misses redirects and DNS that answers differently the second time; only the address a connection opens matters. One error for every failure never reveals whether something lives at a private address.
+
+**`golang.org/x/net/html` reads the pages** because the standard library has no HTML parser and recipe pages are rarely well-formed enough for `encoding/xml`.
+
+## Rejected
+
+- **A switch to allow private addresses**, for e2e or home-network sites. Set by mistake, it reopens the hole; e2e stubs the draft answer instead.
+- **A Go scraping library.** Candidates are unmaintained, GPL or stop at finding the JSON-LD.
+
+## Limits
+
+- Pages rendered by JavaScript or behind bot protection or a paywall work only as text, and `pageText` holds only the served HTML.
+- An exact author match strips the name also from a dish: "Pasta alla Norma" by "Norma" becomes "Pasta".
+- One group per link import; nutrition, ratings, videos and the source's author are ignored.

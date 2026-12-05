@@ -1,0 +1,36 @@
+---
+title: Mail outbox
+description: The owner's record of every mail sent - one row per mail in mail_log, never a body, with the reason a mail failed
+---
+
+The owner sees under the Email card what became of every mail: sent, on its way or not delivered, and why. The rows are written by `service/internal/mail` (`queue.go`, `service.go`) into `mail_log`, served by `service/internal/mailapi` and drawn by `MailOutbox.svelte` in `frontend/src/lib/components/settings/`. Sending and the queue that settles a row are [Email](/features/email).
+
+## How it works
+
+### The rows
+
+**Every mail leaves a row, never its body.** `mail_log` holds kind (the template name), recipient, subject, status (`queued`, `sent`, `failed`), attempts, the last failed attempt's reason and `next_attempt_at` while a retry waits. A setup or reset body carries a link that signs someone in, so it is never stored. The worker drops rows older than `logKeep`.
+
+**The reason survives a later success.** A mail that got through on its second attempt keeps the first attempt's reason, so the owner sees that it took two and why.
+
+**A failed row's reason is a code or the server's reply.** `mail.Detail` returns `interrupted` or `disabled` for Rezepte's own two reasons, which the outbox translates (`settings_mail_outbox_*`). Anything else is the sender's error with the server's reply unquoted. A new reason of Rezepte's own needs a code and its copy.
+
+**A row still `queued` after a restart was lost, not pending.** The queue lives in memory, so `mail.Service.Start` marks such rows failed ([the queue's stop](/features/email#what-waits-for-the-outcome)).
+
+### Reading it
+
+**Only the owner reads it.** `list-sent-mails` (`GET /api/v1/settings/mail/history`, session-only) pages newest first with `before` and an optional `status`, and returns counts over all rows. Its `people` are the accounts holding each address now, so a changed address names its new holder and a test mail to a stranger names nobody.
+
+## Why it is this way
+
+**The outbox is what lets sending be asynchronous.** A queue answers before the mail server did, so without a record a failure would be invisible; the row is where the owner finds it.
+
+## Rejected
+
+- **The outbox for admins.** Subjects name members' activity and reset requests; the owner holds the database anyway, an admin does not.
+- **Sending the SMTP error to every admin.** A server's reply can name internal hosts, and the owner reads it in the outbox.
+
+## Limits
+
+- The outbox records that a mail was lost; nothing sends it again.
+- Rows older than `logKeep` are gone.

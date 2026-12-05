@@ -1,0 +1,51 @@
+---
+title: Add a field to a recipe or step
+description: Every place a new recipe or step field has to reach
+---
+
+A recipe or step field travels through the service, MCP, the archive, shares, the import draft and the editor, and only the compiler and the tests say which one you missed. [Recipes](/features/recipes) explains the whole-document write it joins.
+
+<Steps>
+  <Step>
+
+    ### Struct and validation
+    Add the field to `recipe.Step` (`service/internal/recipe/references.go`) or `recipe.Input`, with its huma limits and a `doc`. A cross-field rule is a pure validator that runs before `db.Tx` (like `resolveRefs`, `ValidatePhotos`) and fails as a `RefError` located at `body.steps[i].<list>[j].<field>`. A list left `required:"false"` is cleared by a `PUT` that omits it, so choose on purpose and say so in the `doc`.
+
+  </Step>
+  <Step>
+
+    ### Storage
+    Write a goose migration ([Add a migration](/howtos/add-migration)) and its queries ([Add a query](/howtos/add-query)), write the field in `writeChildren` and read it back in `service/internal/recipe/service.go`. Regenerate with `mise run //service:generate`.
+
+  </Step>
+  <Step>
+
+    ### MCP
+    A new step list joins the names `requireStepLists` forces in `service/internal/mcpserver/schema.go`, so a model rewriting a step has to send it back.
+
+  </Step>
+  <Step>
+
+    ### Archive, share and import draft
+    `archiveStep` in `service/internal/transfer/format.go` embeds `recipe.Step`, so a step field reaches `recipe.json` without code. A key an older Rezepte would refuse must stay out when empty: shadow it in `archiveStep` with `omitempty`, as `Photos` is ([Import and export](/features/import-export#the-format)). The public share returns `recipe.Step` unchanged (`service/internal/share/public.go`); the recipe import's draft (`service/internal/recipeimport/draft.go`) builds steps by hand and must set the new list to empty.
+
+  </Step>
+  <Step>
+
+    ### Frontend
+    Extend the hand-written types in `frontend/src/lib/api/recipes.ts` and `FormStep`, `newStep`, `fromRecipe` and `toInput` in `frontend/src/lib/recipe/form.ts`, then show it in the editor, `RecipeView` and cook mode. A text-anchored field is also a step-document attribute ([Ingredient references](/features/ingredient-references)).
+
+  </Step>
+  <Step>
+
+    ### Validation in the editor
+    Give the field a key in `fieldsOf` (`form.ts`) and its rule in `rules.recipe` (`frontend/src/lib/validation/fields.ts`), checked by `validate` ([Add a validated field](/howtos/add-a-validated-field)). A server `422` lands on the field through `applyServerErrors` and `serverFieldKey`, which count indices as `toInput` sent them, worded by code ([API errors](/architecture/api-errors#the-spa)); one no field takes ends in the save toast `editor_save_error`.
+
+  </Step>
+  <Step>
+
+    ### Fixtures
+    Update the demo seed (`service/internal/demo/seed.go`), the sample recipes in `service/internal/recipe/testdata/recipes.{de,en}.json`, the e2e specs and the user-docs screenshot specs.
+
+  </Step>
+</Steps>

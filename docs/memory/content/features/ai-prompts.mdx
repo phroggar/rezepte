@@ -1,0 +1,62 @@
+---
+title: AI prompts
+description: How Rezepte composes what it asks a model, the rules the prompt enforces, the copied chat instruction and how a model is measured
+---
+
+Every AI task asks the model to write Rezepte's import text format, from a prompt composed of English master texts and per-language slots. A member can also copy the same instruction into an AI chat of their own. The code is `service/internal/ai/prompt.go` and the templates in `service/internal/ai/prompts/`; the models and the client that sends the prompt are [AI models](/features/ai-models).
+
+<Callout type="warn" title="Traps">
+
+- A prompt is edited only in its English template; no language has a copy ([Composed from slots](#composed-from-slots)).
+- A locale missing a name, an import table or an example silently gets English's slots ([Composed from slots](#composed-from-slots)).
+- The user docs show every instruction verbatim, so a prompt edit fails `TestUserDocsShowTheInstructions` until the page is pasted anew ([The instruction](#the-instruction)).
+
+</Callout>
+
+## How it works
+
+### Composed from slots
+
+**A prompt is composed from English master texts with slots, never written per language.** `ai.Prompt(locale, format, source)` joins the format's shape, the rules for the app asking (`app.tmpl`) and how to read the source; it never includes the chat's rules. `ai.Instruction(locale, format)` joins the chat's rules, the format and the opening question. The pieces are `text/template` files in `service/internal/ai/prompts/`, one per format (`recipe`, `list`) and per source, named in `prompt.go`. Edit the English text there.
+
+**`slotsFor` fills the slots from where each fact already lives, so a language needs no prompt translation.** The language's English name comes from `names` in `service/internal/i18n/locales.json`. Keywords and units come from the import table through `recipeimport.PromptWordsFor` ([Add an import language](/howtos/add-an-import-language) lists which). The example comes from `prompts/examples/<locale>.tmpl`. That example is the one translated piece, itself a template whose keywords are slots. A locale missing any of the three gets English's.
+
+**Only the connection test's prompts (`promptKeys`) are catalog copies,** read from `service/internal/ai/messages/` like the [mail copy](/features/email) and held to the frontend catalogs by `TestMessagesMatchFrontend`.
+
+### What the prompt enforces
+
+**The AI writes in the member's app language, translating a source in another one.** Proper names and a dish's established name stay. The member edits the recipe in that language, and the parser reads that language's keywords. Without the rule, an English text in a German account returns English prose under German keywords.
+
+**When the app asks, the AI never invents content: the member's recipe stays theirs.** `app.tmpl` allows fixing wording, spelling and recognition errors, never adding a description, steps, ingredients, amounts, servings, times or tags. The format asks for a description only if the input has one (`{{if .Chat}}` in `recipe_format`); a draft without one imports. Each rule answers a real model that filled a sparse text with estimated sides and doneness cues.
+
+**Each source reads its input by its own rules.** `source_own.tmpl` makes one step per instruction the member gave, never split and without tools, cues, times or temperatures; no instruction means no steps, since a draft needs none. An amount appears only as stated, a vague one stays words in the note, filler is dropped. `source_pages.tmpl` fixes recognition errors and joins pages in order; an unreadable amount stays empty and an unrecoverable line is left out, but the block is never empty and never a different dish. Only the chat may estimate and mark it "estimated", since there the member asks it to make a recipe up (`recipe_chat`).
+
+**`ScanRequest` picks the source from the job: a text without photos (`ownText`) is own text, anything else is pages.** A text-mode scan sends its photos along, kept and not shown to the model, so its recognized text reads as pages. `TestPromptEveryLanguage` is the language gate. Every format, source and app language must compose with every slot filled, name its keywords and units, and allow only units its parser reads. Outside the chat it never estimates or asks for a description, and its examples pasted back import cleanly.
+
+### The instruction
+
+**`get-ai-instruction` (`GET /api/v1/ai/instructions/{format}`, `recipe` or `list`) answers `Instruction` in the member's language** to any signed-in member, with or without a model, since the chat is someone else's. `AiInstruction.svelte` fetches it when it mounts and keeps its copy button disabled until the text is there, because the clipboard write needs the tap's activation ([User activation](/conventions/svelte#user-activation)); where the card sits is [Recipe import](/features/recipe-import). `TestUserDocsShowTheInstructions` holds `docs/user/content/(guide)/guide/text-format.mdx` to every instruction in every language.
+
+### Measuring a model
+
+**`mise run ai:eval` (`service/cmd/aieval/`) sends each page in `service/internal/ai/testdata/eval/` to a model through `ai.Client` and `ai.ScanRequest`, and prints the times, the answer and what `recipeimport` makes of it.** The flags are in the task's description in `mise.toml`. `--base-url`, `--model` and `--key` default to `RZP_AI_URL`, `RZP_AI_MODEL` and `RZP_AI_KEY`, so a key stays out of the shell history, and the base URL goes through `ai.NormalizeBaseURL` like a saved one. It is manual and never part of `check`. The pages are AI-generated test images (`eval/README.md`); the local-model table on the owner's page holds only times measured this way on small hardware without a GPU.
+
+**`--mode text` reads the committed `.txt` beside each image, the text tesseract recognized.** An image without one is skipped. `--all` sends every page as one scan, as the app does. With `--source pages` (the default), `eval/pages.json` gives each image its title and whether it has a description. An image sent alone is checked against it: title as printed, no invented description, nothing estimated (`checkPage`, `TestCheckPage`).
+
+**`--source own` sends each case in `eval/own.json` as a member's own text and checks the recipe against it.** A case holds the text, its locale, the intended title and the ingredient stems it names. It adds servings and time if stated, the step count (`steps`, omitted means at least one) and the stems given no number (`noAmount`). Each prints `check …: ok` or `FAIL` with what broke. The "another language" cases are written in the other app language, so title and stems check the translation. A stem matches the start or end of a word, so "Frühstücksspeck" is "speck" and "Weißbrot" is not "ei"; add a stem when a model rightly uses a synonym. `TestCheckOwn` holds the checks.
+
+## Why it is this way
+
+**The model writes the import text format, not JSON, so one parser serves all.** Pasted text, AI chats and scans share it, so "please check" marks, tag matching and the duplicate check come for free. A scan's card shows that parser's result live ([The event stream](/features/scan-jobs#the-event-stream)). It works with any model, small local ones included.
+
+**Slots come from the import table, so the prompt cannot drift from the parser.** A keyword the prompt asks for is by construction one the parser reads.
+
+## Rejected
+
+- **Answers as JSON against a schema:** schema adherence varies across OpenAI-compatible providers and small local models, partial JSON is hard to show live, and it needs a second path from answer to `recipe.Input`.
+- **A prompt per language:** it drifts from the parser's keywords; the slots take them from the import table instead.
+
+## Limits
+
+- Only the example is translated; everything else the model reads is English with slots.
+- `ai:eval` is manual: a prompt change is measured only when someone runs it.

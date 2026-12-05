@@ -1,0 +1,62 @@
+---
+title: OIDC settings
+description: Which OpenID Connect provider is in force, from the environment or the owner's settings page, and the two switches that let a first sign-in create an account
+---
+
+The provider an instance signs in through is set in the environment or by the owner in Settings → Sign-in. `service/internal/oidc/settings.go` resolves it and `settingsapi.go` is the owner's API; the page is `frontend/src/routes/settings/sign-in` with `OidcCard.svelte`. What a sign-in does with the provider is [OIDC](/features/oidc).
+
+<Callout type="warn" title="Traps">
+
+- **A kept client secret never follows a changed issuer or client ID** ([The owner's API](#the-owners-api)).
+- **Microsoft sends no `email_verified`**, so it creates no account without the child switch ([Creating accounts](#creating-accounts)).
+- **`Save` stores the child switch off without an error; only `config.load` refuses it** ([Creating accounts](#creating-accounts)).
+
+</Callout>
+
+## How it works
+
+### The provider in force
+
+**The environment wins over the owner's settings, and never seeds them.** The provider comes from `REZEPTE_OIDC_ISSUER`, `REZEPTE_OIDC_CLIENT_ID` and the optional `REZEPTE_OIDC_CLIENT_SECRET` and `REZEPTE_OIDC_NAME`, or from the `oidc_*` columns of `instance_settings`. `oidc.Settings.Effective` (the twin of `mail.Service.Effective`) returns the provider in force and its `Source`: `env`, `settings` or `none`.
+
+**`REZEPTE_PUBLIC_URL` is environment-only and required for both sources.** `config.load` refuses an issuer without a client ID and a public URL, and a public URL with a path or query, since Rezepte serves from the host's root. Without the public URL the owner cannot turn sign-in on, and a provider already stored can still be turned off.
+
+**The provider is resolved on every request and discovered lazily.** `(*Login).config` reads it per request, so a saved change needs no restart. `(*Login).discover` caches the discovered provider by issuer and never caches a failure, so the next press tries again.
+
+### Creating accounts
+
+**Two switches decide whether a first sign-in creates an account, both off by default.** `REZEPTE_OIDC_CREATE_ACCOUNTS` and its child `REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL` (columns `oidc_create_accounts` and `oidc_allow_unverified_email`) travel with the provider, so the environment sets all of them or none.
+
+**The child without the parent is refused in the environment and dropped in the settings.** `config.load` refuses `REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL` without `REZEPTE_OIDC_CREATE_ACCOUNTS`. `Save` returns no error for the same pair and stores the child off (`TestSaveDropsUnverifiedWithoutCreate`).
+
+**The child exists because Microsoft sends no `email_verified`.** A missing address counts as unverified. [OIDC](/features/oidc#the-flow) owns what `create` does with both switches.
+
+### The owner's API
+
+**`/api/v1/settings/sign-in` is session-only and superadmin-only.** `GET` never returns the secret, only `secretSet`. `PUT` is a full replace, so an omitted switch is off. `PUT` and `DELETE` answer `409` while the environment configures sign-in (`ErrEnvLocked`), and `PUT` also while `REZEPTE_PUBLIC_URL` is unset.
+
+**`Save` runs discovery on the typed issuer before it stores anything.** No answering provider is a `422` on `body.issuer`, and the issuer stored is the one the provider confirmed.
+
+**A kept secret never follows a changed issuer or client ID.** An omitted `clientSecret` keeps the stored one, and `""` removes it for a public client with PKCE. A kept secret is refused with `ErrSecretRequired` when the issuer or client ID changed, so the stored secret never reaches another provider.
+
+**`DELETE` clears the columns and leaves `user_identities` alone**, so the connections apply again once the same provider is set up again.
+
+### The page
+
+**`/settings/sign-in` (`OidcCard.svelte`) is the owner's alone and read-only under `env`.** Switching the issuer or turning sign-in off asks first and names the connected accounts, those without a password first, because only a setup link gets them back in.
+
+## Why it is this way
+
+**The environment locks the card instead of seeding it.** A deployment that pins the provider in its compose file expects that file to be the truth. A seeded copy would drift from it, and an editable card over an environment that wins on restart would save something that does nothing.
+
+**Creating accounts is opt-in and guarded by a warning, not by filters.** `CreateAccountsNotice.svelte` says that everyone who can sign in at the provider becomes a member. It lists the accounts not yet connected, since someone who signs in before connecting gets a second, empty account.
+
+## Rejected
+
+- **Seeding the stored settings from the environment.** See [Why](#why-it-is-this-way).
+- **Domain allowlists and other creation filters.** The provider is where to decide who may sign in.
+
+## Limits
+
+- The client secret is stored as plain text, like `smtp_password`; the API never returns it.
+- The public URL cannot be set in the UI.

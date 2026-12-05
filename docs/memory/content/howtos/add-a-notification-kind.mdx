@@ -1,0 +1,59 @@
+---
+title: Add a notification kind
+description: Every place a new switchable notification has to appear, service to settings
+---
+
+A new kind touches the service, both message catalogs and the frontend. The tests named below fail when a place is missing. How kinds, groups and opt-outs work is on [Notifications](/features/notifications).
+
+<Steps>
+  <Step>
+
+    ### Kind and group
+    Add a `Kind` constant in `service/internal/notify/notify.go` and place it in its group in `groups`, whose order is the settings' order. A new role or channel rule goes into `KindsFor`. The value is stored and mailed, so choose it once. No migration: the opt-out tables do not constrain the kind.
+
+  </Step>
+  <Step>
+
+    ### The trigger
+    Add a notifier seam on the service where the event happens (as `recipe.Service.SetTastyNotifier`), call it after the commit, and wire it to `notifications` in `service/cmd/rezepte/main.go`. A new file in `notify` decides who is told, checks `wanted` per channel and runs under `detach`.
+
+  </Step>
+  <Step>
+
+    ### Mail
+    Add a method on `notify.Mailer` and on the fakes in `service/internal/notify/handler_test.go` and `fanout_test.go`, implemented in `service/internal/mail/service.go`. Add a `mail.X` struct and `BuildX` in `service/internal/mail/notifications.go`, and a template pair `templates/<name>.html.tmpl` and `.txt.tmpl` whose footer names `mail_unsubscribe_kind_<kind>` and its group's key, with links from `UnsubscribeLinks` ([Mail templates](/features/email-templates)).
+
+  </Step>
+  <Step>
+
+    ### Unsubscribe and preview
+    Add the kind to the `enum` of the unsubscribe answer's `Kind` in `service/internal/notify/unsubscribe.go`, then run `mise run //docs/user:openapi`. Add a `mail.Samples` variant and an `audiences` entry in `service/internal/mail/samples.go` (`TestEveryTemplateHasASample`); a message key built at run time also goes into `TestEveryBuiltKeyExists`.
+
+  </Step>
+  <Step>
+
+    ### Push
+    Build a `push.Message` in `service/internal/notify/push.go` with `Kind`, `URL`, a `Tag` and, when one person caused it, `markURL`'s icon.
+
+  </Step>
+  <Step>
+
+    ### Copy
+    In `en.json` and `de.json`: `mail_<kind>_*` (subject, heading, body, button, reason), `mail_push_<kind>_title` and `_body`, `mail_unsubscribe_kind_<kind>`, `settings_notifications_kind_<kind>` and `_hint`, `unsubscribe_kind_<kind>` and `unsubscribe_done_<kind>`. Then `mise run //service:generate` copies the `mail_*` keys into the service.
+
+  </Step>
+  <Step>
+
+    ### Frontend
+    Extend the `Kind` type and `KIND_GROUP` in `frontend/src/lib/api/notifications.ts`, `kindText` in `NotificationsCard.svelte` (a new group also needs `groupText` and its place in `groupsOf`), and the two maps in `frontend/src/routes/unsubscribe/+page.svelte`.
+
+  </Step>
+  <Step>
+
+    ### Tests
+    Update the expected kind lists in `service/internal/notify/notify_test.go` and `handler_test.go`, write the kind's own tests in `notify`, and add a case to `frontend/e2e/mail.test.ts` that the mail reaches Mailpit.
+
+  </Step>
+</Steps>
+
+A push-only kind skips the mail, unsubscribe and preview steps and is excluded from `Unsubscribe['kind']` instead.

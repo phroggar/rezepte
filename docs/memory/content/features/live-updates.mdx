@@ -1,0 +1,64 @@
+---
+title: Live updates
+description: How an open shopping list or meal plan learns that someone else changed it, through a revision, a hub and a server-sent events stream
+---
+
+An open shopping list or meal plan refreshes when another person, device or plan changes it. The service side is `Hub` and `Hub.Stream` in `service/internal/shopping` (`hub.go`, `stream.go`) with `service/internal/sse`; the meal plan reuses both. The client side is `follow` in `frontend/src/lib/live.ts` and `LiveState` in `frontend/src/lib/live-state.svelte.ts`.
+
+<Callout type="warn" title="Traps">
+
+- A buffering reverse proxy breaks the stream ([The stream](#the-stream)).
+- A change published before its transaction commits sends a revision the refetch cannot see yet ([The hub](#the-hub)).
+- An e2e `page.route` on a list or plan `GET` sees a live refetch only for a change made after the page's own fetch ([The client](#the-client)).
+- Every change answers with the whole thing, so parallel requests can land out of order; send them one after another ([Out-of-order answers](#out-of-order-answers)).
+
+</Callout>
+
+## How it works
+
+### The revision
+
+**`revision` counts a list's or plan's changes; it is never a timestamp.** `shopping_lists.revision` and `meal_plans.revision` travel on every answer. A change raises it in its own statement (`TouchShoppingList`, `RenameShoppingList`, the plan's `mutate`), member changes raise it through `Service.changed`, and `SetDepartment` raises it on every list (`TestRevisionCountsEveryChange`). Two people ticking in the same second would share an `updated_at` ([Detecting change](/conventions/go#detecting-change)).
+
+### The hub
+
+**`Hub` signals open streams after each commit.** It holds one buffered channel of size one per open stream, so a burst coalesces into one signal and a publisher never blocks. The shopping service publishes after every `mutate`, `Rename`, `Delete`, an `Invite` that inserted a row, `RemoveMember`, `Accept` and `Leave`; `SetDepartment` signals every open stream, since an override reaches every list (`TestChangesPublish`, one in each package). A plan change that reaches lists publishes their ids on the shopping hub ([Plan to shopping list](/features/meal-plan-shopping)).
+
+**Each service owns its hub, and shutdown closes it.** `main.go` registers `shoppingSvc.Hub().Close` and `planSvc.Hub().Close` with `OnShutdown`, which ends every stream when shutdown starts instead of letting the server wait for them ([Runtime](/architecture/overview#runtime)).
+
+### The stream
+
+**`Hub.Stream` takes a revision lookup, so lists and plans share one stream.** `GET /shopping-lists/{id}/events` passes `GetShoppingListRevision`, `GET /meal-plans/{id}/events` passes `GetMealPlanRevision`; both need the read scope and answer a stranger 404 like any read. The body is `text/event-stream`: `retry: 3000`, then `event: changed` with `{"revision":N}` once on every (re)connection and after every signal, and a `: ping` comment every `pingEvery` (shortened in tests through `export_test.go`).
+
+**The stream rechecks access on every signal.** The lookup carries the reader's access predicate, so it finds no row once the reader is removed or the thing is deleted, and the stream ends (`TestStreamEndsWhenAccessLost`). The reconnect then gets 404.
+
+**A reverse proxy must not buffer the events path.** The user docs' reverse-proxy page says how. An open list or plan holds one HTTP/1.1 connection of the browser's six per host. Stream tests run against a real server ([Streaming responses](/conventions/go-tests#streaming-responses)).
+
+### The client
+
+**`follow` opens an `EventSource` and calls `onchange` with the burst's highest revision.** Events within `COALESCE_MS` make one call; an error in the burst passes no revision. The event sent on connecting covers a change between the page's fetch and the subscription, and a page that holds that revision skips the refetch, so opening a page fetches once. An e2e test counting requests must account for that.
+
+**A stream the server ended leads the page away.** When the source closes for good, `follow` fires once. The refetch meets the same 404 and the page's `onfail` shows it gone (`failList` with `list_gone` for a list, `plan_gone` for a plan).
+
+**`LiveState` owns the race rules, and `ListState` and `PlanState` extend it.** `connect` ties it to the page: every later load replaces the value, and only a new id reopens the stream. `follow` refetches unless the page shows that revision. `refresh` passes only a 404 or a lost session to `onfail`; other failures pass quietly, since the next event retries. `ListState` (`frontend/src/lib/shopping/list-state.svelte.ts`) adds ticking and lets another device's ticks linger for `LINGER_MS` before the row moves to Done; `PlanState` keys by plan and week.
+
+### Out-of-order answers
+
+**Only the newest change's answer replaces the value.** Every change takes the next local turn. An older answer is dropped, and so is one with a lower `revision` than shown. An answer for another key is dropped too, since the page stays mounted when one list links to the next or the plan pager moves. A failed change undoes its optimistic step only while nothing newer was sent, and reloads otherwise. Callers that send several changes, such as invitations, send them one after another.
+
+## Why it is this way
+
+**A signal plus a refetch, not a pushed diff.** Every change already answers with the whole thing, so the client has one way to take a new state. A missed event costs nothing: the next one, or the reconnect's, carries the current revision.
+
+**Server-sent events, not WebSockets.** The traffic is one-way, `EventSource` reconnects on its own, and the standard library serves it.
+
+## Rejected
+
+- **Polling.** It costs a request per open page whether anything changed, and still lags.
+- **Publishing inside the transaction.** A reader would refetch before the commit and see the old state with the new revision's promise unmet.
+
+## Limits
+
+- Deleting an account publishes nothing: lists and plans it touched show it until their next change or reconnect.
+- Renaming a plan, or joining or leaving one, signals no list, although a list shows the plan's name ([Plan to shopping list](/features/meal-plan-shopping#limits)).
+- Staple changes and the plans overview have no stream; the overview reads again when the tab comes back.

@@ -1,0 +1,79 @@
+---
+title: Photos in the editor
+description: The recipe editor's photo grid, its one-at-a-time request queue, removals behind an undo toast, and the focus dialog
+---
+
+The recipe editor shows a recipe's photos as one grid of tiles where an author uploads, reorders, removes and sets a focus point. `frontend/src/lib/components/editor/ImagesSection.svelte` holds the grid and its request queue, `ImageFocusDialog.svelte` beside it the focus dialog. [Images](/features/images) owns what the service does with a photo; [Step photos](/features/step-photos) owns the phrase links that name these tiles.
+
+<Callout type="warn" title="Traps">
+
+- Every photo request of one editor goes through `serial`: an order request racing an upload or delete names the wrong set and is refused ([The queue](#the-queue)).
+- A `422` on a reorder means another member changed the photos, so the editor reloads instead of rolling back ([The queue](#the-queue)).
+- Save, Cancel and Discard must await `settle()` or `flush()` before they read the tiles or leave ([Settle and flush](#settle-and-flush)).
+- Nothing but Svelte inserts or moves a tile's DOM; a drag library that does deletes tiles ([The grid](#the-grid)).
+- The focus dialog's slides render only once its stage is measured, and its e2e file runs with reduced motion ([The focus dialog](#the-focus-dialog)).
+- Playwright refuses to click the dialog's `aria-disabled` end arrows; a test presses Enter on the focused arrow ([The focus dialog](#the-focus-dialog)).
+
+</Callout>
+
+## How it works
+
+### The grid
+
+**The order is the cover.** The first tile is the larger cover tile; there is no cover state in the UI, and "Make cover" moves a photo to position 0 and saves the order ([the cover](/features/images#the-cover)). The add tile disappears at the photo cap. The whole section is the drop target, and a window paste listener feeds image files to the same `addFiles`, skipping text fields, because Safari focuses no button on click.
+
+**Tiles reorder with `#lib/sortable`, never with svelte-dnd-action** ([Reorderable lists](/conventions/svelte#reorderable-lists) owns the sortable and why). Alt+Arrow moves a photo one place in reading order, since with the larger cover tile a row step lands nowhere expected. The editor stops a photo at the last stored tile, and a move that went nowhere is neither announced nor saved. The ⋯ trigger carries `data-sortable-ignore`.
+
+**A tile is keyed by `key`, and nothing else touches its DOM.** `key` is the image id for a stored photo and a local id for a new file. It stays when the upload lands and `id` turns into the server's, so the tile keeps its element and its picture. A new tile scales in only when its key is in `fresh`, which `addFiles` fills.
+
+**Stored tiles stay a prefix.** An uploading tile shows its local preview under `ProgressRing.svelte`; a failed one stays in place as its own retry button, and `retry` puts it back on the upload chain. A landed upload moves ahead of a failed tile, since the server appended it. An uploading tile's menu offers only View and Photo focus, because moving or removing it would break the prefix.
+
+### The queue
+
+**Photo requests of one editor go one at a time through `serial`.** An order request must name every photo the server holds, so an upload or delete landing meanwhile made it fail. `serial` queues uploads, deletes, order saves and focus writes, and each job commits its change to `tiles` before the next starts. An order save reads the tiles when its turn comes. Uploads join one by one through their own chain, so a move waits only for the upload in flight. The e2e test "keeps a photo that finished uploading during a reorder" fails without the queue.
+
+**A refused order rolls back to `savedKeys`, except a `422`.** `savedKeys` is the last order the server accepted, extended by each landed upload. A `422` means the server holds other photos than the request named, because another member added or removed one, so `savedKeys` is stale too. The section then reloads the recipe through the queue (`getRecipe`) and shows the server's photos in its order, its own uploading and failed tiles at the end. Only when that reload fails does it fall back to `savedKeys`.
+
+**Focus writes ride the queue.** Each changed stored photo goes out as its own `setImageFocus` job; a refused one stays changed in the open dialog. A file not stored yet keeps its point on the tile, and its upload job sends it right after the upload lands, so no other request comes between. A new recipe's queued file carries it in `QueuedPhoto.focus` for the create flow in `recipes/new/+page.svelte`.
+
+### Pending deletes
+
+**A removal waits for its undo toast.** Remove takes the tile away and parks it in `pendingDeletes` behind a sonner toast. The `DELETE` goes out when the toast closes, when the editor unmounts, or with `keepalive` on unload (`beforeNavigate` with `willUnload`). A pending delete still counts toward the photo cap, because the server still holds it. A failed upload is removed at once.
+
+**A flushed tile stays in `pendingDeletes` until its `DELETE` is answered,** marked in `deleting`, which blocks a second flush and the undo. An order request queued ahead of it must still name it. Undo puts a tile back at its index; a refused `DELETE` puts it back at its rank in `savedKeys`, so the cover badge stays on the server's cover.
+
+### Settle and flush
+
+**`settle()` waits for the upload chain and the queue; `flush()` sends every pending delete, then settles.** Callers outside the section use these two and nothing else:
+
+- **Save awaits `settle()` before building the payload**, so a step's photo link names an uploaded photo by its new id and a removed one not at all. It awaits `flush()` only after the save succeeded, so a refused save leaves the removal undoable. `flush()` returns the keys whose delete failed.
+- **Cancel and Discard await `flush()` before `goto`**, or the next page's `load` runs before the unmount's flush and still shows the removed photo. Waiting on the queue lock alone misses an upload the chain has not reached yet ("leaving the editor waits for the photos still going up"). A Cancel stopped by the discard dialog flushes only on Discard, so staying keeps the undo.
+
+`RecipeForm` reaches the dialog through `canFocus()` and `focusAll()` on the section.
+
+### The focus dialog
+
+**The dialog keeps the point where it changes a crop.** `ImageFocusDialog` shows the region every place keeps (`alwaysVisible`: the cover's ratios, the card's clamped ratio, the square). After every tap, drag or arrow key its `settle` recenters the point inside that region. It moves only along an axis some place crops, and its grip icon and cursor say which. The stage is named once, with a polite live region for the position.
+
+**One opening walks every photo with a size on a stage that never changes height.** It opens on the tapped tile, or from the header button on the cover. Arrows, a neighbor tap, the dots, Enter and PageUp/PageDown, Home/End, a trackpad's sideways scroll and a swipe all move on; a swipe on the current photo counts only where it has no sideways axis. The end arrows are `aria-disabled`, never `disabled`, which would drop focus mid-walk. Points chosen so far stay in `drafts`, and Save sends only changed ones.
+
+**The slides render only once the stage is measured.** Laid out at width 0 first, they glided in from the corner and a click missed the photo. `frontend/e2e/image-focus.test.ts` uses reduced motion, since a click right after a photo change lands mid-glide.
+
+**A local file's size comes from its decoded tile image** (`naturalWidth`/`naturalHeight`), so its Photo focus item stays disabled until the image has loaded. The foot shows `sizeBytes` and `createdAt` from `recipe.Image`; `PublicImage` lacks them, so `RecipeContent` takes `GalleryImage`.
+
+## Why it is this way
+
+The server keeps the cover and the positions consistent by requiring an order request to name every photo. That makes the client's order requests depend on what landed before them, and a single queue is the smallest thing that makes the order of requests the order of edits.
+
+Removals wait for their toast because a `DELETE` removes the files, so an undo after it would have nothing to restore.
+
+## Rejected
+
+- **svelte-dnd-action for the photo grid.** It removes the dragged element while Svelte reuses it by key ([Reorderable lists](/conventions/svelte#reorderable-lists)).
+- **A zoom in the focus dialog.** A zoomed card reads from the thumb and goes soft on a 2x screen, and one zoom cannot suit every ratio.
+
+## Limits
+
+- The upload response carries one image, so a multi-selection uploads one file after another: errors stay per file, at the cost of browser parallelism.
+- A failed upload stays until it is retried or removed; nothing retries on its own, and leaving the editor drops it.
+- A tab that crashes before a removal's toast closes keeps the photo; a normal close sends the delete with `keepalive`.

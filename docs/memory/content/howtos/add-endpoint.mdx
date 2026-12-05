@@ -3,6 +3,11 @@ title: Add an API endpoint
 description: huma operations, security, errors
 ---
 
+<Callout type="warn" title="Traps">
+- Two exported response types with one name in different packages panic while huma builds the document ([schema names](#schema-names)).
+- A multipart form field is required unless tagged `required:"false"`, and multipart has no body limit by default ([uploads](#uploads)).
+</Callout>
+
 <Steps>
   <Step>
 
@@ -16,7 +21,7 @@ description: huma operations, security, errors
         Body ThingResponse
     }
     ```
-    Validation tags (`minLength`, `maxLength`, `enum`, `required`) are enforced by huma and end up in OpenAPI.
+    huma enforces validation tags (`minLength`, `maxLength`, `enum`, `required`) and writes them into OpenAPI.
 
   </Step>
   <Step>
@@ -28,14 +33,8 @@ description: huma operations, security, errors
         Method:      http.MethodGet,
         Path:        "/api/v1/things/{id}",
         Summary:     "Get a thing",
-        Tags:        []string{"things"}, // must also be declared in apiTags; see below
-        Security:    auth.Protected(auth.ScopeRecipesRead), // decide whether an API token may
-                                                      // reach this operation and with which
-                                                      // scope; use auth.SessionSecurity instead
-                                                      // when it must stay session-only (see
-                                                      // below). The middleware is installed by
-                                                      // httpserver.New before any operation can
-                                                      // be registered.
+        Tags:        []string{"things"},                   // declared in apiTags
+        Security:    auth.Protected(auth.ScopeRecipesRead), // or auth.SessionSecurity
         Errors:      []int{404},
     }, func(ctx context.Context, in *getThingInput) (*getThingOutput, error) {
         t, err := svc.ByID(ctx, in.ID)
@@ -48,71 +47,65 @@ description: huma operations, security, errors
         return &getThingOutput{Body: toResponse(t)}, nil
     })
     ```
-    Scopes are a closed set declared in `service/internal/auth/token.go`; `auth.Protected` must be given one already in that list, since no token can ever satisfy a scope outside it.
+    **Pick `Security` on purpose:** `auth.Protected(scope)` lets an API token in, `auth.SessionSecurity` keeps the operation session-only ([Authentication](/architecture/api#authentication)). Scopes are a closed set in `service/internal/auth/token.go`; a scope outside it can never be satisfied.
 
-    Get the current user with `auth.CurrentUser(ctx)`, or only its ID with `auth.CurrentUserID(ctx)`, both already the `401` when there is none (`auth.UserFrom(ctx)` gives the bare `ok`).
+    The caller comes from `auth.CurrentUser(ctx)` or `auth.CurrentUserID(ctx)`, both already the `401` when there is none; `auth.UserFrom(ctx)` gives the bare `ok`.
 
-    A refusal of a value the schema lets through is a `422` that names the field and a code: `huma.Error422UnprocessableEntity("validation failed", problem.At("body.name", problem.Taken, "name already taken"))`. The message is English for a log; a client reads only the code ([Errors](/architecture/api#errors)). A `422` with no field to name is `problem.Refuse(code, message)`; one with no code at all panics under `go test`.
+    **A refusal of a value the schema lets through is a coded `422`**: `problem.At("body.name", problem.Taken, "…")` inside `huma.Error422UnprocessableEntity`, or `problem.Refuse(code, message)` when no field is to blame ([API errors](/architecture/api-errors#where-a-code-comes-from)).
 
   </Step>
   <Step>
 
-    ### Declare the tag, if it is a new one
-    An operation's `Tags` field names a tag; it does not declare it. Add a new name to `apiTags` in `service/internal/httpserver/api.go` with a one-line description, in the position the documentation should present it:
+    ### Check who may act
+    - **Admin-only:** call `auth.RequireRole(ctx, user.RoleAdmin)` first; `user.RoleSuperadmin` is the owner-only form. It runs after `Security`, so a token needs the scope and an admin owner.
+    - **On another account:** pass the caller `RequireRole` returns into the service, which applies the rank rules ([Roles and rank](/features/roles#rank)).
+    - **On a recipe or anything under it:** call `recipe.GuardEdit` inside the transaction ([Editing rights](/features/editing-rights)).
 
-    ```go
-    {Name: "things", Description: "The things an instance keeps."},
-    ```
+  </Step>
+  <Step>
 
-    Skip this step when the operation joins a tag that is already there. `TestEveryTagIsDeclared` fails on a tag used without a declaration - and on a declaration nothing uses, so remove one whose last operation is gone. Both renderings of the document need it: the Scalar page at `/api/v1/docs` titles its sections from it, and the user docs title, describe and order the reference folders by it ([Regenerate the API reference](/howtos/regenerate-api-reference)).
+    ### Declare a new tag
+    A new tag name goes into `apiTags` in `service/internal/httpserver/api.go` with a one-line description, at the position the docs should show it; drop a declaration whose last operation is gone ([Tags](/architecture/api#tags)).
 
   </Step>
   <Step>
 
     ### Wire and test
-    Call your package's `Register(srv.API(), …)` from `cmd/rezepte/main.go`. Test through `httpserver.New(...).Handler()` with `httptest` as in `internal/auth/handler_test.go`.
+    Call your package's `Register(srv.API(), …)` from `cmd/rezepte/main.go`. Test through `httpserver.New(...).Handler()` with `httptest`, as `internal/auth/handler_test.go` does.
 
   </Step>
   <Step>
 
     ### Call it from the frontend
-    Add the call and its types by hand to the resource's file in `frontend/src/lib/api/`, through `api()` (or the module's `send`) so the type gate sees it; nothing generates them, and `//frontend:api:contract` compares them with the regenerated document below ([The SPA's types](/architecture/api#the-spas-types)).
+    Write the call and its types by hand in the resource's file under `frontend/src/lib/api/`, through `api()` or the module's `send` so the contract gate sees it ([The SPA's types](/architecture/api#the-spas-types)).
 
   </Step>
   <Step>
 
     ### Regenerate the API reference
-    The OpenAPI document changed, so run `mise run //docs/user:openapi` and commit `docs/user/public/openapi.json` and `docs/user/content/api/reference/`; CI regenerates them and fails on a difference ([Regenerate the API reference](/howtos/regenerate-api-reference)). The frontend calls the operation through a typed function in `frontend/src/lib/api/`, whose request and response types are written by hand there and checked against this document by `mise run check`; the feature's memory page names the new route.
+    Run `mise run //docs/user:openapi` and commit `docs/user/public/openapi.json` and `docs/user/content/api/reference/`; CI fails on a difference ([Regenerate the API reference](/howtos/regenerate-api-reference)). Name the new route on the feature's memory page.
 
   </Step>
 </Steps>
 
-Two exported types with the same name in different feature packages (two called `List`) give huma one schema name, and it panics while it generates the OpenAPI document. Name response types for what they hold (`OrderResult`, not `List`); `TestEveryFeatureRegisters` in `service/internal/httpserver/wiring_test.go` renders the whole document and fails on a clash. [HTTP API](/architecture/api) lists the `GET` route collision, nullable slices, `$ref` fields and `PUT` rules that already bite a new operation.
+A field added to a recipe or a step touches more than the operation: follow [Add a field to a recipe or step](/howtos/add-a-recipe-field).
 
-<Callout type="warn" title="Multipart uploads">
+## Schema names
 
-  For a file upload use `RawBody huma.MultipartFormFiles[T]` with a `huma.FormFile` field tagged `form:"file" contentType:"..." required:"true"`. huma validates the part's declared type (`422`). Set `Operation.MaxBodyBytes` (huma has no default for multipart, so without it the body is unlimited) and put `image.LimitUpload` (`internal/image/handler.go`), or `image.LimitBody(api, max)` for another cap, into the operation's `Middlewares`, which refuses an oversized declared length before anything is read. Every field of the form struct, a plain `string` as much as a file, is required unless tagged `required:"false"`; a missing one is a huma `422` with its own message, before the handler can answer its own reason. Serve a binary response from the operation too, as a `*huma.StreamResponse` - see below.
+**Name response types for what they hold** (`OrderResult`, not `List`). huma names a schema after the Go type alone ([Schema names](/architecture/api#schema-names)); `TestEveryFeatureRegisters` in `service/internal/httpserver/wiring_test.go` renders the whole document and fails on a clash. The other rules a new operation meets (the `GET` collision, null arrays, `$ref` fields) sit under [Rules the document does not show](/architecture/api#rules-the-document-does-not-show).
 
-</Callout>
+## Errors in the log
 
-<Callout type="info">
+**Wrap every error with `fmt.Errorf("…: %w", err)`.** An unexpected error becomes a `500` with a generic body. The `httpserver` error hook logs the real error with the operation id, method and path, and the wrapping is the only context that line has.
 
-  Unexpected errors returned from a handler become 500 with a generic body. The `httpserver` error hook logs the real error at Error level with the operation id, method and path, so wrap errors with context (`fmt.Errorf("...: %w", err)`) to make that log line useful.
+## Uploads
 
-</Callout>
+**A file upload is `RawBody huma.MultipartFormFiles[T]`** with a `huma.FormFile` field tagged `form:"file" contentType:"..." required:"true"`; huma refuses a wrong declared type with `422`.
 
-<Callout type="info">
+- **Set `Operation.MaxBodyBytes`:** huma has no multipart default, so the body is otherwise unlimited.
+- **Add `image.LimitUpload`, or `image.LimitBody(api, location, max)` for another cap, to `Middlewares`.** It refuses an oversized declared length before anything is read (`internal/image/handler.go`).
+- **Tag optional form fields `required:"false"`.** Every field, a plain `string` too, is otherwise required, and huma refuses a missing one before your handler can give its own reason.
 
-  Admin-only operations call `auth.RequireRole(ctx, user.RoleAdmin)` first (403 `admin role required`); it asks `Role.IsAdmin`, so the instance owner counts as an admin, and `RequireRole(ctx, user.RoleSuperadmin)` is the owner-only form (403 `superadmin role required`). `Security` is a separate, earlier layer: `auth.Protected(scopes...)` decides whether a token may reach the operation at all before `RequireRole` ever runs, so a token needs both the matching scope and an admin owner to pass an admin-only operation.
+## Binary responses
 
-  `RequireRole` hands back the caller, and that is what the third layer needs: an operation acting on another user account passes the caller into the service, which applies the rank rules in `service/internal/user/permission.go` - an admin manages plain members, anything touching an admin or the instance owner belongs to the owner (see [Users and authentication](/features/users-and-auth)). Scope answers "may this credential reach the operation", role answers "may this caller use it at all", rank answers "may this caller do it to that target".
-
-  An operation that changes a recipe or anything under it (its images included) calls `recipe.GuardEdit` inside its transaction, which returns `ErrNotFound` or `ErrEditForbidden` for this actor ([Editing rights](/features/editing-rights)).
-
-</Callout>
-
-## Non-JSON responses
-
-A huma operation frames its response as JSON unless it returns a `*huma.StreamResponse`, which is how a byte stream (an image, a download) stays an operation and so stays in the document: its `Body` gets the `huma.Context`, and `humago.Unwrap(ctx)` yields the `*http.Request` and `http.ResponseWriter` for `http.ServeContent` or a foreign handler. Return a `huma.Error…` before the stream for a failure, since the stream itself can no longer change the status. A stream has no schema, so declare the `200` in `Responses` by hand; for a JPEG, return `image.JPEG(f, cacheControl)` and use `image.JPEGResponses` (`internal/image/file.go`). Security, tags and path parameters work as for any operation, even for a path outside `/api/v1`. Register every API route as a huma operation; the server has no plain-route escape hatch, and a route outside huma would be missing from the document ([HTTP API](/architecture/api)).
-
-A change that adds a field to a recipe or a step touches more than the operation; follow [Adding a field to a recipe or a step](/features/recipes#adding-a-field-to-a-recipe-or-a-step).
+**A byte stream (an image, a download) returns a `*huma.StreamResponse`**, so it stays an operation and stays in the document; the server has no plain-route escape hatch. `humago.Unwrap(ctx)` yields the request and writer for `http.ServeContent`. Return any `huma.Error…` before the stream starts, since the stream cannot change the status. Declare the `200` by hand; a JPEG uses `image.JPEG(f, cacheControl)` and `image.JPEGResponses` (`internal/image/file.go`). Security, tags and path parameters work as usual, also outside `/api/v1`.
