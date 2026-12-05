@@ -1,9 +1,13 @@
 <script lang="ts">
-	import { Dialog, Slider } from 'bits-ui';
+	import { Dialog } from 'bits-ui';
+	import ZoomIn from '@lucide/svelte/icons/zoom-in';
+	import ZoomOut from '@lucide/svelte/icons/zoom-out';
 	import { SvelteMap } from 'svelte/reactivity';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Slider from '#lib/components/ui/Slider.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		centered,
 		clampView,
@@ -54,6 +58,9 @@
 		measured = { src, w: img.naturalWidth, h: img.naturalHeight };
 		view = centered(measured.w, measured.h, frame);
 	}
+
+	// The zoom read out as "237%" rather than the bare factor 2.37.
+	const percent = new Intl.NumberFormat(getLocale(), { style: 'percent' });
 
 	const scale = $derived(natural ? scaleOf(natural.w, natural.h, frame, view.zoom) : 1);
 
@@ -173,24 +180,22 @@
 			class="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_9999px_var(--color-overlay)]"
 		></div>
 	</div>
-	<Slider.Root
-		type="single"
-		min={MIN_ZOOM}
-		max={MAX_ZOOM}
-		step={0.01}
-		value={view.zoom}
-		onValueChange={(zoom) => zoomTo(zoom)}
-		class="relative mt-4 flex w-full touch-none items-center py-2.5 select-none"
-	>
-		<span class="relative h-1.5 w-full grow rounded-pill bg-background">
-			<Slider.Range class="absolute h-full rounded-pill bg-primary" />
-			<Slider.Thumb
-				index={0}
-				aria-label={m.avatar_crop_zoom()}
-				class="top-1/2 -mt-3 block size-6 rounded-full border-[1.5px] border-primary bg-surface-elevated shadow-card transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			/>
-		</span>
-	</Slider.Root>
+	<!-- Zoom out and in at the ends, half a step of the 1-4 scale each, so
+	     the scale says what it does without a caption, and a tap zooms
+	     where a drag across 300px is fiddly. -->
+	<div class="mt-4">
+		<Slider
+			bind:value={() => view.zoom, (zoom) => zoomTo(zoom)}
+			min={MIN_ZOOM}
+			max={MAX_ZOOM}
+			step={0.01}
+			jump={0.5}
+			label={m.avatar_crop_zoom()}
+			valueText={percent.format(view.zoom)}
+			less={{ icon: ZoomOut, label: m.avatar_crop_zoom_out() }}
+			more={{ icon: ZoomIn, label: m.avatar_crop_zoom_in() }}
+		/>
+	</div>
 {/snippet}
 
 {#snippet footer()}

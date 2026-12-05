@@ -114,6 +114,52 @@ test('a second file is cropped by its own size', async ({ page }) => {
 	await expect(page.getByText('Photo saved')).toBeVisible();
 });
 
+test('the magnifiers zoom in steps and stop at the ends', async ({ page }) => {
+	const name = `zoom${uniqueToken()}`.toLowerCase();
+	await login(page);
+	await createUser(page, { username: name, role: 'user' });
+	await login(page, name);
+	await page.goto('/settings');
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'square.png',
+		mimeType: 'image/png',
+		buffer: tinyPng([60, 140, 90], 256, 256)
+	});
+	const dialog = page.getByRole('dialog', { name: 'Crop the photo' });
+	const zoomOut = dialog.getByRole('button', { name: 'Zoom out' });
+	const zoomIn = dialog.getByRole('button', { name: 'Zoom in' });
+	const slider = dialog.getByRole('slider', { name: 'Zoom' });
+	await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
+	await expect(zoomOut).toBeDisabled();
+	await expect(slider).toHaveAttribute('aria-valuetext', '100%');
+
+	await zoomIn.click();
+	await zoomIn.click();
+	await expect(slider).toHaveAttribute('aria-valuetext', '200%');
+	await expect(zoomOut).toBeEnabled();
+	// The rest by keyboard: at the end the button is only aria-disabled, so
+	// the focus stays on it and one press too many changes nothing.
+	await zoomIn.focus();
+	for (let i = 0; i < 5; i++) await zoomIn.press('Enter');
+	await expect(slider).toHaveAttribute('aria-valuetext', '400%');
+	await expect(zoomIn).toBeDisabled();
+	await expect(zoomIn).toBeFocused();
+	await zoomOut.click();
+	await zoomOut.click();
+	await zoomOut.click();
+	await zoomOut.click();
+
+	// Zoom 2 shows half the shorter side, centered.
+	const put = page.waitForRequest(
+		(r) => r.method() === 'PUT' && r.url().includes('/auth/me/avatar?crop=')
+	);
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	const [x, y, size] = new URL((await put).url()).searchParams.get('crop')!.split(',').map(Number);
+	expect(size).toBeCloseTo(0.5, 3);
+	expect(x).toBeCloseTo(0.25, 3);
+	expect(y).toBeCloseTo(0.25, 3);
+});
+
 test('a file over 10 MB is refused before the dialog', async ({ page }) => {
 	await login(page);
 	await page.goto('/settings');

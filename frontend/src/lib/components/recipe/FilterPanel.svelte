@@ -268,6 +268,7 @@
 								<Slider
 									bind:value={timeIndex}
 									max={TIME_STOPS.length - 1}
+									ticks
 									label={m.overview_filter_time_label()}
 									valueText={timeLabel}
 									muted={timeMinutes === 0}

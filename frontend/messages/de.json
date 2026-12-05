@@ -1057,6 +1057,8 @@
 	"avatar_crop_title": "Foto zuschneiden",
 	"avatar_crop_description": "Ziehen verschiebt, Zwei-Finger-Geste oder Regler zoomt. Pfeiltasten verschieben, Plus und Minus zoomen.",
 	"avatar_crop_zoom": "Zoom",
+	"avatar_crop_zoom_out": "Verkleinern",
+	"avatar_crop_zoom_in": "Vergrößern",
 	"avatar_crop_frame": "Bildausschnitt",
 	"avatar_saved": "Foto gespeichert",
 	"avatar_removed": "Foto entfernt",

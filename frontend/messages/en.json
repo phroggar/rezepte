@@ -1057,6 +1057,8 @@
 	"avatar_crop_title": "Crop the photo",
 	"avatar_crop_description": "Drag to move, pinch or use the slider to zoom. Arrow keys move, plus and minus zoom.",
 	"avatar_crop_zoom": "Zoom",
+	"avatar_crop_zoom_out": "Zoom out",
+	"avatar_crop_zoom_in": "Zoom in",
 	"avatar_crop_frame": "Photo section",
 	"avatar_saved": "Photo saved",
 	"avatar_removed": "Photo removed",
