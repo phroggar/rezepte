@@ -13,7 +13,7 @@ import {
 } from './popup-position';
 
 /** The open ingredient picker's list. */
-export type PickerList = {
+type PickerList = {
 	items: PickerEntry[];
 	active: number;
 	/** Takes the chosen entry: back to the suggestion plugin, or into a link. */

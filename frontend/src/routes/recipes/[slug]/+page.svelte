@@ -8,6 +8,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChefHat from '@lucide/svelte/icons/chef-hat';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -411,7 +412,7 @@
 	{/if}
 	{#if recipe?.canDelete}
 		<!-- The one destructive item sits apart from the rest. -->
-		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuSeparator />
 		<MenuItem onSelect={() => (deleteOpen = true)} variant="destructive">
 			<Trash2 class="size-4" aria-hidden="true" />
 			{m.common_delete()}

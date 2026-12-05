@@ -7,6 +7,7 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ShoppingEntry } from '#lib/api/shopping.js';
@@ -59,7 +60,7 @@
 			<Users class="size-4" aria-hidden="true" />
 			{m.list_entry_servings()}
 		</MenuItem>
-		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuSeparator />
 		<MenuItem onSelect={onremove} variant="destructive">
 			<Trash2 class="size-4" aria-hidden="true" />
 			{m.list_entry_remove()}

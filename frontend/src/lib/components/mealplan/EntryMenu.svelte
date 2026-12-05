@@ -8,6 +8,7 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import { goto } from '$app/navigation';
 	import type { PlanEntry } from '#lib/api/mealplan.js';
 	import ServingsStepper from '#lib/components/recipe/ServingsStepper.svelte';
@@ -100,7 +101,7 @@
 			</MenuItem>
 		{/if}
 		{#if entry.lists.length > 0}
-			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+			<MenuSeparator />
 			<DropdownMenu.Group>
 				<DropdownMenu.GroupHeading class="px-3 pt-1 pb-1 text-caption text-text-muted"
 					>{m.plan_entry_on_lists()}</DropdownMenu.GroupHeading
@@ -119,7 +120,7 @@
 				{/each}
 			</DropdownMenu.Group>
 		{/if}
-		<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+		<MenuSeparator />
 		<MenuItem
 			onSelect={() => {
 				removing = true;

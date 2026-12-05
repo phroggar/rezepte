@@ -9,6 +9,7 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
@@ -16,6 +17,7 @@
 	import Input from '#lib/components/ui/Input.svelte';
 	import CalendarFeedDialog from './CalendarFeedDialog.svelte';
 	import StaplesDialog from './StaplesDialog.svelte';
+	import { focusField } from '#lib/components/import/PasteForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { refuseOn, type Refuse } from '#lib/shopping/fail.js';
 	import { check } from '#lib/validation/check.js';
@@ -88,13 +90,6 @@
 			saving = false;
 		}
 	}
-
-	// The name is what the dialog is for: its field takes the focus on the
-	// phone's sheet too, which would otherwise focus itself.
-	function focusName(event: Event) {
-		event.preventDefault();
-		document.getElementById('rename-plan-name')?.focus();
-	}
 </script>
 
 <DropdownMenu.Root>
@@ -126,7 +121,7 @@
 			{m.plan_calendar()}
 		</MenuItem>
 		{#if !personal}
-			<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+			<MenuSeparator />
 			<MenuItem onSelect={() => (confirmOpen = true)} variant="destructive">
 				{#if owner}
 					<Trash2 class="size-4" aria-hidden="true" />
@@ -167,7 +162,7 @@
 <ResponsiveDialog
 	bind:open={renameOpen}
 	onsubmit={rename}
-	onOpenAutoFocus={focusName}
+	onOpenAutoFocus={focusField('rename-plan-name')}
 	actions="mt-5"
 	body={renameBody}
 	footer={renameFooter}

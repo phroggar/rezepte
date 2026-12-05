@@ -9,7 +9,7 @@
 	 * cell alike: a filled cell beside a text one read as two kinds of bar.
 	 * Not green: green says something succeeded, never what to do.
 	 */
-	export type BarAction = {
+	type BarAction = {
 		label: string;
 		icon: typeof Check;
 		look: 'positive' | 'danger' | 'plain';

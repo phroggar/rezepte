@@ -22,6 +22,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import MenuContent from '#lib/components/ui/MenuContent.svelte';
 	import MenuItem from '#lib/components/ui/MenuItem.svelte';
+	import MenuSeparator from '#lib/components/ui/MenuSeparator.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -812,7 +813,7 @@
 									{/if}
 								{/if}
 								{#if tile.state !== 'uploading'}
-									<DropdownMenu.Separator class="mx-1 my-1.5 h-px bg-popover-border" />
+									<MenuSeparator />
 									<MenuItem onSelect={() => remove(index)} variant="destructive">
 										<Trash class="size-4" aria-hidden="true" />
 										{m.common_remove()}
