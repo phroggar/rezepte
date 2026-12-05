@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// sse writes each payload as a data line, flushing after each.
-func sse(w http.ResponseWriter, payloads ...string) {
+// writeSSE writes each payload as a data line, flushing after each.
+func writeSSE(w http.ResponseWriter, payloads ...string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	for _, p := range payloads {
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", p)
@@ -102,7 +102,7 @@ func TestStreamReads(t *testing.T) {
 			var auth atomic.Value
 			m := fake(t, func(w http.ResponseWriter, r *http.Request) {
 				auth.Store(r.Header.Get("Authorization"))
-				sse(w, tc.payloads...)
+				writeSSE(w, tc.payloads...)
 			})
 			m.Key = tc.key
 			out, deltas, err := run(t, m)
@@ -132,7 +132,7 @@ func TestStreamRequestShape(t *testing.T) {
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		method, path = r.Method, r.URL.Path
 		_ = json.NewDecoder(r.Body).Decode(&got)
-		sse(w, content("ok"))
+		writeSSE(w, content("ok"))
 	})
 	m.BaseURL += "/v1"
 	req := Request{System: "sys", User: []Part{{Text: "read"}, {Image: []byte{1, 2, 3}, MIME: "image/jpeg"}}}
@@ -150,7 +150,7 @@ func TestStreamKeepsTheBaseURLsQuery(t *testing.T) {
 	var got string
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		got = r.URL.RequestURI()
-		sse(w, content("ok"))
+		writeSSE(w, content("ok"))
 	})
 	base, err := NormalizeBaseURL(m.BaseURL + "/openai/v1/chat/completions/?api-version=2024-10#x")
 	if err != nil {
@@ -167,7 +167,7 @@ func TestStreamKeepsTheBaseURLsQuery(t *testing.T) {
 
 func TestStreamDoesNotFollowRedirects(t *testing.T) {
 	var hit atomic.Bool
-	second := fake(t, func(w http.ResponseWriter, _ *http.Request) { hit.Store(true); sse(w, content("ok")) })
+	second := fake(t, func(w http.ResponseWriter, _ *http.Request) { hit.Store(true); writeSSE(w, content("ok")) })
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, second.BaseURL+"/chat/completions", http.StatusTemporaryRedirect)
 	})
@@ -205,7 +205,7 @@ func TestStreamProviderError(t *testing.T) {
 func TestStreamIdleTimeout(t *testing.T) {
 	timeouts(t, time.Second, 50*time.Millisecond)
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		sse(w, content("a"))
+		writeSSE(w, content("a"))
 		select {
 		case <-time.After(time.Second):
 		case <-r.Context().Done():
@@ -223,7 +223,7 @@ func TestStreamTotalTimeout(t *testing.T) {
 	streamTimeout = 150 * time.Millisecond
 	t.Cleanup(func() { streamTimeout = s })
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		sse(w, content("a"))
+		writeSSE(w, content("a"))
 		for {
 			_, _ = io.WriteString(w, ": keep-alive\n\n")
 			w.(http.Flusher).Flush()
@@ -260,7 +260,7 @@ func TestStreamSilentStartUsesFirstByteTimeout(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		time.Sleep(100 * time.Millisecond)
-		sse(w, content("ok"), "[DONE]")
+		writeSSE(w, content("ok"), "[DONE]")
 	})
 	if out, _, err := run(t, m); err != nil || out != "ok" {
 		t.Fatalf("got %q %v", out, err)
@@ -278,7 +278,7 @@ func TestStreamRetriesWithoutReasoningEffort(t *testing.T) {
 			_, _ = io.WriteString(w, `{"error":{"message":"Unrecognized request argument supplied: reasoning_effort"}}`)
 			return
 		}
-		sse(w, content("ok"))
+		writeSSE(w, content("ok"))
 	})
 	c := NewClient()
 	for range 2 {
@@ -304,7 +304,7 @@ func TestStreamRetriesWithoutTemperature(t *testing.T) {
 		if !strings.Contains(string(b), "reasoning_effort") {
 			t.Errorf("reasoning_effort dropped with temperature: %s", b)
 		}
-		sse(w, content("ok"))
+		writeSSE(w, content("ok"))
 	})
 	if out, _, err := run(t, m); err != nil || out != "ok" || calls.Load() != 2 {
 		t.Fatalf("got %q %v after %d calls", out, err, calls.Load())
@@ -315,10 +315,10 @@ func TestStreamKeepsSlowButSteady(t *testing.T) {
 	timeouts(t, time.Second, 200*time.Millisecond)
 	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
 		for range 7 {
-			sse(w, content("a"))
+			writeSSE(w, content("a"))
 			time.Sleep(30 * time.Millisecond)
 		}
-		sse(w, "[DONE]")
+		writeSSE(w, "[DONE]")
 	})
 	if out, _, err := run(t, m); err != nil || out != "aaaaaaa" {
 		t.Fatalf("got %q %v", out, err)
@@ -327,7 +327,7 @@ func TestStreamKeepsSlowButSteady(t *testing.T) {
 
 func TestStreamCancel(t *testing.T) {
 	m := fake(t, func(w http.ResponseWriter, r *http.Request) {
-		sse(w, content("a"))
+		writeSSE(w, content("a"))
 		<-r.Context().Done()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -340,7 +340,7 @@ func TestStreamCancel(t *testing.T) {
 
 func TestStreamCutKeepsTheText(t *testing.T) {
 	m := fake(t, func(w http.ResponseWriter, _ *http.Request) {
-		sse(w, content("Mehl\n"), `{"choices":[{"delta":{"content":"Zuc"},"finish_reason":"length"}]}`)
+		writeSSE(w, content("Mehl\n"), `{"choices":[{"delta":{"content":"Zuc"},"finish_reason":"length"}]}`)
 	})
 	if out, _, err := run(t, m); !errors.Is(err, ErrCut) || out != "Mehl\nZuc" {
 		t.Fatalf("got %q %v", out, err)
@@ -372,7 +372,7 @@ func TestStreamRetriesWithoutAFieldA422Names(t *testing.T) {
 			_, _ = io.WriteString(w, `{"detail":[{"loc":["body","reasoning_effort"],"msg":"Extra inputs are not permitted"}]}`)
 			return
 		}
-		sse(w, content("ok"))
+		writeSSE(w, content("ok"))
 	})
 	if out, _, err := run(t, m); err != nil || out != "ok" || calls.Load() != 2 {
 		t.Fatalf("got %q %v after %d calls", out, err, calls.Load())

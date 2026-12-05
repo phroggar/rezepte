@@ -71,13 +71,13 @@ func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m 
 	defer cancel()
 	reply, err := c.Stream(ctx, m, req, func(string) {})
 	res := TestResult{OK: true, Reply: strings.TrimSpace(reply)}
-	var pe *ProviderError
+	pe, provider := errors.AsType[*ProviderError](err)
 	switch {
 	case err == nil, errors.Is(err, ErrCut):
 		if kind == KindImage && !strings.Contains(strings.ToLower(reply), "apfel") {
 			res = TestResult{Reason: "no-image", Reply: res.Reply}
 		}
-	case errors.As(err, &pe):
+	case provider:
 		res = TestResult{Reason: "refused", Status: pe.Status, Message: pe.Message}
 	case errors.Is(err, ErrTimeout), errors.Is(err, context.DeadlineExceeded):
 		res = TestResult{Reason: "timeout"}

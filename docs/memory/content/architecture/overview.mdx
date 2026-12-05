@@ -43,6 +43,7 @@ The mux serves `/healthz`, the huma API under `/api/v1`, and the embedded SPA fo
     - `internal/oidc` – sign-in through one OpenID Connect provider, ending in an ordinary session (see [OIDC](/features/oidc))
     - `internal/notify` – who is told of a comment, a new recipe, a tasty mark, a list or plan invitation, an accepted invitation or failing mail, by mail and push, and their preferences (see [Notifications](/features/notifications))
     - `internal/push` – Web Push: devices, timer alarms and the sending (see [Cook timers](/features/cook-timers))
+    - `internal/sse` – opens a Server-Sent Events response (headers, status, flush) for the shopping, meal plan and scan streams
     - `internal/shopping` – shopping lists: entries copied from recipes, free items, departments, members and the live change stream (see [Shopping lists](/features/shopping-lists))
     - `internal/mealplan` – meal plans: entries on days and the tray, members, staples, the link to shopping lists, the live stream and the calendar feed (see [Meal plan](/features/meal-plan))
     - `internal/ingredient` – the pure rules for ingredient names: the key shopping lists merge by and which name covers which (see [Ingredient search](/features/ingredient-search))

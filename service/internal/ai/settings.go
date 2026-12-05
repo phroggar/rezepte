@@ -135,11 +135,7 @@ func (s Settings) Available() AIAvailability {
 // resolveLocal asks again, at a save, a test and a scan's start, so no
 // settings read waits for DNS twice.
 func isLocal(base string) bool {
-	u, err := url.Parse(base)
-	if err != nil {
-		return false
-	}
-	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	h := hostOf(base)
 	if ip, err := netip.ParseAddr(h); err == nil {
 		return localAddr(ip)
 	}
@@ -150,10 +146,16 @@ func isLocal(base string) bool {
 }
 
 // resolveLocal resolves the base URL's host anew for isLocal.
-func resolveLocal(base string) {
-	if u, err := url.Parse(base); err == nil {
-		resolveHost(strings.TrimSuffix(strings.ToLower(u.Hostname()), "."))
+func resolveLocal(base string) { resolveHost(hostOf(base)) }
+
+// hostOf is the base URL's host, lower case without a trailing dot; empty
+// when the URL does not parse.
+func hostOf(base string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return ""
 	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 }
 
 // localNames holds each host name's last answer of resolveHost.

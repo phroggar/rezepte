@@ -58,7 +58,7 @@ func retryable(status int) bool {
 // the sentinel's words, "" for any other error: a provider's message may
 // quote the prompt, so it never reaches the log this way.
 func cause(err error) string {
-	if (!errors.Is(err, ErrUnreachable) && !errors.Is(err, ErrTimeout)) || errors.As(err, new(*ProviderError)) {
+	if _, provider := errors.AsType[*ProviderError](err); provider || (!errors.Is(err, ErrUnreachable) && !errors.Is(err, ErrTimeout)) {
 		return ""
 	}
 	if ue, ok := errors.AsType[*url.Error](err); ok {
@@ -248,8 +248,8 @@ func (c *Client) Stream(ctx context.Context, m Model, req Request, onDelta func(
 // refusedField names the optional field a 400 or 422 complains about, if it
 // was sent.
 func refusedField(err error, skip map[string]bool) string {
-	var pe *ProviderError
-	if !errors.As(err, &pe) || (pe.Status != http.StatusBadRequest && pe.Status != http.StatusUnprocessableEntity) {
+	pe, ok := errors.AsType[*ProviderError](err)
+	if !ok || (pe.Status != http.StatusBadRequest && pe.Status != http.StatusUnprocessableEntity) {
 		return ""
 	}
 	for _, f := range optional {

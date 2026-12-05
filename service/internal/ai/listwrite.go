@@ -81,7 +81,7 @@ func RegisterListWrites(api huma.API, jobs *Jobs, settings *SettingsService, c *
 	// fail maps the import of the answer. A line too long is the answer's,
 	// not the member's: its number would point into the wrong text.
 	fail := func(err error, field string) error {
-		if errors.As(err, new(*shopping.LineError)) {
+		if _, ok := errors.AsType[*shopping.LineError](err); ok {
 			err = shopping.ErrNoItems
 		}
 		return shopping.Fail(err, field)

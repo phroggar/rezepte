@@ -596,7 +596,7 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 			send("event: draft\ndata: " + string(draft) + "\n\n")
 			return
 		case StateFailed:
-			send(event("error", map[string]string{"reason": *reason}))
+			send(fmt.Sprintf("event: error\ndata: {\"reason\":%q}\n\n", *reason))
 			return
 		}
 		select {
@@ -611,14 +611,6 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 			return
 		}
 	}
-}
-
-func event(name string, data any) string {
-	b, err := json.Marshal(data)
-	if err != nil {
-		panic(fmt.Errorf("encode %s event: %w", name, err)) // a map of strings always encodes
-	}
-	return "event: " + name + "\ndata: " + string(b) + "\n\n"
 }
 
 // regions lists each page's region, null for a whole page.

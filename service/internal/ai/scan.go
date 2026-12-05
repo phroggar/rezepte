@@ -18,6 +18,7 @@ import (
 	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
+	"github.com/s-frei/rezepte/service/internal/sse"
 )
 
 const (
@@ -332,21 +333,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		}
 		return &huma.StreamResponse{Body: func(hctx huma.Context) {
 			r, w := humago.Unwrap(hctx)
-			hd := w.Header()
-			hd.Set("Content-Type", "text/event-stream")
-			hd.Set("Cache-Control", "no-cache")
-			hd.Set("X-Accel-Buffering", "no") // nginx: do not buffer the stream
-			w.WriteHeader(http.StatusOK)
-			rc := http.NewResponseController(w)
-			if rc.Flush() != nil {
-				return
-			}
-			jobs.Watch(r.Context(), uid, in.ID, func(msg string) bool {
-				if _, err := io.WriteString(w, msg); err != nil {
-					return false
-				}
-				return rc.Flush() == nil
-			})
+			jobs.Watch(r.Context(), uid, in.ID, sse.Open(w))
 		}}, nil
 	})
 

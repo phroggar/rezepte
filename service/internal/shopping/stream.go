@@ -3,14 +3,13 @@ package shopping
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
+	"github.com/s-frei/rezepte/service/internal/sse"
 )
 
 // pingEvery is how often an idle stream sends a comment, so proxies and
@@ -35,18 +34,7 @@ func (h *Hub) Stream(id string, rev func(context.Context) (int64, error)) *huma.
 		r, w := humago.Unwrap(hctx)
 		events, cancel := h.Subscribe(id)
 		defer cancel()
-		hd := w.Header()
-		hd.Set("Content-Type", "text/event-stream")
-		hd.Set("Cache-Control", "no-cache")
-		hd.Set("X-Accel-Buffering", "no") // nginx: do not buffer the stream
-		w.WriteHeader(http.StatusOK)
-		rc := http.NewResponseController(w)
-		send := func(msg string) bool {
-			if _, err := io.WriteString(w, msg); err != nil {
-				return false
-			}
-			return rc.Flush() == nil
-		}
+		send := sse.Open(w)
 		if !send("retry: 3000\n\n") {
 			return
 		}
