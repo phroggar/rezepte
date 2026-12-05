@@ -29,13 +29,24 @@ func usernameCandidate(per person) (name, from string) {
 	return "user", "fallback"
 }
 
-func cleanUsername(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+// stripUnprintable drops control and format characters (zero-width and bidi
+// marks make look-alikes); printable spaces stay.
+func stripUnprintable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+func cleanUsername(s string) string {
+	s = stripUnprintable(strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s))
 	if r := []rune(s); len(r) > maxCandidate {
 		s = string(r[:maxCandidate])
 	}

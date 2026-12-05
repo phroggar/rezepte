@@ -312,11 +312,15 @@ func (l *Login) create(w http.ResponseWriter, r *http.Request, cfg Config, p *go
 		return refuse("switch_off")
 	}
 	per, err := l.fetchPerson(l.ctx(r), p, tok, idt)
+	if err == nil && per.unreadable {
+		err = errors.New("userinfo: claims unreadable")
+	}
 	if err != nil {
 		l.logger.Info("oidc: account not created", "issuer", f.Issuer, "reason", "userinfo_failed", "err", err)
-		l.fail(w, r, f.Intent, "person data unavailable", nil)
+		redirect(w, r, page(f.Intent)+"?oidc=failed")
 		return user.User{}, false
 	}
+	per.Name = stripUnprintable(per.Name)
 	// An address that does not parse is as good as none.
 	if email, _ := user.ParseEmail(per.Email); email == "" && !cfg.AllowUnverifiedEmail {
 		return refuse("email_missing")

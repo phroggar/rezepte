@@ -23,6 +23,7 @@ type person struct {
 	Name              string   `json:"name"`
 	PreferredUsername string   `json:"preferred_username"`
 	source            string   // "userinfo" | "id_token"
+	unreadable        bool     // a claim was mistyped: only the sub was read
 }
 
 // verified reads email_verified leniently: JSON true or the string "true" in
@@ -91,7 +92,7 @@ func (l *Login) fetchPerson(ctx context.Context, p *gooidc.Provider, tok *oauth2
 		if json.Unmarshal(body, &s) != nil {
 			return person{}, errors.New("userinfo: no readable sub")
 		}
-		per = person{Subject: s.Sub}
+		per = person{Subject: s.Sub, unreadable: true}
 	}
 	if per.Subject == "" || per.Subject != idt.Subject {
 		return person{}, errors.New("userinfo: sub does not match the ID token")
