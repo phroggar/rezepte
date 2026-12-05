@@ -93,12 +93,6 @@ export const COPIED_RUN = 12;
  * branch. Delete this entry when that branch lands; nothing else belongs here.
  */
 const BUDGET_EXEMPT = new Set(['architecture/design-system.mdx']);
-/**
- * While false the budgets and the copy check are reported, not failed: the
- * pages that predate them are being rewritten. The commit that brings the last
- * page within budget sets this to true and deletes the switch.
- */
-const BUDGETS_ENFORCED = false;
 
 // ---- end of config -------------------------------------------------------------
 
@@ -590,11 +584,9 @@ function main() {
 		if (card[1] !== want) problems.push(`${HOWTO_INDEX}: card for ${route} says "${card[1]}", the page says "${want}"`);
 	}
 
-	// Budgets and copies. Until BUDGETS_ENFORCED they are counted and named in one
-	// line, so the gate stays green while the pages are rewritten.
+	// Budgets and copies.
 	const budgets = report(ROOT);
-	const budgetProblems = [...budgets.pages.values()].flatMap((p) => p.problems).concat(budgets.copies.map((c) => c.message));
-	if (BUDGETS_ENFORCED) problems.push(...budgetProblems);
+	problems.push(...[...budgets.pages.values()].flatMap((p) => p.problems), ...budgets.copies.map((c) => c.message));
 
 	if (problems.length > 0) {
 		console.error(`memory-audit: ${problems.length} problem(s)\n`);
@@ -603,11 +595,7 @@ function main() {
 		process.exit(1);
 	}
 
-	console.log(`memory-audit: ${files.length} files, ${fmt(budgets.total)} words, no stale tasks, paths or links, every page in navigation and in form`);
-	if (budgetProblems.length > 0) {
-		const over = [...budgets.pages.values()].filter((p) => p.problems.length > 0).length;
-		console.log(`memory-audit: NOT ENFORCED YET - ${budgetProblems.length} budget or copy problem(s) on ${over} page(s); mise run //docs/memory:budget lists them`);
-	}
+	console.log(`memory-audit: ${files.length} files, ${fmt(budgets.total)} words, no stale tasks, paths or links, every page in navigation, in form and within budget`);
 }
 
 if (import.meta.main) {
