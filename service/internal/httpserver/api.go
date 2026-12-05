@@ -3,6 +3,7 @@ package httpserver
 import (
 	_ "embed"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -91,5 +92,38 @@ func newAPI(mux *http.ServeMux) huma.API {
 		"hideClientButton": true,
 		"agent":            map[string]any{"disabled": true},
 	}
-	return humago.New(mux, cfg)
+	api := humago.New(mux, cfg)
+	oapi := api.OpenAPI()
+	oapi.OnAddOperation = append(oapi.OnAddOperation, func(oapi *huma.OpenAPI, _ *huma.Operation) {
+		for _, s := range oapi.Components.Schemas.Map() {
+			nullInEnum(s)
+		}
+	})
+	return api
+}
+
+// nullInEnum lists null in the enum of every schema under s that admits
+// null. huma takes a field's enum from its tag, which cannot name null, and
+// a client generated from the document would then refuse the null the
+// field carries. Validation is unchanged: huma accepts null on a nullable
+// schema before it reads the enum.
+func nullInEnum(s *huma.Schema) {
+	if s == nil {
+		return
+	}
+	if s.Nullable && len(s.Enum) > 0 && !slices.Contains(s.Enum, nil) {
+		s.Enum = append(s.Enum, nil)
+	}
+	nullInEnum(s.Items)
+	for _, p := range s.Properties {
+		nullInEnum(p)
+	}
+	for _, group := range [][]*huma.Schema{s.OneOf, s.AnyOf, s.AllOf} {
+		for _, sub := range group {
+			nullInEnum(sub)
+		}
+	}
+	if extra, ok := s.AdditionalProperties.(*huma.Schema); ok {
+		nullInEnum(extra)
+	}
 }

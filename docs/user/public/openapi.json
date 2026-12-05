@@ -1283,7 +1283,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [
@@ -5580,7 +5581,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [
@@ -5635,7 +5637,8 @@
               "unreachable",
               "refused",
               "timeout",
-              "no-recipe-in-text"
+              "no-recipe-in-text",
+              null
             ],
             "type": [
               "string",
@@ -5975,7 +5978,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [
@@ -5988,7 +5992,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [
@@ -7163,7 +7168,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [
@@ -7177,7 +7183,8 @@
               1,
               7,
               30,
-              365
+              365,
+              null
             ],
             "format": "int64",
             "type": [

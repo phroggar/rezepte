@@ -241,3 +241,37 @@ func TestEmptyListsAreNotNull(t *testing.T) {
 		t.Fatalf("checked only %d answers; the walk no longer reaches the list operations", checked)
 	}
 }
+
+// TestNullableEnumsListNull pins nullInEnum on the committed document, which
+// holds every operation main registers: a schema that admits null and has an
+// enum lists null in it, or a client generated from the document refuses a
+// null the API sends.
+func TestNullableEnumsListNull(t *testing.T) {
+	b, err := os.ReadFile("../../../docs/user/public/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(v any, at string)
+	walk = func(v any, at string) {
+		switch v := v.(type) {
+		case map[string]any:
+			types, _ := v["type"].([]any)
+			enum, _ := v["enum"].([]any)
+			if slices.Contains(types, any("null")) && len(enum) > 0 && !slices.Contains(enum, nil) {
+				t.Errorf("%s admits null but its enum %v does not list it", at, enum)
+			}
+			for k, sub := range v {
+				walk(sub, at+"/"+k)
+			}
+		case []any:
+			for _, sub := range v {
+				walk(sub, at)
+			}
+		}
+	}
+	walk(doc, "#")
+}
