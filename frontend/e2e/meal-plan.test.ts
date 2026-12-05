@@ -20,7 +20,7 @@ const phone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 /** The place's link on a phone: the bottom nav's one slot, opening the side last used. */
 const placeLink = (page: Page) =>
 	phone(page)
-		? page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shopping & week' })
+		? page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shopping & plans' })
 		: page
 				.getByRole('banner')
 				.getByRole('navigation')
@@ -42,7 +42,7 @@ async function expectSide(page: Page, name: 'Lists' | 'Plans') {
 
 test('place switch remembers the side', async ({ page }) => {
 	await loginFresh(page);
-	const title = (side: string) => (phone(page) ? 'Shopping & week' : side);
+	const title = (side: string) => (phone(page) ? 'Shopping & plans' : side);
 	// A first visit opens the lists; from `md` each side has its own segment.
 	await expect(placeLink(page)).toHaveAttribute('href', '/lists');
 	await placeLink(page).click();
