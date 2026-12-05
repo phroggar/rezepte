@@ -1,0 +1,41 @@
+package oidc
+
+import (
+	"strings"
+	"unicode"
+)
+
+// maxCandidate leaves room for CreateFromIdentity's longest suffix, "-" and
+// six characters, within user.MaxDisplayName: the username doubles as the
+// display name when the provider sends none.
+const maxCandidate = 56
+
+// usernameCandidate picks the base username and where it came from:
+// preferred_username (cut at its first "@"), else the email's local part,
+// else "user"; whitespace and anything not printable dropped (control and
+// format characters: zero-width and bidi marks would make look-alikes), cut
+// to 56 runes.
+func usernameCandidate(per person) (name, from string) {
+	pref, _, _ := strings.Cut(per.PreferredUsername, "@")
+	if n := cleanUsername(pref); n != "" {
+		return n, "preferred_username"
+	}
+	local, _, _ := strings.Cut(per.Email, "@")
+	if n := cleanUsername(local); n != "" {
+		return n, "email"
+	}
+	return "user", "fallback"
+}
+
+func cleanUsername(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s)
+	if r := []rune(s); len(r) > maxCandidate {
+		s = string(r[:maxCandidate])
+	}
+	return s
+}

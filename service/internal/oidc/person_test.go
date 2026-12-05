@@ -82,6 +82,7 @@ func TestPersonRejectsForeignSubject(t *testing.T) {
 		t.Fatalf("stored %q from a foreign subject's userinfo", sam.Email)
 	}
 	rec2 := wantLog(t, logs, "oidc: person data unavailable", map[string]any{"level": "WARN", "intent": "link"})
+	wantLog(t, logs, "oidc: identity linked", map[string]any{"source": "none", "email": "none"})
 	if s, _ := rec2["err"].(string); s == "" || strings.Contains(s, "other") {
 		t.Fatalf("err %q", s)
 	}
@@ -94,8 +95,8 @@ func TestPersonUserinfoErrorHidesBody(t *testing.T) {
 	rec := e.run(t, "link", nil, e.passwordLogin(t), idClaims{Subject: "sub-sam", Email: "sam@example.com"})
 	wantRedirect(t, rec, "/settings?oidc=linked")
 	line := wantLog(t, logs, "oidc: person data unavailable", map[string]any{"intent": "link"})
-	if s, _ := line["err"].(string); !strings.Contains(s, "500") {
-		t.Fatalf("err %q does not name the status", s)
+	if s, _ := line["err"].(string); s != "userinfo: 500" {
+		t.Fatalf("err %q, want the status code only", s)
 	}
 	if strings.Contains(logs.String(), userinfoSecret) {
 		t.Fatalf("logs carry the response body:\n%s", logs)

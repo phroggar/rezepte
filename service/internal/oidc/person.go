@@ -74,7 +74,8 @@ func (l *Login) fetchPerson(ctx context.Context, p *gooidc.Provider, tok *oauth2
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return person{}, fmt.Errorf("userinfo: %s", resp.Status)
+		// The status code only: the reason phrase is the provider's text.
+		return person{}, fmt.Errorf("userinfo: %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxUserinfo))
 	if err != nil {

@@ -260,7 +260,7 @@ func (l *Login) callback(cfg Config, w http.ResponseWriter, r *http.Request) {
 	}
 	// Only from here on is anything written: the ID token is verified.
 	if f.Intent == intentLogin {
-		l.login(w, r, f, idt)
+		l.login(w, r, cfg, p, tok, f, idt)
 		return
 	}
 	// Person data only fills an empty profile here, so a provider that
@@ -268,7 +268,7 @@ func (l *Login) callback(cfg Config, w http.ResponseWriter, r *http.Request) {
 	per, err := l.fetchPerson(ctx, p, tok, idt)
 	if err != nil {
 		l.logger.Warn("oidc: person data unavailable", "intent", f.Intent, "err", err)
-		per = person{}
+		per = person{source: "none"}
 	}
 	switch f.Intent {
 	case intentLink:
@@ -278,15 +278,15 @@ func (l *Login) callback(cfg Config, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (l *Login) login(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken) {
+func (l *Login) login(w http.ResponseWriter, r *http.Request, cfg Config, p *gooidc.Provider, tok *oauth2.Token, f flow, idt *gooidc.IDToken) {
 	ctx := r.Context()
 	u, err := l.users.ByIdentity(ctx, f.Issuer, idt.Subject)
 	if errors.Is(err, user.ErrNotFound) {
-		l.logger.Info("oidc: login with an unlinked identity")
-		redirect(w, r, "/login?oidc=unlinked")
-		return
-	}
-	if err != nil {
+		var ok bool
+		if u, ok = l.create(w, r, cfg, p, tok, f, idt); !ok {
+			return
+		}
+	} else if err != nil {
 		l.fail(w, r, f.Intent, "look up identity", err)
 		return
 	}
@@ -294,6 +294,59 @@ func (l *Login) login(w http.ResponseWriter, r *http.Request, f flow, idt *gooid
 		return
 	}
 	redirect(w, r, safeNext(f.Next))
+}
+
+// create opens the account for a first sign-in when the owner lets it, and
+// reports false after answering the browser. Person data comes from userinfo
+// and must hold a verified email unless the owner accepts unverified ones.
+// An account is never matched by email: the address is profile data, not an
+// identity.
+func (l *Login) create(w http.ResponseWriter, r *http.Request, cfg Config, p *gooidc.Provider, tok *oauth2.Token, f flow, idt *gooidc.IDToken) (user.User, bool) {
+	ctx := r.Context()
+	refuse := func(reason string) (user.User, bool) {
+		l.logger.Info("oidc: account not created", "issuer", f.Issuer, "reason", reason)
+		redirect(w, r, "/login?oidc=unlinked")
+		return user.User{}, false
+	}
+	if !cfg.CreateAccounts {
+		return refuse("switch_off")
+	}
+	per, err := l.fetchPerson(l.ctx(r), p, tok, idt)
+	if err != nil {
+		l.logger.Info("oidc: account not created", "issuer", f.Issuer, "reason", "userinfo_failed", "err", err)
+		l.fail(w, r, f.Intent, "person data unavailable", nil)
+		return user.User{}, false
+	}
+	// An address that does not parse is as good as none.
+	if email, _ := user.ParseEmail(per.Email); email == "" && !cfg.AllowUnverifiedEmail {
+		return refuse("email_missing")
+	}
+	if !bool(per.EmailVerified) && !cfg.AllowUnverifiedEmail {
+		return refuse("email_unverified")
+	}
+	candidate, from := usernameCandidate(per)
+	u, created, err := l.users.CreateFromIdentity(ctx, user.IdentityAccount{
+		Issuer: f.Issuer, Subject: idt.Subject, Username: candidate, DisplayName: per.Name,
+	})
+	if err != nil {
+		l.fail(w, r, f.Intent, "create account", err)
+		return user.User{}, false
+	}
+	email := emailOutcome(per, false)
+	if err := l.users.SetEmailIfEmpty(ctx, u.ID, per.Email, bool(per.EmailVerified)); err != nil {
+		l.logger.Warn("oidc: create, store email failed", "user", u.ID, "err", err)
+		email = "none"
+	}
+	if created {
+		nameFrom := "username"
+		if name := strings.TrimSpace(per.Name); name != "" && u.DisplayName == name {
+			nameFrom = "name"
+		}
+		l.logger.Info("oidc: account created", "user", u.ID, "username", u.Username, "issuer", f.Issuer,
+			"source", per.source, "username_from", from, "username_suffixed", u.Username != candidate,
+			"display_name_from", nameFrom, "email", email, "email_verified", bool(per.EmailVerified))
+	}
+	return u, true
 }
 
 func (l *Login) link(w http.ResponseWriter, r *http.Request, f flow, idt *gooidc.IDToken, per person) {

@@ -125,7 +125,7 @@ func TestIdentitiesKeyedByConfiguredIssuer(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	l.login(rec, httptest.NewRequest(http.MethodGet, "/", nil), flow{Intent: intentLogin, Issuer: issuer}, token("sub-anna"))
+	l.login(rec, httptest.NewRequest(http.MethodGet, "/", nil), Config{}, nil, nil, flow{Intent: intentLogin, Issuer: issuer}, token("sub-anna"))
 	if location(rec) != "/" {
 		t.Fatalf("login ended at %q", location(rec))
 	}
