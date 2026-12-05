@@ -12,7 +12,6 @@
 	import { leaveTo } from '#lib/history.js';
 	import {
 		addFreeItem,
-		clearChecked,
 		deleteShoppingList,
 		getShoppingList,
 		inviteToList,
@@ -56,6 +55,7 @@
 	import { borrowListView, listView } from '#lib/shopping/view.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shell } from '#lib/shell.svelte.js';
+	import { heldDeletes } from '#lib/ui/undo.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -191,10 +191,57 @@
 		);
 	}
 
-	async function removeSheetRow() {
-		if (!sheetRow) return;
+	const held = heldDeletes();
+	const unhide = (ids: string[]) => (lst.hidden = lst.hidden.filter((id) => !ids.includes(id)));
+
+	/**
+	 * Takes `ids` (items, or a recipe entry with its items) off the list at
+	 * once and deletes them when the undo toast closes; Undo shows them again
+	 * and sends nothing. `lst.hidden` keeps them out of whatever a member's
+	 * change brings meanwhile. `send` may answer nothing to send; a failed
+	 * delete shows them again.
+	 */
+	function removeLater(
+		ids: string[],
+		message: string,
+		send: (keepalive: boolean) => Promise<ShoppingList> | undefined
+	) {
+		lst.hidden = [...lst.hidden, ...ids];
+		held.hold(ids.join(), message, {
+			undo: () => unhide(ids),
+			commit: (unloading) => {
+				const request = send(unloading);
+				if (!request) return;
+				if (unloading) void request.catch(() => {});
+				else void lst.apply(request).then((done) => done || unhide(ids));
+			}
+		});
+	}
+
+	function removeSheetRow() {
+		const row = sheetRow;
+		if (!row) return;
 		sheetOpen = false;
-		await lst.apply(removeItems(list.id, sheetRow.itemIds));
+		const id = list.id;
+		removeLater(row.itemIds, m.list_removed({ name: row.name }), (keepalive) =>
+			removeItems(id, row.itemIds, { keepalive })
+		);
+	}
+
+	function clearDone() {
+		const id = list.id;
+		const ids = list.items.filter((i) => i.checked).map((i) => i.id);
+		const count = done.length;
+		removeLater(
+			ids,
+			count === 1 ? m.list_cleared_one() : m.list_cleared({ count }),
+			(keepalive) => {
+				// Unticked on another device meanwhile: back on the list, not deleted.
+				const still = ids.filter((at) => lst.list.items.some((i) => i.id === at && i.checked));
+				unhide(ids.filter((at) => !still.includes(at)));
+				return still.length > 0 ? removeItems(id, still, { keepalive }) : undefined;
+			}
+		);
 	}
 
 	async function deleteList() {
@@ -218,7 +265,12 @@
 
 	const changeServings = (entry: ShoppingEntry, servings: number) =>
 		lst.apply(setEntryServings(list.id, entry.id, servings));
-	const dropEntry = (entry: ShoppingEntry) => lst.apply(removeEntry(list.id, entry.id));
+	function dropEntry(entry: ShoppingEntry) {
+		const id = list.id;
+		removeLater([entry.id], m.list_removed({ name: entry.title }), (keepalive) =>
+			removeEntry(id, entry.id, { keepalive })
+		);
+	}
 
 	let importOpen = $state(false);
 
@@ -406,7 +458,7 @@
 								     counts above end; with 200% text it wraps to its own line, at the end. -->
 							<button
 								type="button"
-								onclick={() => lst.apply(clearChecked(list.id))}
+								onclick={clearDone}
 								class="relative -mr-1 ml-auto h-8 rounded-pill px-1 text-body-sm font-semibold whitespace-nowrap text-primary transition after:absolute after:inset-x-0 after:-top-[13px] after:bottom-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
 								{m.list_clear_checked()}

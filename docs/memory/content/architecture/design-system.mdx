@@ -225,6 +225,22 @@ Each of these comes from a bug that shipped. Verify them at 360px and 200% text 
 
 **Every cancel or back beside a primary action is `Button`'s `cancel` variant, never ghost or secondary.** A dialog's or sheet's Cancel, the editor's, the scan's, a new list's or plan's, a duplicate's Back and an invitation's Decline all wear it: the pill's own height and size in a faint `text` tint with a `handle` border, so it holds on both `background` and `surface` in both themes and lines up with the primary beside it (label at least 5.1:1). Ghost reads as a link and made the way out hard to find; secondary looked like a second action of equal weight. The caller keeps its own label and its `href`, so a Cancel that leaves a page is still a link. Not this variant: a cancel that is itself the confirm (the scan's "Cancel scan" in its question stays destructive), an icon-only close or back arrow, and a text link inside a field's label row (`ListPicker`'s toggle) or under a sign-in form.
 
+### Deleting
+
+**Every delete is one of three kinds, decided by what it costs, never by taste:**
+
+| Kind | When | Examples |
+| --- | --- | --- |
+| Confirm (`ConfirmDialog`) | A whole thing with content goes, or the delete takes access away from others or cannot be brought back by the user | a recipe, a list, a plan, a user, a kitchen-diary entry; a public link, an API token, the calendar feed; removing a member or withdrawing an invitation, leaving a list or plan, turning mail or sign-in off, disconnecting a sign-in identity, an AI model, an account on "Who's cooking?" |
+| Undo toast | A single item is taken out of something | a list item, a recipe on a list, "Remove done", a plan entry, an editor photo, a staple, an avatar |
+| Neither | Only unsaved form state is affected, or one click reverses it | switches, favorite, tasty, declining an invitation, turning public sharing off, revoking a setup link |
+
+- **An undo toast holds the delete back until the toast closes.** `heldDeletes` (`#lib/ui/undo.ts`) shows the toast with `m.common_undo()`; the caller hides the thing at once, Undo shows it again and sends nothing, and the toast's close (timer, swipe) commits. Leaving the component commits what is held; a page unload commits at once with `keepalive`. A new undo goes through it, with no toast and label of its own.
+- **A live thing hides held items in its state, not in its value.** `ListState.hidden` drops held items and recipe entries from `shown`, so a member's change refetched meanwhile cannot bring them back; a failed delete takes them out of `hidden` again. "Remove done" sends the ids it hid (`removeItems`, in turns of the server's `maxItems`), minus any another device unticked meanwhile, never `clear-checked`, which would take items ticked after the tap.
+- **A delete the server can restore exactly may go at once**, with Undo calling the restore: a plan entry (`restorePlanEntry`, which also puts it back on its lists) and a staple.
+- **A picture removed behind its toast is committed before a new upload**, or the late delete would take the new picture (`AvatarControl`).
+- **A confirm whose trigger leaves with the thing passes `returnFocus={false}`** and places the focus itself ("Who's cooking?").
+
 ### View transitions
 
 The grid, page and theme changes and the user switch's pick ([Motion in feature components](#motion-in-feature-components)) share these rules.

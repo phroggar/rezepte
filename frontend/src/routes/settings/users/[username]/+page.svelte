@@ -586,7 +586,7 @@
 				roleLabel={roleLabel(person.role)}
 				editable={permissions.editProfile}
 				upload={(file, crop) => setUserAvatar(person.id, file, crop)}
-				removeAvatar={() => removeUserAvatar(person.id)}
+				removeAvatar={(options) => removeUserAvatar(person.id, options)}
 				onavatar={(avatarId) => replace({ ...person, avatarId })}
 				onrename={rename}
 				onerror={refused}

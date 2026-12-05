@@ -8,6 +8,7 @@
 	import { session } from '#lib/auth.svelte.js';
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import CircleCheckIcon from '#lib/components/icons/CircleCheckIcon.svelte';
@@ -156,7 +157,16 @@
 		else void invite();
 	}
 
-	const remove = (person: ListPerson) => apply(removeOne(person.id));
+	// Removing a member or withdrawing an invitation takes access away: it asks first.
+	let removing = $state<{ person: ListPerson; pending: boolean } | null>(null);
+	let confirmOpen = $state(false);
+	function ask(person: ListPerson, pending: boolean) {
+		removing = { person, pending };
+		confirmOpen = true;
+	}
+	function remove() {
+		if (removing) void apply(removeOne(removing.person.id));
+	}
 
 	const mine = $derived(session.user?.id);
 	// A row that joins while the dialog is open (an invitation sent, an
@@ -244,7 +254,7 @@
 		<button
 			type="button"
 			aria-label={m.list_share_remove({ name: person.displayName })}
-			onclick={() => remove(person)}
+			onclick={() => ask(person, pending)}
 			class="-mr-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
 			<X class="size-[18px]" aria-hidden="true" />
@@ -257,3 +267,21 @@
 {/snippet}
 
 <ResponsiveDialog bind:open footerClass="flex justify-end px-5 pt-3.5" {body} {footer} />
+
+{#if removing}
+	{@const name = removing.person.displayName}
+	<ConfirmDialog
+		bind:open={confirmOpen}
+		title={removing.pending
+			? m.list_share_withdraw_title({ name })
+			: m.list_share_remove_title({ name })}
+		text={removing.pending
+			? m.list_share_withdraw_text({ name })
+			: m.list_share_remove_text({ name })}
+		confirmLabel={removing.pending
+			? m.list_share_withdraw_confirm()
+			: m.list_share_remove_confirm()}
+		destructive
+		onconfirm={remove}
+	/>
+{/if}

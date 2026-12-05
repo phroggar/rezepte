@@ -240,6 +240,7 @@ test('a shopping list fills from a recipe and by hand', async ({ page }) => {
 	await page.getByRole('button', { name: 'Check off Zwiebel' }).click();
 	await expect(page.getByRole('heading', { name: 'Done · 1' })).toBeVisible();
 	await page.getByRole('button', { name: 'Remove done' }).click();
+	await expect(page.getByText('1 done item removed')).toBeVisible();
 	await expect(page.getByRole('heading', { name: /^Done/ })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Check off Zwiebel' })).toHaveCount(0);
 
@@ -366,6 +367,15 @@ test('people are picked first and invited together; closing drops the pick', asy
 	await page.getByRole('button', { name: 'Share', exact: true }).first().click();
 	await expect(page.getByRole('dialog').getByText('Waiting for an answer')).toHaveCount(2);
 	await expect(page.getByRole('dialog').getByRole('button', { name: /^Remove / })).toHaveCount(2);
+	// Withdrawing an invitation asks first; Cancel keeps it.
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: `Remove Mila ${token}` })
+		.click();
+	const withdraw = page.getByRole('dialog', { name: `Withdraw the invitation to Mila ${token}?` });
+	await withdraw.getByRole('button', { name: 'Cancel' }).click();
+	await expect(withdraw).toHaveCount(0);
+	await expect(page.getByRole('dialog').getByText('Waiting for an answer')).toHaveCount(2);
 	// Reopened, the pick from before is gone.
 	await expect(
 		page.getByRole('dialog').getByRole('button', { name: /off the selection$/ })
@@ -478,6 +488,10 @@ test('a shared list is ticked by both, until the owner removes the member', asyn
 			.getByRole('dialog')
 			.getByRole('button', { name: `Remove ${mila}` })
 			.click();
+		// Taking access away asks first.
+		const ask = page.getByRole('dialog', { name: `Remove ${mila}?` });
+		await expect(ask).toContainText(`${mila} loses access`);
+		await ask.getByRole('button', { name: 'Remove', exact: true }).click();
 		await expect(page.getByRole('dialog').getByText(mila)).toHaveCount(0);
 
 		await lists.getByRole('button', { name: 'Check off Brot' }).click();
@@ -971,3 +985,57 @@ test('canceling while the AI writes a list sends nothing on', async ({ page }) =
 
 const RAMBLE = 'Wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta heute Abend';
 const AI_ANSWER = '```\nListe: Wocheneinkauf\nMilch\n2 Packungen Butter\n500 g Spaghetti\n```';
+
+test('a removed item comes back with Undo, and a live change meanwhile keeps it hidden', async ({
+	page
+}) => {
+	const person = `undo${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await newList(page, 'Undo');
+	await addFree(page, 'Brot');
+	const id = new URL(page.url()).pathname.split('/')[2];
+	const removes: string[] = [];
+	page.on('request', (r) => {
+		if (r.url().includes('/items/remove')) removes.push(r.url());
+	});
+
+	await page.getByRole('button', { name: 'Brot', exact: true }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remove from list' }).click();
+	await expect(page.getByText('Brot removed from the list')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Check off Brot' })).toHaveCount(0);
+
+	// Another change to the list arrives live; the removed item stays off.
+	await page.request.post(`/api/v1/shopping-lists/${id}/items`, { data: { text: 'Eier' } });
+	await expect(page.getByRole('button', { name: 'Check off Eier' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Check off Brot' })).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.getByRole('button', { name: 'Check off Brot' })).toBeVisible();
+	await page.waitForTimeout(300);
+	expect(removes).toEqual([]);
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Check off Brot' })).toBeVisible();
+});
+
+test('a removed item is deleted once its toast closes', async ({ page }) => {
+	const person = `gone${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await newList(page, 'Gone');
+	await addFree(page, 'Brot');
+
+	await page.getByRole('button', { name: 'Brot', exact: true }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Remove from list' }).click();
+	const sent = page.waitForResponse((r) => r.url().includes('/items/remove'), {
+		timeout: 15_000
+	});
+	// Off the toast, so hovering does not hold its timer.
+	await page.mouse.move(0, 0);
+	expect((await sent).ok()).toBe(true);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1, name: 'Gone' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Check off Brot' })).toHaveCount(0);
+});

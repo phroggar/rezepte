@@ -80,6 +80,45 @@ test('crops and sets the own picture, then removes it', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Add photo' })).toBeFocused();
 });
 
+test('a removed picture comes back with Undo, and goes once its toast closes', async ({ page }) => {
+	const name = `undo${uniqueToken()}`.toLowerCase();
+	await login(page);
+	await createUser(page, { username: name, role: 'user' });
+	await login(page, name);
+	const avatarId = await setOwnAvatarViaApi(page, tinyPng([90, 60, 200]));
+	await page.goto('/settings');
+	const img = page.locator(`img[src$="/${avatarId}.jpg"]:visible`).first();
+	await expect(img).toBeVisible();
+	const deletes: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'DELETE' && r.url().includes('/auth/me/avatar')) deletes.push(r.url());
+	});
+
+	// Gone from the screen at once; Undo brings it back and sends nothing.
+	await page.getByRole('button', { name: 'Change photo' }).click();
+	await page.getByRole('menuitem', { name: 'Remove photo' }).click();
+	await expect(img).toHaveCount(0);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(img).toBeVisible();
+	await expect(page.getByText('Photo removed')).toBeHidden();
+	await page.waitForTimeout(300);
+	expect(deletes).toEqual([]);
+
+	// Left alone, the toast closes and the delete goes out.
+	await page.getByRole('button', { name: 'Change photo' }).click();
+	await page.getByRole('menuitem', { name: 'Remove photo' }).click();
+	const sent = page.waitForRequest(
+		(r) => r.method() === 'DELETE' && r.url().includes('/auth/me/avatar'),
+		{ timeout: 15_000 }
+	);
+	// Off the toast, so hovering does not hold its timer.
+	await page.mouse.move(0, 0);
+	await sent;
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
+	await expect(page.locator(`img[src$="/${avatarId}.jpg"]:visible`)).toHaveCount(0);
+});
+
 test('a second file is cropped by its own size', async ({ page }) => {
 	const name = `swap${uniqueToken()}`.toLowerCase();
 	await login(page);

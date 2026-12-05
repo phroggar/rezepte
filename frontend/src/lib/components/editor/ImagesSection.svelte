@@ -60,6 +60,7 @@
 	import { sortable } from '#lib/sortable/sortable.svelte.js';
 	import ImageFocusDialog from './ImageFocusDialog.svelte';
 	import { fresh } from './motion';
+	import { heldDeletes } from '#lib/ui/undo.js';
 
 	let {
 		recipeId,
@@ -233,15 +234,14 @@
 		}
 	}
 
-	// Leaving the editor deletes what is pending; a page unload sends the
-	// requests at once, past the queue, so they outlive the page.
+	// Leaving the editor deletes what waits behind its toast (`heldDeletes`);
+	// a page unload also sends the deletes already queued, past the queue,
+	// so they outlive the page.
+	const held = heldDeletes<Promise<boolean>>();
 	beforeNavigate(({ willUnload }) => {
-		if (willUnload) flushDeletes(true);
+		if (willUnload) for (const key of deleting) void flushDelete(key, true);
 	});
-	onDestroy(() => {
-		flushDeletes();
-		tiles.forEach(revoke);
-	});
+	onDestroy(() => tiles.forEach(revoke));
 
 	function addFiles(list: FileList | File[]) {
 		for (const file of acceptFiles(
@@ -415,20 +415,14 @@
 			return;
 		}
 		pendingDeletes.set(tile.key, tile);
-		const toastId = toast(m.images_removed(), {
-			action: { label: m.images_undo(), onClick: () => undo(tile, index) },
-			onAutoClose: () => flushDelete(tile.key),
-			onDismiss: () => flushDelete(tile.key)
+		held.hold(tile.key, m.images_removed(), {
+			undo: () => undo(tile, index),
+			commit: (unloading) => flushDelete(tile.key, unloading)
 		});
-		toastIds.set(tile.key, toastId);
 	}
-
-	// Each pending removal's toast, to close it on a flush.
-	const toastIds = new SvelteMap<string, string | number>();
 
 	function undo(tile: Tile, index: number) {
 		if (deleting.has(tile.key) || !pendingDeletes.delete(tile.key)) return;
-		toastIds.delete(tile.key);
 		// Back where it was, on its side of the stored prefix: a stored tile
 		// never behind one the server does not hold, any other never inside it.
 		const unsettled = tiles.findIndex((t) => t.state !== 'stored');
@@ -452,9 +446,6 @@
 	function flushDelete(key: string, unloading = false): Promise<boolean> {
 		const tile = pendingDeletes.get(key);
 		if (!tile || (deleting.has(key) && !unloading)) return Promise.resolve(true);
-		const toastId = toastIds.get(key);
-		toastIds.delete(key);
-		if (toastId !== undefined) toast.dismiss(toastId);
 		if (!onServer(tile)) {
 			pendingDeletes.delete(key);
 			revoke(tile);
@@ -488,10 +479,6 @@
 			.finally(() => deleting.delete(key));
 	}
 
-	function flushDeletes(unloading = false) {
-		for (const key of [...pendingDeletes.keys()]) void flushDelete(key, unloading);
-	}
-
 	/**
 	 * Sends every pending delete and resolves once the queue has settled, so
 	 * the page loaded next no longer shows them, with the keys of the photos
@@ -499,7 +486,7 @@
 	 */
 	export async function flush(): Promise<string[]> {
 		const keys = [...pendingDeletes.keys()];
-		const done = await Promise.all(keys.map((key) => flushDelete(key)));
+		const done = await Promise.all(keys.map((key) => held.flush(key) ?? flushDelete(key)));
 		await settle();
 		return keys.filter((_, at) => !done[at]);
 	}

@@ -54,8 +54,8 @@ export function setOwnAvatar(file: File, crop: Crop): Promise<{ avatarId: string
 }
 
 /** Removes the own picture; the circle falls back to color and initial. */
-export function removeOwnAvatar(): Promise<void> {
-	return api<void>('/auth/me/avatar', { method: 'DELETE' });
+export function removeOwnAvatar({ keepalive = false } = {}): Promise<void> {
+	return api<void>('/auth/me/avatar', { method: 'DELETE', keepalive });
 }
 
 export function login(username: string, password: string): Promise<User> {

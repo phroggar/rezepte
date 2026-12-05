@@ -3,6 +3,7 @@ import {
 	addRecipeToList,
 	listShoppingLists,
 	pastedLine,
+	removeItems,
 	setDepartment,
 	setItemsChecked
 } from './shopping';
@@ -22,6 +23,17 @@ function mockFetch(body: unknown, status = 200) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('shopping api', () => {
+	it('removes more items than one request takes in turns of 500', async () => {
+		const fn = mockFetch({ id: 'l' });
+		const ids = Array.from({ length: 1201 }, (_, i) => `i${i}`);
+		expect(await removeItems('l', ids)).toEqual({ id: 'l' });
+		const sent = fn.mock.calls.map(
+			(call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string).itemIds
+		);
+		expect(sent.map((part: string[]) => part.length)).toEqual([500, 500, 201]);
+		expect(sent.flat()).toEqual(ids);
+	});
+
 	it('returns the lists and the invitations', async () => {
 		mockFetch({ items: [{ id: 'a' }], invitations: [] });
 		expect(await listShoppingLists()).toEqual({ items: [{ id: 'a' }], invitations: [] });

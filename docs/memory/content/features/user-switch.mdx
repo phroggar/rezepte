@@ -35,7 +35,7 @@ Several people can be signed in on one device and switch without a password: a s
 - Any other card grows into `HelloSplash` while `switchAccount` runs, then the page [reloads onto `next`](/features/users-and-auth#a-sign-in-reloads-the-page); `<main>` is `inert` meanwhile.
 - A `409` goes to the login like an expired card, a `404` reloads the list, anything else is a toast. Every failure clears the splash and `pending`.
 
-**"Edit" removes people from the device** through `RemoveDialog`. A remove under way takes no second tap (`busy`). The trigger goes with the card, so the page places focus itself.
+**"Edit" removes people from the device** through a `ConfirmDialog` showing the person as a small card. A remove under way takes no second tap (`busy`). The trigger goes with the card, so the dialog returns no focus (`returnFocus={false}`) and the page places it itself.
 
 ### Ways in and out
 

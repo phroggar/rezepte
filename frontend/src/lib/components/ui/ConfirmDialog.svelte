@@ -12,6 +12,7 @@
 		confirmLabel,
 		cancelLabel = m.common_cancel(),
 		destructive = false,
+		returnFocus = true,
 		onconfirm,
 		children
 	}: {
@@ -21,14 +22,24 @@
 		confirmLabel: string;
 		cancelLabel?: string;
 		destructive?: boolean;
+		/** False: a confirm hands no focus back, as it takes its trigger away; the caller places it. */
+		returnFocus?: boolean;
 		onconfirm: () => void;
 		/** Shown under the text: what the confirmation is about, in detail. */
 		children?: Snippet;
 	} = $props();
 
+	let confirmed = false;
+
 	function confirm() {
+		confirmed = true;
 		open = false;
 		onconfirm();
+	}
+
+	function closeFocus(event: Event) {
+		if (confirmed && !returnFocus) event.preventDefault();
+		confirmed = false;
 	}
 </script>
 
@@ -46,4 +57,4 @@
 {/snippet}
 
 <!-- A sheet on the phone, the small centered dialog from `md`. -->
-<ResponsiveDialog bind:open actions="mt-6" {body} {footer} />
+<ResponsiveDialog bind:open actions="mt-6" onCloseAutoFocus={closeFocus} {body} {footer} />

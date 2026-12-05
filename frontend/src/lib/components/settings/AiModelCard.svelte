@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { toast } from 'svelte-sonner';
 	import { isSignedOut } from '#lib/api/client.js';
 	import {
@@ -13,6 +12,7 @@
 	} from '#lib/api/ai.js';
 	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import AiModelDialog from './AiModelDialog.svelte';
 	import AiTestRow, { type AiTestOutcome } from './AiTestRow.svelte';
@@ -37,10 +37,9 @@
 	} = $props();
 
 	let editOpen = $state(false);
-	// Remove asks in place, saying what the instance loses; the stored key
+	// Remove asks first, saying what the instance loses; the stored key
 	// cannot be read back.
 	let asking = $state(false);
-	const id = $props.id();
 	let result = $state<AiTestOutcome | null>(null);
 
 	const title = $derived(
@@ -100,16 +99,10 @@
 		editOpen = true;
 	}
 
-	function cancelRemove() {
-		asking = false;
-		document.getElementById(`${id}-remove`)?.focus();
-	}
-
 	async function remove() {
 		try {
 			await clearAiModel(kind);
 			result = null;
-			asking = false;
 			onchange();
 			toast.success(m.settings_ai_removed({ model: title }));
 		} catch (error) {
@@ -171,13 +164,7 @@
 		{/if}
 		<div class="mt-4">
 			<div class="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
-				<Button
-					id="{id}-remove"
-					variant="destructive-quiet"
-					class="max-md:w-full"
-					disabled={asking}
-					onclick={() => (asking = true)}
-				>
+				<Button variant="destructive-quiet" class="max-md:w-full" onclick={() => (asking = true)}>
 					<Trash2 aria-hidden="true" class="size-4" />
 					{m.settings_ai_remove()}
 				</Button>
@@ -185,39 +172,6 @@
 					>{m.settings_ai_edit()}</Button
 				>
 			</div>
-			{#if asking}
-				<div
-					role="group"
-					aria-labelledby="{id}-ask"
-					tabindex="-1"
-					{@attach (el) => {
-						// Centered, so a phone's tab bar cannot cover it.
-						el.focus({ preventScroll: true });
-						el.scrollIntoView({
-							block: 'center',
-							behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
-						});
-					}}
-					class="mt-3 grid gap-3 rounded-lg bg-destructive-soft px-3.5 py-3 outline-none"
-				>
-					<p id="{id}-ask" class="text-body-sm text-pretty text-text">
-						<b class="font-semibold text-destructive"
-							>{m.settings_ai_remove_title({ model: title })}</b
-						>
-						{m.settings_ai_remove_text()}
-						{offHint}
-					</p>
-					<!-- On a phone the two stack full width, Remove on top. -->
-					<div class="flex flex-col-reverse gap-2 md:flex-row md:justify-end">
-						<Button variant="cancel" class="max-md:w-full" onclick={cancelRemove}
-							>{m.common_cancel()}</Button
-						>
-						<Button variant="destructive" class="max-md:w-full" onclick={() => void remove()}
-							>{m.settings_ai_remove()}</Button
-						>
-					</div>
-				</div>
-			{/if}
 		</div>
 	{/if}
 	<!-- Inherited, the text card tests the image model the way text mode
@@ -239,6 +193,15 @@
 		</div>
 	{/if}
 </SettingsCard>
+
+<ConfirmDialog
+	bind:open={asking}
+	title={m.settings_ai_remove_title({ model: title })}
+	text="{m.settings_ai_remove_text()} {offHint}"
+	confirmLabel={m.settings_ai_remove()}
+	destructive
+	onconfirm={() => void remove()}
+/>
 
 <AiModelDialog
 	bind:open={editOpen}

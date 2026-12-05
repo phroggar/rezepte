@@ -1951,6 +1951,10 @@ test('creates a named plan and invites someone', async ({ page, browser }, testI
 			.getByRole('dialog')
 			.getByRole('button', { name: `Remove ${guest}` })
 			.click();
+		await page
+			.getByRole('dialog', { name: `Remove ${guest}?` })
+			.getByRole('button', { name: 'Remove', exact: true })
+			.click();
 		await expect(page.getByRole('dialog').getByText(guest)).toHaveCount(0);
 		await expect(them.getByText('You no longer have access to this plan.')).toBeVisible();
 		await expect(them).toHaveURL(/\/plans$/);

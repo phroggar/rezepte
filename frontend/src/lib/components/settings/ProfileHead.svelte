@@ -42,7 +42,7 @@
 		/** The color picker, set under the name. */
 		colors?: Snippet;
 		upload: (file: File, crop: Crop) => Promise<{ avatarId: string }>;
-		removeAvatar: () => Promise<void>;
+		removeAvatar: (options?: { keepalive?: boolean }) => Promise<void>;
 		onavatar: (avatarId: string | null) => void;
 		/**
 		 * Saves the trimmed name; the Save button says it was saved. A

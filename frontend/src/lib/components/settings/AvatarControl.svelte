@@ -12,6 +12,7 @@
 	import { hasCode, uploadRefusal } from '#lib/validation/server-errors.js';
 	import type { Crop } from '#lib/user/crop.js';
 	import { Save } from '#lib/ui/save.svelte.js';
+	import { heldDeletes } from '#lib/ui/undo.js';
 	import AvatarCropDialog from './AvatarCropDialog.svelte';
 
 	let {
@@ -23,17 +24,17 @@
 		person: { id: string; displayName: string; color: string; avatarId: string | null };
 		/** Sends the file and crop; resolves to the new avatar id. */
 		upload: (file: File, crop: Crop) => Promise<{ avatarId: string }>;
-		remove: () => Promise<void>;
+		/** Deletes the photo; `keepalive` when the page unloads. */
+		remove: (options?: { keepalive?: boolean }) => Promise<void>;
 		onchange: (avatarId: string | null) => void;
 	} = $props();
 
 	let input = $state<HTMLInputElement>();
 	let file = $state<File | null>(null);
 	let cropOpen = $state(false);
-	// The crop dialog's Save; a removal is busy on its own.
+	// The crop dialog's Save; a removal waits behind its undo toast instead.
 	const saving = new Save();
-	let removing = $state(false);
-	const busy = $derived(removing || saving.status === 'saving');
+	const busy = $derived(saving.status === 'saving');
 	let badge = $state<HTMLSpanElement>();
 
 	function picked(event: Event) {
@@ -83,6 +84,8 @@
 		const picked = file;
 		if (!picked || !saving.idle) return;
 		try {
+			// A removal still behind its toast goes first, or it would take the new photo.
+			await held.flush('avatar');
 			await saving.run(async () => onchange((await upload(picked, crop)).avatarId));
 			cropOpen = false;
 			void refocus(300);
@@ -91,19 +94,32 @@
 		}
 	}
 
-	async function clear() {
-		if (busy) return;
-		removing = true;
-		try {
-			await remove();
-			onchange(null);
-			toast.success(m.avatar_removed());
-			void refocus();
-		} catch (error) {
-			if (!isSignedOut(error)) toast.error(m.avatar_error_remove());
-		} finally {
-			removing = false;
-		}
+	const held = heldDeletes<Promise<void>>();
+
+	/**
+	 * The photo goes from the screen at once and from the server when the
+	 * undo toast closes; Undo puts it back and sends nothing.
+	 */
+	function clear() {
+		if (busy || !person.avatarId) return;
+		const avatarId = person.avatarId;
+		onchange(null);
+		void refocus();
+		held.hold('avatar', m.avatar_removed(), {
+			undo: () => {
+				onchange(avatarId);
+				void refocus();
+			},
+			commit: async (keepalive) => {
+				try {
+					await remove({ keepalive });
+				} catch (error) {
+					if (keepalive) return;
+					onchange(avatarId);
+					if (!isSignedOut(error)) toast.error(m.avatar_error_remove());
+				}
+			}
+		});
 	}
 </script>
 

@@ -170,5 +170,6 @@ export async function api<T>(
 }
 
 /** `api()` with `body` sent as JSON; no body for a bodiless call. */
-export const send = <T>(path: string, method: string, body?: object) =>
-	api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+/** `keepalive` lets the request outlive the page that sends it. */
+export const send = <T>(path: string, method: string, body?: object, { keepalive = false } = {}) =>
+	api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body), keepalive });

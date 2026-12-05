@@ -21,7 +21,9 @@
 	import AccountCard from '#lib/components/switch/AccountCard.svelte';
 	import AddCard from '#lib/components/switch/AddCard.svelte';
 	import HelloSplash, { arriveAs, grow } from '#lib/components/switch/HelloSplash.svelte';
-	import RemoveDialog from '#lib/components/switch/RemoveDialog.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
+	import PersonMark from '#lib/components/ui/PersonMark.svelte';
+	import { narrow } from '#lib/ui/narrow.js';
 	import { seenLabel } from '#lib/components/switch/switch.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -269,7 +271,30 @@
 	<HelloSplash person={chosen} named={morphing} {greeted} />
 {/if}
 
-<RemoveDialog bind:open={removeOpen} person={removing} onconfirm={remove} />
+<ConfirmDialog
+	bind:open={removeOpen}
+	title={m.switch_remove_title()}
+	text={m.switch_remove_body()}
+	confirmLabel={m.switch_remove_confirm()}
+	destructive
+	returnFocus={false}
+	onconfirm={remove}
+>
+	{#if removing}
+		<!-- The person as a small card: raised off the sheet's ground, or the dialog's surface. -->
+		<div
+			class="mt-4 flex items-center gap-3 rounded-2xl p-3 {narrow.current
+				? 'bg-surface'
+				: 'bg-surface-elevated'}"
+		>
+			<PersonMark person={removing} size="lg" />
+			<span
+				class="line-clamp-2 min-w-0 font-display text-body-lg leading-tight font-medium wrap-anywhere"
+				>{removing.displayName}</span
+			>
+		</div>
+	{/if}
+</ConfirmDialog>
 
 <style>
 	@media (prefers-reduced-motion: no-preference) {

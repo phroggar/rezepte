@@ -1,6 +1,7 @@
 import type { UserColor } from '#lib/user/color.js';
 import type { ImageFocus } from '#lib/images/focus.js';
 import { api, BASE, send } from './client';
+import { limits } from './limits.gen';
 
 export type Department =
 	| 'produce'
@@ -201,8 +202,11 @@ export const addRecipeToList = (
 export const setEntryServings = (id: string, entryId: string, servings: number) =>
 	send<ShoppingList>(`${base(id)}/recipes/${encodeURIComponent(entryId)}`, 'PATCH', { servings });
 
-export const removeEntry = (id: string, entryId: string) =>
-	send<ShoppingList>(`${base(id)}/recipes/${encodeURIComponent(entryId)}`, 'DELETE');
+export const removeEntry = (id: string, entryId: string, { keepalive = false } = {}) =>
+	api<ShoppingList>(`${base(id)}/recipes/${encodeURIComponent(entryId)}`, {
+		method: 'DELETE',
+		keepalive
+	});
 
 /** `quantity` and `unit`, when given, replace what the server parses from `text`. */
 export const addFreeItem = (
@@ -214,10 +218,28 @@ export const addFreeItem = (
 export const setItemsChecked = (id: string, itemIds: string[], checked: boolean) =>
 	send<ShoppingList>(`${base(id)}/items/check`, 'POST', { itemIds, checked });
 
-export const removeItems = (id: string, itemIds: string[]) =>
-	send<ShoppingList>(`${base(id)}/items/remove`, 'POST', { itemIds });
+const REMOVE_AT_ONCE = limits['remove-shopping-items'].itemIds.maxItems;
 
-export const clearChecked = (id: string) => send<ShoppingList>(`${base(id)}/clear-checked`, 'POST');
+/**
+ * Takes `itemIds` off, at most the server's limit per request: one after
+ * another, the last answer being the list, or all at once with `keepalive`,
+ * since a page that unloads sends no second turn.
+ */
+export async function removeItems(
+	id: string,
+	itemIds: string[],
+	options?: { keepalive?: boolean }
+): Promise<ShoppingList> {
+	const parts: string[][] = [];
+	for (let at = 0; at === 0 || at < itemIds.length; at += REMOVE_AT_ONCE)
+		parts.push(itemIds.slice(at, at + REMOVE_AT_ONCE));
+	const remove = (part: string[]) =>
+		send<ShoppingList>(`${base(id)}/items/remove`, 'POST', { itemIds: part }, options);
+	if (options?.keepalive) return (await Promise.all(parts.map(remove))).at(-1) as ShoppingList;
+	let list: ShoppingList | undefined;
+	for (const part of parts) list = await remove(part);
+	return list as ShoppingList;
+}
 
 export const inviteToList = (id: string, userId: string) =>
 	send<ShoppingList>(`${base(id)}/invitations`, 'POST', { userId });

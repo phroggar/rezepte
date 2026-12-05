@@ -166,8 +166,8 @@ export function setUserAvatar(id: string, file: File, crop: Crop): Promise<{ ava
 }
 
 /** Removes another account's picture; the owner alone may. */
-export function removeUserAvatar(id: string): Promise<void> {
-	return api<void>(`/users/${encodeURIComponent(id)}/avatar`, { method: 'DELETE' });
+export function removeUserAvatar(id: string, { keepalive = false } = {}): Promise<void> {
+	return api<void>(`/users/${encodeURIComponent(id)}/avatar`, { method: 'DELETE', keepalive });
 }
 
 /**

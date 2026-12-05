@@ -36,7 +36,9 @@ async function unlinkDex(page: Page): Promise<void> {
 	).toBeTruthy();
 }
 
-test('connect Dex in the profile, then sign in with it', async ({ page }, testInfo) => {
+test('connect Dex in the profile, sign in with it, then disconnect after confirming', async ({
+	page
+}, testInfo) => {
 	// An account of its own, not the shared admin: disconnecting ends the
 	// account's other sessions, and other workers are signed in as admin.
 	const name = `dexlink${uniqueToken()}`;
@@ -56,8 +58,22 @@ test('connect Dex in the profile, then sign in with it', async ({ page }, testIn
 	await expect(page).toHaveURL('/');
 
 	// The Rezepte account (signed in as mila at Dex) keeps its password, so
-	// the service allows this.
-	await unlinkDex(page);
+	// it may disconnect; that takes a way in away, so it asks first.
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Disconnect Dex', exact: true }).click();
+	const confirm = page.getByRole('dialog', { name: 'Disconnect Dex?' });
+	await expect(confirm).toContainText('your other devices are signed out');
+	await confirm.getByRole('button', { name: 'Cancel' }).click();
+	await expect(confirm).toHaveCount(0);
+	await expect(page.getByText(/^Connected to Dex since/)).toBeVisible();
+
+	await page.getByRole('button', { name: 'Disconnect Dex', exact: true }).click();
+	await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click();
+	await expect(
+		page.getByText('Connect your Dex account to sign in without a password.')
+	).toBeVisible();
+	const identity = await page.request.get('/api/v1/auth/me/identity');
+	expect(identity.status()).toBe(404);
 });
 
 test('an unconnected Dex account is told how to connect', async ({ page }) => {

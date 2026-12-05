@@ -31,18 +31,28 @@ export class ListState extends LiveState<ShoppingList> {
 	}
 
 	/**
-	 * The list as the page shows it: an item in `lingering` still counts as
-	 * open, so its row stays where it was; `rowsOf` marks the row, and
-	 * `ShoppingRow` shows it ticked and lit.
+	 * Items and recipe entries (with their items) taken off behind an undo
+	 * toast: left out of `shown` whatever a refetch or another change brings,
+	 * so a live update in the meantime never shows them again. A committed
+	 * delete keeps its ids here, as the server holds none of them any more.
+	 */
+	hidden = $state<string[]>([]);
+
+	/**
+	 * The list as the page shows it, without what is `hidden`: an item in
+	 * `lingering` still counts as open, so its row stays where it was;
+	 * `rowsOf` marks the row, and `ShoppingRow` shows it ticked and lit.
 	 */
 	get shown(): ShoppingList {
-		if (this.lingering.length === 0) return this.list;
 		const ids = this.lingering;
+		const hidden = this.hidden;
+		if (ids.length === 0 && hidden.length === 0) return this.list;
 		return {
 			...this.list,
-			items: this.list.items.map((i) =>
-				ids.includes(i.id) ? { ...i, checked: false, lingering: true } : i
-			)
+			entries: this.list.entries.filter((e) => !hidden.includes(e.id)),
+			items: this.list.items
+				.filter((i) => !hidden.includes(i.id) && !(i.entryId && hidden.includes(i.entryId)))
+				.map((i) => (ids.includes(i.id) ? { ...i, checked: false, lingering: true } : i))
 		};
 	}
 

@@ -7,6 +7,7 @@ description: Running the OIDC login feature against Dex, the test identity provi
 
 - CI's Dex does not read `mise/oidc/dex.yaml.tmpl`; a change to the client or the accounts is made in `check.yml` too ([On CI](#on-ci)).
 - A screenshot that shows the issuer or the redirect URI rewrites both in the DOM ([the stub issuer](#the-stub-issuer)).
+- A running Dex keeps the config it started with: after `dex.yaml.tmpl` changes (a rebase, a pull), `mise run oidc:down && mise run oidc:up`, or the sign-in stays on Dex's login page as if the code were wrong.
 
 </Callout>
 

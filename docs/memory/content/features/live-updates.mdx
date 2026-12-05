@@ -40,7 +40,7 @@ An open shopping list or meal plan refreshes when another person, device or plan
 
 **A stream the server ended leads the page away.** When the source closes for good, `follow` fires once. The refetch meets the same 404 and the page's `onfail` shows it gone (`failList` with `list_gone` for a list, `plan_gone` for a plan).
 
-**`LiveState` owns the race rules, and `ListState` and `PlanState` extend it.** `connect` ties it to the page: every later load replaces the value, and only a new id reopens the stream. `follow` refetches unless the page shows that revision. `refresh` passes only a 404 or a lost session to `onfail`; other failures pass quietly, since the next event retries. `ListState` (`frontend/src/lib/shopping/list-state.svelte.ts`) adds ticking and lets another device's ticks linger for `LINGER_MS` before the row moves to Done; `PlanState` keys by plan and week.
+**`LiveState` owns the race rules, and `ListState` and `PlanState` extend it.** `connect` ties it to the page: every later load replaces the value, and only a new id reopens the stream. `follow` refetches unless the page shows that revision. `refresh` passes only a 404 or a lost session to `onfail`; other failures pass quietly, since the next event retries. `ListState` (`frontend/src/lib/shopping/list-state.svelte.ts`) adds ticking and lets another device's ticks linger for `LINGER_MS` before the row moves to Done; `PlanState` keys by plan and week. A removal waiting behind its undo toast sits in `ListState.hidden`, which `shown` leaves out whatever a refetch brings ([Deleting](/architecture/design-system#deleting)).
 
 ### Out-of-order answers
 

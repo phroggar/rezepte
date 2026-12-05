@@ -703,7 +703,7 @@
 		setTicks([]);
 		toast(before.length === 1 ? m.ticks_cleared_one() : m.ticks_cleared({ count: before.length }), {
 			action: {
-				label: m.ticks_undo(),
+				label: m.common_undo(),
 				onClick: () => {
 					setTicks(before);
 					toRow();

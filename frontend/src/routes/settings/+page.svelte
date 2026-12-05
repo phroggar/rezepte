@@ -36,6 +36,7 @@
 	import SettingsRow from '#lib/components/settings/SettingsRow.svelte';
 	import ThemeControl from '#lib/components/settings/ThemeControl.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Switch from '#lib/components/ui/Switch.svelte';
 	import { optimistic } from '#lib/optimistic.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -53,6 +54,7 @@
 	let linkedAt = $state<string | null>(null);
 	let identityLoaded = $state(false);
 	let unlinking = $state(false);
+	let disconnectOpen = $state(false);
 	let emailOpen = $state(false);
 	// Whether Rezepte sends mail: the email row offers a send only then. Null
 	// until known, or when the settings could not be read: the row then says
@@ -319,7 +321,7 @@
 										size="sm"
 										label={m.profile_signin_disconnect_label({ name })}
 										disabled={unlinking || !hasPassword}
-										onclick={disconnect}
+										onclick={() => (disconnectOpen = true)}
 									>
 										{m.settings_signin_disconnect()}
 									</Button>
@@ -381,6 +383,16 @@
 			save={saveEmail}
 		/>
 		<PasswordDialog bind:open={passwordOpen} />
+		{#if oidc?.enabled}
+			<ConfirmDialog
+				bind:open={disconnectOpen}
+				title={m.settings_signin_disconnect_title({ name: oidc.name })}
+				text={m.settings_signin_disconnect_text({ name: oidc.name })}
+				confirmLabel={m.settings_signin_disconnect()}
+				destructive
+				onconfirm={() => void disconnect()}
+			/>
+		{/if}
 	{/if}
 
 	<AppCard />

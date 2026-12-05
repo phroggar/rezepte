@@ -234,9 +234,9 @@ test('Remove clears a model', async ({ page }) => {
 	for (const name of ['Image model', 'Text model']) {
 		const card = page.getByRole('region', { name });
 		await card.getByRole('button', { name: 'Remove' }).click();
-		// Asked in place, with what the instance loses.
-		const ask = card.getByRole('group', { name: `Remove ${name}?` });
-		await expect(ask).toBeFocused();
+		// Asked first, with what the instance loses.
+		const ask = page.getByRole('dialog', { name: `Remove ${name}?` });
+		await expect(ask).toContainText('Rezepte forgets its address');
 		await ask.getByRole('button', { name: 'Remove' }).click();
 		await expect(card.getByRole('button', { name: 'Set up' })).toBeVisible();
 		await expect(card).toContainText('Off');
