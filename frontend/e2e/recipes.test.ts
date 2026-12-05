@@ -2962,7 +2962,9 @@ test('keeps a scrollbar in view while the filter panel scrolls', async ({ page, 
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await expect(bar).toHaveCount(0);
 
-	await page.setViewportSize({ width: 360, height: 480 });
+	// The sheet grows to most of the screen, so at 360x480 it still holds
+	// everything; 400 tall leaves the list some 80 px short.
+	await page.setViewportSize({ width: 360, height: 400 });
 	await expect(bar).toBeVisible();
 	// The thumb starts at the top of its track and follows the list down.
 	const offset = () =>
