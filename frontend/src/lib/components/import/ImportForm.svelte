@@ -11,7 +11,7 @@
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ApiError, isSignedOut } from '#lib/api/client.js';
+	import { ApiError, hasCode, isSignedOut } from '#lib/api/client.js';
 	import {
 		checkRecipeText,
 		createDraft,
@@ -529,9 +529,10 @@
 				if (reason === 'no_recipe' && input.kind === 'link') {
 					// The service read the page: its text waits for the AI
 					// (`placePageText`). The field empties for typing meanwhile.
-					const detail: Record<string, unknown> | undefined =
-						error instanceof ApiError ? error.body.errors?.[0] : undefined;
-					const text = typeof detail?.pageText === 'string' ? detail.pageText : '';
+					const text =
+						error instanceof ApiError
+							? (error.errors.find((e) => hasCode(e, 'no_recipe'))?.pageText ?? '')
+							: '';
 					// Before the field changes: `input` follows it.
 					fallback = { url: input.url, host: input.host, text, page: false };
 					raw = '';
