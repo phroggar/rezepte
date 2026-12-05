@@ -495,6 +495,28 @@ test('the people list groups everyone under their role', async ({ page }) => {
 	await expect(people(page).getByRole('list', { name: 'Members' })).toContainText(member);
 });
 
+test('the people page does not shift its cards down as the people load', async ({ page }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { shift: number };
+		w.shift = 0;
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as (PerformanceEntry & {
+				value: number;
+				hadRecentInput: boolean;
+			})[])
+				if (!entry.hadRecentInput) w.shift += entry.value;
+		}).observe({ type: 'layout-shift', buffered: true });
+	});
+	await login(page);
+	await page.goto('/settings/users');
+	await expect(people(page).getByRole('listitem').first()).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Public sharing' })).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	expect(await page.evaluate(() => (window as unknown as { shift: number }).shift)).toBeLessThan(
+		0.01
+	);
+});
+
 test('a second admin cannot touch the instance owner', async ({ page }) => {
 	const username = `a${uniqueToken()}`;
 	await login(page);

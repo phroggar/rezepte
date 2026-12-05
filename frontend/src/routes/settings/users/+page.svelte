@@ -30,6 +30,8 @@
 	let users = $state<PersonEntry[]>([]);
 	const rows = rowMotion();
 	let loading = $state(true);
+	/** The first load has ended: the cards below the people show from then on, a retry keeps them. */
+	let listed = $state(false);
 	let loadFailed = $state(false);
 	let createOpen = $state(false);
 
@@ -68,6 +70,7 @@
 			loadFailed = !isSignedOut(error);
 		} finally {
 			loading = false;
+			listed = true;
 		}
 	}
 
@@ -173,7 +176,10 @@
 			</p>
 		{/if}
 	</section>
-	{#if isAdmin}
+	<!-- After the people, not beside their skeleton: the list grows to its
+	     own length and would push the cards down as they are read (a layout
+	     shift of 0.18 on a computer). -->
+	{#if isAdmin && listed}
 		<RecipeEditingCard {ownerName} {settings} />
 		<LinkPreviewsCard {ownerName} {settings} />
 		<PublicSharingCard {ownerName} {settings} />
