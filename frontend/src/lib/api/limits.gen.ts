@@ -287,8 +287,7 @@ export const limits = {
 			maxLength: 200
 		},
 		'ingredientGroups[].ingredients[].quantity': {
-			minimum: 0,
-			maximum: 100000
+			minimum: 0
 		},
 		'ingredientGroups[].ingredients[].unit': {
 			maxLength: 30
@@ -904,6 +903,9 @@ export const limits = {
 		}
 	},
 	'start-recipe-scan': {
+		mode: {
+			enum: ['photo', 'text']
+		},
 		photo: {
 			maxItems: 4
 		},
@@ -1053,8 +1055,7 @@ export const limits = {
 			maxLength: 200
 		},
 		'ingredientGroups[].ingredients[].quantity': {
-			minimum: 0,
-			maximum: 100000
+			minimum: 0
 		},
 		'ingredientGroups[].ingredients[].unit': {
 			maxLength: 30

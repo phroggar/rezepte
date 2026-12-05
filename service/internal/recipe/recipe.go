@@ -22,7 +22,7 @@ var ErrOwnRecipe = errors.New("recipe is your own")
 
 // Ingredient is a single ingredient line within an IngredientGroup.
 type Ingredient struct {
-	Quantity *float64 `json:"quantity" minimum:"0" maximum:"100000" nullable:"true"`
+	Quantity *float64 `json:"quantity" minimum:"0" nullable:"true"`
 	Unit     *string  `json:"unit" maxLength:"30" nullable:"true"`
 	Name     string   `json:"name" minLength:"1" maxLength:"120" pattern:"\\S"`
 	Note     *string  `json:"note" maxLength:"200" nullable:"true"`

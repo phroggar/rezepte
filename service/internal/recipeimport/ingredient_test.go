@@ -110,3 +110,17 @@ func TestReadAmountVectors(t *testing.T) {
 		}
 	}
 }
+
+// The import alone caps an amount, at the shopping API's maximum: the
+// editor takes any, so these rows are not in testdata/quantities.json.
+func TestReadAmountStopsAtTheCap(t *testing.T) {
+	en := recipeimport.LanguageByTag("en")
+	if got, ok := recipeimport.ReadAmount("100000", en); !ok || got != 100000 {
+		t.Errorf("ReadAmount(100000) = %v, %v", got, ok)
+	}
+	for _, text := range []string{"100001", "200001/2"} {
+		if got, ok := recipeimport.ReadAmount(text, en); ok {
+			t.Errorf("ReadAmount(%q) = %v, want refused", text, got)
+		}
+	}
+}

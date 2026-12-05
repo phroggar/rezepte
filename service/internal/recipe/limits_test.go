@@ -83,16 +83,6 @@ func TestInputLimits(t *testing.T) {
 		in.IngredientGroups[0].Ingredients[0].Unit = &tooLong
 		wantLimit(t, post(in), "body.ingredientGroups[0].ingredients[0].unit", problem.TooLong, 30)
 	})
-	t.Run("quantity maximum", func(t *testing.T) {
-		in := loadFixtures(t)[0]
-		ok, tooMuch := 100000.0, 100000.5
-		in.IngredientGroups[0].Ingredients[0].Quantity = &ok
-		if rec := post(in); rec.Code != http.StatusCreated {
-			t.Fatalf("100000: %d %s", rec.Code, rec.Body)
-		}
-		in.IngredientGroups[0].Ingredients[0].Quantity = &tooMuch
-		wantLimit(t, post(in), "body.ingredientGroups[0].ingredients[0].quantity", problem.AboveMax, 100000)
-	})
 	t.Run("author filter takes a 64 rune username", func(t *testing.T) {
 		rec := doReq(h, http.MethodGet, "/api/v1/recipes?author="+strings.Repeat("a", 64), "", sam)
 		if rec.Code != http.StatusOK {

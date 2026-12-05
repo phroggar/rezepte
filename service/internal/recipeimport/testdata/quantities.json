@@ -25,8 +25,6 @@
 		{ "text": "100000", "want": 100000 },
 		{ "text": "1/0", "want": null },
 		{ "text": "1 1/0", "want": null },
-		{ "text": "100001", "want": null },
-		{ "text": "200001/2", "want": null },
 		{ "text": "-1/2", "want": null },
 		{ "text": "1/2/3", "want": null },
 		{ "text": "1.5/2", "want": null },

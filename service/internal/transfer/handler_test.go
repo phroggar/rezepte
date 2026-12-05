@@ -275,6 +275,19 @@ func TestImportValidatesAgainstTheInputSchema(t *testing.T) {
 	}
 }
 
+// The recipe schema puts no cap on an amount: an export holding a large one
+// (grams of flour for a bakery) restores, since one refusal would refuse the
+// whole archive.
+func TestImportKeepsALargeQuantity(t *testing.T) {
+	env := newHandler(t)
+	c := loginCookie(t, env.h, "sam")
+	raw := []byte(`{"format":"rezepte.recipe","version":1,"title":"Brot","description":"","servings":2,"prepMinutes":null,"cookMinutes":null,"sourceUrl":null,"tags":[],"steps":[],"ingredientGroups":[{"name":null,"ingredients":[{"quantity":250000,"unit":"g","name":"Mehl","note":null}]}],"images":[],"cover":null}`)
+	rec := doReq(env.h, "/api/v1/import", zipWith(t, "brot/recipe.json", raw), "application/zip", c)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestImportReadsStepPhotoLinksAgainstTheInputSchema(t *testing.T) {
 	env := newHandler(t)
 	c := loginCookie(t, env.h, "sam")

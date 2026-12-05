@@ -2651,7 +2651,6 @@
           },
           "quantity": {
             "format": "double",
-            "maximum": 100000,
             "minimum": 0,
             "type": [
               "number",
@@ -12919,7 +12918,7 @@
         ]
       },
       "post": {
-        "description": "Starts a job that asks the owner's AI model to read the pages, or in text mode a text alone without pages, and answers its id at once. 422 says `ai_off` without an AI model, else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
+        "description": "Starts a job that asks the owner's AI model to read the pages, or in text mode a text alone without pages, and answers its id at once. 422 says `ai_off` without an AI model for the mode (a photo scan needs the image model), else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
         "operationId": "start-recipe-scan",
         "requestBody": {
           "content": {
@@ -12942,6 +12941,10 @@
                 "properties": {
                   "mode": {
                     "description": "photo sends the photos to the image model, text sends only text",
+                    "enum": [
+                      "photo",
+                      "text"
+                    ],
                     "type": "string"
                   },
                   "photo": {
