@@ -159,9 +159,19 @@
 		aria-haspopup="dialog"
 		aria-expanded={shell.add ? shell.add.expanded : newOpen}
 		onclick={() => (shell.add ? shell.add.open() : (newOpen = true))}
-		class="ml-1.5 flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-cta ring-2 ring-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+		ontouchstart={() => {}}
+		class="group ml-1.5 flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-cta ring-2 ring-surface transition-transform duration-300 ease-spring [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.88] active:duration-100 active:ease-glide motion-reduce:transition-none motion-reduce:active:scale-100"
 	>
-		<Plus class="size-6" aria-hidden="true" />
+		<!-- The app's most used button, drawn bolder than the nav's icons.
+		     Pressed it gives and the plus turns a quarter; let go, both spring
+		     back past their rest, so a tap feels answered before the sheet is
+		     up. The empty touch handler is what makes iOS Safari apply
+		     `:active` on a tap at all. -->
+		<Plus
+			strokeWidth={2.75}
+			class="size-6.5 transition-transform duration-500 ease-spring group-active:rotate-90 group-active:duration-150 group-active:ease-glide motion-reduce:transition-none motion-reduce:group-active:rotate-0"
+			aria-hidden="true"
+		/>
 	</button>
 </div>
 
