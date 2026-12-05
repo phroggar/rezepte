@@ -11,7 +11,8 @@ import {
 	setCover,
 	tinyPng,
 	uniqueToken,
-	uploadImage
+	uploadImage,
+	type Refusal
 } from './helpers';
 
 // Follows the conventions of recipes.test.ts: unique usernames per test,
@@ -74,7 +75,10 @@ test('a locked password change says to wait', async ({ page }) => {
 			? route.fulfill({
 					status: 429,
 					headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '60' },
-					body: JSON.stringify({ status: 429, errors: [{ code: 'rate_limited' }] })
+					body: JSON.stringify({
+						status: 429,
+						errors: [{ code: 'rate_limited' }] satisfies Partial<Refusal>[]
+					})
 				})
 			: route.fallback()
 	);

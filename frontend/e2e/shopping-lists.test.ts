@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createRecipe, createUser, loadFixture, login, uniqueToken, signedInAs } from './helpers';
+import {
+	createRecipe,
+	createUser,
+	loadFixture,
+	login,
+	uniqueToken,
+	signedInAs,
+	type Refusal
+} from './helpers';
 
 // A list is its creator's alone, so each test signs in as a person of its
 // own: the desktop and mobile projects run at the same time on one instance.
@@ -801,7 +809,11 @@ test("the AI writes a list from a member's own words; without a model the instru
 		if (sent.length === 1)
 			return route.fulfill({
 				status: 429,
-				json: { status: 429, detail: 'busy', errors: [{ code: 'rate_limited' }] }
+				json: {
+					status: 429,
+					detail: 'busy',
+					errors: [{ code: 'rate_limited' }] satisfies Partial<Refusal>[]
+				}
 			});
 		if (sent.length === 2) {
 			return route.fulfill({
@@ -809,7 +821,7 @@ test("the AI writes a list from a member's own words; without a model the instru
 				json: {
 					status: 502,
 					detail: 'the AI model did not answer',
-					errors: [{ code: 'unreachable' }]
+					errors: [{ code: 'unreachable' }] satisfies Partial<Refusal>[]
 				}
 			});
 		}

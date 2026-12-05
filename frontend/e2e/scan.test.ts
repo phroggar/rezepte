@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test';
-import type { ScanRoom } from '../src/lib/api/scan';
-import { login, openImport, tinyPng } from './helpers';
+import type { ErrorCode } from '../src/lib/api/limits.gen';
+import type { ScanJob, ScanRoom } from '../src/lib/api/scan';
+import { login, openImport, tinyPng, type Refusal } from './helpers';
 import {
 	dialog,
 	editorPhotos,
@@ -56,9 +57,9 @@ async function stubScan(
 		jobs = [],
 		room = { photo: 'free', text: 'free' }
 	}: {
-		starts?: { status: number; reason?: string }[];
+		starts?: { status: number; reason?: ErrorCode }[];
 		watches?: Answer[];
-		jobs?: unknown[];
+		jobs?: ScanJob[];
 		room?: ScanRoom;
 	} = {}
 ) {
@@ -98,7 +99,7 @@ async function stubScan(
 				json:
 					start.status === 202
 						? { id: `job-${seen.starts.length}` }
-						: { errors: [{ code: start.reason ?? 'rate_limited' }] }
+						: { errors: [{ code: start.reason ?? 'rate_limited' }] satisfies Partial<Refusal>[] }
 			});
 		}
 		return route.fulfill({ json: jobs });
@@ -340,7 +341,7 @@ test("busy with the member's own scan leads to it", async ({ page }) => {
 	await expectEditor(page, 'Omas Apfelkuchen', 1);
 });
 
-const ownJob = {
+const ownJob: ScanJob = {
 	id: 'job-own',
 	state: 'running',
 	title: 'Zwetschgendatschi',
@@ -349,7 +350,8 @@ const ownJob = {
 	reason: null,
 	photos: 1,
 	mode: 'photo',
-	model: qwen
+	model: qwen,
+	regions: [null]
 };
 
 test("the member's own running scan shows before any upload and leads to it", async ({ page }) => {
@@ -650,7 +652,7 @@ test('a cut answer warns in the editor; closing while recognized still opens it'
 test('a recognized recipe outlives a reload and opens from the capsule', async ({ page }) => {
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
-	const jobs: unknown[] = [];
+	const jobs: ScanJob[] = [];
 	const seen = await stubScan(page, { jobs });
 	await page.route(/\/scans\/[^/]+\/photos\/0$/, (route) =>
 		route.fulfill({ contentType: 'image/jpeg', body: pageJpg.buffer })
@@ -728,7 +730,8 @@ test('done, a long recipe goes back to its title and its steps line up', async (
 				reason: null,
 				photos: 1,
 				mode: 'photo',
-				model: gemma
+				model: gemma,
+				regions: [null]
 			}
 		]
 	});
@@ -1125,7 +1128,10 @@ test('a link in place of the fallback text drops the scanned photos', async ({ p
 	await expect(field(page)).toHaveValue(/Apfelkuchen/, { timeout: 30_000 });
 	const text = await field(page).inputValue();
 	await page.route('**/api/v1/recipe-drafts', (route) =>
-		route.fulfill({ status: 422, json: { errors: [{ code: 'unreachable' }] } })
+		route.fulfill({
+			status: 422,
+			json: { errors: [{ code: 'unreachable' }] satisfies Partial<Refusal>[] }
+		})
 	);
 	await field(page).fill('https://example.org/kuchen');
 	await dialog(page).getByRole('button', { name: 'Import', exact: true }).click();
@@ -1292,7 +1298,12 @@ async function noRecipeData(page: Page) {
 		route.fulfill({
 			status: 422,
 			contentType: 'application/problem+json',
-			body: JSON.stringify({ status: 422, errors: [{ code: 'no_recipe', pageText }] })
+			body: JSON.stringify({
+				status: 422,
+				errors: [{ code: 'no_recipe', pageText }] satisfies (Partial<Refusal> & {
+					pageText: string;
+				})[]
+			})
 		})
 	);
 	await openImport(page);
@@ -1395,7 +1406,11 @@ test("a list write the model's provider refuses says so, the text kept", async (
 	await page.route('**/api/v1/shopping-lists/write', (route) =>
 		route.fulfill({
 			status: 502,
-			json: { status: 502, detail: 'refused', errors: [{ location: 'body', code: 'ai_refused' }] }
+			json: {
+				status: 502,
+				detail: 'refused',
+				errors: [{ location: 'body', code: 'ai_refused' }] satisfies Refusal[]
+			}
 		})
 	);
 	await page.goto('/lists');
