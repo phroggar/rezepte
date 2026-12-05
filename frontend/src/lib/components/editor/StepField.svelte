@@ -1,30 +1,20 @@
 <script lang="ts">
-	import { flushSync, tick, untrack, type Snippet } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import { Editor } from '@tiptap/core';
 	import { Plugin, PluginKey } from '@tiptap/pm/state';
-	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-	import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
-	import Suggestion, { exitSuggestion, type SuggestionProps } from '@tiptap/suggestion';
-	import { Dialog, Popover, RadioGroup } from 'bits-ui';
-	import BottomSheet, { coveredTop, revealAbove } from '#lib/components/ui/BottomSheet.svelte';
-	import Check from '@lucide/svelte/icons/check';
-	import Info from '@lucide/svelte/icons/info';
-	import Keyboard from '@lucide/svelte/icons/keyboard';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import Timer from '@lucide/svelte/icons/timer';
-	import Unlink from '@lucide/svelte/icons/unlink';
-	import X from '@lucide/svelte/icons/x';
+	import type { EditorView } from '@tiptap/pm/view';
+	import { closeHistory } from '@tiptap/pm/history';
+	import Suggestion, { exitSuggestion } from '@tiptap/suggestion';
+	import { revealAbove } from '#lib/components/ui/BottomSheet.svelte';
 	import type { StepTime } from '#lib/api/recipes.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
-		app,
 		presentReferences,
 		type FormGroup,
 		type FormRef,
 		type FormStep
 	} from '#lib/recipe/form.js';
-	import { firstWordMatch, isWordChar, laterWordMatches } from '#lib/recipe/references.js';
+	import { firstWordMatch, isWordChar } from '#lib/recipe/references.js';
 	import {
 		dropAbsent,
 		referenceExtension,
@@ -35,19 +25,12 @@
 		wordsOf,
 		type StepWords
 	} from '#lib/recipe/step-doc.js';
-	import { closeHistory } from '@tiptap/pm/history';
 	import {
 		addReference,
-		entryLabel,
 		fitsWordLimit,
 		MAX_WORD_LENGTH,
-		guessFirst,
-		isResolved,
 		matchEntries,
-		matchedPart,
 		proposals,
-		refLabel,
-		refView,
 		removeReference,
 		repeatAtCaret,
 		wordAt,
@@ -64,12 +47,7 @@
 		presentTimes,
 		removeTime
 	} from '#lib/recipe/step-times.js';
-	import {
-		MAX_PHRASE_LENGTH,
-		formatDuration,
-		manualTime,
-		type TimeUnit
-	} from '#lib/recipe/times.js';
+	import { MAX_PHRASE_LENGTH } from '#lib/recipe/times.js';
 	import {
 		addPhoto,
 		photoBlocker,
@@ -78,14 +56,29 @@
 		type PhotoTile
 	} from '#lib/recipe/step-photos.js';
 	import { phone } from '#lib/ui/phone.svelte.js';
-	import { CELL } from './link-list';
-	import StepLinks from './StepLinks.svelte';
-	import FieldBubble from '../ui/FieldBubble.svelte';
-	import LimitEdge from '../ui/LimitEdge.svelte';
 	import { excessStart } from '#lib/validation/check.js';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
+	import FieldBubble from '../ui/FieldBubble.svelte';
+	import LimitEdge from '../ui/LimitEdge.svelte';
+	import IngredientPicker from './IngredientPicker.svelte';
+	import { PickerState } from './picker-state.svelte';
+	import {
+		CARD_WIDTH,
+		POPUP_MARGIN,
+		cardPlacement,
+		drawnWidth,
+		follow,
+		revealSoon,
+		visibleArea,
+		type Placement
+	} from './popup-position';
+	import { decorate, stepMarks } from './step-decorations';
+	import StepLinks from './StepLinks.svelte';
 	import StepPhotoPicker from './StepPhotoPicker.svelte';
+	import StepRefCard from './StepRefCard.svelte';
+	import { Tap } from './tap';
+	import TimeMarkPopover from './TimeMarkPopover.svelte';
 
 	let {
 		step = $bindable(),
@@ -144,121 +137,12 @@
 	const EDITABLE =
 		'step-editable min-h-16 w-full rounded-md border border-border bg-surface-elevated px-3.5 pt-4 pb-2.5 text-input transition outline-none focus:border-primary aria-[invalid=true]:border-[1.5px] aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:border-destructive aria-[invalid=true]:focus:outline-2 aria-[invalid=true]:focus:outline-solid aria-[invalid=true]:focus:outline-offset-2 aria-[invalid=true]:focus:outline-destructive';
 
-	/**
-	 * The popup's own size, which has to be known before it exists: the side it
-	 * opens on is decided when it opens, and measuring an element that has not
-	 * been rendered yet is not possible. Keep these two in step with the `w-72`
-	 * and `max-h-64` on the popup below.
-	 *
-	 * The manual picker's query field sits on top of that list, so its box is a
-	 * row taller than this. The side is still decided from the list alone: the
-	 * number only has to be close enough to keep the popup from opening into
-	 * the smaller half of the screen, and one that changed with the mode would
-	 * make the same caret open the popup on different sides.
-	 */
-	const PICKER_WIDTH = 288;
-	const PICKER_MAX_HEIGHT = 256;
-
-	/**
-	 * The card at a marked word, sized the same way and for the same reason:
-	 * keep these in step with its `w-64`, and with the height its tallest
-	 * content - name, group, missing-ingredient line and actions - comes to.
-	 */
-	const CARD_WIDTH = 256;
-	/**
-	 * One action of a popup's action bar. `look` picks its color: `positive`
-	 * for what the popup is for (Accept), in the primary color of the app's
-	 * main actions and of the proposals' underline, `danger` for taking a link
-	 * off, `plain` for everything else. Color is in the text only, on every
-	 * cell alike: a filled cell beside a text one read as two kinds of bar.
-	 * Not green: green says something succeeded, never what to do.
-	 */
-	type BarAction = {
-		label: string;
-		icon: typeof Check;
-		look: 'positive' | 'danger' | 'plain';
-		run: () => void;
-		disabled?: boolean;
-	};
-	const BAR_LOOK = {
-		positive: 'text-primary hover:bg-surface',
-		danger: 'text-destructive hover:bg-destructive-soft',
-		plain: 'text-text hover:bg-surface'
-	} as const;
-
-	/** How far a finger may move and still tap rather than scroll, in px. */
-	const TAP_SLOP = 10;
-	/** How long a touch may last and still be a tap rather than a press-and-hold, in ms. */
-	const TAP_TIME = 500;
 	/** A marked word and a later occurrence: what a phone's tap opens a sheet for. */
 	const MARKS = '[data-ref-word], [data-repeat-word]';
-	/** Gap between the caret and the popup, and between the popup and the window. */
-	const PICKER_GAP = 4;
-	const PICKER_MARGIN = 8;
-
-	type PickerState = {
-		items: PickerEntry[];
-		active: number;
-		/** Takes the chosen entry: back to the suggestion plugin, or into a link. */
-		command: (entry: PickerEntry) => void;
-		/**
-		 * The word a manual link will attach to, and null while `@` drives the
-		 * popup - that flow inserts the ingredient's own name, so it has no
-		 * word until it has chosen one. It is also what the two modes are told
-		 * apart by: only the manual one carries a query field of its own.
-		 */
-		word: string | null;
-		/** What was typed to narrow the list, whose letters each row sets bold. */
-		query: string;
-	};
-
-	/**
-	 * Where the popup sits, decided when it opens and then left alone.
-	 *
-	 * `side` above all: recomputing it from the list's current height made the
-	 * popup flip from above the caret to below it the moment a query narrowed
-	 * the list, which is movement the author did not ask for while they are
-	 * reading. It is decided once, from the room around the caret and the
-	 * popup's maximum height, and holds for as long as this picker is open.
-	 */
-	type PickerAnchor = {
-		/** The caret's rectangle, re-read when the window scrolls or resizes. */
-		rect: () => DOMRect | null;
-		side: 'above' | 'below';
-	};
 
 	let editor = $state<Editor | null>(null);
-	let picker = $state<PickerState | null>(null);
-	let anchor = $state<PickerAnchor | null>(null);
-	/**
-	 * One of `top` and `bottom` is set, never both. Opening upwards pins the
-	 * popup's BOTTOM edge to the caret, so a shrinking list changes the box's
-	 * height and nothing else - pinning the top would move the whole popup on
-	 * every keystroke.
-	 */
-	let pickerAt = $state<{
-		left: number;
-		top: number | null;
-		bottom: number | null;
-		/** The room on the chosen side, which the popup scrolls within. */
-		maxHeight: number;
-	}>({
-		left: 0,
-		top: 0,
-		bottom: null,
-		maxHeight: PICKER_MAX_HEIGHT
-	});
-	/** What the manual picker's query field holds, and the field itself. */
-	let manualQuery = $state('');
-	let queryField = $state<HTMLInputElement | null>(null);
-	let pickerBox = $state<HTMLElement | null>(null);
-	/** The list scrolls, so the arrow keys have to bring the row they reach into view. */
-	$effect(() => {
-		if (!picker) return;
-		pickerBox
-			?.querySelector(`#ref-picker-${step.id}-${picker.active}`)
-			?.scrollIntoView({ block: 'nearest' });
-	});
+	/** The `@` and "Link word" picker. */
+	const picker = new PickerState(() => entries);
 	/** Said in the live region when there was no word to link. */
 	let notice = $state('');
 	/** A refusal's notice: what stopped the action, then what to do instead. */
@@ -281,20 +165,10 @@
 	 * gets the app's bottom sheet, where every option has room.
 	 */
 	let sheet = $state<{ word: string; repeat: boolean; end: number } | null>(null);
-	/**
-	 * A touch on the step in progress: where and when it began, and whether
-	 * it has moved too far to be a tap. Null for a second finger or a
-	 * canceled touch, neither of which is a tap.
-	 */
-	let touch: { x: number; y: number; at: number; moved: boolean } | null = null;
+	/** Tells a phone's tap on the step from a scroll that began there. */
+	const tap = new Tap();
 	/** Where the desktop card sits; a phone's sheet places itself. */
-	let cardAt = $state<{
-		left: number;
-		top: number | null;
-		bottom: number | null;
-		/** Set when the card fits on neither side of the word: it scrolls within this. */
-		maxHeight: number | null;
-	} | null>(null);
+	let cardAt = $state<Placement<number | null> | null>(null);
 	/** The caret at which Escape closed the card; it stays closed until the caret moves. */
 	let escapedAt = $state<number | null>(null);
 	$effect(() => {
@@ -307,19 +181,9 @@
 	/** The option a choice card's radio rows were set to; until then the guess counts. */
 	let picked = $state<{ word: string; id: string | null } | null>(null);
 
-	const TIME_UNITS: { value: TimeUnit; label: () => string }[] = [
-		{ value: 'seconds', label: m.editor_time_unit_seconds },
-		{ value: 'minutes', label: m.editor_time_unit_minutes },
-		{ value: 'hours', label: m.editor_time_unit_hours }
-	];
-	/** The phrase "Mark as time" is marking while its popover is open, and the unit chosen for it. */
+	/** The phrase "Mark as time" is marking while its popover is open. */
 	let timePhrase = $state<string | null>(null);
-	let timeUnit = $state<TimeUnit>('minutes');
-	/** Where the popover hangs: the caret where the selection started. */
-	let timeAnchor = $state<{ getBoundingClientRect: () => DOMRect } | null>(null);
-	let timeBox = $state<HTMLElement | null>(null);
-	/** Set when a press outside closed the popover: focus goes where that press put it. */
-	let timeClosedOutside = false;
+	let timeMark: TimeMarkPopover | undefined;
 
 	// The matcher, once per edit for both.
 	const found = $derived(proposals(step, groups));
@@ -370,7 +234,7 @@
 	 * cover each other.
 	 */
 	const markedWord = $derived(
-		picker !== null || timePhrase !== null || caret === null
+		picker.list !== null || timePhrase !== null || caret === null
 			? null
 			: wordAtCaret(
 					step.text,
@@ -416,7 +280,7 @@
 			? sheet?.repeat
 				? sheet.word
 				: null
-			: cardWord !== null || picker !== null || timePhrase !== null || caret === null
+			: cardWord !== null || picker.list !== null || timePhrase !== null || caret === null
 				? null
 				: repeatAtCaret(step.text, [...shown.map((ref) => ref.word), ...proposed], caret)
 	);
@@ -459,28 +323,13 @@
 		};
 	});
 
-	/** The class a confirmed reference's word is underlined with. */
-	function confirmedClass(ref: FormRef): string {
-		return isResolved(ref, entries) ? 'ref-confirmed' : 'ref-broken';
-	}
-
 	/**
-	 * Each marked word and the class it is drawn in, the first claim on a word
-	 * winning: links, then proposals, then stored and proposed times. Plain
-	 * arrays rather than a Map and a Set: they hold a handful of entries, and
+	 * Each marked word and the class it is drawn in. Plain arrays rather than
+	 * a Map and a Set: they hold a handful of entries, and
 	 * `svelte/prefer-svelte-reactivity` rightly refuses a built-in collection
 	 * inside a component.
 	 */
-	const marks = $derived.by(() => {
-		const marked = shown.map((ref) => ({ word: ref.word, cls: confirmedClass(ref) }));
-		const add = (word: string, cls: string) => {
-			if (!marked.some((entry) => entry.word === word)) marked.push({ word, cls });
-		};
-		for (const word of proposed) add(word, 'ref-suggestion');
-		for (const time of shownTimes) add(time.phrase, 'time-link');
-		for (const time of pendingTimesList) add(time.phrase, 'time-proposal');
-		return marked;
-	});
+	const marks = $derived(stepMarks(shown, entries, proposed, shownTimes, pendingTimesList));
 
 	/**
 	 * Everything the decorations draw: the marks, the photo phrases and the
@@ -499,160 +348,6 @@
 			photoPhrase
 		])
 	);
-
-	/**
-	 * Marks the referenced and the proposed words, the stored and proposed
-	 * times, the photo phrases, and the phrase the photo picker is open for.
-	 *
-	 * Decorations are ProseMirror's way of styling a document WITHOUT changing
-	 * it: nothing here writes into the doc, so opening a recipe leaves the
-	 * author's text byte for byte as they wrote it. Anything that inserted
-	 * markup instead would be saved back as literal text.
-	 *
-	 * Only the first occurrence of each word is marked, the same one
-	 * `segmentStep` annotates on the detail page, so the author sees exactly
-	 * where the quantity will appear.
-	 */
-	function decorate(doc: ProseMirrorNode): DecorationSet {
-		const words = untrack(() => marks);
-		// A photo phrase may hold a linked word, so it is drawn on its own, around it.
-		const photos = untrack(() => shownPhotos.map((photo) => photo.phrase));
-		// The phrase the photo picker is open for, framed as a sheet's word is.
-		const picking = untrack(() => photoPhrase);
-		// The occurrence a phone's sheet is about, by where it ends.
-		const active = untrack(() => sheet?.end ?? null);
-		const lit = (end: number) => (end === active ? ' ref-active' : '');
-		const seen: string[] = [];
-		const decorations: Decoration[] = [];
-		doc.descendants((node, pos) => {
-			const text = node.text;
-			if (!node.isText || text === undefined) return;
-			const pick = picking === null ? null : firstWordMatch(text, picking);
-			if (pick !== null && !seen.includes('picking')) {
-				seen.push('picking');
-				decorations.push(
-					Decoration.inline(pos + pick.from, pos + pick.to, {
-						class: 'ref-active',
-						'data-photo-picking': ''
-					})
-				);
-			}
-			for (const phrase of photos) {
-				const hit = firstWordMatch(text, phrase);
-				if (hit === null || seen.includes(`photo:${phrase}`)) continue;
-				seen.push(`photo:${phrase}`);
-				decorations.push(Decoration.inline(pos + hit.from, pos + hit.to, { class: 'photo-link' }));
-			}
-			for (const { word, cls } of words) {
-				const hit = firstWordMatch(text, word);
-				if (hit === null) continue;
-				// A link's or proposal's later occurrences are drawn faintly:
-				// known, but carrying no quantity of their own. Times are not.
-				const repeats = cls.startsWith('ref-')
-					? seen.includes(word)
-						? [hit, ...laterWordMatches(text, word)]
-						: laterWordMatches(text, word)
-					: [];
-				for (const later of repeats) {
-					decorations.push(
-						Decoration.inline(pos + later.from, pos + later.to, {
-							class: `ref-repeat${lit(pos + later.to)}`,
-							'data-repeat-word': word
-						})
-					);
-				}
-				if (seen.includes(word)) continue;
-				seen.push(word);
-				decorations.push(
-					Decoration.inline(pos + hit.from, pos + hit.to, {
-						class: `${cls}${lit(pos + hit.to)}`,
-						'data-ref-word': word
-					})
-				);
-			}
-		});
-		decorations.push(...excess(doc));
-		return DecorationSet.create(doc, decorations);
-	}
-
-	/**
-	 * The text past the step's limit, marked as `Textarea` marks it: from the
-	 * first character over, as `excessStart` counts the text sent, to the end.
-	 * One paragraph is one line of the text (`stepText`).
-	 */
-	function excess(doc: ProseMirrorNode): Decoration[] {
-		const text = doc.textBetween(0, doc.content.size, '\n');
-		const cut = excessStart(text, rules.recipe.stepText);
-		if (cut === null) return [];
-		// Code points to the UTF-16 offsets positions count in.
-		const from = [...text].slice(0, cut).join('').length;
-		const marks: Decoration[] = [];
-		let offset = 0;
-		doc.forEach((paragraph, pos) => {
-			const length = paragraph.textContent.length;
-			if (offset + length > from) {
-				marks.push(
-					Decoration.inline(pos + 1 + Math.max(0, from - offset), pos + 1 + length, {
-						class: 'limit-excess'
-					})
-				);
-			}
-			offset += length + 1;
-		});
-		return marks;
-	}
-
-	/**
-	 * Opens the picker: fixes the side it will sit on and places it there.
-	 *
-	 * The side is chosen against `PICKER_MAX_HEIGHT` rather than against the
-	 * list's height, so the answer does not depend on how many rows the first
-	 * query happens to match - below the caret unless there is not enough room
-	 * there and more room above.
-	 */
-	function openPicker(props: SuggestionProps<PickerEntry, PickerEntry>) {
-		if (props.clientRect == null) {
-			anchor = null;
-			return;
-		}
-		openAt(props.clientRect);
-	}
-
-	/** Fixes the side and places the popup, for whichever flow opened it. */
-	function openAt(rect: () => DOMRect | null) {
-		const at = rect();
-		if (at === null) {
-			anchor = null;
-			return;
-		}
-		const area = visibleArea();
-		const below = area.bottom - at.bottom;
-		const above = at.top - area.top;
-		const fits = below >= PICKER_MAX_HEIGHT + PICKER_GAP + PICKER_MARGIN;
-		anchor = { rect, side: fits || below >= above ? 'below' : 'above' };
-		place();
-	}
-
-	/** Takes the narrowed list without touching where the popup sits. */
-	function updatePicker(props: SuggestionProps<PickerEntry, PickerEntry>, reset: boolean) {
-		const previous = reset ? null : picker;
-		notice = '';
-		picker = {
-			items: props.items,
-			active:
-				previous === null ? 0 : Math.min(previous.active, Math.max(0, props.items.length - 1)),
-			command: props.command,
-			word: null,
-			query: props.query
-		};
-	}
-
-	function choose(at: number) {
-		const item = picker?.items[at];
-		if (picker && item) {
-			picker.command(item);
-		}
-	}
 
 	/**
 	 * A ProseMirror position as an offset into the plain text the field stores.
@@ -770,13 +465,10 @@
 			return;
 		}
 		// One popup at a time: the time popover takes the picker's place.
-		if (picker?.word === null) exitSuggestion(view, PICKER_KEY);
-		picker = null;
+		if (picker.list?.word === null) exitSuggestion(view, PICKER_KEY);
+		picker.list = null;
 		notice = '';
-		timePhrase = phrase;
-		timeUnit = 'minutes';
-		timeClosedOutside = false;
-		timeAnchor = { getBoundingClientRect: () => selectionRect(view, from, to) ?? new DOMRect() };
+		timeMark?.open(phrase, () => selectionRect(view, from, to) ?? new DOMRect());
 	}
 
 	/**
@@ -819,9 +511,8 @@
 	/** Opens the picker for `phrase` below `trigger`; the list's "Change" comes in here. */
 	function openPhotoPicker(phrase: string, trigger: HTMLElement) {
 		// One popup at a time.
-		if (picker?.word === null && editor) exitSuggestion(editor.view, PICKER_KEY);
-		picker = null;
-		anchor = null;
+		if (picker.list?.word === null && editor) exitSuggestion(editor.view, PICKER_KEY);
+		picker.close();
 		timePhrase = null;
 		notice = '';
 		photoTrigger = trigger;
@@ -839,25 +530,6 @@
 		if (photoPhrase === null || phone.value) return;
 		return follow(followPhoto);
 	});
-
-	/**
-	 * Runs `fn` whenever the page moves under a popup: a scroll anywhere, a
-	 * resize, and the visual viewport's own, which the on-screen keyboard
-	 * resizes and iOS pans while it is up. Returns the effect's cleanup.
-	 */
-	function follow(fn: () => void) {
-		const viewport = window.visualViewport;
-		window.addEventListener('scroll', fn, true);
-		window.addEventListener('resize', fn);
-		viewport?.addEventListener('resize', fn);
-		viewport?.addEventListener('scroll', fn);
-		return () => {
-			window.removeEventListener('scroll', fn, true);
-			window.removeEventListener('resize', fn);
-			viewport?.removeEventListener('resize', fn);
-			viewport?.removeEventListener('scroll', fn);
-		};
-	}
 
 	/**
 	 * Links the picked photo, replacing the phrase's link if it had one. The
@@ -888,36 +560,11 @@
 		});
 	}
 
-	function setTime() {
-		const time = timePhrase === null ? null : manualTime(timePhrase, timeUnit);
-		if (time !== null) step.times = addTime(step.times, time, step.text);
-		timePhrase = null;
-	}
-
 	/** Opens the manual picker for `word`, at `rect`; the card's "Change" comes in here. */
 	function openManualFor(word: string, rect: () => DOMRect | null) {
 		timePhrase = null;
 		notice = '';
-		manualQuery = '';
-		picker = {
-			items: matchEntries(entries, ''),
-			active: 0,
-			command: (entry) => linkWord(word, entry),
-			word,
-			query: ''
-		};
-		openAt(rect);
-		void tick().then(() => queryField?.focus());
-	}
-
-	/** Narrows the manual list, leaving the popup where it sits. */
-	function updateManual(query: string) {
-		manualQuery = query;
-		const open = picker;
-		if (open === null) return;
-		open.items = matchEntries(entries, query);
-		open.query = query;
-		open.active = Math.min(open.active, Math.max(0, open.items.length - 1));
+		picker.openManual(word, rect, (entry) => linkWord(word, entry));
 	}
 
 	function linkWord(word: string, entry: PickerEntry) {
@@ -932,41 +579,8 @@
 
 	/** Closes the manual picker and hands the caret back to the step. */
 	function closeManual() {
-		picker = null;
-		anchor = null;
+		picker.close();
 		editor?.commands.focus();
-	}
-
-	/**
-	 * The query field's keys, matching what the suggestion plugin does for the
-	 * `@` flow: the arrows walk the list, Enter takes the active row, Escape
-	 * gives up. Enter is prevented rather than passed on because the field
-	 * sits inside the recipe form, where the default is a submit.
-	 */
-	function manualKeys(event: KeyboardEvent) {
-		const open = picker;
-		if (open === null) return;
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			closeManual();
-			return;
-		}
-		if (event.key === 'Enter') {
-			event.preventDefault();
-			if (open.items.length > 0) choose(open.active);
-			return;
-		}
-		if (walkPicker(event.key)) event.preventDefault();
-	}
-
-	/** The arrows walk the open list, around its ends; whether `key` was one of them. */
-	function walkPicker(key: string): boolean {
-		const open = picker;
-		const delta = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
-		const count = open?.items.length ?? 0;
-		if (open === null || delta === 0 || count === 0) return false;
-		open.active = (open.active + delta + count) % count;
-		return true;
 	}
 
 	/**
@@ -976,36 +590,35 @@
 	 */
 	function closePickerOutside(event: PointerEvent) {
 		const view = editor?.view;
-		if (picker?.word !== null || !view) return;
+		if (picker.list?.word !== null || !view) return;
 		const target = event.target as Node;
-		if (pickerBox?.contains(target) || view.dom.contains(target)) return;
+		if (picker.box?.contains(target) || view.dom.contains(target)) return;
 		exitSuggestion(view, PICKER_KEY);
 	}
 
 	/**
-	 * Anything that takes focus out of the query field closes the popup -
-	 * clicking elsewhere, or tabbing on. Choosing a row never gets here: the
-	 * rows answer to `mousedown` with the default prevented, so the field
-	 * keeps focus until the link is made.
-	 */
-	function manualBlur() {
-		if (picker?.word != null) {
-			picker = null;
-			anchor = null;
-		}
-	}
-
-	/**
-	 * The two ProseMirror plugins this step runs: the decorations, and the `@`
-	 * picker. Built per editor so the closures can see this step; a plugin is a
-	 * descriptor rather than state, so that costs nothing.
+	 * The ProseMirror plugins this step runs: `dropAbsent`, the decorations,
+	 * and the `@` picker. Built per editor so the closures can see this step;
+	 * a plugin is a descriptor rather than state, so that costs nothing.
 	 */
 	function referencePlugins(instance: Editor): Plugin[] {
 		return [
 			dropAbsent(),
 			new Plugin({
 				key: new PluginKey('ingredientDecorations'),
-				props: { decorations: (state) => decorate(state.doc) }
+				// Untracked: the effect below pushes a redraw when these change.
+				props: {
+					decorations: (state) =>
+						decorate(
+							state.doc,
+							untrack(() => ({
+								marks,
+								photos: shownPhotos.map((photo) => photo.phrase),
+								picking: photoPhrase,
+								active: sheet?.end ?? null
+							}))
+						)
+				}
 			}),
 			Suggestion<PickerEntry, PickerEntry>({
 				editor: instance,
@@ -1051,25 +664,25 @@
 				},
 				render: () => ({
 					onStart: (props) => {
-						openPicker(props);
-						updatePicker(props, true);
+						notice = '';
+						picker.start(props);
 					},
-					onUpdate: (props) => updatePicker(props, false),
-					onExit: () => {
-						picker = null;
-						anchor = null;
+					onUpdate: (props) => {
+						notice = '';
+						picker.update(props, false);
 					},
+					onExit: () => picker.close(),
 					onKeyDown: ({ event, view }) => {
-						const open = picker;
+						const open = picker.list;
 						if (open === null) return false;
 						if (event.key === 'Escape') {
 							exitSuggestion(view, PICKER_KEY);
 							return true;
 						}
-						if (walkPicker(event.key)) return true;
+						if (picker.walk(event.key)) return true;
 						if (open.items.length === 0) return false;
 						if (event.key === 'Enter' || event.key === 'Tab') {
-							choose(open.active);
+							picker.choose(open.active);
 							return true;
 						}
 						return false;
@@ -1104,7 +717,7 @@
 					// Escape closes the card at the caret, which no Tab reaches: it
 					// stays closed until the caret moves.
 					handleKeyDown: (_view, event) => {
-						if (event.key !== 'Escape' || phone.value || picker !== null) return false;
+						if (event.key !== 'Escape' || phone.value || picker.list !== null) return false;
 						if (cardMeta === null || caret === null || escapedAt !== null) return false;
 						escapedAt = caret;
 						return true;
@@ -1123,26 +736,15 @@
 							return false;
 						},
 						touchstart: (_view, event) => {
-							const first = event.touches[0];
-							touch =
-								event.touches.length === 1 && first
-									? { x: first.clientX, y: first.clientY, at: event.timeStamp, moved: false }
-									: null;
+							tap.start(event);
 							return false;
 						},
 						touchmove: (_view, event) => {
-							const now = event.touches[0];
-							if (
-								touch &&
-								now &&
-								Math.hypot(now.clientX - touch.x, now.clientY - touch.y) > TAP_SLOP
-							) {
-								touch.moved = true;
-							}
+							tap.move(event);
 							return false;
 						},
 						touchcancel: () => {
-							touch = null;
+							tap.cancel();
 							return false;
 						},
 						touchend: (view, event) => tapped(view, event)
@@ -1277,7 +879,7 @@
 	$effect(() => {
 		const dom = editor?.view.dom;
 		if (!dom) return;
-		const open = picker;
+		const open = picker.list;
 		// The manual picker owns its own query field, and that field is the
 		// combobox pointing at the list; the step would then be a second
 		// element claiming to control it.
@@ -1289,94 +891,6 @@
 		dom.setAttribute('aria-controls', `ref-picker-${step.id}`);
 		dom.setAttribute('aria-activedescendant', `ref-picker-${step.id}-${open.active}`);
 	});
-
-	/** What the live region says while the picker is open. */
-	const pickerStatus = $derived.by(() => {
-		if (picker === null) return '';
-		if (picker.items.length === 0) return m.editor_reference_no_match();
-		return picker.items.length === 1
-			? m.editor_reference_picker_status_one()
-			: m.editor_reference_picker_status({ count: picker.items.length });
-	});
-
-	/**
-	 * Puts the popup at the caret, on the side `openPicker` chose.
-	 *
-	 * Nothing here measures the popup, which is what keeps it still: the maths
-	 * is the caret's rectangle and two constants, so narrowing the list cannot
-	 * move it. `position: fixed` takes the client rect straight from the
-	 * plugin, so no offset parent is involved either.
-	 */
-	function place() {
-		const rect = anchor?.rect() ?? null;
-		if (rect === null) return;
-		const area = visibleArea();
-		const left = Math.max(
-			PICKER_MARGIN,
-			Math.min(rect.left, area.width - drawnWidth(pickerBox, PICKER_WIDTH) - PICKER_MARGIN)
-		);
-		const room = (space: number) => Math.max(0, space - PICKER_GAP - PICKER_MARGIN);
-		pickerAt =
-			anchor?.side === 'above'
-				? {
-						left,
-						top: null,
-						bottom: area.height - rect.top + PICKER_GAP,
-						maxHeight: room(rect.top - area.top)
-					}
-				: // Floored, for the moment a caret sits under the sticky bar and
-					// the browser has not scrolled it into view yet: a popup with a
-					// negative top would be a list nobody can see.
-					{
-						left,
-						top: Math.max(area.top + PICKER_MARGIN, rect.bottom + PICKER_GAP),
-						bottom: null,
-						maxHeight: room(area.bottom - Math.max(area.top, rect.bottom))
-					};
-	}
-
-	/**
-	 * Follows the caret when the page moves under it, and only then: the list
-	 * changing is deliberately not a reason to re-place. The side is chosen
-	 * again on the way, since a scroll or the on-screen keyboard coming up can
-	 * take the room it was chosen for - the keyboard resizes only the visual
-	 * viewport, so that is listened to as well.
-	 */
-	$effect(() => {
-		if (anchor === null) return;
-		return follow(() => {
-			if (anchor) openAt(anchor.rect);
-		});
-	});
-
-	/**
-	 * A popup's width as drawn, or before its first draw the design width in
-	 * the reader's text size: the widths are `rem`, so a larger default font
-	 * widens the popup, and a 256px guess put a 384px card past the edge.
-	 */
-	function drawnWidth(box: HTMLElement | null, designed: number): number {
-		if (box) return box.offsetWidth;
-		return (designed * parseFloat(getComputedStyle(document.documentElement).fontSize)) / 16;
-	}
-
-	/**
-	 * The part of the window a popup may use, in the coordinates of
-	 * `position: fixed`: the client area without its scrollbars (`innerWidth`
-	 * counts a classic scrollbar, and a card clamped against it slid under
-	 * it), from below the pinned bars at the top down to the on-screen
-	 * keyboard, which shrinks only the visual viewport.
-	 */
-	function visibleArea() {
-		const width = document.documentElement.clientWidth;
-		const height = document.documentElement.clientHeight;
-		const viewport = window.visualViewport;
-		return {
-			width,
-			height,
-			top: Math.max(coveredTop(), viewport?.offsetTop ?? 0),
-			bottom: viewport ? Math.min(height, viewport.offsetTop + viewport.height) : height
-		};
-	}
 
 	/** The marked word's element, which the card sits against. */
 	function wordElement(word: string): HTMLElement | null {
@@ -1405,23 +919,11 @@
 			cardAt = null;
 			return;
 		}
-		const area = visibleArea();
-		const left = Math.max(
-			PICKER_MARGIN,
-			Math.min(rect.left, area.width - drawnWidth(cardBox, CARD_WIDTH) - PICKER_MARGIN)
-		);
 		// The whole card, not what a cap left visible of it: scrollHeight plus the
 		// border. Before it is drawn there is nothing to measure; the effect on
 		// `cardBox` places it again, before it is painted.
 		const height = cardScroll ? cardScroll.scrollHeight + 2 : 0;
-		const below = area.bottom - rect.bottom - PICKER_GAP - PICKER_MARGIN;
-		const above = rect.top - area.top - PICKER_GAP - PICKER_MARGIN;
-		const fits = height <= below || height <= above;
-		const down = height <= below || (!fits && below >= above);
-		const maxHeight = fits ? null : Math.max(below, above);
-		cardAt = down
-			? { left, top: rect.bottom + PICKER_GAP, bottom: null, maxHeight }
-			: { left, top: null, bottom: area.height - rect.top + PICKER_GAP, maxHeight };
+		cardAt = cardPlacement(rect, visibleArea(), drawnWidth(cardBox, CARD_WIDTH), height);
 	}
 
 	// Once drawn, the card is placed again by its measured height.
@@ -1454,7 +956,7 @@
 			sheet = null;
 			openManualFor(word, () => wordElement(word)?.getBoundingClientRect() ?? null);
 		});
-		queryField?.focus();
+		picker.field?.focus();
 	}
 
 	/**
@@ -1466,19 +968,6 @@
 		if (sheet === null) return;
 		flushSync(() => (sheet = null));
 		document.getElementById(`step-links-toggle-${step.id}`)?.focus({ preventScroll: true });
-	}
-
-	/** Why the guess: at most three words, so the card stays short. */
-	function becauseLine(words: string[]): string {
-		if (words.length > 3) {
-			return m.editor_reference_choice_because_more({
-				words: words.slice(0, 2).join(', '),
-				count: words.length - 2
-			});
-		}
-		return m.editor_reference_choice_because({
-			words: new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(words)
-		});
 	}
 
 	/** Takes a proposal. Its card closes with it, as after "Dismiss": the job is done. */
@@ -1493,16 +982,11 @@
 	 * word it opens that word's sheet, or swaps an open sheet's content: the
 	 * default is prevented, so the caret stays and no keyboard comes, and
 	 * whatever had focus lets go of it, so an open keyboard goes. Elsewhere in
-	 * the step it closes an open sheet and lets the tap write there. A touch
-	 * that moved, lasted, was canceled or had a second finger is no tap, and
-	 * neither is a lift the browser no longer lets be prevented - it has
-	 * scrolled.
+	 * the step it closes an open sheet and lets the tap write there. What is
+	 * no tap (`Tap`) is left to the browser.
 	 */
 	function tapped(view: EditorView, event: TouchEvent): boolean {
-		const start = touch;
-		touch = null;
-		if (!phone.value || !start || start.moved || event.touches.length > 0) return false;
-		if (!event.cancelable || event.timeStamp - start.at > TAP_TIME) return false;
+		if (!tap.end(event) || !phone.value) return false;
 		const mark = (event.target as Element | null)?.closest?.(MARKS);
 		if (!(mark instanceof HTMLElement)) {
 			if (sheet !== null) flushSync(() => (sheet = null));
@@ -1548,7 +1032,7 @@
 			box,
 			view.dom,
 			() => ({ top: view.coordsAtPos(end).top, bottom: view.coordsAtPos(end, -1).bottom }),
-			PICKER_MARGIN * 2
+			POPUP_MARGIN * 2
 		);
 	}
 
@@ -1573,22 +1057,9 @@
 					const rects = marks.flatMap((mark) => [...mark.getClientRects()]);
 					return { top: rects[0].top, bottom: rects.at(-1)!.bottom };
 				},
-				PICKER_MARGIN * 2
+				POPUP_MARGIN * 2
 			);
 		});
-	}
-
-	/** Reveals now, and once more when the keyboard has gone. */
-	function revealSoon(reveal = revealWord) {
-		reveal();
-		const viewport = window.visualViewport;
-		if (!viewport) return;
-		const again = () => {
-			viewport.removeEventListener('resize', again);
-			reveal();
-		};
-		viewport.addEventListener('resize', again);
-		setTimeout(() => viewport.removeEventListener('resize', again), 1000);
 	}
 
 	/** "Dismiss" on a card: closes it, and nothing more. */
@@ -1719,532 +1190,47 @@
 		lives here rather than as `aria-expanded` on the field, which is a
 		textbox and does not support that attribute.
 	-->
-	<p role="status" class="sr-only">{notice || pickerStatus}</p>
+	<p role="status" class="sr-only">{notice || picker.status}</p>
 </div>
 
-<!--
-	A popup's actions: one bar across its foot, the fields equally wide and at
-	least 46px tall, so a thumb cannot miss them and the main action always
-	sits on the right. A label wraps rather than clips when the text is large.
-	Pinned to the foot, it stays in reach when the popup scrolls. A desktop
-	card never takes focus, so its buttons answer to `mousedown` with the
-	default prevented and stay out of the tab order; a phone's sheet (the
-	default there) and "Mark as time" (which passes `true`) are dialogs, and
-	their buttons take focus.
--->
-{#snippet actionBar(actions: BarAction[], focusable = phone.value)}
-	<div
-		class="sticky -bottom-(--pad) -mx-(--pad) mt-3 -mb-(--pad) grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border bg-inherit pb-(--foot)"
-	>
-		{#each actions as action (action.label)}
-			<button
-				type="button"
-				tabindex={focusable ? undefined : -1}
-				disabled={action.disabled}
-				onmousedown={(event) => {
-					if (!focusable) event.preventDefault();
-				}}
-				onclick={action.run}
-				class="flex min-h-11.5 items-center justify-center gap-1.5 px-2 py-2 text-center text-body-sm font-semibold transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:opacity-45 disabled:hover:bg-transparent {BAR_LOOK[
-					action.look
-				]}"
-			>
-				<action.icon class="size-4 shrink-0" aria-hidden="true" />
-				{action.label}
-			</button>
-		{/each}
-	</div>
-{/snippet}
-
-<!--
-	A card at a marked word or time: what it stands for, and what can be done
-	about it. On a desktop it is a card at the word that never takes focus -
-	its buttons answer to `mousedown` with the default prevented, so the caret
-	stays in the word and typing goes on where it was; the list under the step
-	holds the same actions in the tab order, and Escape closes it. Every popup
-	there - these cards, the ingredient picker, "Mark as time" - wears one
-	frame: a solid border in the color of what it is about, primary for
-	ingredients and the time color for durations.
-
-	On a phone it is the app's bottom sheet instead, a dialog that takes
-	focus, with a heading over a hairline in place of the colored frame.
-	`--pad` is the action bar's bleed to the frame's edges, `--foot` the room
-	it keeps below its buttons, so they do not sit on the screen's edge (the
-	safe-area inset is 0: the viewport is not `viewport-fit=cover`).
--->
-{#snippet cardFrame(label: string, heading: string, border: string, body: Snippet)}
-	{#if phone.value}
-		<BottomSheet
-			bind:open={() => sheet !== null, (open) => !open && closeSheet()}
-			spotlight={editor?.view.dom ?? null}
-			onOpenAutoFocus={(event) => {
-				// The sheet itself, so its title is read and no ring lights up on the handle.
-				event.preventDefault();
-				sheetBody?.focus();
-				revealSoon();
-			}}
-			onCloseAutoFocus={(event) => event.preventDefault()}
-		>
-			<!--
-				What the sheet is for, since a tap on a word is all that opened it;
-				shown only, the dialog's name is the label. Beside it the way back
-				to writing.
-			-->
-			<div
-				class="-mt-2 mb-3 flex min-h-11 items-center justify-between gap-3 border-b border-border pr-3 pb-1 pl-5"
-			>
-				<p aria-hidden="true" class="font-display text-card font-medium text-text">{heading}</p>
-				<button
-					type="button"
-					onclick={editWord}
-					aria-label={m.editor_reference_edit_word()}
-					class="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				>
-					<Keyboard class="size-5" aria-hidden="true" />
-				</button>
-			</div>
-			<!--
-				Primary text reads in the accent's ink here: on the sheet's
-				`background` the primary falls short of 4.5:1.
-			-->
-			<div
-				bind:this={sheetBody}
-				tabindex="-1"
-				class="min-h-0 flex-1 overflow-y-auto bg-background px-5 pb-5 outline-none [--foot:0.75rem] [--pad:1.25rem] [&_.text-primary]:text-accent-foreground"
-			>
-				<Dialog.Title class="sr-only">{label}</Dialog.Title>
-				{@render body()}
-			</div>
-		</BottomSheet>
-	{:else if cardAt !== null && escapedAt === null}
-		<!--
-			The frame clips, the body inside it scrolls: a scrollbar that takes
-			room (Windows, macOS set to show them) then ends in the frame's
-			rounded corners instead of running square past them.
-		-->
-		<div
-			bind:this={cardBox}
-			role="group"
-			aria-label={label}
-			class="fixed z-40 flex w-64 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-md border bg-surface-elevated shadow-card {border}"
-			style="left: {cardAt.left}px; {cardAt.top === null
-				? `bottom: ${cardAt.bottom}px`
-				: `top: ${cardAt.top}px`}; {cardAt.maxHeight === null
-				? ''
-				: `max-height: ${cardAt.maxHeight}px`}"
-		>
-			<div
-				bind:this={cardScroll}
-				class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-surface-elevated p-3 [--foot:0px] [--pad:0.75rem]"
-			>
-				{@render body()}
-			</div>
-		</div>
-	{/if}
-{/snippet}
-
-<!--
-	The card's content, whichever it is, rendered in one frame below: on a
-	phone one sheet stays up while a tap on another word swaps what is in it,
-	where a frame per kind closed and opened again on every switch.
--->
-{#snippet cardBody()}
-	{#if cardChoice}
-		{@const choice = cardChoice}
-		<!--
-			A word naming one ingredient in several groups: every option as a
-			radio row, the one the sentence points at first, preselected and with
-			why. "Accept" links the picked one, as on every other proposal, so a
-			stray tap never links the wrong row; without a guess nothing is picked
-			and "Accept" waits. "Dismiss" only closes the card. In a phone's
-			sheet the rows are a radio group the keyboard walks with the arrows.
-
-			The head noun is what matched, so the options may name different
-			ingredients ("Salz", "grobes Salz") or share a group. What tells them
-			apart is the row's title - the group, or the ingredient where they all
-			share one - and the other name is the line under it when it differs.
-		-->
-		{@const named = new Set(choice.options.map((option) => option.ingredientName)).size > 1}
-		{@const groups = new Set(choice.options.map((option) => option.groupName)).size}
-		{@const sameGroup = groups === 1}
-		<!-- A pick of a row that is gone counts for nothing: the guess stands. -->
-		{@const chosen =
-			choice.options.find(
-				(option) => picked?.word === choice.word && option.ingredientId === picked.id
-			) ?? choice.guess}
-		{@const ordered = guessFirst(choice)}
-		<!-- On a phone, where height is short: the word and the count share a line. -->
-		<div
-			class="flex flex-col max-md:flex-row max-md:items-baseline max-md:justify-between max-md:gap-3"
-		>
-			<p class="text-body-sm font-medium text-primary">{choice.word}</p>
-			{#if choice.options.length > 1}
-				<p class="text-caption text-text-muted">
-					{groups === choice.options.length
-						? m.editor_reference_choice_groups({ count: choice.options.length })
-						: m.editor_reference_choice_options({ count: choice.options.length })}
-				</p>
-			{/if}
-		</div>
-		<RadioGroup.Root
-			value={chosen === null ? '' : String(ordered.indexOf(chosen))}
-			onValueChange={(at) => (picked = { word: choice.word, id: ordered[Number(at)].ingredientId })}
-			aria-label={choice.word}
-			class="mt-2.5 grid gap-2 max-md:mt-2"
-		>
-			{#each ordered as option, at (option.ingredientId)}
-				{@const view = refView(option, entries)}
-				{@const on = option === chosen}
-				{@const group = option.groupName ?? m.editor_reference_choice_no_group()}
-				{@const under =
-					choice.options.length === 1 ? view.group : sameGroup ? group : named ? view.name : ''}
-				<RadioGroup.Item
-					value={String(at)}
-					aria-label={refLabel(option, entries)}
-					aria-describedby={option === choice.guess && choice.because.length > 0
-						? `choice-because-${step.id}`
-						: undefined}
-					onmousedown={(event) => {
-						if (!phone.value) event.preventDefault();
-					}}
-					class="flex min-h-11 items-center gap-2.5 rounded-md border bg-surface-elevated px-2.5 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary max-md:py-1.5 {on
-						? 'border-primary ring-1 ring-primary'
-						: 'border-border hover:border-primary'}"
-				>
-					{#snippet child({ props })}
-						<!-- A desktop card never takes focus; a phone's sheet roves as Bits UI sets it. -->
-						<button {...props} tabindex={phone.value ? (props.tabindex as number) : -1}>
-							<span
-								aria-hidden="true"
-								class="grid size-4.5 shrink-0 place-items-center rounded-pill border-2 {on
-									? 'border-primary'
-									: 'border-text-muted'}"
-							>
-								{#if on}<span class="size-2 rounded-pill bg-primary"></span>{/if}
-							</span>
-							<span class="min-w-0 flex-1">
-								<span class="flex items-baseline justify-between gap-3">
-									<span class="line-clamp-2 text-body-sm font-semibold text-text">
-										{sameGroup ? view.name : group}
-									</span>
-									<span class="shrink-0 text-caption text-text-muted tabular-nums">
-										{view.amount}
-									</span>
-								</span>
-								<!-- A lone option names its group only where the recipe has several. -->
-								{#if under}
-									<span class="block text-caption text-text-muted">{under}</span>
-								{/if}
-								<!-- Why this one was guessed: on a phone too, where the sheet has the room. -->
-								{#if option === choice.guess && choice.because.length > 0}
-									<span id="choice-because-{step.id}" class="block text-caption text-text-muted">
-										{becauseLine(choice.because)}
-									</span>
-								{/if}
-							</span>
-						</button>
-					{/snippet}
-				</RadioGroup.Item>
-			{/each}
-		</RadioGroup.Root>
-		{@render actionBar([
-			{
-				label: m.editor_reference_dismiss_action(),
-				icon: X,
-				look: 'plain',
-				run: () => dismiss(choice.word)
-			},
-			{
-				label: m.editor_reference_accept_action(),
-				icon: Check,
-				look: 'positive',
-				run: () => chosen && accept(chosen),
-				disabled: chosen === null
-			}
-		])}
-	{:else if cardLink}
-		{@const ref = cardLink}
-		{@const view = refView(ref, entries)}
-		<p class="flex items-baseline justify-between gap-3 text-body-sm">
-			<span class="font-medium {view.resolved ? '' : 'text-destructive'}">{view.name}</span>
-			{#if view.amount}
-				<span class="shrink-0 text-caption text-text-muted tabular-nums">{view.amount}</span>
-			{/if}
-		</p>
-		{#if view.group}
-			<p class="text-caption text-text-muted">{view.group}</p>
-		{/if}
-		{#if !view.resolved}
-			<div class="pt-2">
-				<FieldBubble
-					id="step-unresolved-{step.id}"
-					arrow="none"
-					problem={app(m.editor_reference_unresolved(), m.editor_reference_unresolved_how())}
-				/>
-			</div>
-		{/if}
-		{@render actionBar([
-			{
-				label: m.editor_reference_change(),
-				icon: Pencil,
-				look: 'plain',
-				run: () => changeLink(ref.word)
-			},
-			{
-				label: m.editor_reference_remove_action(),
-				icon: Unlink,
-				look: 'danger',
-				run: () => unlink(ref.word)
-			}
-		])}
-	{:else if cardRepeat !== null}
-		{@const word = cardRepeat}
-		<!-- Nothing to decide here, but noticed as much as the cards that ask something. -->
-		<p class="flex items-center gap-1.5 text-body-sm font-medium text-primary">
-			<Info class="size-3.5 shrink-0" aria-hidden="true" />
-			{word}
-		</p>
-		<p class="mt-0.5 text-caption">{m.editor_reference_repeat({ word })}</p>
-	{:else if cardAnyTime !== null}
-		{@const time = cardAnyTime}
-		<!-- A time's card has no "Change": a wrong time is removed and marked again. -->
-		<p class="flex items-center gap-1.5 text-body-sm font-medium text-time-foreground tabular-nums">
-			<Timer class="size-3.5 shrink-0" aria-hidden="true" />
-			{formatDuration(time)}
-		</p>
-		{#if cardTime}
-			{@render actionBar([
-				{
-					label: m.editor_reference_remove_action(),
-					icon: X,
-					look: 'danger',
-					run: () => unmarkTime(time.phrase)
-				}
-			])}
-		{:else}
-			{@render actionBar([
-				{
-					label: m.editor_reference_dismiss_action(),
-					icon: X,
-					look: 'plain',
-					run: () => dismiss(time.phrase)
-				},
-				{
-					label: m.editor_reference_accept_action(),
-					icon: Check,
-					look: 'positive',
-					run: () => acceptTime(time)
-				}
-			])}
-		{/if}
-	{/if}
-{/snippet}
-
 {#if cardMeta !== null}
-	{@render cardFrame(cardMeta.label, cardMeta.heading, cardMeta.border, cardBody)}
+	<StepRefCard
+		stepId={step.id}
+		{entries}
+		label={cardMeta.label}
+		heading={cardMeta.heading}
+		border={cardMeta.border}
+		choice={cardChoice}
+		link={cardLink}
+		repeat={cardRepeat}
+		time={cardAnyTime}
+		stored={cardTime}
+		bind:picked
+		sheetOpen={sheet !== null}
+		at={escapedAt === null ? cardAt : null}
+		spotlight={editor?.view.dom ?? null}
+		bind:box={cardBox}
+		bind:scroll={cardScroll}
+		bind:sheetBody
+		onaccept={accept}
+		ondismiss={dismiss}
+		onunlink={unlink}
+		onchange={changeLink}
+		onaccepttime={acceptTime}
+		onremovetime={unmarkTime}
+		onclose={closeSheet}
+		onedit={editWord}
+		onopen={() => revealSoon(revealWord)}
+	/>
 {/if}
 
-<!--
-	"Mark as time": the phrase, the unit, and the length the two make. Focus
-	starts on the checked unit and goes back to the step when it closes,
-	unless a press or Tab outside closed it and took focus elsewhere. It
-	stays in place rather than in a portal and does not trap focus, so Tab
-	walks on to the page after the step, as from the manual picker.
--->
-<Popover.Root
-	bind:open={
-		() => timePhrase !== null,
-		(open) => {
-			if (!open) timePhrase = null;
-		}
-	}
->
-	<Popover.Content
-		bind:ref={timeBox}
-		role="dialog"
-		customAnchor={timeAnchor}
-		side="bottom"
-		align="start"
-		sideOffset={PICKER_GAP}
-		collisionPadding={PICKER_MARGIN}
-		aria-label={timePhrase === null ? undefined : m.editor_time_card({ phrase: timePhrase })}
-		onOpenAutoFocus={(event) => {
-			event.preventDefault();
-			timeBox?.querySelector<HTMLElement>('[data-state="checked"]')?.focus();
-		}}
-		trapFocus={false}
-		strategy="fixed"
-		onInteractOutside={() => (timeClosedOutside = true)}
-		onFocusOutside={() => {
-			timeClosedOutside = true;
-			timePhrase = null;
-		}}
-		onCloseAutoFocus={(event) => {
-			event.preventDefault();
-			// Bits UI also reports a close when a reopen replaces the last
-			// focus scope; the popover is open then, and focus stays in it.
-			if (!timeClosedOutside && timePhrase === null) editor?.commands.focus();
-		}}
-		class="z-50 w-72 overflow-hidden rounded-md border border-time-foreground bg-surface-elevated p-3 shadow-card"
-	>
-		{#if timePhrase !== null}
-			{@const preview = manualTime(timePhrase, timeUnit)}
-			<p class="mb-2 text-caption text-text-muted">
-				{m.editor_time_card({ phrase: timePhrase })}
-			</p>
-			<RadioGroup.Root
-				value={timeUnit}
-				onValueChange={(value) => (timeUnit = value as TimeUnit)}
-				orientation="horizontal"
-				aria-label={m.editor_time_unit()}
-				class="flex rounded-pill bg-background p-1"
-			>
-				{#each TIME_UNITS as unit (unit.value)}
-					<RadioGroup.Item
-						value={unit.value}
-						class="h-8 min-w-0 flex-1 truncate rounded-pill px-2 text-caption font-semibold text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=checked]:bg-surface data-[state=checked]:text-text data-[state=checked]:shadow-card"
-					>
-						{unit.label()}
-					</RadioGroup.Item>
-				{/each}
-			</RadioGroup.Root>
-			<p
-				class="mt-2.5 flex min-h-5 items-center gap-1.5 text-body-sm font-medium text-time-foreground tabular-nums"
-			>
-				{#if preview}
-					<Timer class="size-3.5 shrink-0" aria-hidden="true" />
-					{formatDuration(preview)}
-				{/if}
-			</p>
-			{@render actionBar(
-				[
-					{
-						label: m.editor_time_set(),
-						icon: Check,
-						look: 'positive',
-						run: setTime,
-						disabled: preview === null
-					}
-				],
-				true
-			)}
-		{/if}
-	</Popover.Content>
-</Popover.Root>
+<TimeMarkPopover
+	bind:this={timeMark}
+	bind:phrase={timePhrase}
+	onset={(time) => (step.times = addTime(step.times, time, step.text))}
+	onreturn={() => editor?.commands.focus()}
+/>
 
 <svelte:document onpointerdown={closePickerOutside} />
 
-{#if picker}
-	<!--
-		The rows never take focus: in the `@` flow the caret stays in the step
-		while the arrow keys walk the list, and in the manual flow the query
-		field above holds it. That is why they answer to `mousedown` with the
-		default prevented rather than to a click, and why they carry
-		`tabindex="-1"`. Leaving them tabbable would put a row in the tab order
-		that only a mouse can operate - both flows intercept the arrows and
-		Enter, so the keyboard never reaches them anyway.
-	-->
-	<div
-		bind:this={pickerBox}
-		class="fixed z-50 flex w-72 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-md border border-primary bg-surface-elevated shadow-card"
-		style="left: {pickerAt.left}px; {pickerAt.top === null
-			? `bottom: ${pickerAt.bottom}px`
-			: `top: ${pickerAt.top}px`}; max-height: {pickerAt.maxHeight}px"
-	>
-		{#if picker.word !== null}
-			<!--
-				The manual flow's query field. The `@` flow's query is the text
-				typed after the `@` and needs no field; this one has no such
-				text, and without a field the list would stop at the rows that
-				fit. It names the word the link will attach to as well, so a
-				caret that grew out to a word the author did not mean is
-				visible before anything is linked.
-			-->
-			<div class="shrink-0 border-b border-border px-3.5 py-2">
-				<p class="mb-1 text-caption text-text-muted">
-					{m.editor_reference_link_for({ word: picker.word })}
-				</p>
-				<input
-					bind:this={queryField}
-					type="text"
-					role="combobox"
-					autocomplete="off"
-					aria-expanded="true"
-					aria-controls="ref-picker-{step.id}"
-					aria-activedescendant={picker.items.length > 0
-						? `ref-picker-${step.id}-${picker.active}`
-						: undefined}
-					aria-label={m.editor_reference_link_for({ word: picker.word })}
-					placeholder={m.editor_reference_search()}
-					value={manualQuery}
-					oninput={(event) => updateManual(event.currentTarget.value)}
-					onkeydown={manualKeys}
-					onblur={manualBlur}
-					class="h-8 w-full rounded-md border border-border bg-surface px-2 text-body-sm outline-none focus:border-primary"
-				/>
-			</div>
-		{/if}
-		<div
-			role="listbox"
-			id="ref-picker-{step.id}"
-			aria-label={m.editor_reference_picker()}
-			class="m-1 grid max-h-64 min-h-0 gap-0.5 overflow-y-auto overscroll-contain rounded-[calc(var(--radius-md)-5px)]"
-		>
-			<!--
-				Each row as the list under a step reads (`CELL`): the name with
-				its group beside it - what tells two "Salz" apart - and the
-				amount at the right end, dropping under the name when both do
-				not fit. The active row is an inset, rounded fill inside the
-				popup's own rounding, with the text left in its colors. The
-				list is inset and rounded too, so a scrollbar that takes room
-				(Windows, or macOS set to show them) stays inside the frame
-				rather than running square over its border and corners. Both
-				radii are the frame's less its border and the inset (1px + 4px),
-				so the curves run parallel.
-			-->
-			{#each picker.items as item, at (item.ingredientId)}
-				{@const part = matchedPart(item.name, picker.query)}
-				<button
-					type="button"
-					role="option"
-					tabindex={-1}
-					id="ref-picker-{step.id}-{at}"
-					aria-selected={at === picker.active}
-					aria-label={entryLabel(item)}
-					onmousedown={(event) => {
-						event.preventDefault();
-						choose(at);
-					}}
-					class="flex min-h-11 w-full items-center rounded-[calc(var(--radius-md)-5px)] px-2.5 py-1 text-left text-body-sm transition {at ===
-					picker.active
-						? 'bg-accent'
-						: 'hover:bg-surface'}"
-				>
-					<span class="{CELL} w-full">
-						<span class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-							<!-- The letters typed, bold and in the primary color within the name: why
-							     this row matched, the same orange on every row. On the active row's
-							     fill it stays under 4.5:1 (3.8 light, 4.1 dark) by the owner's
-							     choice: two letters in a row the fill already marks, where a second,
-							     darker orange read as another color. -->
-							<span class="text-text {part ? '' : 'font-medium'}"
-								>{#if part}{part.before}<b class="font-bold text-primary">{part.hit}</b
-									>{part.after}{:else}{item.name}{/if}</span
-							>
-							{#if item.group}
-								<span class="text-caption text-text-muted">{item.group}</span>
-							{/if}
-						</span>
-						{#if item.amount}
-							<span class="text-caption whitespace-nowrap text-text-muted tabular-nums"
-								>{item.amount}</span
-							>
-						{/if}
-					</span>
-				</button>
-			{:else}
-				<p class="px-2.5 py-2 text-body-sm text-text-muted">{m.editor_reference_no_match()}</p>
-			{/each}
-		</div>
-	</div>
-{/if}
+<IngredientPicker {picker} stepId={step.id} oncancel={closeManual} />
