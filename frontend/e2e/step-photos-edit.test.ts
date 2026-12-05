@@ -132,7 +132,7 @@ test('the phone picker keeps its button above the bottom edge for a long phrase'
 	isMobile
 }) => {
 	test.skip(!isMobile, 'the sheet is the phone path');
-	// Short enough that header, photo, strip and button outgrow 80dvh: the
+	// Short enough that header, photo, strip and button outgrow the sheet: the
 	// photo shrinks and the button stays in the footer with its padding.
 	await page.setViewportSize({ width: 360, height: 560 });
 	const long =

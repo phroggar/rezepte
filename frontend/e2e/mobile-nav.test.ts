@@ -274,6 +274,27 @@ async function pullHandle(page: Page, dy: number) {
 	await page.mouse.up();
 }
 
+test('a long sheet grows to just under the top', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 664 });
+	await login(page);
+	const recipe = await createRecipe(page, {
+		...loadFixture(0, 'de'),
+		title: `Hoch ${uniqueToken()}`
+	});
+	await page.goto(`/recipes/${recipe.slug}`);
+	await page.getByRole('button', { name: 'Add to shopping list' }).click();
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByText('Ingredients · 14 of 14')).toBeVisible();
+	// Fourteen ingredients outgrow the screen: the sheet stops a strip
+	// (1rem) below the top and rests on the bottom edge.
+	await expect
+		.poll(async () => {
+			const box = (await sheet.boundingBox())!;
+			return [Math.round(box.y), Math.round(box.y + box.height)];
+		})
+		.toEqual([16, 664]);
+});
+
 test('a sheet closes when its handle is pulled down', async ({ page }) => {
 	await login(page);
 	await expect(page.getByRole('heading', { name: 'What are we cooking today?' })).toBeVisible();

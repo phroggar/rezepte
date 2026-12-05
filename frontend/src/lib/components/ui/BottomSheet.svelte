@@ -110,7 +110,6 @@
 		onOpenAutoFocus,
 		onCloseAutoFocus,
 		onInteractOutside,
-		tall = false,
 		fill = false,
 		spotlight = null,
 		children
@@ -129,13 +128,7 @@
 		/** Forwarded to Bits UI: a press outside the sheet, prevented to keep it open. */
 		onInteractOutside?: (event: Event) => void;
 		/**
-		 * Up to 92dvh instead of 80dvh, for a sheet whose content is the
-		 * point of opening it (the pass-on sheet): Safari's bars leave an
-		 * iPhone about 660px, and 80dvh of that dropped the pass-on ticket.
-		 */
-		tall?: boolean;
-		/**
-		 * Exactly as high as `tall` allows, whatever the content: a search
+		 * Exactly as high as a sheet may grow, whatever the content: a search
 		 * sheet while its field has focus, so neither the sheet's top nor the
 		 * field moves as the results change under the typing.
 		 */
@@ -389,10 +382,8 @@
 						{...props}
 						bind:this={panel}
 						class="fixed inset-x-0 bottom-0 z-50 mx-auto flex {fill
-							? 'h-[92dvh] max-h-[92dvh]'
-							: tall
-								? 'max-h-[92dvh]'
-								: 'max-h-[80dvh]'} w-full max-w-[640px] flex-col {lifted
+							? 'h-(--sheet-height)'
+							: ''} max-h-(--sheet-height) w-full max-w-[640px] flex-col {lifted
 							? 'rounded-3xl'
 							: 'rounded-t-3xl'} bg-background shadow-sheet outline-none"
 						style:--limit-ring="var(--color-background)"

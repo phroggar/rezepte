@@ -22,7 +22,6 @@
 		bodyClass = 'pb-4',
 		footerClass = 'flex flex-wrap gap-3 px-5 pt-3.5',
 		fill = false,
-		tall = false,
 		top = false,
 		wide = false,
 		actions,
@@ -43,8 +42,6 @@
 		footerClass?: string;
 		/** The phone's sheet at its full height whatever the content (`BottomSheet`'s `fill`). */
 		fill?: boolean;
-		/** The phone's sheet up to 92dvh instead of 80dvh (`BottomSheet`'s `tall`). */
-		tall?: boolean;
 		/** The computer's dialog anchored near the top (`BaseDialog`'s `top`). */
 		top?: boolean;
 		/** The computer's dialog 720px wide, or 960px for `'stage'` (`BaseDialog`'s `wide`). */
@@ -92,7 +89,7 @@
 {/snippet}
 
 {#if narrow.current}
-	<BottomSheet bind:open {onOpenAutoFocus} {onCloseAutoFocus} {fill} {tall}>
+	<BottomSheet bind:open {onOpenAutoFocus} {onCloseAutoFocus} {fill}>
 		{@render laidOut(sheet, 'flex min-h-0 flex-1 flex-col')}
 	</BottomSheet>
 {:else}

@@ -13,7 +13,6 @@
 	bind:open={importDialog.open}
 	wide={importDialog.layout === 'scanning' ? 'stage' : importDialog.layout === 'collecting'}
 	fill={importDialog.layout === 'scanning'}
-	tall={importDialog.layout === 'collecting'}
 	onOpenAutoFocus={importDialog.side === 'text' ? focusField('import-field') : undefined}
 >
 	<ImportForm ondone={() => (importDialog.open = false)} {admin} />

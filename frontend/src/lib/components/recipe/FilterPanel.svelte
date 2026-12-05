@@ -227,7 +227,7 @@
 					     which one a flick will move. -->
 					<div
 						{...props}
-						class="fixed top-1/2 left-1/2 z-50 flex max-h-[min(70dvh,32rem)] w-[min(24rem,calc(100vw-2.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-3xl bg-surface p-6 shadow-dialog max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[85dvh] max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none max-md:bg-background max-md:p-5 max-md:pt-0 max-md:pb-8 max-md:shadow-sheet"
+						class="fixed top-1/2 left-1/2 z-50 flex max-h-[min(70dvh,32rem)] w-[min(24rem,calc(100vw-2.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-3xl bg-surface p-6 shadow-dialog max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-(--sheet-height) max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-b-none max-md:bg-background max-md:p-5 max-md:pt-0 max-md:pb-8 max-md:shadow-sheet"
 						transition:panelTransition
 					>
 						<!-- On phones the panel is a sheet, so it carries the sheets'
@@ -366,7 +366,7 @@
 							</div>
 						{/if}
 						<!-- Always present: the overlay strip above a phone sheet can be
-						     as thin as 15dvh (`max-h-[85dvh]`) and signals nothing
+						     as thin as a strip (`--sheet-height`) and signals nothing
 						     tappable, so relying on it alone as the only way out isn't
 						     enough. Filters apply live - nothing here is a pending
 						     change to confirm - so "Done" just closes the panel;

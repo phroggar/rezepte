@@ -518,11 +518,11 @@
 {#if narrow.current}
 	<!-- As tall as the page needs, never taller: the sheet holds no dead
 	     space under a landscape page. The grip and a tap outside cancel. -->
-	<BottomSheet bind:open tall>
+	<BottomSheet bind:open>
 		<div data-sheet-body class="flex min-h-0 flex-1 flex-col px-5 pb-4">
 			{@render head()}
 			{@render stageBox(
-				'mt-3.5 min-h-48 max-h-[calc(92dvh-16rem)] shrink-0 rounded-3xl',
+				'mt-3.5 min-h-48 max-h-[calc(var(--sheet-height)-16rem)] shrink-0 rounded-3xl',
 				sw ? (sw - 2 * pad) / ratio + 2 * pad : 320
 			)}
 		</div>

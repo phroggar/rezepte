@@ -101,7 +101,7 @@
 		aria-label={m.recipe_ingredients()}
 		tabindex="-1"
 		{@attach focusOnMount}
-		class="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[80dvh] w-full max-w-[640px] flex-col rounded-t-3xl bg-background shadow-sheet outline-none"
+		class="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-(--sheet-height) w-full max-w-[640px] flex-col rounded-t-3xl bg-background shadow-sheet outline-none"
 		transition:fly={{ y: 200, duration }}
 	>
 		<button type="button" onclick={close} aria-expanded="true" class={handleClass}>
