@@ -53,8 +53,10 @@ Single sign-on, mail and the photo upload links an AI assistant uses need it, an
 | `REZEPTE_OIDC_CLIENT_ID` | none | The client ID Rezepte is registered under at the provider |
 | `REZEPTE_OIDC_CLIENT_SECRET` | none | The client secret, if the provider issued one |
 | `REZEPTE_OIDC_NAME` | `single sign-on` | The provider name on the "Continue with …" button, such as Google |
+| `REZEPTE_OIDC_CREATE_ACCOUNTS` | `false` | Create a member account on a first sign-in; needs the issuer, and everyone who can sign in at the provider gets in |
+| `REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL` | `false` | Also create accounts without a verified email, such as for Microsoft; needs the line above |
 
-All optional: the owner can set up the provider in Settings → Sign-in instead. Set `REZEPTE_OIDC_ISSUER` or `REZEPTE_OIDC_CLIENT_ID` and Rezepte needs both, plus `REZEPTE_PUBLIC_URL`, or it refuses to start. [Single sign-on](/operations/single-sign-on) walks through it.
+All optional: the owner can set up the provider in Settings → Sign-in instead. Set `REZEPTE_OIDC_ISSUER` or `REZEPTE_OIDC_CLIENT_ID` and Rezepte needs both, plus `REZEPTE_PUBLIC_URL`, or it refuses to start. The last two refuse to start without their requirement. [Single sign-on](/operations/single-sign-on) walks through it.
 
 ### Mail
 

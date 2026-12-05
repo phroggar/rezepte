@@ -9,7 +9,8 @@ Let people sign in with Google or your own OpenID Connect provider, such as Auth
 
 ## What it does and what it does not
 
-- **It only signs in people who already have an account.** A provider account nobody connected gets "not connected to Rezepte yet", never a new account. So anyone with a Google account still cannot get into your instance.
+- **By default it only signs in people who already have an account.** A provider account nobody connected gets "not connected to Rezepte yet", never a new account. So anyone with a Google account still cannot get into your instance.
+- **You can let it create accounts on first sign-in.** Off by default; see [Create accounts on first sign-in](#create-accounts-on-first-sign-in).
 - **Accounts are matched only by the provider's account ID**, never by email address.
 - **One provider per instance.** GitHub, Facebook and other providers that are not OpenID Connect do not work.
 - **Roles stay in Rezepte.** The provider says who somebody is; **People** decides what they may do.
@@ -36,6 +37,8 @@ Open **Settings → Sign-in**, copy the redirect URI from the card and press **S
 | **Client ID** | From the provider |
 | **Client secret** | From the provider; leave empty for a public client |
 | **Button name** | Such as "Google", for "Continue with Google" |
+| **Create accounts on first sign-in** | Off by default; see [below](#create-accounts-on-first-sign-in) |
+| **Also without a verified email** | Only under the switch above; off by default |
 
 The change applies at once, without a restart.
 
@@ -48,6 +51,24 @@ The change applies at once, without a restart.
 <Callout type="warn" title="Turning off or switching providers">
   People connected to the old provider can no longer sign in with it. Anyone without a password then needs a setup link. Rezepte asks first and lists them under "connected accounts".
 </Callout>
+
+### Create accounts on first sign-in
+
+With this switch on, someone who signs in at your provider without a connected account gets a new member account. It has no password, and a setup link from an admin can add one. The role is always member, never admin.
+
+<Callout type="warn" title="Everyone who can sign in at your provider becomes a member">
+  With a public provider such as Google or Microsoft, that is practically anyone. Turn this on only if your provider decides who may sign in.
+
+  - Connect existing accounts first (see [How people connect](#how-people-connect)). Anyone who signs in before that gets a second, empty account. The dialog lists the accounts not connected yet.
+  - Deleting an account does not keep anyone out. The person gets a new account on their next sign-in; only your provider can block them.
+  - Allow the `profile` scope for the client at your provider. Without it some providers reject every sign-in.
+</Callout>
+
+Rezepte reads name, username and email from your provider's userinfo endpoint. The username is the provider's preferred username up to an `@`, else the start of the email address, and gets `-2` and so on when taken. Rezepte never matches an account by email.
+
+An account is created only when the provider reports a verified email address. Microsoft reports no verification, so turn on **Also without a verified email** for it. With that switch on, a sign-in without a usable address also gets an account, just without an email.
+
+Changing the issuer in the dialog switches both off, so check them before you save.
 
 ### With environment variables
 
@@ -62,6 +83,8 @@ Set these instead, as plain environment variables or under `environment:` in `do
     REZEPTE_OIDC_CLIENT_ID=<client ID>
     REZEPTE_OIDC_CLIENT_SECRET=<client secret>
     REZEPTE_OIDC_NAME=Google
+    REZEPTE_OIDC_CREATE_ACCOUNTS=false
+    REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL=false
     ```
 
   </Tab>
@@ -77,12 +100,14 @@ Set these instead, as plain environment variables or under `environment:` in `do
           REZEPTE_OIDC_CLIENT_ID: <client ID>
           REZEPTE_OIDC_CLIENT_SECRET: <client secret>
           REZEPTE_OIDC_NAME: Google
+          REZEPTE_OIDC_CREATE_ACCOUNTS: 'false'
+          REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL: 'false'
     ```
 
   </Tab>
 </Tabs>
 
-The variables win over anything saved in Rezepte, and the card reads "Set by the server". To change them, edit the variables and restart. Without `REZEPTE_OIDC_NAME`, the button reads "Continue with single sign-on".
+The variables win over anything saved in Rezepte, and the card reads "Set by the server". To change them, edit the variables and restart. Without `REZEPTE_OIDC_NAME`, the button reads "Continue with single sign-on". The two switches are optional and need the issuer; the second needs the first.
 
 <Tabs items={['Google', 'Authelia']}>
   <Tab value="Google">
@@ -90,7 +115,7 @@ The variables win over anything saved in Rezepte, and the card reads "Set by the
     In the Google Cloud Console, pick or create a project in the top bar. The links below then open the right page of it.
 
     1. On the [overview](https://console.cloud.google.com/auth/overview), start the setup: the app name (for example "Rezepte") and your email address.
-    2. Under [Audience](https://console.cloud.google.com/auth/audience), choose "External" and press "Publish app". Rezepte asks only for `openid` and `email`, so Google needs no verification. Only connected accounts get in. In "Testing" instead, only the Google accounts you list as test users can sign in.
+    2. Under [Audience](https://console.cloud.google.com/auth/audience), choose "External" and press "Publish app". Rezepte asks only for `openid` and `email` (plus `profile` when it creates accounts), so Google needs no verification. Only connected accounts get in. In "Testing" instead, only the Google accounts you list as test users can sign in.
     3. Under [Clients](https://console.cloud.google.com/auth/clients), create a client of type "Web application" and add `https://<your Rezepte address>/api/v1/auth/oidc/callback` as an authorized redirect URI.
     4. Enter the client ID and secret, `https://accounts.google.com` as the issuer and "Google" as the button name, in Settings → Sign-in or as the variables above.
 
@@ -109,7 +134,7 @@ The variables win over anything saved in Rezepte, and the card reads "Set by the
       pkce_challenge_method: S256
       redirect_uris:
         - https://rezepte.example.org/api/v1/auth/oidc/callback
-      scopes: [openid, email]
+      scopes: [openid, email]  # add profile to create accounts
       response_types: [code]
       grant_types: [authorization_code]
       token_endpoint_auth_method: client_secret_basic
@@ -126,4 +151,4 @@ The variables win over anything saved in Rezepte, and the card reads "Set by the
 - **A new account:** the [setup link](/guide/users#add-an-account) offers "Continue with …" above the password form.
 - **Disconnecting:** the "Sign-in" row in Settings disconnects, but only once the account has a password. An admin can disconnect anyone under [People](/guide/users#disconnect-single-sign-on) and then send a setup link.
 
-If the login page says the account is not connected yet, sign in with the password and connect it, or ask an admin for a setup link.
+With the switch on, a first sign-in needs no connecting. If the login page says the account is not connected yet, sign in with the password and connect it, or ask an admin for a setup link.
