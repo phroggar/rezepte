@@ -68,4 +68,6 @@ describe('issuerLeft', () => {
 		expect(issuerLeft(stored, `${stored}x`, stored)).toBe(false));
 	it('is false while it stays equal, surrounding spaces included', () =>
 		expect(issuerLeft(stored, stored, ` ${stored} `)).toBe(false));
+	it('ignores a trailing slash', () =>
+		expect(issuerLeft(stored, stored, `${stored}/`)).toBe(false));
 });

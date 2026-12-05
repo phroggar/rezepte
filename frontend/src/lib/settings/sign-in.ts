@@ -62,5 +62,7 @@ export function secretRequired(
  * resets what was allowed for the old provider once per departure.
  */
 export function issuerLeft(stored: string, prev: string, next: string): boolean {
-	return prev.trim() === stored && next.trim() !== stored;
+	// The service stores the issuer without a trailing slash.
+	const same = (a: string) => a.trim().replace(/\/+$/, '') === stored.replace(/\/+$/, '');
+	return same(prev) && !same(next);
 }

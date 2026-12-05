@@ -276,9 +276,12 @@
 				     is announced when the switch turns on. -->
 				<div role="status">
 					{#if createAccounts}
-						<CreateAccountsNotice inset />
+						<CreateAccountsNotice inset show="warning" />
 					{/if}
 				</div>
+				{#if createAccounts}
+					<CreateAccountsNotice inset show="list" />
+				{/if}
 			</div>
 		</div>
 	</div>
