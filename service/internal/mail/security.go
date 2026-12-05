@@ -49,16 +49,20 @@ func BuildPasswordChanged(cfg Config, in PasswordChanged, publicURL string, now 
 	if in.First && slices.Contains(FirstOrigins, in.Origin) {
 		prefix = "mail_password_set"
 	}
+	body := prefix + "_body_" + string(in.Origin)
+	if in.Origin == OriginSetupLink {
+		body += former(in.Admin)
+	}
 	return build(cfg, in.To, letter{
 		Name:       "password_changed",
 		Lang:       string(in.Locale),
 		SubjectKey: prefix + "_subject",
 		PublicURL:  publicURL,
 		Data: struct {
-			Prefix, Username, Admin, Origin, URL string
-			At                                   time.Time
-			Owner                                bool
-		}{prefix, in.Username, in.Admin, string(in.Origin), publicURL + "/forgot-password", in.At, in.Owner},
+			Prefix, Body, Username, Admin, URL string
+			At                                 time.Time
+			Owner                              bool
+		}{prefix, body, in.Username, in.Admin, publicURL + "/forgot-password", in.At, in.Owner},
 	}, now)
 }
 
@@ -123,17 +127,30 @@ func BuildIdentityLinked(cfg Config, in IdentityLinked, publicURL string, now ti
 	if err != nil {
 		return Envelope{}, err
 	}
+	body := "mail_identity_linked_body_" + string(in.Origin)
+	if in.Origin == IdentitySetupLink {
+		body += former(in.Admin)
+	}
 	return build(cfg, in.To, letter{
 		Name:       "identity_linked",
 		Lang:       string(in.Locale),
 		SubjectKey: "mail_identity_linked_subject",
 		PublicURL:  publicURL,
 		Data: struct {
-			Username, Admin, Provider, Origin string
-			At                                time.Time
-			Owner                             bool
-		}{in.Username, in.Admin, provider, string(in.Origin), in.At, in.Owner},
+			Body, Username, Admin, Provider string
+			At                              time.Time
+			Owner                           bool
+		}{body, in.Username, in.Admin, provider, in.At, in.Owner},
 	}, now)
+}
+
+// former is the suffix of a setup link notice's body key when the admin
+// who issued the link has since been deleted: that copy names no one.
+func former(admin string) string {
+	if admin == "" {
+		return "_former"
+	}
+	return ""
 }
 
 // MaskAddress keeps the first character of the local part and the domain:

@@ -284,25 +284,36 @@ func TestTemplateFuncsRefuseBadArguments(t *testing.T) {
 	}
 }
 
-// A setup link outlives the admin who issued it; the notice then names a
-// former member instead of leaving the name blank.
+// A setup link outlives the admin who issued it; each notice it can cause
+// then says a former admin issued it, never "Former member (admin)".
 func TestSetupLinkNoticeNamesAFormerIssuer(t *testing.T) {
 	at := time.Date(2026, 10, 26, 18, 42, 0, 0, time.UTC)
-	pw, err := BuildPasswordChanged(cfg, PasswordChanged{To: "mia@example.org", Username: "mia",
-		Origin: OriginSetupLink, At: at, Locale: "en"}, "https://r.example.org", time.Unix(0, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	id, err := BuildIdentityLinked(cfg, IdentityLinked{To: "mia@example.org", Username: "mia", Provider: "Dex",
-		Origin: IdentitySetupLink, At: at, Locale: "en"}, "https://r.example.org", time.Unix(0, 0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, env := range []Envelope{pw, id} {
-		_, p, _ := parts(t, env)
-		for _, part := range []string{p["text/plain"], p["text/html"]} {
-			if !strings.Contains(part, "from Former member (admin)") {
-				t.Errorf("part lacks the former issuer: %s", part)
+	for locale, want := range map[user.Locale]string{"en": "from a former admin", "de": "eines ehemaligen Admins"} {
+		var envs []Envelope
+		for _, first := range []bool{false, true} {
+			env, err := BuildPasswordChanged(cfg, PasswordChanged{To: "mia@example.org", Username: "mia",
+				Origin: OriginSetupLink, First: first, At: at, Locale: locale}, "https://r.example.org", time.Unix(0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			envs = append(envs, env)
+		}
+		env, err := BuildIdentityLinked(cfg, IdentityLinked{To: "mia@example.org", Username: "mia", Provider: "Dex",
+			Origin: IdentitySetupLink, At: at, Locale: locale}, "https://r.example.org", time.Unix(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, env := range append(envs, env) {
+			_, p, _ := parts(t, env)
+			for _, part := range []string{p["text/plain"], p["text/html"]} {
+				if !strings.Contains(part, want) {
+					t.Errorf("%s notice %d lacks %q: %s", locale, i, want, part)
+				}
+				for _, bad := range []string{"(admin)", "(Admin)", "Former member", "Ehemaliges Mitglied"} {
+					if strings.Contains(part, bad) {
+						t.Errorf("%s notice %d says %q: %s", locale, i, bad, part)
+					}
+				}
 			}
 		}
 	}
