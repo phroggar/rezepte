@@ -121,7 +121,7 @@ jobs:
           DEX_ISSUER: |-
             http://dex:5556/dex
             staticClients: [{id: rezepte, secret: rezepte-test-secret, name: Rezepte, redirectURIs: ["http://localhost:8050/api/v1/auth/oidc/callback"]}]
-            staticPasswords: [{email: demo@example.com, hash: "$2a$10$nwamNIe4EGqycOA76LA81OkT20FIv1M2HK48H7z/FKAlBtP35NU5G", username: demo, userID: demo}, {email: mila@example.com, hash: "$2a$10$Ptem3YtWQHqy/8wfuNPtsOjihxRWN9dQdWYEfrgpFXKLKJTPA0BMG", username: mila, userID: mila}, {email: gast@example.com, hash: "$2a$10$R4ypjJTQ1aRayPycGbI.nubEpWqLW1GT1hr0UPd52wJFK34VmQKCu", username: gast, userID: gast}]
+            staticPasswords: [{email: demo@example.com, hash: "$2a$10$nwamNIe4EGqycOA76LA81OkT20FIv1M2HK48H7z/FKAlBtP35NU5G", username: demo, userID: demo}, {email: mila@example.com, hash: "$2a$10$Ptem3YtWQHqy/8wfuNPtsOjihxRWN9dQdWYEfrgpFXKLKJTPA0BMG", username: mila, userID: mila}, {email: gast@example.com, hash: "$2a$10$R4ypjJTQ1aRayPycGbI.nubEpWqLW1GT1hr0UPd52wJFK34VmQKCu", username: gast, userID: gast}, {email: lotte@example.com, hash: "$2a$10$gH24P93I7szq9GEWec6nY.GlzIQ4wZeZhwpLors6UY4MSR.y/qag.", username: lotte, userID: lotte}]
     strategy:
       fail-fast: false
       matrix:

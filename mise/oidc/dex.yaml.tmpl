@@ -2,9 +2,9 @@
 # which substitutes the ${…} placeholders with sed - no envsubst dependency.
 # Do not edit .oidc/dex.yaml directly, it is gitignored and regenerated on
 # every oidc:up. The CI e2e job's Dex service (.github/workflows/check.yml)
-# repeats the client and the demo, mila and gast accounts: change both.
+# repeats the client and the demo, mila, gast and lotte accounts: change both.
 #
-# The bcrypt hashes below are demo1234, mila1234, jonas1234 and gast1234 (the
+# The bcrypt hashes below are demo1234, mila1234, jonas1234, gast1234 and lotte1234 (the
 # repository's development-credential rule), generated once with a throwaway
 # `go run` of golang.org/x/crypto/bcrypt and written in as literals, so
 # starting Dex needs no hashing step at runtime.
@@ -42,3 +42,7 @@ staticPasswords:
     hash: "$2a$10$R4ypjJTQ1aRayPycGbI.nubEpWqLW1GT1hr0UPd52wJFK34VmQKCu"
     username: gast
     userID: gast
+  - email: lotte@example.com
+    hash: "$2a$10$gH24P93I7szq9GEWec6nY.GlzIQ4wZeZhwpLors6UY4MSR.y/qag."
+    username: lotte
+    userID: lotte

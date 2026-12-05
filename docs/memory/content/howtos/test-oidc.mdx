@@ -14,17 +14,18 @@ mise run oidc:up
 `mise/tasks/oidc/up.sh` renders `mise/oidc/dex.yaml.tmpl` into `.oidc/dex.yaml` (gitignored, regenerated every run) with this worktree's ports substituted in, then starts `docker-compose.test.yaml`. It prints the configuration Rezepte needs:
 
 ```
-oidc:up: issuer http://localhost:$RZP_DEX_PORT/dex - Dex: sign in as demo@, mila@ or jonas@example.com, password <name>1234
+oidc:up: issuer http://localhost:$RZP_DEX_PORT/dex - Dex: sign in as demo@, mila@, jonas@ or lotte@example.com, password <name>1234
   REZEPTE_PUBLIC_URL=http://localhost:$RZP_BACKEND_PORT REZEPTE_OIDC_ISSUER=http://localhost:$RZP_DEX_PORT/dex REZEPTE_OIDC_CLIENT_ID=rezepte REZEPTE_OIDC_CLIENT_SECRET=rezepte-test-secret REZEPTE_OIDC_NAME=Dex
 ```
 
 Start `mise run dev` with that line to sign in against Dex by hand with the Sign-in card locked to the environment, or save the same issuer, client ID and secret in Settings → Sign-in to keep the card editable. `mise run e2e` and `mise run demo` need neither: they clear any exported `REZEPTE_OIDC_*` and save Dex themselves (below). `mise run oidc:down` stops it. Both tasks touch only Dex, never Mailpit ([Email](/features/email)).
 
-Four accounts are seeded, passwords by the [development-credential](/conventions/dev-credentials) rule:
+Five accounts are seeded, passwords by the [development-credential](/conventions/dev-credentials) rule:
 
 - `demo@example.com` / `demo1234`, `mila@example.com` / `mila1234` and `jonas@example.com` / `jonas1234` match, name for name, the accounts [demo mode](/features/demo-mode) seeds, so linking one to the matching demo account is the obvious thing to try by hand.
 - `gast@example.com` / `gast1234` has no demo account behind it, for the not-connected and setup-link cases.
-- Their Dex subjects are fixed (`userID: demo`, `mila`, `jonas`, `gast`), so a re-rendered config never changes who they are.
+- `lotte@example.com` / `lotte1234` is never an account in Rezepte: nothing seeds or links her, so she is the person a first Dex sign-in creates once the create-accounts switch is on.
+- Their Dex subjects are fixed (`userID: demo`, `mila`, `jonas`, `gast`, `lotte`), so a re-rendered config never changes who they are.
 - In the demo, demo and mila connect by hand: sign in at Dex from the demo account's profile. jonas is pre-linked by the seed at the issuer `--demo-oidc-issuer` names, so `jonas@example.com` / `jonas1234` signs in right away ([Demo mode](/features/demo-mode) owns how).
 - The e2e suite's Dex file, `frontend/e2e/oidc.test.ts`, runs serially on the desktop project and signs in as mila and gast; `mail.test.ts` uses demo@. The e2e instance is not a demo, so nothing is pre-linked there.
 
@@ -43,7 +44,7 @@ The stub's port is random, so the issuer on the Sign-in page would change every 
 
 ## On CI
 
-The e2e job in `.github/workflows/check.yml` runs Dex and Mailpit as service containers and sets `RZP_DEX_HOST` and `RZP_MAILPIT_HOST` to their service names; `rzp_dex_issuer` and `rzp_mailpit_up` read them, and every other script keeps `localhost`. A service starts before the checkout, so it cannot mount `dex.yaml.tmpl`: Dex runs on its image's own config template, which writes `DEX_ISSUER` into a top-level line unquoted, and the workflow's `DEX_ISSUER` carries the client and the demo, mila and gast accounts as lines after the issuer. A change to the client or those accounts in `dex.yaml.tmpl` is made there too. Its redirect URI is the e2e port at offset 0, the only offset CI runs at.
+The e2e job in `.github/workflows/check.yml` runs Dex and Mailpit as service containers and sets `RZP_DEX_HOST` and `RZP_MAILPIT_HOST` to their service names; `rzp_dex_issuer` and `rzp_mailpit_up` read them, and every other script keeps `localhost`. A service starts before the checkout, so it cannot mount `dex.yaml.tmpl`: Dex runs on its image's own config template, which writes `DEX_ISSUER` into a top-level line unquoted, and the workflow's `DEX_ISSUER` carries the client and the demo, mila, gast and lotte accounts as lines after the issuer. A change to the client or those accounts in `dex.yaml.tmpl` is made there too. Its redirect URI is the e2e port at offset 0, the only offset CI runs at.
 
 ## When a release touches sign-in
 

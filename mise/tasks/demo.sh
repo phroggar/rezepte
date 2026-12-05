@@ -139,7 +139,7 @@ if [ "${RZP_DEMO_OIDC:-dex}" = stub ] && [ -n "$OIDC_ISSUER" ]; then
 		echo "demo: sign-in provider not configured" >&2
 elif [ -n "$OIDC_ISSUER" ]; then
 	if rzp_oidc_configure "$PORT" "$jar"; then
-		echo "demo: signing in through Dex is on - sign in as demo@, mila@ or jonas@example.com, password <name>1234"
+		echo "demo: signing in through Dex is on - sign in as demo@, mila@, jonas@ or lotte@example.com, password <name>1234"
 	else
 		echo "demo: sign-in provider not configured" >&2
 	fi
