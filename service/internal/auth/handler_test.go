@@ -36,6 +36,9 @@ func newHandlerWithSessions(t *testing.T) (http.Handler, *auth.Service, *user.Se
 	}
 	cfg, _ := config.LoadFrom(map[string]string{})
 	sessions := auth.NewService(conn, users)
+	// Registered after dbtest.Open, so it runs first: a forgotten-password
+	// request still at work would otherwise race the database's removal.
+	t.Cleanup(sessions.Wait)
 	tokens := auth.NewTokenService(conn, users)
 	srv := httpserver.New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{}, httpserver.Options{
 		APIMiddleware:   auth.Middleware(sessions, tokens, false),
@@ -264,6 +267,9 @@ func TestEveryProtectedOperationRejectsAnonymous(t *testing.T) {
 	users := user.NewService(conn, "")
 	cfg, _ := config.LoadFrom(map[string]string{})
 	sessions := auth.NewService(conn, users)
+	// Registered after dbtest.Open, so it runs first: a forgotten-password
+	// request still at work would otherwise race the database's removal.
+	t.Cleanup(sessions.Wait)
 	tokens := auth.NewTokenService(conn, users)
 	srv := httpserver.New(cfg, slog.New(slog.DiscardHandler), fstest.MapFS{}, httpserver.Options{
 		APIMiddleware: auth.Middleware(sessions, tokens, false),
