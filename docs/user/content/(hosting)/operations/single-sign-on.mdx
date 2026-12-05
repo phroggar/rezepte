@@ -115,7 +115,7 @@ The variables win over anything saved in Rezepte, and the card reads "Set by the
     In the Google Cloud Console, pick or create a project in the top bar. The links below then open the right page of it.
 
     1. On the [overview](https://console.cloud.google.com/auth/overview), start the setup: the app name (for example "Rezepte") and your email address.
-    2. Under [Audience](https://console.cloud.google.com/auth/audience), choose "External" and press "Publish app". Rezepte asks only for `openid` and `email` (plus `profile` when it creates accounts), so Google needs no verification. Only connected accounts get in. In "Testing" instead, only the Google accounts you list as test users can sign in.
+    2. Under [Audience](https://console.cloud.google.com/auth/audience), choose "External" and press "Publish app". Rezepte asks only for `openid` and `email` (plus `profile` when it creates accounts), so Google needs no verification. Only connected accounts get in, unless you turn on [Create accounts on first sign-in](#create-accounts-on-first-sign-in). In "Testing" instead, only the Google accounts you list as test users can sign in.
     3. Under [Clients](https://console.cloud.google.com/auth/clients), create a client of type "Web application" and add `https://<your Rezepte address>/api/v1/auth/oidc/callback` as an authorized redirect URI.
     4. Enter the client ID and secret, `https://accounts.google.com` as the issuer and "Google" as the button name, in Settings → Sign-in or as the variables above.
 
