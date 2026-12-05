@@ -189,7 +189,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 		OperationID: "start-recipe-scan", Method: http.MethodPost, Path: "/api/v1/recipe-drafts/scans",
 		Summary: "Read photographed recipe pages in the background", Tags: []string{"recipes"},
 		Description: "Starts a job that asks the owner's AI model to read the pages, or in text mode a text alone without pages, and answers its id at once. " +
-			"422 says `ai_off` without an AI model for the mode (a photo scan needs the image model), else the refused field; 429 means a scan of yours runs, or as many as the instance allows.",
+			"422 says `ai_off` without an AI model for the mode (a photo scan needs the image model), else the refused field; 429 means the model's limit of AI tasks at once is reached, by yours alone or by everyone's.",
 		Security: auth.SessionSecurity, DefaultStatus: http.StatusAccepted,
 		MaxBodyBytes: maxScanBody, BodyReadTimeout: 60 * time.Second,
 		Middlewares: huma.Middlewares{image.LimitBody(api, "body.photo", maxScanBody)},
@@ -299,7 +299,7 @@ func RegisterScans(api huma.API, jobs *Jobs, settings *SettingsService, images *
 	huma.Register(api, huma.Operation{
 		OperationID: "get-recipe-scan-room", Method: http.MethodGet, Path: "/api/v1/recipe-drafts/scans/room",
 		Summary: "Whether a scan could start now", Tags: []string{"recipes"},
-		Description: "Per mode: `free` when a scan would start, `own` when a scan of yours runs, `full` when the instance runs as many in that mode as it allows. " +
+		Description: "Per mode: `free` when a scan would start, `own` when your own running AI tasks fill the model's limit (AI tasks at once), `full` when everyone's together do. " +
 			"Read it before uploading; `start-recipe-scan` still answers 429 when another scan started meanwhile.",
 		Security: auth.SessionSecurity, Errors: []int{401, 403},
 	}, func(ctx context.Context, _ *struct{}) (*scanRoomOutput, error) {
