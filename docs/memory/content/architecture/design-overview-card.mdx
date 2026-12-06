@@ -12,6 +12,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 - A hidden copy measured at `clientWidth` is up to half a pixel wider than the element, so the card's cut copy takes the computed `width` ([Titles](#titles)).
 - `line-clamp` sets its "…" after a hyphen or between two letters, so card titles and subtitles are cut by hand ([Titles](#titles)).
 - A cut is measured and drawn with plain wrapping, never `text-pretty`, which lays out differently in the copy and the drawn layer ([Titles](#titles)).
+- WebKit's `text-pretty` breaks a `box-decoration-break: clone` box differently, so the title's link clones like the hover wave's span ([Titles](#titles)).
 - A text card's drawing clears the star only by measurement ([The text card's drawing](#the-text-cards-drawing)).
 
 </Callout>
@@ -30,7 +31,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **A title that needs more is cut by hand (`watchCut`), and so is a subtitle past two.** The cut is the longest start that fits with a "…" on a hidden copy, found by halving. It goes back to the last whole word only when that still fills every line, so a long word never leaves a line empty. The copy takes the element's computed `width`, never `clientWidth`, and wraps plainly like the drawn layer, never `text-pretty`.
 
-**The whole text stays in place, transparent**, since it sets the height, is the link's name and is what a test reads (`cards()` in the e2e helpers). The cut is drawn on an `aria-hidden` layer in the same grid cell, so a cut measured at an old width never moves the cards.
+**The whole text stays in place, transparent**, since it sets the height, is the link's name and is what a test reads (`cards()` in the e2e helpers). The cut is drawn on an `aria-hidden` layer in the same grid cell, so a cut measured at an old width never moves the cards. That layer also carries the hover wave (`squiggle`, a `clone` box), and the title's link is a `clone` box too (`box-decoration-clone`), or WebKit breaks the two layers on different words.
 
 **The time never truncates.** The author initials end the last line of facts, so every card closes at its bottom right. Whether the tags' line shows is measured (`tagsShown` in `fitTags`), since a phone's photo card hides it in CSS.
 

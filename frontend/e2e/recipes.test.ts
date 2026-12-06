@@ -3487,10 +3487,7 @@ test('a card without facts sets its marks after its last line', async ({ page })
 // A title that fills its line leaves the marks no room on it: it breaks
 // earlier instead, so they end its new last line, both of its layers break
 // alike, and the card grows no taller than with the marks on a line below.
-test('a card without facts wraps its title early to keep its marks', async ({
-	page,
-	browserName
-}, info) => {
+test('a card without facts wraps its title early to keep its marks', async ({ page }, info) => {
 	test.skip(info.project.name === 'mobile', 'sets its own width, as the desktop project does');
 	const token = uniqueToken();
 	const title = 'Kartoffelsalat nach Oma';
@@ -3553,15 +3550,7 @@ test('a card without facts wraps its title early to keep its marks', async ({
 				};
 			})
 		)
-		// WebKit's `text-pretty` breaks the two layers apart on a two-line
-		// title even without the padding; until that is fixed, only Chromium
-		// compares them.
-		.toEqual({
-			onLastLine: true,
-			clear: true,
-			sameBreaks: browserName !== 'webkit' || expect.any(Boolean),
-			noTaller: true
-		});
+		.toEqual({ onLastLine: true, clear: true, sameBreaks: true, noTaller: true });
 });
 
 // On a 320px phone a word breaks to keep the marks on the last line, and a

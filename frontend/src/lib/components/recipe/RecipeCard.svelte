@@ -588,10 +588,13 @@
 			style:padding-inline-end={titlePad}
 		>
 			<!-- The anchor must not be positioned itself, or its `::after` would
-			     stretch over the title instead of over the card. -->
+			     stretch over the title instead of over the card. It breaks its
+			     decoration per line like the drawn layer's `squiggle`: WebKit's
+			     `text-pretty` breaks a `clone` box differently, which set the
+			     wave under other lines than the title's. -->
 			<a
 				href={resolve('/recipes/[slug]', { slug: recipe.slug })}
-				class="outline-none after:absolute after:inset-0 after:content-['']"
+				class="box-decoration-clone outline-none after:absolute after:inset-0 after:content-['']"
 			>
 				{@render broken(recipe.title)}
 			</a>
