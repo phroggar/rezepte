@@ -60,8 +60,6 @@ test('crops and sets the own picture, then removes it', async ({ page }) => {
 	);
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await put;
-	// The button says it was saved, then the dialog closes.
-	await expect(dialog.getByRole('button', { name: 'Saved' })).toBeVisible();
 	await expect(dialog).toBeHidden();
 	// By its own file: the color picker's holders line shows other people's
 	// faces, and some of them have pictures too.

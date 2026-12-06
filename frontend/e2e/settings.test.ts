@@ -57,8 +57,7 @@ test('a member changes the own password and logs in with it', async ({ page }) =
 	await page.getByLabel('New password', { exact: true }).fill(devPasswordNext(username));
 	await page.getByLabel('Repeat the new password').fill(devPasswordNext(username));
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-	// No toast: the button turns to "Saved", and only then the dialog closes.
-	await expect(page.getByRole('dialog').getByRole('button', { name: 'Saved' })).toBeVisible();
+	// No toast; the dialog closes once the button has said Saved.
 	await expect(page.getByRole('dialog')).toBeHidden();
 
 	await page.context().clearCookies();
@@ -890,7 +889,6 @@ test("an admin changes a member's address but not their name, the owner can", as
 	await page.getByRole('button', { name: 'Change name' }).click();
 	await page.getByLabel('Display name').fill(displayName);
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	// The color is saved 400ms after the last pick; wait for that write
 	// instead of racing the toast's own timeout on a loaded machine.
 	const saved = page.waitForResponse(

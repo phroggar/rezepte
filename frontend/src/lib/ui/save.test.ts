@@ -35,4 +35,16 @@ describe('Save', () => {
 		expect(await save.run(() => Promise.resolve(false))).toBe(false);
 		expect(save.status).toBe('idle');
 	});
+
+	it('a reset during the request supersedes it', async () => {
+		const save = new Save();
+		let answer!: () => void;
+		const first = save.run(() => new Promise<void>((r) => (answer = r)));
+		save.reset();
+		const second = save.run(() => new Promise<void>(() => {}));
+		answer();
+		expect(await first).toBe(false);
+		expect(save.status).toBe('saving');
+		void second;
+	});
 });

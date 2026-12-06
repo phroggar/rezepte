@@ -86,3 +86,6 @@
 		{/each}
 	</span>
 </Button>
+<!-- The label swap is silent to a screen reader; this says it. Outside the
+     button, or "Saved" would join the button's own name. -->
+<span class="sr-only" role="status">{status === 'saved' ? m.common_saved() : ''}</span>

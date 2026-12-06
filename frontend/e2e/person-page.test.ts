@@ -166,7 +166,6 @@ test('the owner renames a member inline', async ({ page }) => {
 	await card(page, username).getByRole('button', { name: 'Change name' }).click();
 	await page.getByLabel('Display name').fill(name);
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	await expect(card(page, name).getByRole('heading', { name })).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Path' })).toContainText(name);
 });

@@ -85,9 +85,11 @@
 		const picked = file;
 		if (!picked || !saving.idle) return;
 		try {
-			// A removal still behind its toast goes first, or it would take the new photo.
-			await held.flush('avatar');
-			await saving.run(async () => onchange((await upload(picked, crop)).avatarId));
+			await saving.run(async () => {
+				// A removal still behind its toast goes first, or it would take the new photo.
+				await held.flush('avatar');
+				return onchange((await upload(picked, crop)).avatarId);
+			});
 			cropOpen = false;
 			void refocus(300);
 		} catch (error) {

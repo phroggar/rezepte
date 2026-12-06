@@ -125,6 +125,9 @@ test('a rename shows Saved on its button before the dialog closes', async ({ pag
 	await login(page, person);
 	await newList(page, `Markt ${token}`);
 
+	// A paused clock holds the 420ms green pause, so Saved is seen, not raced.
+	await page.clock.install();
+	await page.clock.pauseAt(new Date(Date.now() + 1000));
 	await page.getByRole('main').getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Rename' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Rename' });
@@ -134,14 +137,14 @@ test('a rename shows Saved on its button before the dialog closes', async ({ pag
 	const saved = dialog.getByRole('button', { name: 'Saved', exact: true });
 	await expect(saved).toBeVisible();
 	await expect(saved).toHaveClass(/\bbg-success-foreground\b/);
+	await expect(dialog.getByRole('status').filter({ hasText: 'Saved' })).toBeAttached();
+	await page.clock.runFor(1000);
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('heading', { level: 1, name: `Samstag ${token}` })).toBeVisible();
 	await expect(page.locator('[data-sonner-toaster]').getByText(/saved/i)).toHaveCount(0);
 });
 
-test("a recipe's servings show Saved, then the dialog closes on the new count", async ({
-	page
-}) => {
+test("a recipe's servings change, then the dialog closes on the new count", async ({ page }) => {
 	const token = uniqueToken();
 	const person = `srv${token}`.slice(0, 20);
 	await login(page);
@@ -168,7 +171,6 @@ test("a recipe's servings show Saved, then the dialog closes on the new count", 
 	const dialog = page.getByRole('dialog', { name: 'Change servings' });
 	await dialog.getByRole('button', { name: 'More servings' }).click();
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(dialog.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('main').getByText('3 servings').first()).toBeVisible();
 });

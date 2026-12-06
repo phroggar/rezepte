@@ -9,13 +9,15 @@ This page owns the three flows every form and list ends in: a Save, a Cancel and
 
 **Every Save button is `SaveButton`, and it alone says the save went through.** It is `primary` at rest, a spinner with "Saving…" while the request runs, then `success` with `SavedCheck` and "Saved". All three labels share one grid cell, so no state changes its width, and the rest label is held while a save runs.
 
-**The caller keeps one `Save` (`#lib/ui/save.svelte.ts`) and sends through `save.run(request)`**, which spins, turns green, waits `savedPause` and resolves `true`. A dialog or inline form closes after the pause, and no toast says "saved" again. A request that answers `false` or throws puts the button back at rest.
+**The caller keeps one `Save` (`#lib/ui/save.svelte.ts`) and sends through `save.run(request)`**, which spins, turns green, waits `savedPause` and resolves `true`. A dialog or inline form closes after the pause, and no toast says "saved" again. A request that answers `false` or throws puts the button back at rest. `save.reset()` also supersedes a run still in flight: it resolves `false` and never touches `status`, so a dialog canceled mid-request and reopened is not turned green or closed by the old answer. A caller whose second press must not start a second request does its pre-work (a held delete's `flush`) inside `run`, never before it.
+
+**A screen reader hears "Saved" from a visually hidden `role="status"` beside the button**, since the label swap alone is silent.
 
 **The button stays green until the next opening calls `save.reset()`**, so a closing dialog never flashes "Save". A dialog whose refill effect tracks the stored settings hands the answer to its page only after the pause, or the refill resets it (`MailSettingsDialog`).
 
-**A failure never turns the button red.** It is Save again, and the error stays on the field through `v.server` or `problem`, or in a toast that gives the reason; a 401 says nothing, since the client is already on its way to the login. A toast after a save is kept only for what the button cannot say, such as the address a confirmation mail went to. `e2e/shopping-lists.test.ts` ("a rename shows Saved…") holds the success half, `e2e/settings.test.ts` ("a wrong current password…") the failure.
+**A failure never turns the button red.** It is Save again, and the error stays on the field through `v.server` or `problem`, or in a toast that gives the reason; a 401 says nothing, since the client is already on its way to the login. A toast after a save is kept only for what the button cannot say, such as the address a confirmation mail went to. `e2e/shopping-lists.test.ts` ("a rename shows Saved…") holds the success half. It alone asserts the green state, with a paused clock, since 420ms is too short to poll. The other specs assert the durable outcome (dialog closed, new value shown). `e2e/settings.test.ts` ("a wrong current password…") the failure.
 
-**A dialog that saves stays open until the server answered.** The servings dialogs of a list or plan entry wait for it; the plan still shows the new count at once and takes it back on a failure (`e2e/meal-plan.test.ts`, "an entry's servings show Saved…").
+**A dialog that saves stays open until the server answered.** The servings dialogs of a list or plan entry wait for it; the plan still shows the new count at once and takes it back on a failure (`e2e/meal-plan.test.ts`, "an entry's servings change…").
 
 ## Canceling
 
@@ -47,7 +49,7 @@ This page owns the three flows every form and list ends in: a Save, a Cancel and
 
 ### Undo toasts
 
-- **Every undo goes through `heldDeletes`** (`#lib/ui/undo.ts`): the caller hides the thing at once, Undo shows it and sends nothing, and the toast's close (timer or swipe) sends the delete. Leaving the component commits what is held, and a page unload commits at once with `keepalive`. A new undo brings no toast or label of its own.
+- **Every undo goes through `heldDeletes`** (`#lib/ui/undo.ts`): the caller hides the thing at once, Undo shows it and sends nothing, and the toast's close (timer or swipe) sends the delete. Any navigation, leaving the component and the page going hidden (`pagehide`, `visibilitychange`) commit what is held, the last two with `keepalive`; a toast replaced under the same key never flushes its successor. A new undo brings no toast or label of its own.
 - **A live list hides held items in its state, not its value**, so a refetch cannot bring them back ([Live updates](/features/live-updates)), and a failed delete shows them again. "Remove done" sends the ids it hid (`removeItems`), less any another device unticked meanwhile, never `clear-checked`, which would take items ticked after the tap.
 - **A delete the server can restore exactly may go at once**, with Undo calling the restore (a plan entry, a staple).
 - **A picture removed behind its toast is committed before a new upload**, or the late delete takes the new one (`AvatarControl`).

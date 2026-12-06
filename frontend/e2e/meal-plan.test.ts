@@ -913,9 +913,7 @@ test('moves an entry to another day by menu', async ({ page, isMobile }) => {
 	).toBeVisible();
 });
 
-test("an entry's servings show Saved, and a refused change takes the count back", async ({
-	page
-}) => {
+test("an entry's servings change, and a refused change takes the count back", async ({ page }) => {
 	await page.clock.setFixedTime(new Date('2026-11-16T10:00:00'));
 	await loginFresh(page);
 	const title = `Klopse ${uniqueToken()}`;
@@ -932,7 +930,6 @@ test("an entry's servings show Saved, and a refused change takes the count back"
 	};
 
 	await change();
-	await expect(dialog.getByRole('button', { name: 'Saved', exact: true })).toBeVisible();
 	await expect(dialog).toBeHidden();
 	await expect(card.getByText('5 servings')).toBeVisible();
 
