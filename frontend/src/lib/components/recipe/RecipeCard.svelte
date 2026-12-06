@@ -240,10 +240,16 @@
 	// text keeps the whole text in place, transparent, which sets its
 	// height and is what assistive tech reads; the cut is the layer drawn
 	// over it (see `body`). So a cut measured at an old width never changes
-	// the card's height while it lasts.
-	function watchCut(full: () => string, set: (cut: string | null) => void) {
+	// the card's height while it lasts. The copy takes the text's room for
+	// the marks (`pad`, see `fitLastLine`), so a cut leaves them room after
+	// its "…". That room is read from state, not from the element: it is set
+	// in another observer's callback, which may run after this one, while
+	// the element still has the old room. Reading it attaches afresh, and
+	// the cut is measured at once, before the frame paints.
+	function watchCut(full: () => string, set: (cut: string | null) => void, pad: () => string) {
 		return (element: HTMLElement) => {
 			const whole = full().trim();
+			const room = pad();
 			const copy = element.cloneNode(false) as HTMLElement;
 			copy.removeAttribute('id');
 			copy.setAttribute('aria-hidden', 'true');
@@ -256,11 +262,11 @@
 				return copy.scrollHeight <= copy.clientHeight + 1;
 			};
 			const cutAt = (end: number) => `${whole.slice(0, end).replace(/[\s,;:./_\-–—]+$/, '')}…`;
-			return watch(() => {
+			const fit = () => {
 				// The used width, not `clientWidth`: that one is rounded, and a
 				// copy half a pixel wider than the text fits a line the text
 				// does not.
-				copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(element).width}`;
+				copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(element).width};padding-inline-end:${room}`;
 				element.after(copy);
 				let shortened: string | null = null;
 				if (!fits(whole)) {
@@ -282,51 +288,74 @@
 				}
 				copy.remove();
 				set(shortened);
-			}, element);
+			};
+			fit();
+			return watch(fit, element);
 		};
 	}
 
 	// With no facts the marks sit at the right end of the last line - the
-	// subtitle's, or the title's without one - in its grid cell, when that
-	// line leaves them room; otherwise they take the line below. Measured
-	// against the text's own line boxes, so it follows the browser's line
-	// breaks and hyphens. Inline, the marks are centered on the last line
-	// (`marksShift`): taller than a subtitle's line, they would otherwise
-	// reach up into the line above it, and hang a little below instead
-	// (CSS cannot: aligned by their baseline they still reached into it). A
-	// cut text ends in a full line and a "…", so it always sends the marks
-	// below.
+	// subtitle's, or the title's without one - in its grid cell. When that
+	// line leaves them no room, the text reserves their width at its end
+	// (`marksPad`), so it breaks earlier and the marks end its new last line.
+	// A text that is cut with the padding is cut to make that room too
+	// (`watchCut`), so the marks follow its "…" and the clamp holds its
+	// height. Only when the padding costs more than the one line the marks
+	// would take below, without a cut, do they take the line below. Measured
+	// against the whole text's own line boxes, never the cut, so it follows
+	// the browser's line breaks and hyphens and does not depend on the cut
+	// it sets. Both layouts are measured in one callback, the padding set by
+	// hand and put back: measuring the text in the layout it was given
+	// flipped the answer every time. Inline, the marks are centered on the
+	// last line (`marksShift`): taller than a subtitle's line, they would
+	// otherwise reach up into the line above it, and hang a little below
+	// instead (CSS cannot: aligned by their baseline they still reached into
+	// it). The fit is measured in physical px (`right`) while the padding is
+	// logical (`inline-end`): right to left, this would need `left`.
 	let inlineMarks = $state<HTMLElement | null>(null);
 	let marksFit = $state(true);
 	let marksShift = $state(0);
+	let marksPad = $state(0);
+	// The room on the title's layers, or on the subtitle's (see `body`).
+	const titlePad = $derived(bare && !summary && marksPad ? `${marksPad}px` : undefined);
+	const summaryPad = $derived(bare && summary && marksPad ? `${marksPad}px` : undefined);
 	function fitLastLine(text: HTMLElement) {
 		const marks = inlineMarks;
-		// A cut sends the marks below; read, so the attachment measures
-		// again then.
-		void cut;
-		void summaryCut;
+		// Read, so a new text is measured even when its size stays.
+		void recipe.title;
+		void summary;
 		return watch(
 			() => {
-				if (
-					(text.id === titleId ? cut : summaryCut) !== null ||
-					text.scrollHeight > text.clientHeight + 1
-				) {
-					marksFit = false;
-					return;
-				}
 				// The marks stand at the last line's right end, clear of its
 				// last glyph.
 				const CLEAR = 6;
-				const style = getComputedStyle(text);
-				const lineHeight = parseFloat(style.lineHeight);
-				const left = text.getBoundingClientRect().right - (marks?.offsetWidth ?? 0) - CLEAR;
-				const range = document.createRange();
-				range.selectNodeContents(text);
-				const lines = [...range.getClientRects()].filter((line) => line.width > 0);
-				const last = Math.max(...lines.map((line) => line.bottom));
-				marksFit = lines
-					.filter((line) => line.bottom > last - lineHeight / 2)
-					.every((line) => line.right <= left);
+				const width = (marks?.offsetWidth ?? 0) + CLEAR;
+				const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
+				const overflows = () => text.scrollHeight > text.clientHeight + 1;
+				const given = text.style.paddingInlineEnd;
+				text.style.paddingInlineEnd = '0px';
+				let fit = false;
+				let pad = 0;
+				// A text cut without the padding ends in a full line and a "…".
+				if (!overflows()) {
+					const range = document.createRange();
+					range.selectNodeContents(text);
+					const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+					const last = Math.max(...lines.map((line) => line.bottom));
+					const left = text.getBoundingClientRect().right - width;
+					fit = lines
+						.filter((line) => line.bottom > last - lineHeight / 2)
+						.every((line) => line.right <= left);
+				}
+				if (!fit) {
+					const height = text.scrollHeight;
+					text.style.paddingInlineEnd = `${width}px`;
+					fit = overflows() || text.scrollHeight <= height + lineHeight + 1;
+					if (fit) pad = width;
+				}
+				text.style.paddingInlineEnd = given;
+				marksFit = fit;
+				marksPad = pad;
 				marksShift = ((marks?.offsetHeight ?? 0) - lineHeight) / 2;
 			},
 			text,
@@ -534,8 +563,12 @@
 		the layer is hidden and the title itself shows, clamped by the browser.
 
 		With no facts at all the marks share the grid cell of the last line -
-		the subtitle's, or the title's without one - at its end, or take the
-		line below when it leaves no room (see `fitLastLine`).
+		the subtitle's, or the title's without one - at its end. When it
+		leaves them no room, the text makes room by breaking earlier, or by
+		a cut that ends sooner, both layers alike so they still break the
+		same; only when that costs more than the one line the marks would
+		take below, without a cut, do they take the line below (see
+		`fitLastLine`).
 	-->
 	<!-- Inline marks hang `marksShift` below the last line; the padding makes
 	     room for that, so they keep the corner's inset. -->
@@ -547,10 +580,12 @@
 			id={titleId}
 			{@attach watchCut(
 				() => recipe.title,
-				(text) => (cut = text)
+				(text) => (cut = text),
+				() => titlePad ?? '0px'
 			)}
 			{@attach (title) => (bare && !summary ? fitLastLine(title) : undefined)}
 			class="clamp-descenders {titleType} {cut === null ? ink : 'text-transparent'}"
+			style:padding-inline-end={titlePad}
 		>
 			<!-- The anchor must not be positioned itself, or its `::after` would
 			     stretch over the title instead of over the card. -->
@@ -564,6 +599,7 @@
 		<p
 			aria-hidden="true"
 			data-cut={cut}
+			style:padding-inline-end={titlePad}
 			class="pointer-events-none -mb-[0.35em] pb-[0.35em] select-none forced-colors:hidden {titleType} {cut ===
 			null
 				? 'text-transparent'
@@ -588,9 +624,11 @@
 			<p
 				{@attach watchCut(
 					() => summary,
-					(text) => (summaryCut = text)
+					(text) => (summaryCut = text),
+					() => summaryPad ?? '0px'
 				)}
 				{@attach (text) => (bare ? fitLastLine(text) : undefined)}
+				style:padding-inline-end={summaryPad}
 				class="{subtitleType} {summaryCut === null ? 'text-text/80' : 'text-transparent'}"
 			>
 				{@render broken(summary)}
@@ -599,6 +637,7 @@
 				<p
 					aria-hidden="true"
 					data-cut={summaryCut}
+					style:padding-inline-end={summaryPad}
 					class="pointer-events-none text-wrap! text-text/80 select-none forced-colors:hidden {subtitleType}"
 				>
 					{@render broken(summaryCut)}

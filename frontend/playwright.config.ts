@@ -49,12 +49,14 @@ export default defineConfig({
 		},
 		// Safari 26.4 lays the overview out with native `grid-lanes`, the path
 		// the Chromium projects (the JS fallback) never exercise, and scrolls
-		// on its own terms while a focused card is held and let go of.
+		// on its own terms while a focused card is held and let go of. A bare
+		// card's marks run here too: WebKit once broke a title's two layers
+		// differently.
 		{
 			name: 'webkit-masonry',
 			use: iPhone,
 			testMatch: /recipes\.test\.ts/,
-			grep: /text card|cards (never|re-flow)|card per row|search field stays|keeps no room|holds still|let go of with Done/
+			grep: /text card|card without facts|cards (never|re-flow)|card per row|search field stays|keeps no room|holds still|let go of with Done/
 		},
 		// The desktop card sizes on the same native path, and the narrow
 		// row's focus scroll, which WebKit's own scroll to a focus cut short.

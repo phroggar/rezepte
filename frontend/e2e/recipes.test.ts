@@ -3484,6 +3484,156 @@ test('a card without facts sets its marks after its last line', async ({ page })
 	}
 });
 
+// A title that fills its line leaves the marks no room on it: it breaks
+// earlier instead, so they end its new last line, both of its layers break
+// alike, and the card grows no taller than with the marks on a line below.
+test('a card without facts wraps its title early to keep its marks', async ({
+	page,
+	browserName
+}, info) => {
+	test.skip(info.project.name === 'mobile', 'sets its own width, as the desktop project does');
+	const token = uniqueToken();
+	const title = 'Kartoffelsalat nach Oma';
+	await createRecipe(page, {
+		...loadFixture(2),
+		prepMinutes: null,
+		cookMinutes: null,
+		tags: [],
+		title: `Wrap ${token}`,
+		description: ''
+	});
+	// One line without the marks, not with them, on the desktop card; the
+	// token the search needs would change the line.
+	await page.route(
+		(url) => url.pathname === '/api/v1/recipes',
+		async (route) => {
+			const body = await (await route.fetch()).json();
+			for (const item of body.items) if (item.title === `Wrap ${token}`) item.title = title;
+			await route.fulfill({ json: body });
+		}
+	);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto(`/?q=${token}`);
+	const article = card(page, title);
+	await expect(article.locator('h3')).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await expect
+		.poll(() =>
+			article.evaluate((el) => {
+				const h3 = el.querySelector('h3')!;
+				const block = h3.parentElement!;
+				const marks = block.lastElementChild!.getBoundingClientRect();
+				const rects = (node: Element) => {
+					const range = document.createRange();
+					range.selectNodeContents(node);
+					return [...range.getClientRects()].filter((line) => line.width > 0);
+				};
+				const lines = rects(h3);
+				const last = Math.max(...lines.map((line) => line.bottom));
+				const lastLine = lines.filter((line) => line.bottom === last);
+				// The fallback: the title as wide as its cell, the marks below it.
+				const bare = h3.cloneNode(true) as HTMLElement;
+				bare.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(h3).width};padding-inline-end:0`;
+				block.append(bare);
+				const fallback = bare.offsetHeight + 4 + marks.height;
+				bare.remove();
+				const right = (node: Element) => rects(node).map((line) => Math.round(line.right));
+				return {
+					onLastLine: lastLine.some(
+						(line) => Math.min(line.bottom, marks.bottom) - Math.max(line.top, marks.top) > 0
+					),
+					clear: lines.every(
+						(line) =>
+							line.right <= marks.left ||
+							Math.min(line.bottom, marks.bottom) - Math.max(line.top, marks.top) <= 6
+					),
+					sameBreaks:
+						JSON.stringify(right(h3)) === JSON.stringify(right(block.querySelector('p')!)),
+					noTaller: block.getBoundingClientRect().height <= fallback + 1
+				};
+			})
+		)
+		// WebKit's `text-pretty` breaks the two layers apart on a two-line
+		// title even without the padding; until that is fixed, only Chromium
+		// compares them.
+		.toEqual({
+			onLastLine: true,
+			clear: true,
+			sameBreaks: browserName !== 'webkit' || expect.any(Boolean),
+			noTaller: true
+		});
+});
+
+// On a 320px phone a word breaks to keep the marks on the last line, and a
+// title cut at its third line leaves them room after its "…": they never
+// stand on a line alone, never over the text, and the cut keeps the clamp.
+test('a card without facts keeps its marks on a broken or cut last line', async ({
+	page
+}, info) => {
+	test.skip(info.project.name === 'mobile', 'sets its own width, as the desktop project does');
+	const token = uniqueToken();
+	// One word, and 60 letters with no place to hyphenate.
+	const titles = ['Linsensuppe', 'Qwrtzplkxv'.repeat(6)];
+	for (const [i] of titles.entries()) {
+		await createRecipe(page, {
+			...loadFixture(2),
+			prepMinutes: null,
+			cookMinutes: null,
+			tags: [],
+			title: `Word${i} ${token}`,
+			description: ''
+		});
+	}
+	await page.route(
+		(url) => url.pathname === '/api/v1/recipes',
+		async (route) => {
+			const body = await (await route.fetch()).json();
+			for (const item of body.items) {
+				const i = titles.findIndex((_, n) => item.title === `Word${n} ${token}`);
+				if (i >= 0) item.title = titles[i];
+			}
+			await route.fulfill({ json: body });
+		}
+	);
+	await page.setViewportSize({ width: 320, height: 800 });
+	await page.goto(`/?q=${token}`);
+	await page.evaluate(() => document.fonts.ready);
+	for (const title of titles) {
+		const article = card(page, title);
+		await expect(article.locator('h3')).toBeVisible();
+		await expect
+			.poll(
+				() =>
+					article.evaluate((el) => {
+						const h3 = el.querySelector('h3')!;
+						const marks = h3.parentElement!.lastElementChild!.getBoundingClientRect();
+						const box = el.getBoundingClientRect();
+						// What the reader sees: the cut, when there is one.
+						const shown = el.querySelector<HTMLElement>('p[data-cut]') ?? h3;
+						const range = document.createRange();
+						range.selectNodeContents(shown);
+						const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+						const last = lines.filter(
+							(line) => line.bottom === Math.max(...lines.map((l) => l.bottom))
+						);
+						const overlap = (line: DOMRect) =>
+							Math.min(line.bottom, marks.bottom) - Math.max(line.top, marks.top);
+						return {
+							onLastLine: last.some((line) => overlap(line) > 0),
+							clear: lines.every((line) => line.right <= marks.left || overlap(line) <= 6),
+							inside: lines.every((line) => line.left >= box.left && line.right <= box.right),
+							lines: new Set(lines.map((line) => Math.round(line.top))).size <= 3,
+							ellipsis: shown === h3 || shown.textContent!.trim().endsWith('…')
+						};
+					}),
+				{ message: title }
+			)
+			.toEqual({ onLastLine: true, clear: true, inside: true, lines: true, ellipsis: true });
+	}
+	// The long title is cut, not clamped by the browser.
+	await expect(card(page, titles[1]).locator('p[data-cut]')).toBeVisible();
+});
+
 // On a 320px phone the drawing is centered on the card and still stays 12px
 // clear of the star's disc: every shape's outline is sampled against it.
 test('a text card’s drawing clears the star on a 320px phone', async ({ page, isMobile }) => {
