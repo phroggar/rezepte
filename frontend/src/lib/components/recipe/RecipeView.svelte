@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { ResolvedPathname } from '$app/types';
+	import ImagePlus from '@lucide/svelte/icons/image-plus';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { Tabs } from 'bits-ui';
 	import {
@@ -12,12 +14,14 @@
 	import ImageGallery from './ImageGallery.svelte';
 	import IngredientList from './IngredientList.svelte';
 	import RecipeFacts from './RecipeFacts.svelte';
-	import PlaceholderTile from './PlaceholderTile.svelte';
+	import TextCover from './TextCover.svelte';
+	import EmptyList from './EmptyList.svelte';
 	import SourceCredit from './SourceCredit.svelte';
 	import ServingsFact from './ServingsFact.svelte';
 	import StepList from './StepList.svelte';
 	import StepPhotoPreview from './StepPhotoPreview.svelte';
 	import { fullList } from '#lib/recipe/ingredient-text.js';
+	import { hasIngredients } from '#lib/recipe/fill.js';
 	import { createServings } from '#lib/recipe/servings.svelte.js';
 	import { copyText } from '#lib/clipboard.js';
 	import CopyIcon from '#lib/components/icons/CopyIcon.svelte';
@@ -29,6 +33,8 @@
 		tagHref,
 		onopenimage,
 		byline,
+		titleEnd,
+		editHref,
 		kicker,
 		belowMeta,
 		belowSource,
@@ -64,6 +70,12 @@
 		 * sets its favorite star, tasty heart and "tasty" people here, so the
 		 * title keeps the whole width. */
 		byline?: Snippet;
+		/** Floated at the end of the title's first line, one title line tall,
+		 * from md - the detail page's favorite star. */
+		titleEnd?: Snippet;
+		/** The editor, set only for a viewer who may edit: it opens the ways
+		 * to fill a sparse recipe ("Add a photo", "Add ingredients", "Add steps"). */
+		editHref?: ResolvedPathname;
 		/** Rendered at the end of the tag row above the title, which it opens
 		 * even for a recipe without tags - the detail page's public-link
 		 * marker lives here: a status of the recipe as a whole, which wraps
@@ -106,6 +118,10 @@
 	// recipe's stored choice. Mutations go through `servings.set()`, not this
 	// binding.
 	const servings = $derived(createServings(recipe.id, recipe.servings, servingsAsked));
+	const photographed = $derived(recipe.images.length > 0);
+	// No ingredients: no servings to scale, nothing to copy or shop.
+	const stocked = $derived(hasIngredients(recipe.ingredientGroups));
+	const timed = $derived(recipe.prepMinutes !== null || recipe.cookMinutes !== null);
 	let copyIcon = $state<CopyIcon>();
 
 	// From lg a long description folds to four lines, or the head beside the
@@ -133,15 +149,15 @@
 	let photoOpen = $state(false);
 </script>
 
-<!-- Without photos the band stays on phones only: it carries the back and share buttons.
+<!-- Below lg the cover is a band on top: the photo, or without one the drawn cover.
      The sheet: features/cooking.mdx. `--band-inset`/`--band-lip` place the dots. -->
 <div
 	data-recipe-band
-	class="mb-6 h-[260px] overflow-hidden rounded-3xl shadow-cover {sheet
+	class="mb-6 h-[260px] overflow-hidden rounded-3xl shadow-cover lg:hidden {sheet
 		? 'max-md:sticky max-md:top-0 max-md:-mx-5 max-md:-mt-6 max-md:mb-0 max-md:h-[min(344px,60svh)] max-md:rounded-none max-md:shadow-none max-md:[--band-inset:--spacing(5)] max-md:[--band-lip:--spacing(6)] max-md:[&_img]:sheet-depth'
-		: ''} {recipe.images.length > 0 ? 'lg:hidden' : 'md:hidden'}"
+		: ''}"
 >
-	{#if recipe.images.length > 0}
+	{#if photographed}
 		<ImageGallery
 			recipeId={recipe.id}
 			title={recipe.title}
@@ -152,14 +168,35 @@
 			src={imageSrc}
 		/>
 	{:else}
-		<PlaceholderTile
-			id={recipe.id}
-			title={recipe.title}
-			size="detail"
-			class="size-full rounded-[inherit] pb-(--band-lip,0px) {sheet ? 'max-md:sheet-depth' : ''}"
-		/>
+		<div class="relative size-full rounded-[inherit]">
+			<!-- On phones the drawing clears the top bar's buttons. -->
+			<TextCover
+				id={recipe.id}
+				title={recipe.title}
+				tags={recipe.tags}
+				art="h-32 w-56 md:h-36"
+				class="size-full rounded-[inherit] pt-8 pb-(--band-lip,0px) md:pt-0 {sheet
+					? 'max-md:sheet-depth'
+					: ''}"
+			/>
+			{@render addPhoto('bottom-[calc(var(--band-lip,0px)+--spacing(4))]')}
+		</div>
 	{/if}
 </div>
+
+{#snippet addPhoto(bottom: string)}
+	{#if editHref}
+		<Button
+			variant="secondary"
+			size="sm"
+			href={`${editHref}#editor-section-images`}
+			class="absolute right-4 print:hidden {bottom}"
+		>
+			<ImagePlus class="size-4" aria-hidden="true" />
+			{m.recipe_photo_add()}
+		</Button>
+	{/if}
+{/snippet}
 
 <!-- One grid, so photo and ingredients, card and method share their edges
      (features/cooking.mdx). The head comes first in the source so the title
@@ -171,11 +208,7 @@
 		? 'max-md:relative max-md:z-10 max-md:-mx-5 max-md:-mt-6 max-md:rounded-t-3xl max-md:bg-background max-md:px-5 max-md:pt-6'
 		: ''} grid grid-cols-[minmax(0,1fr)] gap-8 min-[840px]:grid-cols-[minmax(300px,400px)_minmax(420px,1fr)] min-[840px]:gap-x-10 min-[840px]:gap-y-12 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]"
 >
-	<div
-		class="flex flex-col min-[840px]:col-span-2 {recipe.images.length > 0
-			? 'lg:col-span-1 lg:col-start-2 lg:row-start-1'
-			: ''}"
-	>
+	<div class="flex flex-col min-[840px]:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
 		{#if recipe.tags.length > 0 || kicker}
 			<div class="flex flex-wrap items-center gap-2">
 				{#each recipe.tags as tag (tag)}
@@ -193,12 +226,24 @@
 		{/if}
 		<!-- The title has the column to itself. A long compound that still
 		     does not fit a 320px phone breaks, as in cook mode, rather than
-		     push the page sideways. -->
-		<h1
-			class="mt-3 font-display text-display-md font-medium wrap-break-word hyphens-auto [hyphenate-limit-chars:12_4_4] md:mt-4 md:text-display-xl lg:text-display-lg xl:text-display-xl"
-		>
-			{recipe.title}
-		</h1>
+		     push the page sideways. `titleEnd` floats at the first line's end:
+		     only the lines beside it give way. -->
+		<div class="mt-3 flow-root md:mt-4">
+			{#if titleEnd}
+				<!-- One title line tall, so it centers on the first line at every size. -->
+				<div
+					data-title-end
+					class="float-right ml-4 flex h-lh items-center font-display max-md:hidden md:text-display-xl lg:text-display-lg xl:text-display-xl [&>*]:translate-y-[0.04em]"
+				>
+					{@render titleEnd()}
+				</div>
+			{/if}
+			<h1
+				class="font-display text-display-md font-medium wrap-break-word hyphens-auto [hyphenate-limit-chars:12_4_4] md:text-display-xl lg:text-display-lg xl:text-display-xl"
+			>
+				{recipe.title}
+			</h1>
+		</div>
 		{#if byline}
 			<div class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2">
 				{@render byline()}
@@ -233,18 +278,23 @@
 		{#snippet stepper()}
 			<ServingsFact {servings} />
 		{/snippet}
-		<!-- At the head's foot, so a short head still ends level with the photo. -->
-		<div class="@container pt-5 lg:mt-auto lg:pt-6">
-			<RecipeFacts
-				prepMinutes={recipe.prepMinutes}
-				cookMinutes={recipe.cookMinutes}
-				{plan}
-				servings={stepper}
-			/>
-		</div>
+		<!-- At the head's foot, so a short head still ends level with the cover.
+		     The servings alone hug their content; nothing to show, no card. -->
+		{#if stocked || timed || plan}
+			<div
+				class="pt-5 lg:mt-auto lg:pt-6 {stocked && !timed && !plan ? 'self-start' : '@container'}"
+			>
+				<RecipeFacts
+					prepMinutes={recipe.prepMinutes}
+					cookMinutes={recipe.cookMinutes}
+					{plan}
+					servings={stocked ? stepper : undefined}
+				/>
+			</div>
+		{/if}
 		{@render belowMeta?.()}
 	</div>
-	{#if recipe.images.length > 0}
+	{#if photographed}
 		<!-- The gap under the photo beside a very long head is the 2:3 cap working. -->
 		<div
 			data-recipe-cover
@@ -260,56 +310,104 @@
 				src={imageSrc}
 			/>
 		</div>
+	{:else}
+		<div data-recipe-cover class="relative hidden lg:col-start-1 lg:row-start-1 lg:block">
+			<TextCover
+				id={recipe.id}
+				title={recipe.title}
+				tags={recipe.tags}
+				art="h-[44%] w-[64%]"
+				class="aspect-4/3 w-full overflow-hidden rounded-3xl shadow-cover"
+			/>
+			{@render addPhoto('bottom-4')}
+		</div>
 	{/if}
 	<section class="min-[840px]:col-start-1 min-[840px]:row-start-2">
-		<!-- A contents-sheet leader ties the copy action to the heading of the list it copies. -->
-		<div class="mb-4 flex items-baseline gap-3">
-			<h2 class="font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
-			<span class="dotted-rule flex-1" aria-hidden="true"></span>
-			<Button
-				variant="text"
-				size="lg"
-				label={m.ingredients_copy_all()}
-				onclick={async () => {
-					if (
-						await copyText(
-							fullList(recipe.ingredientGroups, servings.base, servings.value),
-							m.ingredients_copied()
-						)
-					) {
-						copyIcon?.play();
-					}
-				}}
+		{#if !stocked}
+			<!-- Level with the method column's heading: from 840px its tabs
+			     row's paddings and borders, so both empty cards start on one line. -->
+			<div
+				class="mb-4 {diary
+					? 'min-[840px]:mb-5.5 min-[840px]:border-b min-[840px]:border-transparent'
+					: 'min-[840px]:mb-5'}"
 			>
-				<CopyIcon bind:this={copyIcon} class="size-[15px]" />
-				{m.ingredients_copy()}
-			</Button>
-		</div>
-		<IngredientList
-			recipeId={recipe.id}
-			groups={recipe.ingredientGroups}
-			servings={servings.value}
-			baseServings={servings.base}
-			copyable
-			{addable}
-			columns
-			title={recipe.title}
-			cover={recipe.images.find((i) => i.id === recipe.coverImageId) ?? null}
-			{onplanned}
-		/>
-	</section>
-	<section class="min-[840px]:col-start-2 min-[840px]:row-start-2">
-		{#snippet steps()}
-			<StepList
-				steps={recipe.steps}
+				<h2
+					class="font-display text-heading font-medium {diary
+						? 'min-[840px]:-mb-px min-[840px]:border-b-2 min-[840px]:border-transparent min-[840px]:pb-2.5'
+						: ''}"
+				>
+					{m.recipe_ingredients()}
+				</h2>
+			</div>
+			<EmptyList
+				motif="basket"
+				title={m.recipe_empty_ingredients_title()}
+				hint={m.recipe_empty_ingredients_hint()}
+				reader={m.recipe_empty_ingredients_reader()}
+				action={m.recipe_empty_ingredients_add()}
+				href={editHref && `${editHref}#editor-section-ingredients`}
+			/>
+		{:else}
+			<!-- A contents-sheet leader ties the copy action to the heading of the list it copies. -->
+			<div class="mb-4 flex items-baseline gap-3">
+				<h2 class="font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
+				<span class="dotted-rule flex-1" aria-hidden="true"></span>
+				<Button
+					variant="text"
+					size="lg"
+					label={m.ingredients_copy_all()}
+					onclick={async () => {
+						if (
+							await copyText(
+								fullList(recipe.ingredientGroups, servings.base, servings.value),
+								m.ingredients_copied()
+							)
+						) {
+							copyIcon?.play();
+						}
+					}}
+				>
+					<CopyIcon bind:this={copyIcon} class="size-[15px]" />
+					{m.ingredients_copy()}
+				</Button>
+			</div>
+			<IngredientList
+				recipeId={recipe.id}
 				groups={recipe.ingredientGroups}
 				servings={servings.value}
 				baseServings={servings.base}
-				onphoto={(next, anchor, step) => {
-					photo = { photo: next, anchor, step };
-					photoOpen = true;
-				}}
+				copyable
+				{addable}
+				columns
+				title={recipe.title}
+				cover={recipe.images.find((i) => i.id === recipe.coverImageId) ?? null}
+				{onplanned}
 			/>
+		{/if}
+	</section>
+	<section class="min-[840px]:col-start-2 min-[840px]:row-start-2">
+		{#snippet steps()}
+			{#if recipe.steps.length === 0}
+				<EmptyList
+					motif="note"
+					title={m.recipe_empty_steps_title()}
+					hint={m.recipe_empty_steps_hint()}
+					reader={m.recipe_empty_steps_reader()}
+					action={m.recipe_empty_steps_add()}
+					href={editHref && `${editHref}#editor-section-steps`}
+				/>
+			{:else}
+				<StepList
+					steps={recipe.steps}
+					groups={recipe.ingredientGroups}
+					servings={servings.value}
+					baseServings={servings.base}
+					onphoto={(next, anchor, step) => {
+						photo = { photo: next, anchor, step };
+						photoOpen = true;
+					}}
+				/>
+			{/if}
 		{/snippet}
 		{#if diary}
 			<!-- The comments wait behind the method's heading, out of the reading

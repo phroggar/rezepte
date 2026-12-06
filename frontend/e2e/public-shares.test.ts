@@ -207,11 +207,13 @@ test('a recipe without photos, description or times', async ({ page }) => {
 		await expect(page.getByText('Prep time')).toHaveCount(0);
 		await expect(page.getByText('Cook time')).toHaveCount(0);
 		await expect(page.getByRole('main').getByText('Source')).toHaveCount(0);
-		// No photo, no tile: the card spans both columns.
+		// No photo: the drawn cover takes its column, and the servings alone
+		// hug their content beside it.
 		const e = await recipeEdges(page);
-		expect(e.cover).toBeNull();
-		near(e.card!.left, e.ingredients!.left, 'card left');
-		near(e.card!.right, e.method!.right, 'card right');
+		near(e.cover!.left, e.ingredients!.left, 'cover left');
+		near(e.cover!.right, e.ingredients!.right, 'cover right');
+		near(e.card!.left, e.method!.left, 'card left');
+		expect(e.card!.right, 'card hugs').toBeLessThan(e.method!.right - 100);
 	} finally {
 		await setPublicShares(page, false);
 	}

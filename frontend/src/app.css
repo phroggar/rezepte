@@ -380,7 +380,7 @@
 	--text-initial: 150px;
 	/* The initial a photo-less recipe shows in place of its photo
 	   (`PlaceholderTile`), sized to its box: the pass-on ticket's two photo
-	   heights, an overview card, the detail page's cover; and the "R" over
+	   heights, an overview card, the share card's cover; and the "R" over
 	   an empty state. */
 	--text-placeholder-xs: 34px;
 	--text-placeholder-sm: 46px;
@@ -883,6 +883,62 @@
 				var(--color-lightbox)
 			);
 		}
+	}
+
+	/* The cloth under a recipe without a photo, on its card and its drawn cover
+	   (RecipeCard, TextCover): one of three weaves, none with vertical
+	   stripes that would fight the cutlery, in the primary at a low strength
+	   (`--weave`); the band under the title carries it at 40%. */
+	.cloth {
+		--weave: 7%;
+		--thread: color-mix(in srgb, var(--color-primary) var(--weave), transparent);
+	}
+	.cloth.soft {
+		--weave: 2.8%;
+	}
+	:root[data-theme='dark'] .cloth {
+		--weave: 5%;
+	}
+	:root[data-theme='dark'] .cloth.soft {
+		--weave: 2%;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) .cloth {
+			--weave: 5%;
+		}
+		:root:not([data-theme='light']) .cloth.soft {
+			--weave: 2%;
+		}
+	}
+	.cloth-1 {
+		background-image:
+			repeating-linear-gradient(45deg, var(--thread) 0 5px, transparent 5px 10px),
+			repeating-linear-gradient(-45deg, var(--thread) 0 5px, transparent 5px 10px);
+	}
+	.cloth-2 {
+		background-image: repeating-linear-gradient(
+			0deg,
+			var(--thread) 0 1.5px,
+			transparent 1.5px 4px,
+			var(--thread) 4px 5.5px,
+			transparent 5.5px 13px
+		);
+	}
+	.cloth-3 {
+		background-image:
+			radial-gradient(var(--thread) 1.4px, transparent 1.8px),
+			radial-gradient(var(--thread) 1.4px, transparent 1.8px);
+		background-size: 10px 10px;
+		background-position:
+			0 0,
+			5px 5px;
+	}
+	/* Dots cover less of the cloth than stripes, so they take more thread. */
+	.cloth.cloth-3 {
+		--weave: 12%;
+	}
+	.cloth.soft.cloth-3 {
+		--weave: 5%;
 	}
 }
 

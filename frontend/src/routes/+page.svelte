@@ -51,7 +51,7 @@
 		type PhoneColumns
 	} from '#lib/recipe/card-size.svelte.js';
 	import { missingAfterTicks } from '#lib/recipe/finds.js';
-	import { coverMotifs } from '#lib/recipe/motif.js';
+	import { coverMotifs, listedMotifs } from '#lib/recipe/motif.js';
 	import { formatDay } from '#lib/recipe/format.js';
 	import { overviewViewState } from '#lib/recipe/overview-state.js';
 	import { ingredientKey } from '#lib/recipe/key.js';
@@ -108,6 +108,9 @@
 	// The drawings on the text cards, decided over the whole list so that
 	// neighbors differ and a card's drawing is known before it paints.
 	const motifs = $derived(coverMotifs(items));
+	$effect(() => {
+		for (const [id, motif] of motifs) listedMotifs.set(id, motif);
+	});
 	let total = $state(0);
 	let lastPage = $state(false);
 	/** A search's results counted by section; absent without a search. */

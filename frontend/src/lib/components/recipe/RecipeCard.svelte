@@ -793,6 +793,7 @@
 		     size and a wide card does not grow a huge cup. -->
 		<div class="cloth soft {cloth}">
 			<div
+				data-cover={recipe.slug}
 				class="cloth scallop {cloth} px-3 pt-11 pb-3.5 text-primary desk:px-14 desk:pb-2.5 {band}"
 			>
 				<CoverArt motif={drawing} class="h-16 w-full desk:h-[clamp(64px,34cqw,112px)]" />
@@ -845,60 +846,6 @@
 		);
 	}
 
-	/* The cloth under a text card: one of three weaves, none with vertical
-	   stripes that would fight the cutlery, in the primary at a low strength
-	   (`--weave`); the band under the title carries it at 40%. */
-	.cloth {
-		--weave: 7%;
-		--thread: color-mix(in srgb, var(--color-primary) var(--weave), transparent);
-	}
-	.cloth.soft {
-		--weave: 2.8%;
-	}
-	:global(:root[data-theme='dark']) .cloth {
-		--weave: 5%;
-	}
-	:global(:root[data-theme='dark']) .cloth.soft {
-		--weave: 2%;
-	}
-	@media (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='light'])) .cloth {
-			--weave: 5%;
-		}
-		:global(:root:not([data-theme='light'])) .cloth.soft {
-			--weave: 2%;
-		}
-	}
-	.cloth-1 {
-		background-image:
-			repeating-linear-gradient(45deg, var(--thread) 0 5px, transparent 5px 10px),
-			repeating-linear-gradient(-45deg, var(--thread) 0 5px, transparent 5px 10px);
-	}
-	.cloth-2 {
-		background-image: repeating-linear-gradient(
-			0deg,
-			var(--thread) 0 1.5px,
-			transparent 1.5px 4px,
-			var(--thread) 4px 5.5px,
-			transparent 5.5px 13px
-		);
-	}
-	.cloth-3 {
-		background-image:
-			radial-gradient(var(--thread) 1.4px, transparent 1.8px),
-			radial-gradient(var(--thread) 1.4px, transparent 1.8px);
-		background-size: 10px 10px;
-		background-position:
-			0 0,
-			5px 5px;
-	}
-	/* Dots cover less of the cloth than stripes, so they take more thread. */
-	.cloth.cloth-3 {
-		--weave: 12%;
-	}
-	.cloth.soft.cloth-3 {
-		--weave: 5%;
-	}
 	/* The drawing's band: a row of half discs hanging from its lower edge. */
 	.scallop {
 		mask:

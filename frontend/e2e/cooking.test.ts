@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { RecipeInput } from '../src/lib/api/recipes';
+import { coverMotifs } from '../src/lib/recipe/motif';
 import {
 	createRecipe,
 	createUser,
@@ -822,15 +823,100 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 	near(tablet.card!.right, tablet.method!.right, '900px card right');
 	expect(tablet.scrollWidth).toBeLessThanOrEqual(900);
 
-	// Without photos there is no tile: the head spans both columns.
+	// Without photos the drawn cover stands in: the head keeps two columns.
 	const bare = await createRecipe(page, scalingRecipe(`Bare grid ${uniqueToken()}`));
 	const wide = await open(bare.slug, 1280, 900, false);
-	expect(wide.cover).toBeNull();
 	expect(wide.band).toBe(false);
-	near(wide.card!.left, wide.ingredients!.left, 'bare card left');
-	near(wide.card!.right, wide.method!.right, 'bare card right');
-	// The placeholder band is the phone's alone: gone from md.
-	expect((await open(bare.slug, 900, 900, false)).band).toBe(false);
+	near(wide.cover!.left, wide.ingredients!.left, 'bare cover left');
+	near(wide.cover!.right, wide.ingredients!.right, 'bare cover right');
+	// The servings alone, without times or a plan, hug their content.
+	near(wide.card!.left, wide.method!.left, 'bare card left');
+	expect(wide.card!.right, 'bare card hugs').toBeLessThan(wide.method!.right - 100);
+	// Below lg the drawn cover is the band on top, as a photo is.
+	expect((await open(bare.slug, 900, 900, false)).band).toBe(true);
+
+	// A recipe with only its title: the drawn cover spans the empty
+	// ingredients card's column, and both empty cards start on one line.
+	const sparse = await createRecipe(page, {
+		...scalingRecipe(`Sparse grid ${uniqueToken()}`),
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: []
+	});
+	const basket = page.locator('[data-empty-list="basket"]');
+	const note = page.locator('[data-empty-list="note"]');
+	for (const width of [900, 1280]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(`/recipes/${sparse.slug}`);
+		await expect(basket).toBeVisible();
+		const [b, n] = [(await basket.boundingBox())!, (await note.boundingBox())!];
+		near(b.y, n.y, `${width}px empty tops`);
+		if (width >= 1024) {
+			const e = await recipeEdges(page);
+			near(e.cover!.left, b.x, `${width}px drawn cover left`);
+			near(e.cover!.right, b.x + b.width, `${width}px drawn cover right`);
+		}
+	}
+});
+
+test('exactly one drawn cover is rendered per width', async ({ page }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop', 'sizes its own viewports');
+	const bare = await createRecipe(page, scalingRecipe(`One cover ${uniqueToken()}`));
+	for (const width of [390, 900, 1280]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(`/recipes/${bare.slug}`);
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		const rendered = await page.evaluate(
+			() =>
+				[...document.querySelectorAll('[data-cover]')].filter((el) => {
+					const box = el.getBoundingClientRect();
+					return box.width > 0 && box.height > 0;
+				}).length
+		);
+		expect(rendered, `${width}px`).toBe(1);
+	}
+});
+
+// The list steps a neutral drawing past its neighbors'; opened from the
+// list, the cover draws the card's drawing, so the glide joins the two.
+test('a recipe opened from the list draws the card’s drawing', async ({ page }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop', 'sizes its own viewport');
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const created = [];
+	for (let i = 0; i < 5; i++) {
+		created.push(await createRecipe(page, scalingRecipe(`Neutral ${uniqueToken()}`)));
+	}
+	await page.goto('/');
+	const drawn = async (id: string) => {
+		const svg = page.locator(`[data-card="${id}"] svg[data-motif]`);
+		await svg.scrollIntoViewIfNeeded();
+		return svg.getAttribute('data-motif');
+	};
+	// Prefer a card whose drawing the list stepped away from the recipe's own pick.
+	let pick = created[0];
+	for (const recipe of created) {
+		const own = coverMotifs([{ ...recipe, coverImageId: null }]).get(recipe.id);
+		if ((await drawn(recipe.id)) !== own) {
+			pick = recipe;
+			break;
+		}
+	}
+	const card = await drawn(pick.id);
+	await page.locator(`[data-card="${pick.id}"] a`).first().click();
+	await expect(page.getByRole('heading', { level: 1, name: pick.title })).toBeVisible();
+	await expect(page.locator('[data-recipe-cover] svg[data-motif]')).toHaveAttribute(
+		'data-motif',
+		card!
+	);
+});
+
+test('a named empty group reads as no ingredients', async ({ page }) => {
+	const recipe = await createRecipe(page, {
+		...scalingRecipe(`Named empty ${uniqueToken()}`),
+		ingredientGroups: [{ name: 'Teig', ingredients: [] }]
+	});
+	await page.goto(`/recipes/${recipe.slug}`);
+	await expect(page.locator('[data-empty-list="basket"]')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 3, name: 'Teig' })).toHaveCount(0);
 });
 
 // From lg a long description folds to four lines, so the head beside the
@@ -929,7 +1015,7 @@ test('the recipe photo runs full-bleed under a sheet on phones', async ({ page }
 				zoom: img ? [getComputedStyle(img).animationName, getComputedStyle(img).transform] : null,
 				band: box(el)!,
 				dots: box(el.querySelector('.absolute[aria-hidden="true"]')),
-				letter: box(el.querySelector('[aria-hidden="true"] > span')),
+				drawing: box(el.querySelector('svg[data-motif]')),
 				sheet: box(sheet)!,
 				ground: getComputedStyle(sheet).backgroundColor,
 				back: box(back),
@@ -984,14 +1070,12 @@ test('the recipe photo runs full-bleed under a sheet on phones', async ({ page }
 	expect(await filledAt(240)).toBe(false);
 	expect(await filledAt(270)).toBe(true);
 
-	// Without a photo the letter sits in the middle of what the sheet leaves.
+	// Without a photo the drawing sits in what the sheet leaves, clear of
+	// the top bar's buttons.
 	await page.goto(`/recipes/${bare.slug}`);
 	const empty = await measure(0);
-	near(
-		(empty.letter!.top + empty.letter!.bottom) / 2,
-		(empty.band.top + empty.sheet.top) / 2,
-		'letter centered'
-	);
+	expect(empty.drawing!.top, 'drawing under the bar').toBeGreaterThan(empty.back!.bottom);
+	expect(empty.drawing!.bottom, 'drawing over the sheet').toBeLessThan(empty.sheet.top);
 
 	// From md the band sits in the gutter, rounded, and scrolls with the page.
 	await page.setViewportSize({ width: 900, height: 900 });

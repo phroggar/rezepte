@@ -47,6 +47,13 @@ function neutralIndex(id: string): number {
 }
 
 /**
+ * The motifs the overview last drew, by recipe id, so a recipe opened from
+ * the list draws the card's motif on its cover and the glide joins the two
+ * (`TextCover`). A recipe the list never showed takes its own pick.
+ */
+export const listedMotifs = new Map<string, Motif>();
+
+/**
  * Each text card's motif, in list order. A named motif stays as it is; any
  * other recipe takes a neutral one from a hash of its id, stepped on past
  * the motifs of the last three text cards before it, so neighbors in the
