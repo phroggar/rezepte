@@ -49,6 +49,8 @@ A recipe is a document, not a row: one `recipes` row plus ordered ingredient gro
 
 ### Editor keys
 
+**Only the title and the servings are required; ingredients and steps may be empty.** The service accepts an empty group, and `edit#editor-section-images|ingredients|steps` scrolls to a section and focuses its first control ([The recipe page](/features/recipe-page#empty-lists)).
+
 **The editor warns before it loses edits and walks an ingredient row by Enter.** A `beforeunload` prompt appears while the form is dirty. Enter (`enterkeyhint="next"`) walks an ingredient row (name, amount, unit) and from the unit or the note adds the next row; a unit picked from its list with Enter takes that Enter (`defaultPrevented`). Backspace in an empty row deletes it.
 
 ## Why it is this way

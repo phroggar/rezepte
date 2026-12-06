@@ -24,6 +24,8 @@ A public link opens `/s/[token]` (`frontend/src/routes/s/[token]`): the recipe r
 
 **A token that serves nothing renders the page's own "This link has expired" state, never SvelteKit's error page.** Every dead case reads the same, because the API's `404` is the same ([Design system](/architecture/design-brand#wordmark-and-lockups) owns the pose). `e2e/public-shares-stateless.test.ts` holds it.
 
+**Without a photo the page shows the drawn cover, and a recipe without ingredients or steps shows the readers' neutral line, never a call to action.** `editHref` stays unset there ([The recipe page](/features/recipe-page#empty-lists)).
+
 **A stranger gets two theme states, light and dark, starting from the device's.** The button calls the app's `setTheme`, so an owner opening their own link keeps the theme chosen in the app.
 
 ### The credit

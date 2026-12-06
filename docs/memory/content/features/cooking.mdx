@@ -1,6 +1,6 @@
 ---
 title: Cooking
-description: The recipe detail page's layout contract and the full-screen cook mode - step in the URL, keys that stand down, wake lock, the inert ingredient sheet
+description: The detail page's phone sheet and the full-screen cook mode - step in the URL, keys that stand down, wake lock, the inert ingredient sheet
 ---
 
 A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, a full-screen step-by-step mode for a phone propped up on the counter. The cook's position in the steps lives only in the browser's URL; the service never hears of it. The detail page is `frontend/src/lib/components/recipe/RecipeView.svelte`, the cook page `frontend/src/routes/recipes/[slug]/cook/+page.svelte`. [Scaling servings](/features/servings-scaling) owns the stepper, rounding and copying; [Cook timers](/features/cook-timers) owns the timers.
@@ -17,7 +17,7 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 ### The detail page layout
 
-**The detail page is one two-column grid, so its parts share their edges.** `RecipeView` places head and photo in the first row, ingredients and method in the second. The photo stands over the ingredients and the facts card over the method on the same column lines. The head comes first in the source, so a screen reader meets the title before the photo; the grid lines place them. `e2e/cooking.test.ts` ("shared column edges") measures the edges with and without photos.
+**The page's grid, drawn cover and empty lists are [The recipe page](/features/recipe-page)'s.** Here: the phone sheet, the facts card and the ingredient rows.
 
 **On a phone the photo runs full-bleed and the page slides over it as a sheet.** `RecipeView`'s `sheet` prop cancels the page's gutter and top padding with negative margins, so changing that padding breaks the bleed. Only the recipe page sets it; the share page keeps the rounded band. The photo dims as the sheet rises (`sheet-depth`, [Motion](/architecture/design-motion#lists-that-move)), and the card-to-photo glide takes the photo only while the sheet has not covered it ([View transitions](/architecture/design-motion#view-transitions)).
 
@@ -55,15 +55,13 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 **`ScreenWakeLock` in `frontend/src/lib/recipe/wake-lock.svelte.ts` keeps the screen on while it can.** Cook mode and shopping mode call `onMount(() => wakeLock.hold())`; `hold` re-acquires the lock on `visibilitychange` to visible, since the browser drops it for a hidden tab. A generation counter bumped by every acquire and release makes a request that resolves after the page left release its sentinel. `active` is true only while a sentinel is held, so the "screen stays on" caption appears only when the lock is real.
 
-**The ingredient sheet is a plain fixed panel made modal with `inert`.** It carries `role="dialog"` and `aria-modal="true"` and takes focus when it opens, returning it to the toggle. It owns `Escape` with `preventDefault` so the page handler does not leave cook mode. The rest of the page is `inert` through a `display: contents` wrapper ([Accessibility](/conventions/svelte#accessibility)). It reuses `ServingsStepper` and `IngredientList`, so servings and ticks are the detail page's state.
+**The ingredient sheet is a plain fixed panel made modal with `inert`.** It carries `role="dialog"` and `aria-modal="true"` and takes focus when it opens, returning it to the toggle. It owns `Escape` with `preventDefault` so the page handler does not leave cook mode. The rest of the page is `inert` through a `display: contents` wrapper ([Accessibility](/conventions/svelte#accessibility)). It reuses `ServingsStepper` and `IngredientList`, so servings and ticks are the detail page's state. Without ingredients its toggle is hidden, and without steps the cook route redirects to the detail page (`+page.ts`, `307`).
 
 ## Why it is this way
 
 **The step is in the URL and the type size is not.** Where the cook is in a recipe is an address a timer, a notification and a reload all reach. The type size is a setting for the moment.
 
 **`inert` is what makes the sheet's `aria-modal` truthful.** A hand-rolled focus trap would have to be reconciled with the step view's own key handling, for a panel open as long as a glance at the ingredients.
-
-**One grid for the detail page** keeps every part on two column lines, so nothing starts at an edge of its own at any width.
 
 ## Rejected
 

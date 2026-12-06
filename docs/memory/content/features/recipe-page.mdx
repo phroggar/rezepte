@@ -1,0 +1,62 @@
+---
+title: The recipe page
+description: The detail page's one grid, how it looks at every fill level (drawn cover, empty lists), and its head - byline, Lecker, star
+---
+
+A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/components/recipe/`) must look finished with no photo, no ingredients or no steps, for the author and for a stranger. The route is `frontend/src/routes/recipes/[slug]/+page.svelte`, the public one [The public page](/features/public-share-page). [Cooking](/features/cooking) owns cook mode, [Tasty](/features/tasty) the heart and [Favorites](/features/favorites) the star.
+
+<Callout type="warn" title="Traps">
+
+- The byline's Lecker unit wraps whole only with the `-ml-5` dot box and `overflow-x-clip` ([The head](#the-head)).
+- The drawn cover must clear `--band-lip` on a phone, or the sheet covers its drawing ([The drawn cover](#the-drawn-cover)).
+- Both empty cards start on the diary tabs' line, so a change to the tabs row moves them ([Empty lists](#empty-lists)).
+
+</Callout>
+
+## How it works
+
+### The grid
+
+**One two-column grid keeps every part on shared column edges.** `RecipeView` places head and cover in the first row, ingredients and method in the second. The cover stands over the ingredients and the facts card over the method on the same column lines. The head comes first in the source, so a screen reader meets the title before the cover; the grid lines place them. `e2e/cooking.test.ts` ("shared column edges") measures the edges with and without a photo. [Cooking](/features/cooking#the-detail-page-layout) owns the phone's full-bleed sheet.
+
+### The drawn cover
+
+**A recipe without a photo gets `TextCover.svelte` as its cover at every width**, the text card's tint, cloth and drawing ([The text card's drawing](/architecture/design-overview-card#the-text-cards-drawing)). It is the drawing the overview chose (`listedMotifs`), else the recipe's own pick, so the card's band glides into it. The two-column head on desktop therefore never loses its left column. An editor also gets "Add photo" on it, a link to `edit#editor-section-images`.
+
+**On a phone the drawing clears the top bar's buttons and the sheet's lip.** It takes top padding and `--band-lip` as bottom padding; `--band-inset` and `--band-lip` are the band's custom properties that `RecipeView` sets only for the sheet.
+
+### Empty lists
+
+**`hasIngredients` (`frontend/src/lib/recipe/fill.ts`) is the one test for "has ingredients"; a named empty group does not count.** Without ingredients the heading stays and `EmptyList.svelte` stands under it: the basket drawing, then for an editor a title, a hint and an "add" button, for everyone else one neutral line. The servings stepper, "Copy" and the shopping button are hidden; the facts card hugs its content. Without steps the same card shows the note drawing.
+
+**`editHref` is "may edit".** `RecipeView` takes it only when the viewer can edit; it turns on every call to action, and a reader or the share page never sees one. The buttons link to `edit#editor-section-ingredients` and `#editor-section-steps`; the editor scrolls to that section and focuses its first control (`e2e/editor-deep-links.test.ts`).
+
+**Both cards start on one line from 840px.** The ingredients heading takes the method column's tab paddings and border, transparent, so the cards align with the diary tabs.
+
+### Cook buttons need steps
+
+**Cook mode is offered only when `recipe.steps` is not empty.** The page's `cookable` hides the bar link and the phone's start button, and the cook route redirects without steps ([Cooking](/features/cooking#wake-lock-and-the-ingredient-sheet)). The share sheet leaves out a count that is zero.
+
+### The head
+
+**The byline is a text line, "(S) by Sam · ♥ 2 (M)(J)", and Lecker is its last unit.** `RecipeByline.svelte` renders it in `RecipeView`'s `byline` snippet. Someone else's recipe without marks shows "· ♡ Lecker", your own shows the name alone until it has marks, and the share page has no byline Lecker. The date is only in the colophon, so the line never wraps at 320px.
+
+**The Lecker unit wraps whole.** The avatar keeps its own column; the unit's dot sits in a 20px box pulled back over the name's margin, so a wrapped heart starts under the name and no dot leads a line. The name truncates only once it has a line to itself. The stress test is 120 marks and a 64-character name at 320 to 1280px.
+
+**The star sits with the circles on a phone and at the title's end on desktop.** The phone's top bar holds it beside share and more, also once scrolled; `titleEnd` floats it at the first title line's end from `md`, so the title never gives up width on a phone.
+
+## Why it is this way
+
+**A drawn cover over a gap or a collapsed column**: the page looks intended, and the card's drawing arrives with the page change. **A card per empty list, not a checklist**: it fills the column the content would, and says what to do only to someone who can.
+
+## Rejected
+
+- **Lecker as a card at the end of the recipe (l2), a sticker on the cover (l3) or a cell in the facts card (l4).** Each separates the mark from the author it is for.
+- **A row layout for the head (r3b).** It wraps unpredictably at 320px.
+- **A "still missing" checklist.** It nags readers and editors alike.
+- **A draft status.** A recipe is visible as soon as it is saved.
+
+## Limits
+
+- The list cards are unchanged; a recipe without ingredients is never counted as unlisted in the meal plan ([Meal plan shopping](/features/meal-plan-shopping)).
+- The page shows no completeness meter and no fake content.
