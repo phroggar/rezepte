@@ -1075,6 +1075,94 @@ test('switching the card size keeps the card at the top in place', async ({ page
 		.toBeLessThanOrEqual(1);
 });
 
+// A new column count sends every card to another place in the masonry. A
+// card that comes into view slides in from where it was, rather than
+// showing at its new place while the others still glide over it, and where
+// two cross, the one going the shorter way stays on top.
+test('a card size change glides every card in view from its old place', async ({
+	page,
+	isMobile
+}) => {
+	const token = uniqueToken();
+	for (let i = 0; i < 12; i++) {
+		await createRecipe(page, { ...loadFixture((i % 5) + 1), title: `Way ${i} ${token}` });
+	}
+	if (!isMobile) await page.setViewportSize({ width: 1280, height: 700 });
+	await page.goto(`/?q=${token}`);
+	await expect(cards(page)).toHaveCount(12);
+	const [from, to] = isMobile ? ['One per row', 'Two per row'] : ['Large cards', 'Small cards'];
+	await page.getByRole('radio', { name: from }).click();
+	await expect(page.getByRole('radio', { name: from })).toBeChecked();
+	await columnCount(page);
+	// That size's own glide has ended, or the next would switch at once.
+	// WebKit keeps listing a finished glide's animations.
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					document
+						.getAnimations()
+						.filter(
+							(a) =>
+								a.playState === 'running' &&
+								(a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition')
+						).length
+			)
+		)
+		.toBe(0);
+
+	const glide = await page.getByRole('radio', { name: to }).evaluate(
+		(radio: HTMLElement) =>
+			new Promise<{ unseen: string[]; order: { z: number; way: number }[] }>((resolve) => {
+				const place = (el: Element) => {
+					const box = el.getBoundingClientRect();
+					return { x: box.left, y: box.top + window.scrollY };
+				};
+				const cards = [...document.querySelectorAll('main [data-card]')];
+				const start = new Map(cards.map((card) => [card, place(card)]));
+				radio.click();
+				const look = () => {
+					const pictures = document
+						.getAnimations()
+						.map((a) => (a.effect as KeyframeEffect | null)?.pseudoElement ?? '');
+					if (!pictures.some((p) => p.startsWith('::view-transition-group(card-'))) {
+						requestAnimationFrame(look);
+						return;
+					}
+					const old = new Set(
+						pictures
+							.filter((p) => p.startsWith('::view-transition-old(card-'))
+							.map((p) => p.slice('::view-transition-old('.length, -1))
+					);
+					const inView = cards.filter((card) => {
+						const box = card.getBoundingClientRect();
+						return box.bottom > 0 && box.top < window.innerHeight;
+					});
+					const name = (card: Element) => `card-${(card as HTMLElement).dataset.card}`;
+					resolve({
+						unseen: inView.filter((card) => !old.has(name(card))).map(name),
+						order: inView.map((card) => {
+							const a = start.get(card)!;
+							const b = place(card);
+							const z = getComputedStyle(
+								document.documentElement,
+								`::view-transition-group(${name(card)})`
+							).zIndex;
+							return { z: Number(z), way: Math.hypot(b.x - a.x, b.y - a.y) };
+						})
+					});
+				};
+				look();
+			})
+	);
+	expect(glide.unseen).toEqual([]);
+	expect(glide.order.map(({ z }) => Number.isInteger(z))).not.toContain(false);
+	const byZ = glide.order.toSorted((a, b) => b.z - a.z);
+	for (let i = 1; i < byZ.length; i++) {
+		expect(byZ[i].way).toBeGreaterThanOrEqual(byZ[i - 1].way - 0.5);
+	}
+});
+
 test('one card per row on a phone shows the desktop card, and stays', async ({
 	page,
 	browser,

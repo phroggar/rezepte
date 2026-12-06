@@ -1009,9 +1009,10 @@
 }
 
 /* A dialog or menu open over the gliding cards (`glide`, when the
-   transition covers the whole document) stays above them and holds still. */
+   transition covers the whole document) stays above them and holds still.
+   Above every card's own z-index, which `glide` counts up from 1. */
 ::view-transition-group(.layer) {
-	z-index: 1;
+	z-index: 1000;
 	animation: none;
 }
 
@@ -1032,7 +1033,7 @@
 ::view-transition-group(timers),
 ::view-transition-group(scan-capsule),
 ::view-transition-group(recipe-bar) {
-	z-index: 2;
+	z-index: 1001;
 }
 
 /* The old and the new picture of a card cross over in the first 140ms

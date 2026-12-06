@@ -31,7 +31,7 @@ This page owns how the UI moves: the reduced-motion rule, document and element v
 
 **A click during a glide ends it and goes on.** The hit lands on the scope itself, and `pointer-events: none` on `::view-transition` does not pass it on. `takeClick` on the overview skips the running glide, waits for its update (`updateCallbackDone`), and dispatches the click again at `elementFromPoint`. Test it with `page.mouse.click` at the target's box.
 
-**Name every fixed layer, and lift it.** A fixed element is part of the page's picture unless it carries a `view-transition-name` (`top-bar`, `bottom-nav`, `timers`). Named groups stack in their own order: the bars' groups get `z-index: 2`, and a dialog or menu open over a document-wide glide is named `layer-<n>` (`z-index: 1`). A named layer also paints over unnamed labels above it, so the settings nav's pill glides by a FLIP of its own.
+**Name every fixed layer, and lift it.** A fixed element is part of the page's picture unless it carries a `view-transition-name` (`top-bar`, `bottom-nav`, `timers`). Named groups stack in their own order: the bars' groups get `z-index: 1001`, and a dialog or menu open over a document-wide glide is named `layer-<n>` (`z-index: 1000`), above the cards' own order. A named layer also paints over unnamed labels above it, so the settings nav's pill glides by a FLIP of its own.
 
 **A scroll in an update stays within the page.** `glide` clamps its place-keeping scroll to `scrollHeight - innerHeight`, since the update can shorten the page.
 
@@ -59,7 +59,7 @@ This page owns how the UI moves: the reduced-motion rule, document and element v
 
 ## Lists that move
 
-**A grid change glides the cards through a view transition.** A new card size, filter or order moves them; a leaving card fades out before a joining one fades in, so a slot never shows two titles. "Load more", search while typing and the first list go without ([Recipe overview](/features/recipe-overview)).
+**A grid change glides the cards through a view transition.** A new card size, filter or order moves them; a leaving card fades out before a joining one fades in, so a slot never shows two titles. A card glides when it is on screen before or after, so the masonry's new columns slide cards in and out instead of dropping them in place. Group order is document order by default; `glide` writes each group a `z-index` so the shorter way stays on top and a long one passes under. "Load more", search while typing and the first list go without ([Recipe overview](/features/recipe-overview)).
 
 **`card-hover` lifts and tips a recipe card, every card the same way**, arriving timed apart from leaving, or a pointer crossing a row reads as a seesaw. The title's wave lives on a transparent `aria-hidden` copy of the title, since the clamp leaves no room. `ListCard` is the link itself, so it uses plain `hover:`, not `hover-tint`, whose veil grays the paper.
 

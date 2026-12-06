@@ -1057,10 +1057,14 @@
 	 * is named by its recipe, so one that stays in a new list finds itself
 	 * again, one that joins fades in at its place and one that left fades
 	 * out at its old one; the empty state is named the same way and crosses
-	 * over with the cards it replaces or makes way for. Only what is on
-	 * screen is named: a picture of every card in a long list held the
-	 * first frame up for cards nobody sees move. The rest of
-	 * the page is not crossed over (`data-card-transition` in app.css).
+	 * over with the cards it replaces or makes way for. A card glides when
+	 * it is on screen before or after, so one coming into view slides in
+	 * from where it was and one leaving slides out; named only on screen,
+	 * the masonry's new columns brought cards in out of nowhere, over the
+	 * ones still gliding. Only the cards near the screen are named: a
+	 * picture of every card in a long list held the first frame up for
+	 * cards nobody sees move. The rest of the page is not crossed over
+	 * (`data-card-transition` in app.css).
 	 *
 	 * `keepPlace`, for a size change: the first card that starts on screen
 	 * stays where it was - every card moves when the columns change, and a
@@ -1106,7 +1110,23 @@
 			!running &&
 			!('pageTransition' in root.dataset) &&
 			!('themeTransition' in root.dataset);
-		const named = animate ? before.filter(onScreen) : [];
+		// A new column count moves a card by at most about two screens (one
+		// card per row on a phone to two), so a card further away never
+		// comes into view.
+		const near = (el: HTMLElement) => {
+			const box = el.getBoundingClientRect();
+			return box.bottom > -window.innerHeight && box.top < 3 * window.innerHeight;
+		};
+		const named = animate ? before.filter(near) : [];
+		const seen = new Set(before.filter(onScreen));
+		// Where each card starts, on the page: the change may scroll.
+		const from = new Map(
+			named.map((el) => {
+				const box = el.getBoundingClientRect();
+				return [el, { left: box.left, top: box.top + window.scrollY }];
+			})
+		);
+		const order = document.createElement('style');
 		const update = async () => {
 			change();
 			await tick();
@@ -1128,14 +1148,32 @@
 					name(el);
 				}
 			}
-			// One that glided off screen faded as it went: the browser's
-			// picture of its new place below the fold came out empty. It
-			// fades out where it was instead, as one that left the list does.
+			// A card near the screen that stays off it has nothing to show.
 			for (const el of named) {
-				if (el.isConnected && !onScreen(el)) {
+				if (el.isConnected && !onScreen(el) && !seen.has(el)) {
 					unname(el);
 				}
 			}
+			// The new columns send cards across each other. Where two cross,
+			// the one going the shorter way stays on top and the one going
+			// further passes under it: in document order, the pictures' own,
+			// a text card further down the list slid over every photo card
+			// in its way. A card that only fades in, with no way, lies lowest.
+			const way = (el: HTMLElement) => {
+				const start = from.get(el);
+				if (!start) return Infinity;
+				const box = el.getBoundingClientRect();
+				return Math.hypot(box.left - start.left, box.top + window.scrollY - start.top);
+			};
+			order.textContent = named
+				.filter((el) => el.isConnected && el.style.getPropertyValue('view-transition-name'))
+				.sort((a, b) => way(b) - way(a))
+				.map(
+					(el, i) =>
+						`::view-transition-group(${el.style.getPropertyValue('view-transition-name')}) { z-index: ${i + 1}; }`
+				)
+				.join('\n');
+			document.head.append(order);
 		};
 		if (!animate) {
 			await update();
@@ -1195,6 +1233,7 @@
 			running = undefined;
 			delete marked.dataset.cardTransition;
 			named.forEach(unname);
+			order.remove();
 			layers.forEach((el) => {
 				el.style.removeProperty('view-transition-name');
 				el.style.removeProperty('view-transition-class');
