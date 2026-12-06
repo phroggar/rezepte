@@ -5,7 +5,7 @@
 	import PersonCard from '#lib/components/ui/PersonCard.svelte';
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
 	import PersonPeek from '#lib/components/ui/PersonPeek.svelte';
-	import TastyButton from './TastyButton.svelte';
+	import TastyButton, { HIT44 } from './TastyButton.svelte';
 	import TastyPeople from './TastyPeople.svelte';
 
 	let {
@@ -40,7 +40,8 @@
 	it reads as a separator, wrapped it falls left of the box's clip edge, so
 	no dot leads a line and the heart starts under the name's text. Clipped on
 	x only, so the heart's 44px hit still reaches over and under the line; the
-	`-mx-1 px-1` keeps focus rings inside the clip.
+	`-mx-1.5 px-1.5` keeps focus rings, and a wrapped heart's hit, inside the
+	clip, still short of where the hidden dot draws.
 -->
 <div data-byline class="flex min-w-0 basis-full items-start gap-2 text-body text-text-muted">
 	<!-- The name is the control; the avatar is a bigger target for the same card. -->
@@ -54,7 +55,7 @@
 	>
 		<PersonMark person={recipe.createdBy} size="sm" />
 	</button>
-	<div class="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-y-2 overflow-x-clip px-1">
+	<div class="-mx-1.5 flex min-w-0 flex-1 flex-wrap items-center gap-y-2 overflow-x-clip px-1.5">
 		<!-- It truncates only with a line to itself: beside the unit, its
 		     `max-w` leaves the dot's box free. -->
 		<span data-name class="mr-5 flex h-7 max-w-[calc(100%-1.25rem)] min-w-0 items-center">
@@ -62,7 +63,7 @@
 				bind:open={authorOpen}
 				lifted
 				label={m.recipe_by({ name })}
-				class="max-w-full min-w-0 rounded-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+				class="{HIT44} max-w-full min-w-0 rounded-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				panelClass="w-80 max-w-[calc(100vw-24px)] text-caption"
 			>
 				{#snippet trigger()}

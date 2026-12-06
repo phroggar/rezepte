@@ -51,9 +51,11 @@
 	// Which line's person card is open (PersonPeek).
 	let open = $state<string | null>(null);
 	// The line is caption text, 20px tall: an `::after` grows the target to
-	// 44px around it without moving a pixel of the sentence.
+	// 44px around it without moving a pixel of the sentence. The name is
+	// here in full: a long one wraps at its spaces, a 320px phone's longest
+	// word anywhere.
 	const triggerClass =
-		'relative rounded-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 font-medium whitespace-nowrap text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+		'relative rounded-sm after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 text-left font-medium wrap-anywhere text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 	const notice = $derived(lockNotice(recipe, session.user?.id));
 	const shareLine = $derived.by(() => {
 		if (!share) return '';

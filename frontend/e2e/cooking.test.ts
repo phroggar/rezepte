@@ -743,6 +743,15 @@ test('the recipe header shows servings and times in one card', async ({ page }) 
 	near(row, cell, 'servings cell');
 });
 
+/** Side-by-side empty cards end on one line, whatever their copy's length. */
+type Box = { x: number; y: number; width: number; height: number };
+function expectLevelBottoms(b: Box, n: Box, where: string) {
+	const [bEnd, nEnd] = [b.y + b.height, n.y + n.height];
+	expect(Math.abs(bEnd - nEnd), `${where} empty bottoms: ${bEnd} vs ${nEnd}`).toBeLessThanOrEqual(
+		1
+	);
+}
+
 // From 840px the page is one grid: the photo shares its edges with the
 // ingredients, the facts card with the method, and from lg the photo ends
 // level with the card. Below lg the head spans both columns over a photo band.
@@ -837,7 +846,7 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 	expect((await open(bare.slug, 900, 900, false)).band).toBe(true);
 
 	// A recipe with only its title: the drawn cover spans the empty
-	// ingredients card's column, and both empty cards start on one line.
+	// ingredients card's column, and both empty cards start and end on one line.
 	const sparse = await createRecipe(page, {
 		...scalingRecipe(`Sparse grid ${uniqueToken()}`),
 		ingredientGroups: [{ name: null, ingredients: [] }],
@@ -851,12 +860,39 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 		await expect(basket).toBeVisible();
 		const [b, n] = [(await basket.boundingBox())!, (await note.boundingBox())!];
 		expect(Math.abs(b.y - n.y), `${width}px empty tops: ${b.y} vs ${n.y}`).toBeLessThanOrEqual(1);
+		expectLevelBottoms(b, n, `${width}px`);
 		if (width >= 1024) {
 			const e = await recipeEdges(page);
 			near(e.cover!.left, b.x, `${width}px drawn cover left`);
 			near(e.cover!.right, b.x + b.width, `${width}px drawn cover right`);
 		}
 	}
+
+	// German's steps hint and reader line take two lines where the
+	// ingredients ones take one: side by side, the cards still end level.
+	const locked = await createRecipe(page, {
+		...scalingRecipe(`Gesperrt ${uniqueToken()}`),
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: [],
+		editPolicy: 'locked'
+	});
+	const german = `de${uniqueToken()}`.slice(0, 20);
+	await createUser(page, { username: german, role: 'user', locale: 'de' });
+	await page.context().clearCookies();
+	await login(page, german);
+	const deSparse = await createRecipe(page, {
+		...scalingRecipe(`Karg ${uniqueToken()}`),
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: []
+	});
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto(`/recipes/${deSparse.slug}`);
+	await expect(basket).toContainText('Noch keine Zutaten');
+	expectLevelBottoms((await basket.boundingBox())!, (await note.boundingBox())!, 'de 1280px');
+	// The reader's lines too.
+	await page.goto(`/recipes/${locked.slug}`);
+	await expect(basket).toContainText('Die Zutaten sind noch nicht eingetragen.');
+	expectLevelBottoms((await basket.boundingBox())!, (await note.boundingBox())!, 'de reader');
 });
 
 test('exactly one drawn cover is rendered per width', async ({ page }, testInfo) => {

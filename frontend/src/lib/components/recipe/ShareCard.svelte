@@ -6,6 +6,7 @@
 	import { SOURCE_URL } from '#lib/docs.js';
 	import { formatMinutes, formatServings } from '#lib/recipe/format.js';
 	import { formatQuantityFor } from '#lib/recipe/scale.js';
+	import { hasIngredients } from '#lib/recipe/fill.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { objectFocus } from '#lib/images/focus.js';
 	import PlaceholderTile from './PlaceholderTile.svelte';
@@ -30,6 +31,8 @@
 	const coverId = $derived(recipe.coverImageId ?? recipe.images[0]?.id ?? null);
 	const cover = $derived(recipe.images.find((image) => image.id === coverId));
 	let coverFailed = $state(false);
+	// As on the page: no ingredients, no servings; nothing is drawn empty.
+	const stocked = $derived(hasIngredients(recipe.ingredientGroups));
 	const source = SOURCE_URL.replace(/^https?:\/\//, '');
 	const pill =
 		'inline-flex h-8 items-center gap-1.5 rounded-pill border border-border bg-surface px-3 text-caption font-medium';
@@ -54,65 +57,73 @@
 		{#if recipe.description}
 			<p class="mt-2.5 text-body text-text-muted">{recipe.description}</p>
 		{/if}
-		<div class="mt-4 flex flex-wrap gap-1.5">
-			<span class={pill}>
-				<Users class="size-3.5 text-primary" aria-hidden="true" />
-				{formatServings(servings)}
-			</span>
-			{#if recipe.prepMinutes !== null}
-				<span class={pill}>
-					<Clock class="size-3.5 text-primary" aria-hidden="true" />
-					{formatMinutes(recipe.prepMinutes)}
-					{m.recipe_prep_time()}
-				</span>
-			{/if}
-			{#if recipe.cookMinutes !== null}
-				<span class={pill}>
-					<Clock class="size-3.5 text-primary" aria-hidden="true" />
-					{formatMinutes(recipe.cookMinutes)}
-					{m.recipe_cook_time()}
-				</span>
-			{/if}
-		</div>
-
-		<h2 class="mt-7 mb-3 font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
-		<div class="rounded-2xl bg-surface px-5 pt-[18px] pb-2">
-			{#each recipe.ingredientGroups as group, groupIndex (groupIndex)}
-				{#if group.name}
-					<h3
-						class="mt-4 mb-1 font-display text-body-lg font-medium text-primary italic first:mt-0"
-					>
-						{group.name}
-					</h3>
+		{#if stocked || recipe.prepMinutes !== null || recipe.cookMinutes !== null}
+			<div class="mt-4 flex flex-wrap gap-1.5">
+				{#if stocked}
+					<span class={pill}>
+						<Users class="size-3.5 text-primary" aria-hidden="true" />
+						{formatServings(servings)}
+					</span>
 				{/if}
-				<ul>
-					{#each group.ingredients as ingredient, ingredientIndex (ingredientIndex)}
-						<li
-							class="grid grid-cols-[72px_1fr] gap-2 border-b border-dashed border-border py-2 last:border-b-0"
-						>
-							<span class="text-body-sm font-semibold tabular-nums">
-								{formatQuantityFor(ingredient.quantity, recipe.servings, servings)}
-								{ingredient.unit ?? ''}
-							</span>
-							<span class="text-body">
-								{ingredient.name}
-								{#if ingredient.note}
-									<span class="ml-1 text-caption text-text-muted">({ingredient.note})</span>
-								{/if}
-							</span>
-						</li>
-					{/each}
-				</ul>
-			{/each}
-		</div>
+				{#if recipe.prepMinutes !== null}
+					<span class={pill}>
+						<Clock class="size-3.5 text-primary" aria-hidden="true" />
+						{formatMinutes(recipe.prepMinutes)}
+						{m.recipe_prep_time()}
+					</span>
+				{/if}
+				{#if recipe.cookMinutes !== null}
+					<span class={pill}>
+						<Clock class="size-3.5 text-primary" aria-hidden="true" />
+						{formatMinutes(recipe.cookMinutes)}
+						{m.recipe_cook_time()}
+					</span>
+				{/if}
+			</div>
+		{/if}
 
-		<h2 class="mt-7 mb-3.5 font-display text-heading font-medium">{m.recipe_steps()}</h2>
-		<StepList
-			steps={recipe.steps}
-			groups={recipe.ingredientGroups}
-			{servings}
-			baseServings={recipe.servings}
-		/>
+		{#if stocked}
+			<h2 class="mt-7 mb-3 font-display text-heading font-medium">{m.recipe_ingredients()}</h2>
+			<div class="rounded-2xl bg-surface px-5 pt-[18px] pb-2">
+				{#each recipe.ingredientGroups as group, groupIndex (groupIndex)}
+					{#if group.name}
+						<h3
+							class="mt-4 mb-1 font-display text-body-lg font-medium text-primary italic first:mt-0"
+						>
+							{group.name}
+						</h3>
+					{/if}
+					<ul>
+						{#each group.ingredients as ingredient, ingredientIndex (ingredientIndex)}
+							<li
+								class="grid grid-cols-[72px_1fr] gap-2 border-b border-dashed border-border py-2 last:border-b-0"
+							>
+								<span class="text-body-sm font-semibold tabular-nums">
+									{formatQuantityFor(ingredient.quantity, recipe.servings, servings)}
+									{ingredient.unit ?? ''}
+								</span>
+								<span class="text-body">
+									{ingredient.name}
+									{#if ingredient.note}
+										<span class="ml-1 text-caption text-text-muted">({ingredient.note})</span>
+									{/if}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/each}
+			</div>
+		{/if}
+
+		{#if recipe.steps.length}
+			<h2 class="mt-7 mb-3.5 font-display text-heading font-medium">{m.recipe_steps()}</h2>
+			<StepList
+				steps={recipe.steps}
+				groups={recipe.ingredientGroups}
+				{servings}
+				baseServings={recipe.servings}
+			/>
+		{/if}
 	</div>
 
 	{#if attribution}

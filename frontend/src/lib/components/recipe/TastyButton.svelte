@@ -79,14 +79,16 @@
 		}
 	}
 
-	// Inline, the line is text-sized: `HIT44` is the hit.
+	// Inline, the line is text-sized: `HIT44` is the hit, grown sideways to
+	// 44px for "♥ 2": into the dot's 20px box on the left, and on the right
+	// to 2px short of the faces.
 	// On a card it is the star's twin in the other corner: 24px, 30px in
 	// the desktop look. Without a count it is a circle, as the star is; a
 	// pill's padding around a lone heart made it an oval.
 	const shown = $derived(readonly || count > 0);
 	const pill = $derived(
 		inline
-			? `${HIT44} gap-1.5 text-body text-text-muted [&_svg]:size-4.5`
+			? `${HIT44} gap-1.5 after:-right-1.5 after:-left-2.5 text-body text-text-muted [&_svg]:size-4.5`
 			: `h-6 gap-1 text-micro desk:h-7.5 desk:text-caption roomy:h-9 roomy:gap-1.5 roomy:text-body-sm [&_svg]:size-3.5 desk:[&_svg]:size-4.5 roomy:[&_svg]:size-5 ${
 					shown
 						? 'pr-2 pl-1.5 desk:pr-2.5 roomy:pr-3 roomy:pl-2'

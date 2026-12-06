@@ -107,6 +107,40 @@ test("a sparse recipe's facts leave out zero counts", async ({ page }, testInfo)
 	await expect(sheet).not.toContainText(/Ingredients\s*0|Steps\s*0/);
 });
 
+// The card leaves out what the page leaves out: no empty sections, no servings.
+test('a sparse recipe’s card has no empty sections', async ({ page }, testInfo) => {
+	await noShareSheet(page);
+	await login(page);
+	const full = await createRecipe(page, { ...loadFixture(0), title: `Full ${uniqueToken()}` });
+	const sparse = await createRecipe(page, {
+		...loadFixture(0),
+		title: `Sparse ${uniqueToken()}`,
+		prepMinutes: null,
+		cookMinutes: null,
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: []
+	});
+	const card = page.locator('[data-testid="share-card"]');
+	// The facts' pill row is the first `div` after the title.
+	const pills = card.locator('h1 ~ div');
+	// The card is `aria-hidden` (an offscreen drawing), so not by role.
+	const sections = card.locator('h2', { hasText: /^\s*(Ingredients|Method)\s*$/ });
+
+	await page.goto(`/recipes/${full.slug}`);
+	await openPassOn(page, testInfo);
+	await expect(sections).toHaveCount(2);
+	await expect(card.getByText(/\d servings/)).toHaveCount(1);
+	await expect(pills.first()).toContainText(/\d servings/);
+
+	await page.goto(`/recipes/${sparse.slug}`);
+	await openPassOn(page, testInfo);
+	await expect(card.locator('h1')).toHaveText(sparse.title);
+	await expect(sections).toHaveCount(0);
+	await expect(card.getByText(/\d servings/)).toHaveCount(0);
+	// No servings and no times: no row at all, not an empty one keeping its margin.
+	await expect(pills).toHaveCount(0);
+});
+
 test('canceling the share sheet keeps it open', async ({ page }, testInfo) => {
 	test.skip(!isPhone(testInfo), 'the phone sheet is where "Share image" opens the share sheet');
 	await page.addInitScript(() => {

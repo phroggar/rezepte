@@ -1501,8 +1501,8 @@ test('a title-only recipe on a public link', async ({ page, browser }) => {
 			await expect(stranger.locator('[data-cover]:visible')).toBeVisible();
 			const basket = stranger.locator('main [data-empty-list="basket"]');
 			const note = stranger.locator('main [data-empty-list="note"]');
-			await expect(basket.getByText('This recipe has no ingredients yet.')).toBeVisible();
-			await expect(note.getByText('This recipe has no method yet.')).toBeVisible();
+			await expect(basket.getByText('The ingredients haven’t been added yet.')).toBeVisible();
+			await expect(note.getByText('The method hasn’t been written down yet.')).toBeVisible();
 			await expect(stranger.locator('main [data-empty-list] a')).toHaveCount(0);
 			await expect(stranger.getByRole('link', { name: 'Add a photo' })).toHaveCount(0);
 			await expect(stranger.getByRole('button', { name: 'Favorite' })).toHaveCount(0);

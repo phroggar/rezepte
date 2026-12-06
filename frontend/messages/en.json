@@ -2547,12 +2547,12 @@
 	"validation_needs_tls_why": "Signing in needs an encrypted connection",
 	"validation_needs_tls_how": "Choose STARTTLS or TLS.",
 	"recipe_empty_ingredients_title": "No ingredients yet",
-	"recipe_empty_ingredients_hint": "List what it takes to cook it.",
-	"recipe_empty_ingredients_reader": "This recipe has no ingredients yet.",
+	"recipe_empty_ingredients_hint": "List what goes into it.",
+	"recipe_empty_ingredients_reader": "The ingredients haven’t been added yet.",
 	"recipe_empty_ingredients_add": "Add ingredients",
 	"recipe_empty_steps_title": "No method yet",
-	"recipe_empty_steps_hint": "Write down how it's made, one step at a time.",
-	"recipe_empty_steps_reader": "This recipe has no method yet.",
+	"recipe_empty_steps_hint": "Write down how it’s made, one step at a time.",
+	"recipe_empty_steps_reader": "The method hasn’t been written down yet.",
 	"recipe_empty_steps_add": "Add steps",
 	"recipe_photo_add": "Add a photo"
 }

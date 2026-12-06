@@ -21,7 +21,7 @@ A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/component
 
 ### The drawn cover
 
-**A recipe without a photo gets `TextCover.svelte` as its cover at every width**, the text card's tint, cloth and drawing ([The text card's drawing](/architecture/design-overview-card#the-text-cards-drawing)). It is the drawing the overview chose (`listedMotifs`), else the recipe's own pick, so the card's band glides into it. The two-column head on desktop therefore never loses its left column. An editor also gets "Add photo" on it, a link to `edit#editor-section-images`.
+**A recipe without a photo gets `TextCover.svelte` as its cover at every width**, the text card's tint, cloth and drawing ([The text card's drawing](/architecture/design-overview-card#the-text-cards-drawing)). It is the drawing the overview chose (`listedMotifs`), else the recipe's own pick, so the card's band glides into it. The two-column head on desktop therefore never loses its left column. An editor also gets "Add a photo" on it, a link to `edit#editor-section-images`.
 
 **On a phone the drawing clears the top bar's buttons and the sheet's lip.** It takes top padding and `--band-lip` as bottom padding; `--band-inset` and `--band-lip` are the band's custom properties that `RecipeView` sets only for the sheet.
 
@@ -31,7 +31,7 @@ A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/component
 
 **`editHref` is "may edit".** `RecipeView` takes it only when the viewer can edit; it turns on every call to action, and a reader or the share page never sees one. The buttons link to `edit#editor-section-ingredients` and `#editor-section-steps`; the editor scrolls to that section and focuses its first control (`e2e/editor-deep-links.test.ts`).
 
-**Both cards start on one line from 840px.** The ingredients heading takes the method column's tab paddings and border, transparent, so the cards align with the diary tabs.
+**Both cards start and end on one line from 840px.** The ingredients heading takes the method column's tab paddings and border, transparent, so the cards align with the diary tabs. The hint or neutral line holds two lines' height there, so the cards end level whichever copy wraps (German's steps lines do). Browser print leaves out an empty list's whole section, heading included.
 
 ### Cook buttons need steps
 
@@ -41,9 +41,9 @@ A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/component
 
 **The byline is a text line, "(S) by Sam · ♥ 2 (M)(J)", and Lecker is its last unit.** `RecipeByline.svelte` renders it in `RecipeView`'s `byline` snippet. Someone else's recipe without marks shows "· ♡ Lecker", your own shows the name alone until it has marks, and the share page has no byline Lecker. The date is only in the colophon, so the line never wraps at 320px.
 
-**The Lecker unit wraps whole.** The avatar keeps its own column; the unit's dot sits in a 20px box pulled back over the name's margin, so a wrapped heart starts under the name and no dot leads a line. The name truncates only once it has a line to itself. The stress test is 120 marks and a 64-character name at 320 to 1280px.
+**The Lecker unit wraps whole.** The avatar keeps its own column; the unit's dot sits in a 20px box pulled back over the name's margin, so a wrapped heart starts under the name and no dot leads a line. The name truncates only once it has a line to itself; the colophon wraps it in full. The name and the heart both hit 44px (`HIT44`); "♥ 2" also grows sideways, into the dot's box and to 2px short of the faces. Wrapped, the clip's 6px padding keeps 44px of that while the dot stays hidden. The stress test is 120 marks and a 64-character name at 320 to 1280px.
 
-**The star sits with the circles on a phone and at the title's end on desktop.** The phone's top bar holds it beside share and more, also once scrolled; `titleEnd` floats it at the first title line's end from `md`, so the title never gives up width on a phone.
+**The star sits with the circles on a phone and at the title's end on desktop.** The phone's top bar holds it beside share and more, also once scrolled; `titleEnd` floats it at the first title line's end from `md`, so the title never gives up width on a phone. The two stars share the page's writable `favorite`, so one set on a phone shows at the title after a rotation.
 
 ## Why it is this way
 

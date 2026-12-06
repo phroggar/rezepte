@@ -9,8 +9,8 @@
 	}: {
 		id: string;
 		title: string;
-		/** Initial glyph size: 72px for overview cards; a larger size reserved
-		 * for the recipe detail page's cover placeholder (Task B4). */
+		/** Initial glyph size: 72px by default (the pass-on ticket sets its
+		 * own); `detail` for the share card's 290px cover. */
 		size?: 'card' | 'detail';
 		/** Sizing/shape for the tile itself (e.g. `aspect-square rounded-lg`)
 		 * - this component only fills its container. */

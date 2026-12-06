@@ -49,7 +49,7 @@ async function signedInMember(page: Page, token: string) {
 /** Both cards with their drawings, titles, hints and the way into the editor. */
 async function expectEditorView(page: Page, slug: string) {
 	await expect(basket(page).getByRole('heading', { name: 'No ingredients yet' })).toBeVisible();
-	await expect(basket(page).getByText('List what it takes to cook it.')).toBeVisible();
+	await expect(basket(page).getByText('List what goes into it.')).toBeVisible();
 	await expect(basket(page).getByRole('link', { name: 'Add ingredients' })).toHaveAttribute(
 		'href',
 		`/recipes/${slug}/edit#editor-section-ingredients`
@@ -129,8 +129,8 @@ test.describe('a reader', () => {
 		const recipe = await createRecipe(page, sparse(`Locked ${token}`, 'locked'));
 		await signedInMember(page, token);
 		await page.goto(`/recipes/${recipe.slug}`);
-		await expect(basket(page).getByText('This recipe has no ingredients yet.')).toBeVisible();
-		await expect(note(page).getByText('This recipe has no method yet.')).toBeVisible();
+		await expect(basket(page).getByText('The ingredients haven’t been added yet.')).toBeVisible();
+		await expect(note(page).getByText('The method hasn’t been written down yet.')).toBeVisible();
 		await expect(basket(page).locator('svg')).toBeVisible();
 		await expect(note(page).locator('svg')).toBeVisible();
 		await expect(page.locator('main [data-empty-list] a')).toHaveCount(0);

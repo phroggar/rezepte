@@ -60,6 +60,9 @@
 	// sprinkling `?.` through the whole template.
 	// Writable: a comment photo added to the recipe reloads only its photos.
 	let recipe = $derived(data.recipe);
+	// One state for the bar's star and the title's, which take turns at `md`;
+	// a reloaded recipe resets it.
+	let favorite = $derived(recipe?.favorite ?? false);
 	// Its own derived, so a reloaded recipe does not renew the share link below.
 	const recipeId = $derived(recipe?.id);
 	const editHref = $derived(recipe && resolve('/recipes/[slug]/edit', { slug: recipe.slug }));
@@ -499,7 +502,7 @@
 		<span
 			class="pointer-events-auto flex shrink-0 items-center {scrolled
 				? '[&>button]:shadow-none'
-				: ''}"><FavoriteStar id={recipe.id} active={recipe.favorite} /></span
+				: ''}"><FavoriteStar id={recipe.id} bind:active={favorite} /></span
 		>
 		{#if scrolled && cookable}
 			<a
@@ -550,7 +553,7 @@
 		/>
 	{/snippet}
 	{#snippet star()}
-		<FavoriteStar id={recipe.id} active={recipe.favorite} />
+		<FavoriteStar id={recipe.id} bind:active={favorite} />
 	{/snippet}
 	{#snippet planRow()}
 		<RecipePlanDate dates={planDates} today={planToday} shown={planShown} />
@@ -603,8 +606,9 @@
 				{/if}
 			{/snippet}
 			{#snippet belowMeta()}
-				<!-- On phones the primary action lives in the flow, right under the
-			     servings it scales; the desktop top bar carries it there. -->
+				<!-- On phones the primary action lives in the flow, at the head's foot
+			     (under the servings it scales, when there are any); the desktop
+			     top bar carries it there. -->
 				{#if cookable}
 					<Button
 						variant="primary"

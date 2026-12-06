@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import {
 	createRecipe,
 	createUser,
@@ -52,6 +52,29 @@ async function asReader(page: Page, token: string) {
 	const reader = `rd${token}`.slice(0, 20);
 	await createUser(page, { username: reader, role: 'user' });
 	await switchTo(page, reader);
+}
+
+/** Whether the points `dy` above and below, then `dx` left and right of
+ * the control's center land on it: its hit area, whatever it looks like. */
+function hits(control: Locator, dy: number, dx: number) {
+	return control.evaluate(
+		(el, [dy, dx]) => {
+			const box = el.getBoundingClientRect();
+			const x = box.left + box.width / 2;
+			const y = box.top + box.height / 2;
+			const points = dx
+				? [
+						[x - dx, y],
+						[x + dx, y]
+					]
+				: [
+						[x, y - dy],
+						[x, y + dy]
+					];
+			return points.map(([px, py]) => el.contains(document.elementFromPoint(px, py)));
+		},
+		[dy, dx]
+	);
 }
 
 /** Scrolls until the phone's recipe bar has filled in. */
@@ -113,6 +136,29 @@ test('desktop: the star ends the title’s first line', async ({ page }, testInf
 	await expect(byline(page).getByRole('button', { name: 'Favorite' })).toHaveCount(0);
 });
 
+// Two stars (bar and title), one state: a star set on a phone shows from md.
+test('the star set in the phone bar shows at the title after a resize', async ({
+	page
+}, testInfo) => {
+	test.skip(isPhone(testInfo), 'resizes a desktop window across md');
+	await login(page);
+	const recipe = await createRecipe(page, { ...loadFixture(4), title: `Both ${uniqueToken()}` });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/recipes/${recipe.slug}`);
+	const named = { name: 'Favorite', exact: true } as const;
+	await page
+		.locator('[data-covers-top]')
+		.getByRole('button', { ...named, pressed: false })
+		.click();
+	await expect(
+		page.locator('[data-covers-top]').getByRole('button', { ...named, pressed: true })
+	).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const title = page.locator('main [data-title-end]').getByRole('button', named);
+	await expect(title).toBeVisible();
+	await expect(title).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('own recipe, no votes: byline is only the name', async ({ page }) => {
 	await login(page);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Own ${uniqueToken()}` });
@@ -120,6 +166,11 @@ test('own recipe, no votes: byline is only the name', async ({ page }) => {
 	await expect(byline(page).locator('[data-name]')).toHaveText('by admin');
 	await expect(byline(page).getByRole('button')).toHaveText(['by admin']);
 	await expect(unit(page)).toHaveCount(0);
+	// The name is the byline's control: a 44px target, 28px tall to the eye.
+	expect(await hits(byline(page).getByRole('button', { name: 'by admin' }), 21, 0)).toEqual([
+		true,
+		true
+	]);
 });
 
 test('other’s recipe, no votes: "· Tasty" with a 44px target', async ({ page }) => {
@@ -130,13 +181,7 @@ test('other’s recipe, no votes: "· Tasty" with a 44px target', async ({ page 
 	await page.goto(`/recipes/${recipe.slug}`);
 	const heart = unit(page).getByRole('button', { name: 'Tasty', exact: true, pressed: false });
 	await expect(heart).toHaveText(/Tasty/);
-	const hits = await heart.evaluate((el) => {
-		const box = el.getBoundingClientRect();
-		const x = box.left + box.width / 2;
-		const y = box.top + box.height / 2;
-		return [y - 21, y + 21].map((at) => document.elementFromPoint(x, at)?.closest('button') === el);
-	});
-	expect(hits).toEqual([true, true]);
+	expect(await hits(heart, 21, 0)).toEqual([true, true]);
 });
 
 test('voted: "♥ 2" and faces', async ({ page, playwright }) => {
@@ -150,6 +195,17 @@ test('voted: "♥ 2" and faces', async ({ page, playwright }) => {
 	const count = unit(page).locator('button[aria-label="Tasty"] > span[aria-hidden="true"]');
 	await expect(count).toHaveText('2');
 	await expect(faces).toHaveCount(2);
+	// "♥ 2" is narrower than 44px: its hit grows into the dot's box and stops
+	// short of the faces, which keep their own.
+	const heart = unit(page).getByRole('button', { name: 'Tasty', exact: true });
+	expect(await hits(heart, 21, 0)).toEqual([true, true]);
+	expect(await hits(heart, 0, 22)).toEqual([true, true]);
+	const people = unit(page).getByRole('button', { name: /^Tasty for/ });
+	const edge = await people.evaluate((el) => {
+		const box = el.getBoundingClientRect();
+		return el.contains(document.elementFromPoint(box.left + 1, box.top + box.height / 2));
+	});
+	expect(edge).toBe(true);
 
 	await switchTo(page);
 	await addVoters(page, playwright.request, recipe.id, token, 3, 2);
@@ -312,7 +368,10 @@ test.describe('scaling', () => {
 		}
 	});
 
-	test('a 64-character name truncates and the colophon shows it in full', async ({ page }) => {
+	test('a 64-character name truncates and the colophon shows it in full', async ({
+		page,
+		playwright
+	}) => {
 		const token = uniqueToken();
 		const displayName = 'Maximiliane Theodora Oberhuber-Wittgenstein von Hohenzollern-Sig';
 		expect(displayName).toHaveLength(64);
@@ -322,6 +381,7 @@ test.describe('scaling', () => {
 		await switchTo(page, author);
 		const recipe = await createRecipe(page, { ...loadFixture(1), title: `Long ${token}` });
 		await switchTo(page);
+		await addVoters(page, playwright.request, recipe.id, token, 2);
 
 		const name = async () =>
 			byline(page)
@@ -340,8 +400,25 @@ test.describe('scaling', () => {
 		await page.goto(`/recipes/${recipe.slug}`);
 		await expect(unit(page).getByRole('button', { name: 'Tasty', exact: true })).toBeVisible();
 		expect(await name()).toEqual({ cut: true, alone: true });
+		// Wrapped, "♥ 2" starts the line: its hit still spans 44px, short of the faces.
+		const heart = unit(page).getByRole('button', { name: 'Tasty', exact: true });
+		expect(await hits(heart, 0, 22)).toEqual([true, true]);
+		const people = unit(page).getByRole('button', { name: /^Tasty for/ });
+		const edge = await people.evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(box.left + 1, box.top + box.height / 2));
+		});
+		expect(edge).toBe(true);
 		const added = page.locator('main footer p').filter({ hasText: /^Added by/ });
 		await expect(added).toContainText(displayName);
+		// The colophon wraps the name rather than cut it.
+		const full = added.getByRole('button', { name: displayName });
+		expect(
+			await full.evaluate((el) => ({
+				cut: el.scrollWidth > el.clientWidth,
+				inside: el.getBoundingClientRect().right <= window.innerWidth
+			}))
+		).toEqual({ cut: false, inside: true });
 
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await expect(async () => {

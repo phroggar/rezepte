@@ -320,7 +320,8 @@
 			{@render addPhoto('bottom-4')}
 		</div>
 	{/if}
-	<section class="min-[840px]:col-start-1 min-[840px]:row-start-2">
+	<!-- Paper leaves out an empty list, its heading with it. -->
+	<section class="min-[840px]:col-start-1 min-[840px]:row-start-2 {stocked ? '' : 'print:hidden'}">
 		{#if !stocked}
 			<!-- Level with the method column's heading: from 840px its tabs
 			     row's paddings and borders, so both empty cards start on one line. -->
@@ -383,7 +384,11 @@
 			/>
 		{/if}
 	</section>
-	<section class="min-[840px]:col-start-2 min-[840px]:row-start-2">
+	<section
+		class="min-[840px]:col-start-2 min-[840px]:row-start-2 {recipe.steps.length
+			? ''
+			: 'print:hidden'}"
+	>
 		{#snippet steps()}
 			{#if recipe.steps.length === 0}
 				<EmptyList

@@ -21,6 +21,9 @@
 		art?: string;
 	} = $props();
 
+	// Read once per id: the map is not reactive. Should the overview re-step
+	// its motifs after the cover opened (a re-filter), the glide back may land
+	// on a different drawing for that one transition; the next opening agrees.
 	const motif = $derived(
 		listedMotifs.get(id) ?? coverMotifs([{ id, title, tags, coverImageId: null }]).get(id)!
 	);

@@ -25,6 +25,8 @@
 			{ minutes: cookMinutes, label: m.recipe_cook_time(), Icon: CookingPot }
 		].filter((t) => t.minutes !== null)
 	);
+	// The servings or a time: the card's top part.
+	const counted = $derived(!!servings || times.length > 0);
 	/** A lone time takes both phone halves. */
 	const timeSpan = $derived(times.length === 1 ? 'col-span-2 justify-center' : '');
 </script>
@@ -38,7 +40,7 @@
 	data-testid="recipe-facts"
 	class="grid overflow-hidden rounded-xl border border-border bg-surface md:grid-cols-[minmax(0,1fr)] md:gap-2.5 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent"
 >
-	{#if servings || times.length}
+	{#if counted}
 		<div class="grid grid-cols-2 md:rounded-xl md:border md:border-border @min-[34rem]:flex">
 			{#if servings}
 				<div
@@ -74,7 +76,7 @@
 	{#if plan}
 		<!-- From md the row draws its own hairline box, so a popover it opens
 		     lines up with that box's edges. -->
-		<div class="border-border md:border-0 {servings || times.length ? 'border-t' : ''}">
+		<div class="border-border md:border-0 {counted ? 'border-t' : ''}">
 			{@render plan()}
 		</div>
 	{/if}

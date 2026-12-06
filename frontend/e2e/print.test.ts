@@ -163,7 +163,7 @@ test('a second print while one renders joins it', async ({ page }, testInfo) => 
 });
 
 // Browser print of a sparse recipe (the share page's only print) leaves out
-// the empty lists' cards and every way into the editor.
+// the empty lists, their headings with them, and every way into the editor.
 test('a sparse recipe prints without placeholders', async ({ page }) => {
 	await login(page);
 	const created = await createRecipe(page, {
@@ -176,7 +176,11 @@ test('a sparse recipe prints without placeholders', async ({ page }) => {
 	// The author may edit: the way to the editor is on screen until printed.
 	const addPhoto = page.getByRole('link', { name: 'Add a photo' });
 	await expect(addPhoto).toHaveCount(1);
+	const sections = page.locator('main section:has([data-empty-list])');
+	await expect(sections).toHaveCount(2);
+	for (const section of await sections.all()) await expect(section).toBeVisible();
 	await page.emulateMedia({ media: 'print' });
+	for (const section of await sections.all()) await expect(section).toBeHidden();
 	await expect(page.locator('[data-empty-list]')).toHaveCount(2);
 	for (const empty of await page.locator('[data-empty-list]').all())
 		await expect(empty).toBeHidden();

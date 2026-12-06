@@ -379,8 +379,8 @@
 	--text-initial-sm: 93px;
 	--text-initial: 150px;
 	/* The initial a photo-less recipe shows in place of its photo
-	   (`PlaceholderTile`), sized to its box: the pass-on ticket's two photo
-	   heights, an overview card, the share card's cover; and the "R" over
+	   (`PlaceholderTile`), sized to its box: the tile's default, the pass-on
+	   ticket's two photo heights, the share card's cover; and the "R" over
 	   an empty state. */
 	--text-placeholder-xs: 34px;
 	--text-placeholder-sm: 46px;

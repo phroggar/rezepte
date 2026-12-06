@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PersonMark from '#lib/components/ui/PersonMark.svelte';
+	import { split, WHO } from '#lib/recipe/authorship.js';
 	import { userColorClasses } from '#lib/user/color.js';
 
 	let {
@@ -21,13 +22,7 @@
 
 	// Split where the name goes, so the name alone is set bold (as
 	// RecipeColophon does).
-	const WHO = '\u0000';
-	const parts = $derived(
-		text(WHO)
-			.split(WHO)
-			.flatMap((part, i) => (i > 0 ? [WHO, part] : [part]))
-			.filter(Boolean)
-	);
+	const parts = $derived(split(text(WHO)));
 	const photo = $derived(src !== undefined ? src !== null : !!person.avatarId);
 </script>
 
