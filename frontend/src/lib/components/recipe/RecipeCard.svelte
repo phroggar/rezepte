@@ -778,7 +778,7 @@
 			</div>
 		</div>
 		{#if hasFinds}
-			<div class="px-3 pt-1 pb-3 desk:px-4 desk:pb-4">
+			<div class="on-photo px-3 pt-1 pb-3 desk:px-4 desk:pb-4">
 				{@render findsBlock(true)}
 			</div>
 		{/if}
@@ -905,5 +905,47 @@
 			linear-gradient(var(--color-lightbox) 0 0) top / 100% calc(100% - 5px) no-repeat,
 			radial-gradient(5px at 50% 0, var(--color-lightbox) 96%, transparent) bottom / 10px 5px
 				repeat-x;
+	}
+
+	/* The finds under a photo card's scrim sit on its near-black, which is
+	   the same in both themes, but they are set in the theme's tones (their
+	   components serve the text cards too). The dark theme's tones fit that
+	   ground; in light the theme's tones are remapped here to the lightbox
+	   ones the title uses, so the finds read as they do in dark. Twice, like
+	   the theme blocks in app.css: an explicit light choice, and "system" on
+	   a light system. */
+	:global(:root[data-theme='light']) .on-photo {
+		--color-text: var(--color-lightbox-foreground);
+		--color-text-muted: color-mix(in srgb, var(--color-lightbox-foreground) 65%, transparent);
+		--color-primary: var(--color-lightbox-primary);
+		--color-accent-foreground: color-mix(
+			in oklab,
+			var(--color-lightbox-primary) 45%,
+			var(--color-lightbox-foreground)
+		);
+		--color-success-foreground: color-mix(
+			in oklab,
+			var(--color-success) 70%,
+			var(--color-lightbox-foreground)
+		);
+		--color-handle: color-mix(in srgb, var(--color-lightbox-foreground) 25%, transparent);
+	}
+	@media not (prefers-color-scheme: dark) {
+		:global(:root:not([data-theme='dark'])) .on-photo {
+			--color-text: var(--color-lightbox-foreground);
+			--color-text-muted: color-mix(in srgb, var(--color-lightbox-foreground) 65%, transparent);
+			--color-primary: var(--color-lightbox-primary);
+			--color-accent-foreground: color-mix(
+				in oklab,
+				var(--color-lightbox-primary) 45%,
+				var(--color-lightbox-foreground)
+			);
+			--color-success-foreground: color-mix(
+				in oklab,
+				var(--color-success) 70%,
+				var(--color-lightbox-foreground)
+			);
+			--color-handle: color-mix(in srgb, var(--color-lightbox-foreground) 25%, transparent);
+		}
 	}
 </style>

@@ -22,9 +22,9 @@
      the field as a quiet first line, what they were found by below, set off
      by a thin rule in the accent like a quotation rather than a box, which
      on a two-column phone card hangs in the card's padding, so the lines
-     keep the title's edge. The field's name follows the card's tag line: muted
-     on a photo card's paper, the text color dimmed on a text card's tint,
-     where the muted gray misses AA. The find stays on one line; the server
+     keep the title's edge. The field's name is muted on a photo card's dark
+     ground (RecipeCard sets it in the lightbox's tones there), the text
+     color dimmed on a text card's tint, where the muted gray misses AA. The find stays on one line; the server
      starts an excerpt at the word the match is in, so the ellipsis cuts
      after it, and the tooltip has the rest. -->
 <ul
