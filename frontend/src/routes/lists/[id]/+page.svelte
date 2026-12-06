@@ -334,7 +334,7 @@
 			</h1>
 			{#if fromPlans.length > 0}
 				<!-- Where the planned recipes came from: two lines of stamps, then "+n". -->
-				<div class="mt-1.5 flex items-start gap-x-1.5 max-sm:flex-col max-sm:gap-y-0.5">
+				<div class="mt-3 flex items-start gap-x-1.5 max-sm:flex-col max-sm:gap-y-0.5">
 					<span class="shrink-0 text-caption leading-6 text-text-muted" aria-hidden="true"
 						>{m.link_from_plans()}</span
 					>
