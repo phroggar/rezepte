@@ -1406,8 +1406,9 @@
 	"settings_notifications_always": "always",
 	"settings_notifications_load_error": "Notifications could not be loaded.",
 	"settings_notifications_save_error": "The change could not be saved.",
+	"settings_notifications_digest_title": "For everyone",
 	"settings_notifications_digest_label": "Daily new recipes at",
-	"settings_notifications_digest_hint": "For everyone, by mail and push. In the server’s time zone.",
+	"settings_notifications_digest_hint": "By mail and push, in the server’s time zone.",
 	"settings_notifications_digest_saved": "Send time saved",
 
 	"unsubscribe_title": "Unsubscribe from mails",

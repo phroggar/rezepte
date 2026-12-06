@@ -1406,8 +1406,9 @@
 	"settings_notifications_always": "immer",
 	"settings_notifications_load_error": "Die Benachrichtigungen konnten nicht geladen werden.",
 	"settings_notifications_save_error": "Die Änderung konnte nicht gespeichert werden.",
+	"settings_notifications_digest_title": "Für alle",
 	"settings_notifications_digest_label": "Tägliche neue Rezepte um",
-	"settings_notifications_digest_hint": "Für alle, per Mail und Push. In der Zeitzone des Servers.",
+	"settings_notifications_digest_hint": "Per Mail und Push, in der Zeitzone des Servers.",
 	"settings_notifications_digest_saved": "Uhrzeit gespeichert",
 
 	"unsubscribe_title": "Mails abbestellen",

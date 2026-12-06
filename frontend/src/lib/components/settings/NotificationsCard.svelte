@@ -424,26 +424,36 @@
 	{/each}
 	{#if isOwner && digestHour !== null}
 		<!-- The owner's, apart from both channels: it sets when everyone on the instance hears of new recipes. -->
-		<div
-			class="{blockClass} mt-7 flex flex-col gap-2.5 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-4"
-		>
-			<div class="min-w-0">
-				<p class="flex flex-wrap items-center gap-2 text-body font-semibold">
-					{m.settings_notifications_digest_label()}
-					<span
-						class="rounded-pill bg-accent px-2 text-label font-bold text-accent-foreground uppercase"
-						>{m.users_role_owner()}</span
-					>
-				</p>
-				<p class="mt-0.5 text-caption text-text-muted">{m.settings_notifications_digest_hint()}</p>
+		<section aria-labelledby="settings-notifications-digest" class="mt-7">
+			<h3
+				id="settings-notifications-digest"
+				class="font-display text-body-lg font-medium text-primary italic"
+			>
+				{m.settings_notifications_digest_title()}
+			</h3>
+			<div
+				class="{blockClass} mt-4 flex flex-col gap-2.5 px-4 py-3 md:flex-row md:items-center md:justify-between md:gap-4"
+			>
+				<div class="min-w-0">
+					<p class="flex flex-wrap items-center gap-2 text-body font-semibold">
+						{m.settings_notifications_digest_label()}
+						<span
+							class="rounded-pill bg-accent px-2 text-label font-bold text-accent-foreground uppercase"
+							>{m.users_role_owner()}</span
+						>
+					</p>
+					<p class="mt-0.5 text-caption text-text-muted">
+						{m.settings_notifications_digest_hint()}
+					</p>
+				</div>
+				<Select
+					value={String(digestHour)}
+					options={hourOptions}
+					label={m.settings_notifications_digest_label()}
+					onchange={(next) => void saveHour(Number(next))}
+					class="w-36 shrink-0 bg-surface"
+				/>
 			</div>
-			<Select
-				value={String(digestHour)}
-				options={hourOptions}
-				label={m.settings_notifications_digest_label()}
-				onchange={(next) => void saveHour(Number(next))}
-				class="w-36 shrink-0 bg-surface"
-			/>
-		</div>
+		</section>
 	{/if}
 </SettingsCard>
