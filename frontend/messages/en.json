@@ -780,7 +780,6 @@
 	"editor_forbidden": "You can no longer edit this recipe.",
 	"editor_required_legend": "Required field",
 	"editor_validation_source_url": "Not a complete web address yet",
-	"editor_validation_ingredients": "Please add at least one ingredient with a name",
 	"editor_validation_group_duplicate": "Same name as the group “{name}” above. Give it a name of its own.",
 	"editor_validation_group_unnamed_twice": "There is already a group without a name. Give this one a name.",
 	"editor_ingredient_duplicate": "Duplicate – can’t be linked",

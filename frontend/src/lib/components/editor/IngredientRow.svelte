@@ -347,6 +347,7 @@
 					</legend>
 					<input
 						id="ingredient-quantity-{row.id}"
+						data-section-focus
 						bind:value={row.quantity}
 						oninput={clearHint}
 						onkeydown={(event) => handleKeydown(event, 'unit')}

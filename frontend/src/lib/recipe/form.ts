@@ -199,14 +199,6 @@ export function blankToNull(value: string): string | null {
 	return trimmed === '' ? null : trimmed;
 }
 
-/**
- * True once any row in any group has a name - the one thing `validate`
- * needs from the ingredients. Drives the required mark on the section.
- */
-export function hasNamedIngredient(groups: FormGroup[]): boolean {
-	return groups.some((group) => group.ingredients.some((row) => !isBlank(row.name)));
-}
-
 /** True when a row carries any content at all - blank rows are dropped by `toInput`. */
 function isFilledRow(row: FormIngredient): boolean {
 	return !isBlank(row.quantity) || !isBlank(row.unit) || !isBlank(row.name) || !isBlank(row.note);
@@ -626,7 +618,6 @@ export function validate(form: RecipeForm): FieldProblems {
 	// "for the dough" and "for the crumble" into one group, and the editor
 	// only points those rows out.
 	const clashes = findDuplicates(form.ingredientGroups).groups;
-	let namedRows = 0;
 	const groups = checkCount(form.ingredientGroups.length, r.ingredientGroups);
 	if (groups?.severity === 'error') {
 		add('ingredientGroups', { ...groups, why: m.editor_groups_limit({ count: groups.limit! }) });
@@ -658,21 +649,12 @@ export function validate(form: RecipeForm): FieldProblems {
 			if (isBlank(row.name)) {
 				add(`name:${row.id}`, nameMissing(row));
 			} else {
-				namedRows += 1;
 				add(`name:${row.id}`, check(row.name.trim(), r.name));
 			}
 			add(`quantity:${row.id}`, check(row.quantity, r.quantity));
 			add(`unit:${row.id}`, check(row.unit.trim(), r.unit));
 			add(`note:${row.id}`, check(row.note.trim(), r.note));
 		}
-	}
-	if (namedRows === 0) {
-		add('ingredientGroups', {
-			kind: 'required',
-			severity: 'error',
-			why: m.editor_validation_ingredients(),
-			how: ''
-		});
 	}
 
 	const steps = stepsFull(form.steps);

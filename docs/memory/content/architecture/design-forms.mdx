@@ -21,7 +21,7 @@ This page owns how a field looks and speaks: `Input`, `Textarea`, `LimitEdge`, `
 
 **`problem` is what the form shows now** (`FormValidation.problem`; `shownProblem` in `frontend/src/lib/validation/check.ts` puts it before the value's own length problem). An app message with no how passes `how: ''`. It sets `aria-invalid`, the `field-invalid` utility's `destructive` border and halo, and `aria-describedby` to the bubble (`<id>-error`).
 
-**`required` puts a `RequiredMark` beside the `<label>`**, so the label stays the field's name for `getByLabel`, password managers and autofill, and sets `aria-required`, never native `required`. The mark turns to a check once satisfied, which is "not blank" unless the field passes `satisfied` (`servingsValid`, `hasNamedIngredient` in `#lib/recipe/form`), so a check never stands on a value the save would reject. Only forms that mix required and optional fields mark anything.
+**`required` puts a `RequiredMark` beside the `<label>`**, so the label stays the field's name for `getByLabel`, password managers and autofill, and sets `aria-required`, never native `required`. The mark turns to a check once satisfied, which is "not blank" unless the field passes `satisfied` (`servingsValid` in `#lib/recipe/form`), so a check never stands on a value the save would reject. Only forms that mix required and optional fields mark anything.
 
 **`floating` is the sign-in pages' field, inside `AuthScene` only.** `:-webkit-autofill` has a rule of its own, since one unknown pseudo-class drops a whole selector list. Every move waits for `data-ready` ([Sign-in scene](/architecture/design-brand#sign-in-scene)). `prefix` is measured, not a fixed inset, because its length is the reader's language's.
 

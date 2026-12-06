@@ -7,7 +7,6 @@ import {
 	errorAnchors,
 	fieldsOf,
 	fromRecipe,
-	hasNamedIngredient,
 	isBlank,
 	isDirty,
 	newGroup,
@@ -875,11 +874,9 @@ describe('validate', () => {
 		expect(validate(form)).toEqual({});
 	});
 
-	it('requires at least one named ingredient', () => {
+	it('accepts a recipe with no ingredients', () => {
 		const form = validForm({ ingredientGroups: [newGroup()] });
-		expect(validate(form).ingredientGroups.why).toBe(
-			'Please add at least one ingredient with a name'
-		);
+		expect(validate(form)).toEqual({});
 	});
 });
 
@@ -1092,27 +1089,6 @@ describe('editPolicy', () => {
 
 	it('starts a new recipe on "default"', () => {
 		expect(fromRecipe(emptyInput()).editPolicy).toBe('default');
-	});
-});
-
-describe('hasNamedIngredient', () => {
-	it('is false while no row carries a name', () => {
-		const form = fromRecipe(emptyInput());
-		form.ingredientGroups[0].ingredients[0].quantity = '200';
-		expect(hasNamedIngredient(form.ingredientGroups)).toBe(false);
-	});
-
-	it('ignores a name that is only whitespace', () => {
-		const form = fromRecipe(emptyInput());
-		form.ingredientGroups[0].ingredients[0].name = '   ';
-		expect(hasNamedIngredient(form.ingredientGroups)).toBe(false);
-	});
-
-	it('is true once any row in any group has a name', () => {
-		const form = fromRecipe(emptyInput());
-		form.ingredientGroups.push(newGroup());
-		form.ingredientGroups[1].ingredients[0].name = 'Mehl';
-		expect(hasNamedIngredient(form.ingredientGroups)).toBe(true);
 	});
 });
 

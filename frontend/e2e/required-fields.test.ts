@@ -31,15 +31,13 @@ test('the editor marks what a recipe needs and lets go once it is there', async 
 	// Optional fields carry nothing.
 	await expect(markOf(fieldBox(page, 'editor-sourceUrl'))).toHaveCount(0);
 
+	// Ingredients are optional: the heading carries no mark.
 	const ingredients = page.getByRole('heading', { name: 'Ingredients', level: 2 });
-	await expect(markOf(ingredients)).toHaveAttribute('data-state', 'empty');
+	await expect(markOf(ingredients)).toHaveCount(0);
 
 	await title.fill('Kürbissuppe');
 	await expect(markOf(titleBox)).toHaveAttribute('data-state', 'filled');
 	await expect(strokeOf(titleBox)).toHaveAttribute('data-state', 'filled');
-
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Kürbis');
-	await expect(markOf(ingredients)).toHaveAttribute('data-state', 'filled');
 });
 
 test('an editor error leaves the field as soon as someone types in it', async ({ page }) => {
@@ -52,8 +50,6 @@ test('an editor error leaves the field as soon as someone types in it', async ({
 	const title = page.getByRole('textbox', { name: 'Title', exact: true });
 	await expect(title).toHaveAttribute('aria-invalid', 'true');
 	await expect(servings).toHaveAttribute('aria-invalid', 'true');
-	const ingredients = page.getByRole('heading', { name: 'Ingredients', level: 2 });
-	await expect(markOf(ingredients)).toHaveAttribute('data-state', 'error');
 	// A failed save hands the field to the red border; the stroke steps back.
 	await expect(markOf(fieldBox(page, 'editor-title'))).toHaveAttribute('data-state', 'error');
 	await expect(strokeOf(fieldBox(page, 'editor-title'))).toHaveAttribute('data-state', 'error');
@@ -62,10 +58,6 @@ test('an editor error leaves the field as soon as someone types in it', async ({
 	await expect(title).not.toHaveAttribute('aria-invalid', 'true');
 	// Only the field typed in lets go; the others keep their error.
 	await expect(servings).toHaveAttribute('aria-invalid', 'true');
-
-	// A name in an ingredient row answers the section's "at least one".
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Kürbis');
-	await expect(markOf(ingredients)).toHaveAttribute('data-state', 'filled');
 });
 
 test('adding an account marks username and password, not the display name', async ({ page }) => {

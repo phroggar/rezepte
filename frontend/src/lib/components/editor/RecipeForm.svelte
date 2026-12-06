@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -24,7 +24,7 @@
 	import ContentsSheet from '#lib/components/nav/ContentsSheet.svelte';
 	import type { ContentsEntry } from '#lib/components/nav/contents.js';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
-	import RequiredMark, { requiredState } from '#lib/components/ui/RequiredMark.svelte';
+	import RequiredMark from '#lib/components/ui/RequiredMark.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		anchorId,
@@ -33,7 +33,6 @@
 		errorAnchors,
 		fieldsOf,
 		fromRecipe,
-		hasNamedIngredient,
 		isDirty,
 		newId,
 		photoErrors,
@@ -373,7 +372,7 @@
 	 * centered field can leave another section in the spy band, and the bar
 	 * would name that one while the red segment is this one's. A
 	 * section-level error's anchor is the section itself, which goes to the
-	 * top like a jump from the nav, and its first field takes the focus.
+	 * top like a jump from the nav, and its first field (`data-section-focus`, else the first input) takes the focus.
 	 */
 	async function revealAnchor(id: string) {
 		revealed = id;
@@ -396,7 +395,11 @@
 		});
 		// A step is a ProseMirror surface rather than a textarea, so the test
 		// asks what the element can do, not which class it is.
-		const field = section.querySelector<HTMLElement>('input, textarea, [contenteditable="true"]');
+		// A section can name its own first field (`data-section-focus`): the
+		// ingredients' is the first row's amount, not the optional group name.
+		const field =
+			section.querySelector<HTMLElement>('[data-section-focus]') ??
+			section.querySelector<HTMLElement>('input, textarea, [contenteditable="true"]');
 		if (
 			field instanceof HTMLInputElement ||
 			field instanceof HTMLTextAreaElement ||
@@ -408,6 +411,15 @@
 			delete field.dataset.quiet;
 		}
 	}
+
+	// A link such as `/recipes/x/edit#editor-section-steps` opens the editor
+	// at that section with its first field focused.
+	onMount(() => {
+		const id = location.hash.slice(1);
+		if (id !== sections[0].id && sections.some((section) => section.id === id)) {
+			void revealAnchor(id);
+		}
+	});
 
 	/**
 	 * The error after the one revealed last, cycling; the first when that
@@ -424,7 +436,7 @@
 
 	/**
 	 * Fields name the keys they own with `data-error-key` (space-separated -
-	 * an ingredient's name also answers the section's "at least one"), which
+	 * an ingredient's name also answers the section's limits), which
 	 * lets one listener on the form serve every field without each section
 	 * wiring its own: an edit drops a server refusal on the field, leaving
 	 * it lets a format or range problem show.
@@ -727,17 +739,8 @@
 			</section>
 
 			<section id="editor-section-ingredients" class={sectionCard}>
-				<!-- The section needs one named ingredient, not any row in
-				     particular, so the star sits on the heading. No margin
-				     stroke: there is no single field it could stand beside. -->
 				<h2 class={sectionTitle}>
 					{m.recipe_ingredients()}
-					<RequiredMark
-						state={requiredState(
-							hasNamedIngredient(form.ingredientGroups),
-							ingredientsProblem !== null
-						)}
-					/>
 				</h2>
 				{#if ingredientsProblem}
 					<div class="mb-3">

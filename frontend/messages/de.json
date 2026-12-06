@@ -780,7 +780,6 @@
 	"editor_forbidden": "Du darfst dieses Rezept nicht mehr bearbeiten.",
 	"editor_required_legend": "Pflichtfeld",
 	"editor_validation_source_url": "Das ist noch keine vollständige Webadresse",
-	"editor_validation_ingredients": "Bitte mindestens eine Zutat mit Namen angeben",
 	"editor_validation_group_duplicate": "Heißt wie die Gruppe „{name}“ weiter oben. Gib ihr einen eigenen Namen.",
 	"editor_validation_group_unnamed_twice": "Es gibt schon eine Gruppe ohne Namen. Gib dieser einen Namen.",
 	"editor_ingredient_duplicate": "Doppelt – nicht verknüpfbar",
