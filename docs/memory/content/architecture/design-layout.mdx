@@ -43,7 +43,7 @@ This page owns the rules that keep a layout intact at 320px, at 200% text and in
 
 ## Scrolling
 
-**Scrollbars are themed once, globally.** `app.css` gives every scroll box a thin `handle` thumb in `@layer base`, so no component carries a scrollbar class and a utility still wins (`[scrollbar-width:none]`, `[scrollbar-gutter:stable]` on lists whose rows must not shift). `FilterPanel` alone draws its own thumb, because iOS and macOS show the system bar only while the list moves.
+**Scrollbars are themed once, globally.** `app.css` gives every scroll box a thin `handle` thumb in `@layer base`, so no component carries a scrollbar class and a utility still wins (`[scrollbar-width:none]`, `[scrollbar-gutter:stable]` on lists whose rows must not shift). `FilterPanel` alone draws its own thumb, because iOS and macOS show the system bar only while the list moves. Below `sm` the page's own bar is hidden, as on a phone, so a narrow desktop window keeps no blank gutter and a full-width band (the focused tick row) reaches the edge.
 
 **`data-bare` belongs to the root layout alone.** Anywhere in the page it turns off `:root`'s stable scrollbar gutter, so the page widens by the scrollbar and everything centered slides sideways on the next navigation.
 

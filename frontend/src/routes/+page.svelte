@@ -153,13 +153,6 @@
 	 * the same step the re-sort glides in (see RecipeGrid).
 	 */
 	let frozen = $state(false);
-	/**
-	 * The general row's height when a desktop card was focused: the focused
-	 * row keeps at least that, or the grid under it would rise (the hint
-	 * goes, the focused row is shorter) at the top of a page that cannot
-	 * scroll up to make up for it.
-	 */
-	let rowHeight = $state(0);
 	/** What the polite live region last said: the card a stamp focused. */
 	let announcement = $state('');
 	let resortTimer: ReturnType<typeof setTimeout> | undefined;
@@ -542,7 +535,6 @@
 						const was = focusedId;
 						const fromRow = tickRow?.contains(document.activeElement);
 						focusedId = null;
-						rowHeight = 0;
 						if (fromRow) {
 							void tick().then(() =>
 								(
@@ -742,9 +734,6 @@
 				abortController.abort();
 			}
 			frozen = true;
-			if (was === null) rowHeight = phone.current ? 0 : (tickRow?.offsetHeight ?? 0);
-		} else {
-			rowHeight = 0;
 		}
 		focusedId = id;
 		hint = false;
@@ -833,6 +822,13 @@
 	}
 
 	let tickRow = $state<HTMLElement>();
+	/** Whether the tick row sits on the top edge, read from where it is, as
+	 * the bottom nav reads its dock from the scroll: the focused sheet then
+	 * squares the corners against the edge. */
+	let stuck = $state(false);
+	function readStuck() {
+		stuck = !!tickRow && tickRow.getBoundingClientRect().top < 1;
+	}
 	const phone = new MediaQuery('max-width: 767.98px');
 
 	/** On a phone, while the search field has focus: its focus scroll lifted
@@ -1307,7 +1303,12 @@
 </script>
 
 <svelte:head><title>{m.app_name()}</title></svelte:head>
-<svelte:window onkeydown={handleKeydown} onclick={takeClick} />
+<svelte:window
+	onkeydown={handleKeydown}
+	onclick={takeClick}
+	onscroll={readStuck}
+	onresize={readStuck}
+/>
 
 <section class="pt-5 md:pt-8">
 	<InstallBanner />
@@ -1482,26 +1483,30 @@
 		{/if}
 	</div>
 
-	<!-- The tick row, under the search: on a phone it always sticks to the
-	     top and takes over the dotted leader; on a desktop it sticks while
-	     a card is focused, as a sheet of its own over the cards. Dark mode
+	<!-- The tick row, under the search: below `md` it always sticks to the
+	     top and takes over the dotted leader; from `md` it sticks only while
+	     a card is focused. Focused, it is one sheet at every width: a card
+	     over the cards, its text in line with the page's, and the full
+	     width with no corners below `sm`, where a phone has no room for an
+	     inset. Stuck to the top edge, as the bottom nav docked to the
+	     bottom one, its top corners square and its top edge goes. Dark mode
 	     has no card shadow, so there the sheet is a raised surface with an
-	     edge. The sticky box keeps the general row's height (`rowHeight`);
-	     the sheet inside it is only as tall as its pills, and the rest of
-	     the box lets the cards under it show and take the pointer. -->
+	     edge. The box is as tall as the sheet, so the cards
+	     keep the page's usual rhythm under it. -->
 	{#if showTicks}
 		<div
 			bind:this={tickRow}
 			data-tick-row
-			style:min-height={focus && rowHeight ? `${rowHeight}px` : undefined}
 			class="sticky top-0 z-20 -mx-5 mt-1.5 md:mt-4.5 {focus
-				? 'md:pointer-events-none md:-mx-4'
+				? 'sm:pointer-events-none sm:-mx-3 md:-mx-4'
 				: 'md:static md:mx-0'}"
 		>
 			<div
-				class="border-b-2 border-dotted bg-background px-5 pt-1.5 pb-2 md:border-0 {focus
-					? 'border-primary md:pointer-events-auto md:rounded-b-2xl md:px-4 md:py-2.5 md:shadow-card dark:md:border dark:md:border-t-0 dark:md:border-border dark:md:bg-surface-elevated'
-					: 'border-handle md:p-0'}"
+				class="bg-background px-5 {focus
+					? 'py-2.5 shadow-card transition-[border-radius,border-color] duration-200 ease-glide motion-reduce:transition-none sm:pointer-events-auto sm:rounded-2xl sm:px-3 md:px-4 dark:border-b dark:border-border dark:bg-surface-elevated dark:sm:border'
+					: 'border-b-2 border-dotted border-handle py-2 md:border-0 md:p-0'} {focus && stuck
+					? 'sm:rounded-t-none dark:sm:border-t-transparent'
+					: ''}"
 			>
 				<p aria-live="polite" class="sr-only">{announcement}</p>
 				<TickRow

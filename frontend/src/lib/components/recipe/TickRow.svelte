@@ -39,6 +39,11 @@
 
 	/** Pills a desktop row shows before "+N more"; ticked ones always show. */
 	const CAP = 11;
+	/** A focused card's pills before the fold: two 40px rows, 6px apart, in 4px of padding. */
+	const TWO_ROWS = 94;
+	/** The pills' gap, and the group's padding, in px. */
+	const GAP = 6;
+	const PAD = 4;
 
 	const id = $props.id();
 	// "+N more" opens this row only: a new row (any filter changed) starts
@@ -47,6 +52,15 @@
 	const expanded = $derived(expandedFor === row);
 	let capped = $state(false);
 	let atEnd = $state(false);
+	// A focused card's pills stand in two rows; the rest folds behind a
+	// toggle, opened per card so ticking pills never closes it.
+	let openFor = $state<string | null>(null);
+	const open = $derived(focus !== null && openFor === focus.title);
+	let crowded = $state(false);
+	let beyond = $state<string[]>([]);
+	// Where the fold toggle stands when folded: the last pill of the second row.
+	let togglePos = $state({ left: 0, top: 0 });
+	let toggleEl = $state<HTMLElement>();
 
 	const items = $derived(focus ? focus.missing : withTicks(row, ticked));
 	// What the cap leaves out, opened or not: the same button opens the row
@@ -79,9 +93,41 @@
 	// focused row scrolls inside, the last row peeking under a fade until
 	// the end is reached.
 	function measure(el: HTMLElement) {
+		// Re-attach when the pills change (another card), to observe the new ones.
+		void items;
 		const update = () => {
+			// Folded, the group clips instead of scrolling: it must not keep the
+			// scroll it had open, or the clipped band shows no pill.
+			if (!open && el.scrollTop) el.scrollTop = 0;
 			capped = el.scrollHeight > el.clientHeight + 1;
 			atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+			// Pills past the second row, measured in the full layout: a
+			// folded pill is `invisible`, which keeps its place.
+			const box = el.getBoundingClientRect();
+			const top = box.top - el.scrollTop;
+			const pills = ([...el.children] as HTMLElement[]).filter((child) => child.dataset.key);
+			const past = pills.filter((child) => child.getBoundingClientRect().top - top >= TWO_ROWS);
+			crowded = past.length > 0;
+			// The toggle is the second row's last pill: pills it pushes out go
+			// behind it, so the fold is exactly two rows.
+			const shown = pills.slice(0, pills.length - past.length);
+			const room = box.left + el.clientWidth - PAD;
+			const width = toggleEl?.offsetWidth ?? 0;
+			while (
+				crowded &&
+				shown.length > 1 &&
+				shown[shown.length - 1].getBoundingClientRect().right + GAP + width > room
+			) {
+				past.unshift(shown.pop() as HTMLElement);
+			}
+			const last = shown.at(-1)?.getBoundingClientRect();
+			if (crowded && last) {
+				const left = last.right + GAP - box.left;
+				const at = last.top - top;
+				if (left !== togglePos.left || at !== togglePos.top) togglePos = { left, top: at };
+			}
+			const keys = past.map((child) => child.dataset.key as string);
+			if (keys.join() !== beyond.join()) beyond = keys;
 		};
 		update();
 		const observer = new ResizeObserver(update);
@@ -113,7 +159,7 @@
 				? 'border-accent bg-accent text-accent-foreground'
 				: 'border-border bg-surface text-text hover:border-handle'} {hidden.has(item.key)
 			? 'md:hidden'
-			: ''}"
+			: ''} {focus && !open && beyond.includes(item.key) ? 'invisible' : ''}"
 	>
 		<TickMark checked={on} covered={by !== null} size="md" />
 		<span
@@ -150,17 +196,17 @@
 <div
 	bind:offsetHeight={height}
 	style:min-height={keep ? `${keep}px` : undefined}
-	class="grid grid-cols-[minmax(0,1fr)_auto] content-start items-center md:flex md:items-start {focus
-		? 'gap-x-3'
-		: 'md:gap-x-3'}"
+	class="grid grid-cols-[minmax(0,1fr)_auto] content-start items-center {focus
+		? 'gap-x-3 lg:flex lg:items-start'
+		: 'md:flex md:items-start md:gap-x-3'}"
 >
 	<div
-		class="flex min-h-10 min-w-0 flex-wrap items-center gap-x-1.5 text-body-sm md:flex-nowrap {focus
-			? 'md:max-w-56 lg:max-w-none lg:shrink-0'
-			: 'md:shrink-0'}"
+		class="flex min-w-0 items-center gap-x-1.5 text-body-sm {focus
+			? 'min-h-7 lg:min-h-10'
+			: 'min-h-10'} {focus ? 'lg:shrink-0' : 'flex-wrap md:shrink-0 md:flex-nowrap'}"
 	>
 		{#if focus}
-			<span id="{id}-label" class="font-bold">
+			<span id="{id}-label" class="min-w-0 truncate font-bold lg:overflow-visible">
 				{focusText[0]}<em class="font-display text-body font-semibold text-primary italic"
 					>{focus.title}</em
 				>{focusText[1]}
@@ -177,23 +223,47 @@
 	</div>
 
 	{#if focus}
-		{#if items.length > 0}<div
-				role="group"
-				aria-labelledby="{id}-label"
-				{@attach measure}
-				class="col-span-2 -m-1 mt-1 flex max-h-[min(--spacing(51),25dvh)] min-w-0 flex-wrap gap-1.5 p-1 md:-mt-1 md:flex-1 {capped
-					? 'overflow-y-auto overscroll-contain'
-					: ''} {capped && !atEnd ? 'mask-b-from-[calc(100%-18px)]' : ''}"
-			>
-				{#each items as item (item.key)}{@render pill(item)}{/each}
+		{#if items.length > 0}<div class="col-span-2 min-w-0 lg:flex-1">
+				<div
+					role="group"
+					aria-labelledby="{id}-label"
+					{@attach measure}
+					class="relative -m-1 mt-0.5 flex min-w-0 flex-wrap gap-1.5 p-1 lg:-mt-1 {open
+						? 'max-h-[min(--spacing(51),25dvh)]'
+						: 'max-h-23.5 overflow-hidden'} {open && capped
+						? 'overflow-y-auto overscroll-contain'
+						: ''} {open && capped && !atEnd ? 'mask-b-from-[calc(100%-18px)]' : ''}"
+				>
+					{#each items as item (item.key)}{@render pill(item)}{/each}
+					<!-- eslint-disable-next-line design/raw-button-look -- the fold toggle is the tag row's own pill, muted so it does not read as an ingredient -->
+					<button
+						bind:this={toggleEl}
+						type="button"
+						aria-expanded={open}
+						onclick={() => (openFor = open ? null : (focus?.title ?? null))}
+						style:left={open ? undefined : `${togglePos.left}px`}
+						style:top={open ? undefined : `${togglePos.top}px`}
+						class="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 text-body-sm font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text {open
+							? ''
+							: 'absolute'} {crowded ? '' : 'invisible'}"
+					>
+						{open ? m.ticks_less() : m.ticks_more({ count: beyond.length })}
+						<ChevronDown
+							class="size-4 transition-transform motion-reduce:transition-none {open
+								? 'rotate-180'
+								: ''}"
+							aria-hidden="true"
+						/>
+					</button>
+				</div>
 			</div>{/if}
 		<!-- After the pills in the document, so Tab reaches it last; on a
-		     phone it is placed back into the header's second column.
-		     44px on a phone, as every button, and under any finger;
-		     40px beside the pills for a mouse. -->
+		     phone it is placed back into the header's second column. A text
+		     action: 44px under a finger, 40px beside the pills for a mouse. -->
 		<Button
+			variant="text"
 			onclick={ondone}
-			class="gap-1.5 font-bold max-md:col-start-2 max-md:row-start-1 pointer-coarse:h-11"
+			class="max-lg:col-start-2 max-lg:row-start-1 lg:h-10 lg:self-start pointer-coarse:h-11"
 		>
 			<Check class="size-4" strokeWidth={3} aria-hidden="true" />{m.ticks_done()}
 		</Button>

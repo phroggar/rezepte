@@ -4163,9 +4163,11 @@ test.describe('ingredient search', () => {
 			}
 		}
 
-		// A stamp at the top of the page: the row above the grid changes from
-		// the general row to the focused one, and the card stays under the
-		// pointer, where the page cannot scroll up to make up for it.
+		// A stamp at the top of the page, where the page cannot scroll up to
+		// make up for it: the focused sheet is shorter than the general row,
+		// so the list closes up under it to the section rhythm (`md:mt-9`)
+		// and the card never sinks.
+		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto(url);
 		const first = page.getByRole('main').getByRole('article').first();
 		await expect(first).toBeVisible();
@@ -4176,7 +4178,14 @@ test.describe('ingredient search', () => {
 		await expect(page.getByRole('button', { name: 'Fertig' })).toBeVisible();
 		await page.mouse.move(0, 0);
 		await still(page);
-		expect(Math.abs((await first.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+		expect((await first.boundingBox())!.y).toBeLessThanOrEqual(before + 1);
+		const gap = await page.evaluate(() => {
+			const row = document.querySelector('[data-tick-row]')!;
+			return (
+				row.nextElementSibling!.getBoundingClientRect().top - row.getBoundingClientRect().bottom
+			);
+		});
+		expect(Math.abs(gap - 36)).toBeLessThanOrEqual(1);
 	});
 
 	// The room a focus keeps under the list comes from the screen: taken
@@ -5034,6 +5043,23 @@ test.describe('ingredient search', () => {
 			[box.x + 8, box.y + box.height + 20]
 		);
 		expect(under).toBe(false);
+	});
+
+	// The opened group scrolls inside; folded, it kept that scroll and showed
+	// an empty band with neither a pill nor "+N more".
+	test('"Less" on a focused card scrolls its pills back to the top', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 500 });
+		const token = await kitchen(page);
+		await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
+		await card(page, 'Sauerbraten').getByRole('button', { name: /fehl/ }).click();
+		const group = page.getByRole('group', { name: 'Fehlt bei Sauerbraten' });
+		await group.getByRole('button', { name: /^\+\d+ weitere$/ }).click();
+		await group.evaluate((el) => (el.scrollTop = el.scrollHeight));
+		expect(await group.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+		await group.getByRole('button', { name: 'Weniger', exact: true }).click();
+		await expect.poll(() => group.evaluate((el) => el.scrollTop)).toBe(0);
+		await expect(group.locator('button[data-key]').first()).toBeInViewport();
+		await expect(group.getByRole('button', { name: /^\+\d+ weitere$/ })).toBeInViewport();
 	});
 
 	test('a chip from the link says what else it covers, also on focus', async ({ page }) => {

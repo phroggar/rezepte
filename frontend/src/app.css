@@ -933,6 +933,16 @@
 		scrollbar-width: thin;
 	}
 
+	/* Below `sm` the page is a phone's, edge to edge (the focused tick
+	   sheet spans the width), and a phone's scrollbar takes no room. A
+	   desktop window that narrow kept a blank gutter at the right, so the
+	   page's own bar goes there; the wheel and keys still scroll. */
+	@media (max-width: 39.99rem) {
+		:root {
+			scrollbar-width: none;
+		}
+	}
+
 	/* A menu or popover never runs past the window, whatever width its
 	   caller gave it in rem: at 200% text the recipe page's 26rem menu was
 	   416px on a 360px phone, the page grew under it, a phone's layout
