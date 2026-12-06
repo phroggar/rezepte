@@ -1478,3 +1478,42 @@ test("withdrawing sharing pauses a member's links", async ({ page, browser }) =>
 		await setPublicShares(page, false);
 	}
 });
+
+// A recipe with only a title, on its public page: the drawn cover and a
+// neutral line per card, nothing to click, no star, no Tasty. The members'
+// view of the same recipe is in sparse-recipe.test.ts.
+test('a title-only recipe on a public link', async ({ page, browser }) => {
+	await login(page);
+	const recipe = await createRecipe(page, {
+		...loadFixture(0),
+		title: `Shared bare ${uniqueToken()}`,
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: []
+	});
+	try {
+		await setPublicShares(page, true);
+		const share = await createPublicShare(page, recipe.id);
+		const context = await browser.newContext();
+		try {
+			const stranger = await context.newPage();
+			await stranger.goto(share.path);
+			await expect(stranger.getByRole('heading', { level: 1 })).toHaveText(recipe.title);
+			await expect(stranger.locator('[data-cover]:visible')).toBeVisible();
+			const basket = stranger.locator('main [data-empty-list="basket"]');
+			const note = stranger.locator('main [data-empty-list="note"]');
+			await expect(basket.getByText('This recipe has no ingredients yet.')).toBeVisible();
+			await expect(note.getByText('This recipe has no method yet.')).toBeVisible();
+			await expect(stranger.locator('main [data-empty-list] a')).toHaveCount(0);
+			await expect(stranger.getByRole('link', { name: 'Add a photo' })).toHaveCount(0);
+			await expect(stranger.getByRole('button', { name: 'Favorite' })).toHaveCount(0);
+			await expect(stranger.locator('main [data-byline-tasty]')).toHaveCount(0);
+			await expect(stranger.getByRole('link', { name: /cook mode/i })).toHaveCount(0);
+			// The sharer's ribbon stays off until the owner turns it on.
+			await expect(stranger.getByText(/^Shared by /)).toHaveCount(0);
+		} finally {
+			await context.close();
+		}
+	} finally {
+		await setPublicShares(page, false);
+	}
+});

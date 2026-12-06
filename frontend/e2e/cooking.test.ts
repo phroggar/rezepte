@@ -879,37 +879,37 @@ test('exactly one drawn cover is rendered per width', async ({ page }, testInfo)
 
 // The list steps a neutral drawing past its neighbors'; opened from the
 // list, the cover draws the card's drawing, so the glide joins the two.
-test('a recipe opened from the list draws the card’s drawing', async ({ page }, testInfo) => {
-	test.skip(testInfo.project.name !== 'desktop', 'sizes its own viewport');
-	await page.setViewportSize({ width: 1280, height: 900 });
-	const created = [];
-	for (let i = 0; i < 5; i++) {
-		created.push(await createRecipe(page, scalingRecipe(`Neutral ${uniqueToken()}`)));
-	}
-	await page.goto('/');
-	const drawn = async (id: string) => {
-		const svg = page.locator(`[data-card="${id}"] svg[data-motif]`);
-		await svg.scrollIntoViewIfNeeded();
-		return svg.getAttribute('data-motif');
-	};
-	// Prefer a card whose drawing the list stepped away from the recipe's own pick.
-	let stepped;
-	for (const recipe of created) {
-		const own = coverMotifs([{ ...recipe, coverImageId: null }]).get(recipe.id);
-		if ((await drawn(recipe.id)) !== own) {
-			stepped = recipe;
-			break;
+test('a recipe opened from the list draws the card’s drawing', async ({ page }) => {
+	// A search for one token keeps other workers' recipes out of the list.
+	// Each new recipe lands next to the earlier ones, and a neutral drawing
+	// steps on past the last three cards' drawings, so more recipes are added
+	// until one card shows a stepped drawing. Five drawings against a window of
+	// three make that near certain within a few cards.
+	const token = uniqueToken();
+	const created: Awaited<ReturnType<typeof createRecipe>>[] = [];
+	const own = (recipe: (typeof created)[number]) =>
+		coverMotifs([{ ...recipe, coverImageId: null }]).get(recipe.id);
+	const drawn = (id: string) =>
+		page.locator(`[data-card="${id}"] svg[data-motif]`).getAttribute('data-motif');
+	let stepped: (typeof created)[number] | undefined;
+	let card: string | null = null;
+	for (let i = 0; i < 15 && !stepped; i++) {
+		created.push(await createRecipe(page, scalingRecipe(`Neutral ${token} ${i}`)));
+		if (created.length < 2) continue;
+		await page.goto(`/?q=${token}`);
+		await expect(page.locator('[data-card]')).toHaveCount(created.length);
+		for (const recipe of created) {
+			const motif = await drawn(recipe.id);
+			if (motif !== own(recipe)) [stepped, card] = [recipe, motif];
 		}
 	}
 	expect(stepped, 'a card whose list motif was stepped').toBeTruthy();
-	const pick = stepped!;
-	const card = await drawn(pick.id);
-	await page.locator(`[data-card="${pick.id}"] a`).first().click();
-	await expect(page.getByRole('heading', { level: 1, name: pick.title })).toBeVisible();
-	await expect(page.locator('[data-recipe-cover] svg[data-motif]')).toHaveAttribute(
-		'data-motif',
-		card!
-	);
+	await page.locator(`[data-card="${stepped!.id}"] a`).first().click();
+	await expect(page.getByRole('heading', { level: 1, name: stepped!.title })).toBeVisible();
+	// The phone's band or the desktop column: whichever cover is rendered.
+	await expect(
+		page.locator('[data-cover] svg[data-motif]').filter({ visible: true })
+	).toHaveAttribute('data-motif', card!);
 });
 
 test('cook mode without steps returns to the recipe', async ({ page }) => {
