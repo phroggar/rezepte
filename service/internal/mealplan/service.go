@@ -245,7 +245,7 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id, from, to, today strin
 	for _, r := range rows {
 		e := PlanEntry{
 			ID: r.ID, Day: r.Day, Position: int(r.Position), RecipeID: r.RecipeID, RecipeSlug: r.RecipeSlug,
-			Title: r.Title, Photo: r.CoverImageID, Lists: byEntry[r.ID],
+			Title: r.Title, HasIngredients: r.HasIngredients, Photo: r.CoverImageID, Lists: byEntry[r.ID],
 			PhotoWidth: db.Conv[int](r.PhotoWidth), PhotoHeight: db.Conv[int](r.PhotoHeight), PhotoFocus: recipe.FocusOf(r.PhotoFocusX, r.PhotoFocusY),
 		}
 		if e.Lists == nil {
@@ -259,7 +259,7 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id, from, to, today strin
 			c := person(*r.CreatedBy, *r.CreatorName, *r.CreatorColor, r.CreatorAvatarID)
 			e.CreatedBy.V = &c
 		}
-		if unlisted(e.Day, e.RecipeID, len(e.Lists), today) {
+		if unlisted(e.Day, e.RecipeID, r.HasIngredients, len(e.Lists), today) {
 			p.Unlisted++
 		}
 		perEntry = append(perEntry, e.Lists)
@@ -352,7 +352,7 @@ func (s *Service) PlansWeek(ctx context.Context, userID, from, to string) ([]Wee
 			continue
 		}
 		perEntry[r.PlanID] = append(perEntry[r.PlanID], byEntry[r.ID])
-		if unlisted(r.Day, r.RecipeID, len(byEntry[r.ID]), today) {
+		if unlisted(r.Day, r.RecipeID, r.HasIngredients, len(byEntry[r.ID]), today) {
 			w.Unlisted++
 		}
 		if r.Day == nil {

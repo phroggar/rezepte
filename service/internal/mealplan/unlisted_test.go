@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/s-frei/rezepte/service/internal/mealplan"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 )
 
 // Unlisted counts the recipes still to shop for: on no list, on the
@@ -78,5 +79,50 @@ func TestUnlistedCountsFromTheReadersToday(t *testing.T) {
 	}
 	if got := count(mealplan.WithToday(ctx, e.now.In(berlin).Format("2006-01-02")), mon, sun); got != 2 {
 		t.Errorf("Berlin's Thursday: unlisted = %d, want 2", got)
+	}
+}
+
+// A recipe without ingredients has nothing to shop for: it never nags.
+func TestRecipeWithoutIngredientsIsNotUnlisted(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	p := e.plan(t)
+	sparse, err := e.recipes.Create(ctx, e.a.ID, recipe.Input{
+		Title: "Sparse", Servings: 2, Tags: []string{},
+		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{}}},
+		Steps:            []recipe.Step{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := e.curry(t)
+	today := "2026-11-18"
+	for _, r := range []recipe.Recipe{sparse, full} {
+		if _, err := e.svc.Add(ctx, e.a.ID, p.ID, mon, sun, mealplan.AddEntry{Day: &today, RecipeID: &r.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := e.svc.Get(ctx, e.a.ID, p.ID, mon, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	weeks, _, err := e.svc.PlansWeek(ctx, e.a.ID, mon, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Unlisted != 1 {
+		t.Errorf("plan unlisted = %d, want 1", got.Unlisted)
+	}
+	seen := false
+	for _, w := range weeks {
+		if w.ID == p.ID {
+			seen = true
+			if w.Unlisted != 1 {
+				t.Errorf("week unlisted = %d, want 1", w.Unlisted)
+			}
+		}
+	}
+	if !seen {
+		t.Error("plan missing from the plans week")
 	}
 }

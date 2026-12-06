@@ -83,7 +83,8 @@ func (s *Service) today(ctx context.Context) string {
 
 // unlisted is the one rule behind Plan.Unlisted and WeekPlan.Unlisted: a
 // recipe entry on none of the reader's lists, on the tray (day nil) or on
-// today or later. A past day never counts; there is nothing left to shop for.
-func unlisted(day, recipeID *string, lists int, today string) bool {
-	return recipeID != nil && lists == 0 && (day == nil || *day >= today)
+// today or later. A past day never counts; there is nothing left to shop for,
+// and neither does a recipe without ingredients.
+func unlisted(day, recipeID *string, hasIngredients bool, lists int, today string) bool {
+	return recipeID != nil && hasIngredients && lists == 0 && (day == nil || *day >= today)
 }

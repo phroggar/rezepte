@@ -10,6 +10,7 @@ const entry = (id: string, day: string | null, position: number): PlanEntry => (
 	recipeSlug: null,
 	title: id,
 	servings: null,
+	hasIngredients: false,
 	photo: null,
 	photoWidth: null,
 	photoHeight: null,
@@ -88,6 +89,7 @@ describe('the days in view', () => {
 	const recipe = (id: string, day: string | null, lists: string[] = []): PlanEntry => ({
 		...entry(id, day, 0),
 		recipeId: `r-${id}`,
+		hasIngredients: true,
 		lists: lists.map((l) => ({ id: l, name: l, openCount: 1 }))
 	});
 	const all = [
@@ -114,6 +116,12 @@ describe('the days in view', () => {
 		// "gone" lies before today, "listed" is on a list, the note is no recipe.
 		expect(countUnlisted(shown, '2026-11-22')).toBe(2);
 		expect(countUnlisted(shownEntries(all, '2026-11-26', '2026-12-02'), '2026-11-22')).toBe(2);
+	});
+
+	it('never counts a recipe without ingredients', () => {
+		const empty = { ...recipe('empty', null), hasIngredients: false };
+		expect(countUnlisted([empty], '2026-11-22')).toBe(0);
+		expect(countUnlisted([empty, recipe('full', null)], '2026-11-22')).toBe(1);
 	});
 
 	it('keeps the lists the days in view went to, counting their entries', () => {

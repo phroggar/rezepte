@@ -511,7 +511,7 @@ func (q *Queries) ListMealPlanDayEntryIDs(ctx context.Context, arg ListMealPlanD
 
 const listMealPlanEntries = `-- name: ListMealPlanEntries :many
 SELECT e.id, e.day, e.position, e.recipe_id, e.title, e.servings, e.created_by,
-       r.slug AS recipe_slug, r.cover_image_id,
+       r.slug AS recipe_slug, r.cover_image_id, EXISTS (SELECT 1 FROM ingredient_groups g JOIN ingredients i ON i.group_id = g.id WHERE g.recipe_id = e.recipe_id) AS has_ingredients,
        ci.width AS photo_width, ci.height AS photo_height, ci.focus_x AS photo_focus_x, ci.focus_y AS photo_focus_y,
        u.display_name AS creator_name, u.color AS creator_color, u.avatar_id AS creator_avatar_id
 FROM meal_plan_entries e
@@ -539,6 +539,7 @@ type ListMealPlanEntriesRow struct {
 	CreatedBy       *string
 	RecipeSlug      *string
 	CoverImageID    *string
+	HasIngredients  bool
 	PhotoWidth      *int64
 	PhotoHeight     *int64
 	PhotoFocusX     *float64
@@ -569,6 +570,7 @@ func (q *Queries) ListMealPlanEntries(ctx context.Context, arg ListMealPlanEntri
 			&i.CreatedBy,
 			&i.RecipeSlug,
 			&i.CoverImageID,
+			&i.HasIngredients,
 			&i.PhotoWidth,
 			&i.PhotoHeight,
 			&i.PhotoFocusX,
@@ -887,6 +889,7 @@ func (q *Queries) ListMealPlanStaples(ctx context.Context, planID string) ([]Lis
 
 const listMealPlanWeekEntries = `-- name: ListMealPlanWeekEntries :many
 SELECT e.plan_id, e.id, e.day, e.recipe_id, e.title, e.servings, r.cover_image_id,
+       EXISTS (SELECT 1 FROM ingredient_groups g JOIN ingredients i ON i.group_id = g.id WHERE g.recipe_id = e.recipe_id) AS has_ingredients,
        ci.width AS photo_width, ci.height AS photo_height, ci.focus_x AS photo_focus_x, ci.focus_y AS photo_focus_y
 FROM meal_plan_entries e
 JOIN meal_plans p ON p.id = e.plan_id
@@ -905,17 +908,18 @@ type ListMealPlanWeekEntriesParams struct {
 }
 
 type ListMealPlanWeekEntriesRow struct {
-	PlanID       string
-	ID           string
-	Day          *string
-	RecipeID     *string
-	Title        string
-	Servings     *int64
-	CoverImageID *string
-	PhotoWidth   *int64
-	PhotoHeight  *int64
-	PhotoFocusX  *float64
-	PhotoFocusY  *float64
+	PlanID         string
+	ID             string
+	Day            *string
+	RecipeID       *string
+	Title          string
+	Servings       *int64
+	CoverImageID   *string
+	HasIngredients bool
+	PhotoWidth     *int64
+	PhotoHeight    *int64
+	PhotoFocusX    *float64
+	PhotoFocusY    *float64
 }
 
 // The live entries between two days (inclusive) and on the tray of every
@@ -938,6 +942,7 @@ func (q *Queries) ListMealPlanWeekEntries(ctx context.Context, arg ListMealPlanW
 			&i.Title,
 			&i.Servings,
 			&i.CoverImageID,
+			&i.HasIngredients,
 			&i.PhotoWidth,
 			&i.PhotoHeight,
 			&i.PhotoFocusX,

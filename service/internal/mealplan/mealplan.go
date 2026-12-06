@@ -78,6 +78,9 @@ type PlanEntry struct {
 	RecipeSlug *string `json:"recipeSlug" nullable:"true"`
 	Title      string  `json:"title"`
 	Servings   *int    `json:"servings" nullable:"true"`
+	// HasIngredients is false for free text and a recipe without ingredients,
+	// which has nothing to shop for.
+	HasIngredients bool `json:"hasIngredients"`
 	// Photo is the recipe's cover image id; its pixel size and focus point
 	// come with it, all null without a photo.
 	Photo       *string                          `json:"photo" nullable:"true"`

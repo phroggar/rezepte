@@ -99,7 +99,7 @@ ORDER BY m.invited_at DESC, p.id DESC;
 -- tray first, then by day and position.
 -- name: ListMealPlanEntries :many
 SELECT e.id, e.day, e.position, e.recipe_id, e.title, e.servings, e.created_by,
-       r.slug AS recipe_slug, r.cover_image_id,
+       r.slug AS recipe_slug, r.cover_image_id, EXISTS (SELECT 1 FROM ingredient_groups g JOIN ingredients i ON i.group_id = g.id WHERE g.recipe_id = e.recipe_id) AS has_ingredients,
        ci.width AS photo_width, ci.height AS photo_height, ci.focus_x AS photo_focus_x, ci.focus_y AS photo_focus_y,
        u.display_name AS creator_name, u.color AS creator_color, u.avatar_id AS creator_avatar_id
 FROM meal_plan_entries e
@@ -224,6 +224,7 @@ SELECT name FROM meal_plans WHERE id = ?;
 -- ListMealPlanEntries within each plan.
 -- name: ListMealPlanWeekEntries :many
 SELECT e.plan_id, e.id, e.day, e.recipe_id, e.title, e.servings, r.cover_image_id,
+       EXISTS (SELECT 1 FROM ingredient_groups g JOIN ingredients i ON i.group_id = g.id WHERE g.recipe_id = e.recipe_id) AS has_ingredients,
        ci.width AS photo_width, ci.height AS photo_height, ci.focus_x AS photo_focus_x, ci.focus_y AS photo_focus_y
 FROM meal_plan_entries e
 JOIN meal_plans p ON p.id = e.plan_id

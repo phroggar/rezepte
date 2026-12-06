@@ -73,7 +73,11 @@ export const shownEntries = (entries: PlanEntry[], from: string, to: string): Pl
  */
 export const countUnlisted = (entries: PlanEntry[], today: string): number =>
 	entries.filter(
-		(e) => e.recipeId !== null && e.lists.length === 0 && (e.day === null || e.day >= today)
+		(e) =>
+			e.recipeId !== null &&
+			e.hasIngredients &&
+			e.lists.length === 0 &&
+			(e.day === null || e.day >= today)
 	).length;
 
 /** The plan's `lists` that `entries` are on, each counting those entries. */

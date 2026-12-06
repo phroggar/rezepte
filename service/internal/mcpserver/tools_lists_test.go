@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/shopping"
 )
 
@@ -83,6 +84,27 @@ func TestAddRecipeDefaults(t *testing.T) {
 	res := call(t, cs, "add_recipe_to_shopping_list", map[string]any{"listId": l.ID, "slug": r.Slug, "recipeId": r.ID})
 	if !res.IsError || !strings.Contains(text(res), "exactly one") {
 		t.Fatalf("both: %q", text(res))
+	}
+}
+
+func TestAddRecipeToShoppingListWithoutIngredients(t *testing.T) {
+	e := newEnv(t)
+	r, err := e.svc.Create(t.Context(), e.owner.ID, recipe.Input{
+		Title: "Sparse", Servings: 2, Tags: []string{},
+		IngredientGroups: []recipe.IngredientGroup{{Ingredients: []recipe.Ingredient{}}},
+		Steps:            []recipe.Step{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := e.list(t)
+	cs := e.connect(t, auth.ScopeRecipesRead, auth.ScopeListsWrite)
+	res := call(t, cs, "add_recipe_to_shopping_list", map[string]any{"listId": l.ID, "recipeId": r.ID})
+	if !res.IsError || !strings.Contains(text(res), "has no ingredients") {
+		t.Fatalf("isError=%v %q", res.IsError, text(res))
+	}
+	if got, _ := e.lists.Get(t.Context(), e.owner.ID, l.ID); len(got.Entries) != 0 {
+		t.Fatalf("list changed: %+v", got)
 	}
 }
 

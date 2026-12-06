@@ -158,6 +158,19 @@ func TestSparseRecipeRenders(t *testing.T) {
 	}
 }
 
+// A recipe with an empty group and no steps still prints: a title, no rows.
+func TestRecipeWithoutIngredientsRenders(t *testing.T) {
+	d := loadFixture(t, "sparse")
+	d.Recipes[0].IngredientGroups = []Group{{Ingredients: []PDFIngredient{}}}
+	d.Recipes[0].Steps = []PDFStep{}
+	if n := pageCount(t, d, builtin()); n != 1 {
+		t.Errorf("pages = %d", n)
+	}
+	if got := queryTemplate(t, d, builtin(), "ingredient-name"); len(got) != 0 {
+		t.Errorf("ingredient rows for a recipe without any: %s", got)
+	}
+}
+
 func TestMarkupIsLiteral(t *testing.T) {
 	d := loadFixture(t, "markup")
 	title := `#set text(red) $x$ *a* _b_ <c> @d \ ]`

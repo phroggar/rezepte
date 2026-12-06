@@ -42,6 +42,7 @@
 	const unlisted = $derived(
 		entry.recipeId !== null &&
 			entry.servings !== null &&
+			entry.hasIngredients &&
 			entry.lists.length === 0 &&
 			(entry.day === null || entry.day >= today)
 	);

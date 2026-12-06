@@ -135,6 +135,9 @@ func addRecipeToShoppingList(s *mcp.Server, c caller) {
 				}
 			}
 		}
+		if len(picks) == 0 {
+			return nil, nil, fmt.Errorf("recipe %q has no ingredients; nothing was added", r.Title)
+		}
 		l, err := c.lists.AddRecipe(ctx, c.user.ID, in.ListID, r.ID, servings, picks)
 		if err != nil {
 			return nil, nil, shoppingError(ctx, err)

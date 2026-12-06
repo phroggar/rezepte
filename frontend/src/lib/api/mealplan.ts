@@ -24,6 +24,8 @@ export type PlanEntry = {
 	title: string;
 	/** Null for free text. */
 	servings: number | null;
+	/** False for free text and a recipe without ingredients: nothing to shop for. */
+	hasIngredients: boolean;
 	/** The recipe's cover image id. */
 	photo: string | null;
 	/** The cover's pixel size and focus point, null with `photo`. */

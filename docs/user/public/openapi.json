@@ -4595,6 +4595,9 @@
               "null"
             ]
           },
+          "hasIngredients": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -4669,6 +4672,7 @@
           "recipeSlug",
           "title",
           "servings",
+          "hasIngredients",
           "photo",
           "photoWidth",
           "photoHeight",
