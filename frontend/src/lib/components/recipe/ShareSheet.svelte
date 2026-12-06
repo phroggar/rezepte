@@ -77,14 +77,14 @@
 	);
 	const fileName = $derived(`${recipe.slug}.png`);
 	// What the picture holds, said beside it in the dialog.
+	const ingredientCount = $derived(
+		recipe.ingredientGroups.reduce((sum, group) => sum + group.ingredients.length, 0)
+	);
 	const facts = $derived(
 		[
 			[m.share_fact_servings(), String(servings)],
-			[
-				m.share_fact_ingredients(),
-				String(recipe.ingredientGroups.reduce((sum, group) => sum + group.ingredients.length, 0))
-			],
-			[m.share_fact_steps(), String(recipe.steps.length)],
+			ingredientCount ? [m.share_fact_ingredients(), String(ingredientCount)] : null,
+			recipe.steps.length ? [m.share_fact_steps(), String(recipe.steps.length)] : null,
 			recipe.totalMinutes ? [m.share_fact_time(), formatMinutes(recipe.totalMinutes)] : null
 		].filter((fact) => fact !== null)
 	);

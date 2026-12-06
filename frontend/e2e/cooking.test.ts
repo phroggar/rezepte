@@ -850,7 +850,7 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 		await page.goto(`/recipes/${sparse.slug}`);
 		await expect(basket).toBeVisible();
 		const [b, n] = [(await basket.boundingBox())!, (await note.boundingBox())!];
-		near(b.y, n.y, `${width}px empty tops`);
+		expect(Math.abs(b.y - n.y), `${width}px empty tops: ${b.y} vs ${n.y}`).toBeLessThanOrEqual(1);
 		if (width >= 1024) {
 			const e = await recipeEdges(page);
 			near(e.cover!.left, b.x, `${width}px drawn cover left`);
@@ -893,14 +893,16 @@ test('a recipe opened from the list draws the card’s drawing', async ({ page }
 		return svg.getAttribute('data-motif');
 	};
 	// Prefer a card whose drawing the list stepped away from the recipe's own pick.
-	let pick = created[0];
+	let stepped;
 	for (const recipe of created) {
 		const own = coverMotifs([{ ...recipe, coverImageId: null }]).get(recipe.id);
 		if ((await drawn(recipe.id)) !== own) {
-			pick = recipe;
+			stepped = recipe;
 			break;
 		}
 	}
+	expect(stepped, 'a card whose list motif was stepped').toBeTruthy();
+	const pick = stepped!;
 	const card = await drawn(pick.id);
 	await page.locator(`[data-card="${pick.id}"] a`).first().click();
 	await expect(page.getByRole('heading', { level: 1, name: pick.title })).toBeVisible();
@@ -908,6 +910,36 @@ test('a recipe opened from the list draws the card’s drawing', async ({ page }
 		'data-motif',
 		card!
 	);
+});
+
+test('cook mode without steps returns to the recipe', async ({ page }) => {
+	const recipe = await createRecipe(page, {
+		...scalingRecipe(`No steps ${uniqueToken()}`),
+		steps: []
+	});
+	// From a prior page, so Back can show whether the redirect left a loop behind.
+	await page.goto('/');
+	await page.goto(`/recipes/${recipe.slug}/cook?step=1`);
+	await expect(page).toHaveURL(new RegExp(`/recipes/${recipe.slug}$`));
+	await expect(page.getByRole('heading', { level: 1, name: recipe.title })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test('cook mode without ingredients has no ingredient sheet', async ({ page }) => {
+	const toggle = page.getByRole('button', { name: /^Ingredients/ });
+	// The same locator finds the toggle when there are ingredients.
+	const full = await createRecipe(page, scalingRecipe(`With ingredients ${uniqueToken()}`));
+	await page.goto(`/recipes/${full.slug}/cook?step=1`);
+	await expect(page.getByText('Mix the flour and salt.')).toBeVisible();
+	await expect(toggle).toHaveCount(1);
+	const recipe = await createRecipe(page, {
+		...scalingRecipe(`No ingredients ${uniqueToken()}`),
+		ingredientGroups: [{ name: null, ingredients: [] }]
+	});
+	await page.goto(`/recipes/${recipe.slug}/cook?step=1`);
+	await expect(page.getByText('Mix the flour and salt.')).toBeVisible();
+	await expect(toggle).toHaveCount(0);
 });
 
 test('a named empty group reads as no ingredients', async ({ page }) => {

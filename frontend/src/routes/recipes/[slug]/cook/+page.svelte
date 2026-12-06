@@ -23,6 +23,7 @@
 	import TimerDock from '#lib/components/timer/TimerDock.svelte';
 	import IconButton from '#lib/components/ui/IconButton.svelte';
 	import Lightbox from '#lib/components/ui/Lightbox.svelte';
+	import { hasIngredients } from '#lib/recipe/fill.js';
 	import { createServings } from '#lib/recipe/servings.svelte.js';
 	import { swipeDirection } from '#lib/recipe/swipe.js';
 	import { DEFAULT_TYPE_SIZE, TYPE_SIZE_CLASSES, type TypeSize } from '#lib/recipe/type-size.js';
@@ -595,12 +596,10 @@
 					</button>
 				</footer>
 			{/if}
-		{:else}
-			<p class="m-auto px-5 text-center text-body text-text-muted">{m.cook_no_steps()}</p>
 		{/if}
 	</div>
 
-	{#if !reading}
+	{#if !reading && hasIngredients(recipe.ingredientGroups)}
 		<IngredientSheet bind:open={sheetOpen} {recipe} {servings} wakeLockActive={wakeLock.active} />
 	{/if}
 

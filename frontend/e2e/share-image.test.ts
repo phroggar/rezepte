@@ -91,6 +91,22 @@ test('renders a card without a photo, at the chosen servings', async ({ page }, 
 	await expect(card.getByText('Only for the members.')).toHaveCount(0);
 });
 
+test("a sparse recipe's facts leave out zero counts", async ({ page }, testInfo) => {
+	test.skip(isPhone(testInfo), 'the phone sheet shows the card, not the facts');
+	await noShareSheet(page);
+	await login(page);
+	const recipe = await createRecipe(page, {
+		...loadFixture(0),
+		title: `Sparse ${uniqueToken()}`,
+		ingredientGroups: [{ name: null, ingredients: [] }],
+		steps: []
+	});
+	await page.goto(`/recipes/${recipe.slug}`);
+	const sheet = await openPassOn(page, testInfo);
+	await expect(sheet).toContainText(/Servings\s*\d/);
+	await expect(sheet).not.toContainText(/Ingredients\s*0|Steps\s*0/);
+});
+
 test('canceling the share sheet keeps it open', async ({ page }, testInfo) => {
 	test.skip(!isPhone(testInfo), 'the phone sheet is where "Share image" opens the share sheet');
 	await page.addInitScript(() => {

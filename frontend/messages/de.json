@@ -592,7 +592,6 @@
 	"cook_previous": "Zurück",
 	"cook_next": "Weiter",
 	"cook_finish": "Fertig",
-	"cook_no_steps": "Dieses Rezept hat noch keine Schritte.",
 	"cook_wake_lock": "Bildschirm bleibt an",
 	"cook_sheet_summary": "Zutaten · {count} Stück",
 	"cook_sheet_close": "Zutaten schließen",

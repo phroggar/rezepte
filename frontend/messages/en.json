@@ -592,7 +592,6 @@
 	"cook_previous": "Back",
 	"cook_next": "Next",
 	"cook_finish": "Done",
-	"cook_no_steps": "This recipe has no steps yet.",
 	"cook_wake_lock": "Screen stays on",
 	"cook_sheet_summary": "Ingredients · {count}",
 	"cook_sheet_close": "Close the ingredients",
