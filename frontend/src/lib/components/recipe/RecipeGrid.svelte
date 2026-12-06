@@ -20,15 +20,22 @@
 	} = $props();
 
 	// The fallback for browsers without `grid-lanes`: the cards leave the
-	// grid flow and `placeCards` names each one's column and `top`, which
-	// become `left` and `top` of an absolutely positioned card; the grid
-	// itself keeps only its column tracks (for the count and the width) and
-	// gets the tallest column's height. Grid rows are not an option: Gecko
+	// grid flow and `placeCards` names each one's column and `top`. An
+	// absolutely positioned card set in its column's track (`grid-column`,
+	// width 100%) takes the track's width in the same layout as the grid,
+	// so a card's own observers (see `RecipeCard`) measure it in the
+	// grid's pass. A width written a frame later let a card change its
+	// height after this observer had seen it in the same pass, which the
+	// browser reports as a "ResizeObserver loop" error. The card's column
+	// is a start line and `span 1`: a start line alone stretches an
+	// absolute card to the grid's end. The grid itself keeps only its
+	// column tracks (for the count and the width) and gets the tallest
+	// column's height. Grid rows are not an option: Gecko
 	// caps grid lines at 10 000, so a list taller than 10 000px with 1px rows
 	// would stack every later card on the last line. The cards stay direct
 	// children in DOM order, so tab and screen-reader order is newest-first,
-	// as it is with `grid-lanes`. `left`/`top` rather than `transform`: the
-	// hover tilt uses the individual `translate` and `rotate` properties.
+	// as it is with `grid-lanes`. `top` rather than `transform`: the hover
+	// tilt uses the individual `translate` and `rotate` properties.
 	//
 	// The card size is written here, not in the template, so the tracks
 	// change and the cards are placed in the same synchronous pass: by the
@@ -64,16 +71,18 @@
 			const style = getComputedStyle(grid);
 			const tracks = style.gridTemplateColumns.split(' ');
 			const columns = tracks.length;
-			const track = parseFloat(tracks[0]);
 			const columnGap = parseFloat(style.columnGap);
-			// The width first: a card's height depends on it, and the last
-			// layout may have had another column count. The vertical gap is
-			// whole pixels (the gaps are rem, so a reader's larger default
-			// font makes them fractional) and heights are ceiled, so the
-			// cards' rounded boxes never overlap.
+			// Every card in a track first: a card's height depends on its
+			// width, and one in a column the new count lacks would stretch
+			// over the whole grid. The vertical gap is whole pixels (the gaps
+			// are rem, so a reader's larger default font makes them
+			// fractional) and heights are ceiled, so the cards' rounded boxes
+			// never overlap.
 			for (const card of cards) {
 				card.style.position = 'absolute';
-				card.style.width = `${track}px`;
+				card.style.width = '100%';
+				card.style.left = '0';
+				if (!(parseInt(card.style.gridColumn) <= columns)) card.style.gridColumn = '1 / span 1';
 			}
 			const gap = Math.round(columnGap);
 			// The computed height, not the bounding box: a hovered card is
@@ -89,7 +98,7 @@
 					)
 				: placeCards(heights, columns, gap);
 			places.forEach(({ column, top }, i) => {
-				cards[i].style.left = `${column * (track + columnGap)}px`;
+				cards[i].style.gridColumn = `${column + 1} / span 1`;
 				cards[i].style.top = `${top}px`;
 				bottoms[column] = top + heights[i];
 			});
@@ -102,7 +111,8 @@
 		// The grid only counts when its width changes: that is a new column
 		// count or track width, and writing the height is not. Cards count
 		// on any resize (an image loading, a title wrapping differently);
-		// the width written to them settles after one more pass.
+		// placing one in another track keeps its width, so a layout does
+		// not call for another.
 		const resizes = new ResizeObserver((entries) => {
 			for (const entry of entries) {
 				if (entry.target !== grid) schedule();
@@ -147,13 +157,11 @@
 	/** Each card's height now, held as its minimum, and the column it stands in. */
 	function hold(grid: HTMLElement) {
 		const cards = [...grid.children] as HTMLElement[];
-		const style = getComputedStyle(grid);
-		const step = parseFloat(style.gridTemplateColumns.split(' ')[0]) + parseFloat(style.columnGap);
 		// A plain Map: nothing renders from it.
 		return new Map(
 			cards.map((card) => {
 				card.style.minHeight = `${Math.ceil(parseFloat(getComputedStyle(card).height))}px`;
-				return [card, { column: Math.round(parseFloat(card.style.left || '0') / step) }] as const;
+				return [card, { column: (parseInt(card.style.gridColumn) || 1) - 1 }] as const;
 			})
 		);
 	}

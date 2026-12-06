@@ -3634,6 +3634,62 @@ test('a card without facts keeps its marks on a broken or cut last line', async 
 	await expect(card(page, titles[1]).locator('p[data-cut]')).toBeVisible();
 });
 
+// The cards measure themselves in ResizeObserver callbacks; none of them
+// may change an observed size in the same pass, which the browser reports
+// as a "ResizeObserver loop" error and delivers a frame late. Bare cards
+// (titles that pad, wrap and cut), subtitled ones and ones with facts.
+test('the cards settle without a ResizeObserver loop', async ({ page }, info) => {
+	test.skip(info.project.name === 'mobile', 'sets its own widths, as the desktop project does');
+	const token = uniqueToken();
+	const bare = { ...loadFixture(2), prepMinutes: null, cookMinutes: null, tags: [] };
+	const titles = [
+		'Kartoffelsalat nach Oma',
+		'Linsensuppe',
+		'Qwrtzplkxv'.repeat(6),
+		"Grandmother's slow Sunday roast with dumplings and red cabbage and gravy"
+	];
+	for (const [i, title] of titles.entries()) {
+		await createRecipe(page, { ...bare, title: `Loop${i} ${token}`, description: '' });
+		await createRecipe(page, { ...bare, title: `Sub${i} ${token}`, description: title });
+		await createRecipe(page, {
+			...loadFixture(2),
+			title: `Facts${i} ${token}`,
+			tags: [`${token}t`, `${title.slice(0, 8)}${token.slice(-3)}`]
+		});
+	}
+	await page.route(
+		(url) => url.pathname === '/api/v1/recipes',
+		async (route) => {
+			const body = await (await route.fetch()).json();
+			for (const item of body.items) {
+				const match = /^Loop(\d) /.exec(item.title);
+				if (match) item.title = titles[Number(match[1])];
+			}
+			await route.fulfill({ json: body });
+		}
+	);
+	await page.addInitScript(() => {
+		const errors: string[] = [];
+		(window as unknown as { roErrors: string[] }).roErrors = errors;
+		window.addEventListener('error', (event) => {
+			if (event.message.includes('ResizeObserver loop')) errors.push(event.message);
+		});
+	});
+	const errors = () => page.evaluate(() => (window as unknown as { roErrors: string[] }).roErrors);
+	await page.setViewportSize({ width: 390, height: 900 });
+	await page.goto(`/?q=${token}`);
+	await expect(page.getByRole('article')).toHaveCount(titles.length * 3);
+	for (const width of [390, 380, 360, 340, 320, 1440, 1280, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		// Two frames for the observers to settle.
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+		await page.waitForTimeout(200);
+		expect(await errors(), `${width}px`).toEqual([]);
+	}
+});
+
 // On a 320px phone the drawing is centered on the card and still stays 12px
 // clear of the star's disc: every shape's outline is sampled against it.
 test('a text card’s drawing clears the star on a 320px phone', async ({ page, isMobile }) => {

@@ -50,7 +50,7 @@ The overview at `/` shows the recipe list as a grid and keeps the search, the fi
 
 ### The grid
 
-**The overview is a masonry: each card is as tall as its content and goes into the shortest column, in sort order.** `RecipeGrid.svelte` uses `display: grid-lanes` under `@supports`. Elsewhere `placeCards` (`frontend/src/lib/recipe/masonry.ts`) positions the cards absolutely, because Gecko caps grid lines at 10 000 and a long list on 1px rows would stack every later card on the last line.
+**The overview is a masonry: each card is as tall as its content and goes into the shortest column, in sort order.** `RecipeGrid.svelte` uses `display: grid-lanes` under `@supports`. Elsewhere `placeCards` (`frontend/src/lib/recipe/masonry.ts`) positions the cards absolutely, because Gecko caps grid lines at 10 000 and a long list on 1px rows would stack every later card on the last line. Each absolute card stands in its column's track (`grid-column: n / span 1`, width 100%), so it takes the new width in the grid's own layout pass. Writing the width a frame later causes a ResizeObserver loop (caught in `e2e/recipes.test.ts`).
 
 **Placement only looks back, so "Load more" never moves a card already shown.** A card is measured by its computed height, never by `getBoundingClientRect`, which the hover tilt inflates. The grid keeps its old height until the new one is known, or the browser would clamp the scroll of a reader far down the list.
 
