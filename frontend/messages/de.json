@@ -2547,5 +2547,14 @@
 	"validation_bad_crop_why": "Dieser Ausschnitt geht nicht",
 	"validation_bad_crop_how": "Wähl einen größeren Ausschnitt innerhalb des Fotos.",
 	"validation_needs_tls_why": "Die Anmeldung braucht eine verschlüsselte Verbindung",
-	"validation_needs_tls_how": "Wähl STARTTLS oder TLS."
+	"validation_needs_tls_how": "Wähl STARTTLS oder TLS.",
+	"recipe_empty_ingredients_title": "Noch keine Zutaten",
+	"recipe_empty_ingredients_hint": "Trag ein, was man zum Nachkochen braucht.",
+	"recipe_empty_ingredients_reader": "Für dieses Rezept sind noch keine Zutaten eingetragen.",
+	"recipe_empty_ingredients_add": "Zutaten hinzufügen",
+	"recipe_empty_steps_title": "Noch keine Zubereitung",
+	"recipe_empty_steps_hint": "Schreib auf, wie es gemacht wird – Schritt für Schritt.",
+	"recipe_empty_steps_reader": "Für dieses Rezept gibt es noch keine Zubereitung.",
+	"recipe_empty_steps_add": "Schritte hinzufügen",
+	"recipe_photo_add": "Foto hinzufügen"
 }

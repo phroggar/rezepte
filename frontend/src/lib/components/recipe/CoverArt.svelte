@@ -1,14 +1,19 @@
 <script lang="ts">
 	import type { Motif } from '#lib/recipe/motif.js';
 
-	let { motif, class: className = '' }: { motif: Motif; class?: string } = $props();
+	// These two draw empty lists, not titles, so `coverMotifs` never picks them.
+	export type EmptyMotif = 'basket' | 'note';
+
+	let { motif, class: className = '' }: { motif: Motif | EmptyMotif; class?: string } = $props();
 
 	// Each drawing's own bounds, so every cover reads at one optical size in
 	// its band: a little air above, its ground shadow inside at the bottom.
 	// Asymmetric drawings (pan, cup, whisk) are centered halfway between their
 	// body and their visual mass, so the pan's handle does not push its round
 	// face off center.
-	const VIEW: Record<Motif, string> = {
+	const VIEW: Record<Motif | EmptyMotif, string> = {
+		note: '22 8 118 84',
+		basket: '22 4 118 88',
 		plate: '21.4 2.3 115.7 91.2',
 		bowl: '34.4 13.7 90.4 69.8',
 		cloche: '13.9 7.4 129.6 78.6',
@@ -38,7 +43,45 @@
 	aria-hidden="true"
 	class={className}
 >
-	{#if motif === 'plate'}
+	{#if motif === 'basket'}
+		<ellipse cx="80" cy="88.5" rx="40" ry="2.5" class="shade" />
+		<path d="M50 52 C50 18 110 18 110 52" class="line" />
+		<path d="M66 54 L59 27 q-1 -4 3 -5 l2 -0.5 q4 -0.5 4.5 3.5 L75 53z" class="greens" />
+		<path d="M60 26 q-9 -9 -6 -20 q7 7 8 19z M64 23 q-2 -11 5 -17 q2 9 -3 17z" class="leaf" />
+		<path d="M86 54 L100 20 q3 -5 7.5 -3 q4.5 2 2.5 7 L97 57z" class="crust" />
+		<path d="M99 29 l5 2.5 M95.5 37 l5 2.5 M92 45 l5 2.5" class="line thin" />
+		<circle cx="80" cy="49" r="8.5" class="berry" />
+		<circle cx="77" cy="46" r="1.6" class="gloss" />
+		<path d="M80 40.5 q1 -3 4 -3.5" class="stem" />
+		<path d="M45 55 h70 l-6.5 28 q-1 3.5 -4.5 3.5 h-48 q-3.5 0 -4.5 -3.5z" class="dish" />
+		<path
+			d="M42 50 h76 q2.5 0 2.5 2.5 v1.5 q0 2.5 -2.5 2.5 h-76 q-2.5 0 -2.5 -2.5 v-1.5 q0 -2.5 2.5 -2.5z"
+			class="dish"
+		/>
+		<path d="M61 60 v23 M80 60 v24 M99 60 v23 M49 68 h62 M51 76 h58" class="line thin" />
+	{:else if motif === 'note'}
+		<ellipse cx="80" cy="88" rx="46" ry="2.5" class="shade" />
+		<rect x="50" y="16" width="62" height="68" rx="4" transform="rotate(6 81 50)" class="dish" />
+		<rect x="40" y="14" width="64" height="70" rx="4" transform="rotate(-4 72 49)" class="dish" />
+		<g transform="rotate(-4 72 49)">
+			<path d="M49 27 h28" class="line" />
+			<circle cx="51" cy="40" r="2.2" class="yolk" />
+			<path d="M57 40 h38 M57 46 h30" class="line thin" />
+			<circle cx="51" cy="56" r="2.2" class="yolk" />
+			<path d="M57 56 h34 M57 62 h24" class="line thin" />
+			<circle cx="51" cy="72" r="2.2" class="line thin" />
+			<path d="M57 72 h20" class="line thin" />
+		</g>
+		<path d="M36 84 q4 -10 14 -14" class="stem" />
+		<path d="M41 79 q-9 -2 -10 -10 q8 1 10 10z M46 74 q0 -8 6 -12 q2 8 -6 12z" class="leaf" />
+		<g transform="rotate(28 116 50)">
+			<path d="M112 22 h8 v48 h-8z" class="dish" />
+			<path d="M112 22 h8 v-5 a2 2 0 0 0 -2 -2 h-4 a2 2 0 0 0 -2 2z" class="enamel" />
+			<path d="M112 70 l4 10 l4 -10z" class="crumb" />
+			<path d="M114.6 76.5 l1.4 3.5 l1.4 -3.5z" class="line" />
+			<path d="M116 24 v44" class="line thin" />
+		</g>
+	{:else if motif === 'plate'}
 		<circle cx="80" cy="52" r="37.5" class="halo" />
 		<circle cx="80" cy="50" r="36" class="dish" />
 		<circle cx="80" cy="50" r="27" class="line thin" />
