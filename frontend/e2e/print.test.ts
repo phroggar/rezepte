@@ -173,9 +173,12 @@ test('a sparse recipe prints without placeholders', async ({ page }) => {
 	});
 	await page.goto(`/recipes/${created.slug}`);
 	await expect(page.locator('[data-empty-list="note"]')).toBeVisible();
+	// The author may edit: the way to the editor is on screen until printed.
+	const addPhoto = page.getByRole('link', { name: 'Add a photo' });
+	await expect(addPhoto).toHaveCount(1);
 	await page.emulateMedia({ media: 'print' });
 	await expect(page.locator('[data-empty-list]')).toHaveCount(2);
 	for (const empty of await page.locator('[data-empty-list]').all())
 		await expect(empty).toBeHidden();
-	await expect(page.getByRole('link', { name: 'Add a photo' })).toBeHidden();
+	await expect(addPhoto).toBeHidden();
 });

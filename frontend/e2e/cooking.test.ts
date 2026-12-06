@@ -776,11 +776,12 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 	}
 
 	// A head taller than a 4:3 photo stretches the photo down to the card,
-	// up to 2:3 and no further.
+	// up to 2:3 and no further. The description folds to four lines from lg,
+	// so the title's second line makes the head tall.
 	const words = (n: number) =>
 		Array.from({ length: n }, () => 'A slow braise, then a bright sauce.').join(' ');
 	const tall = await createRecipe(page, {
-		...scalingRecipe(`Tall ${uniqueToken()}`),
+		...scalingRecipe(`Tall braised short ribs with gremolata ${uniqueToken()}`),
 		description: words(20),
 		tags: ['braise', 'sunday', 'family', 'winter'],
 		prepMinutes: 20,

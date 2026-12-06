@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#lib/api/recipes.js';
-import { authorLabel, hasBeenEdited } from './authorship';
+import { authorLabel, hasBeenEdited, split, WHEN, WHO } from './authorship';
 
 const admin: Person = {
 	id: 'u1',
@@ -58,5 +58,13 @@ describe('authorLabel', () => {
 		const mia = { ...admin, id: 'u3', username: 'mia', displayName: 'Mia' };
 		const otherMia = { ...mara, id: 'u4', username: 'mia2', displayName: 'Mia' };
 		expect(authorLabel(mia, otherMia)).toBe('Added by Mia, last edited by Mia');
+	});
+});
+
+describe('split', () => {
+	it('keeps the person and the date as parts, in the language’s order', () => {
+		expect(split(`Added by ${WHO} on ${WHEN}`)).toEqual(['Added by ', WHO, ' on ', WHEN]);
+		expect(split(`Angelegt von ${WHO} am ${WHEN}`)).toEqual(['Angelegt von ', WHO, ' am ', WHEN]);
+		expect(split(`${WHO} hat es`)).toEqual([WHO, ' hat es']);
 	});
 });

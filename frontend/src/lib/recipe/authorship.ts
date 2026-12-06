@@ -32,3 +32,19 @@ export function authorLabel(createdBy: Person, updatedBy: Person): string {
 		? m.card_author({ user: createdBy.displayName })
 		: m.card_author_and_editor({ user: createdBy.displayName, editor: updatedBy.displayName });
 }
+
+/** Where a translated sentence puts its person and its date: placeholders
+ * passed for them, so each language keeps its own order (as ProfileHead
+ * does). `split` cuts the sentence at them, keeping each as a part. */
+export const WHO = '\u0000';
+export const WHEN = '\u0001';
+
+export function split(text: string): string[] {
+	return text
+		.split(WHO)
+		.flatMap((chunk, i) => [
+			...(i > 0 ? [WHO] : []),
+			...chunk.split(WHEN).flatMap((part, j) => (j > 0 ? [WHEN, part] : [part]))
+		])
+		.filter(Boolean);
+}

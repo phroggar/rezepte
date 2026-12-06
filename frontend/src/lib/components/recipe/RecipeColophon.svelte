@@ -7,7 +7,7 @@
 	import { session } from '#lib/auth.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { lockNotice } from '#lib/recipe/access.js';
-	import { hasBeenEdited } from '#lib/recipe/authorship.js';
+	import { hasBeenEdited, split, WHEN, WHO } from '#lib/recipe/authorship.js';
 	import { formatDate } from '#lib/recipe/format.js';
 	import PersonCard from '#lib/components/ui/PersonCard.svelte';
 	import PersonPeek from '#lib/components/ui/PersonPeek.svelte';
@@ -28,17 +28,7 @@
 	const edited = $derived(hasBeenEdited(recipe));
 
 	// The sentence is translated whole, then split where the person and the
-	// date go, so each language keeps its own order (as ProfileHead does).
-	const WHO = '\u0000';
-	const WHEN = '\u0001';
-	const split = (text: string) =>
-		text
-			.split(WHO)
-			.flatMap((chunk, i) => [
-				...(i > 0 ? [WHO] : []),
-				...chunk.split(WHEN).flatMap((part, j) => (j > 0 ? [WHEN, part] : [part]))
-			])
-			.filter(Boolean);
+	// date go (`split`).
 	const lines = $derived([
 		{
 			key: 'created',

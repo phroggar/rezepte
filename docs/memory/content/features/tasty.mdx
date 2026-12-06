@@ -27,9 +27,9 @@ A favorite is for the person who sets it; a tasty mark is for the person who wro
 
 ### The heart and the faces
 
-**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, and moves the count with the heart; `readonly` has nothing to press, `compact` sizes it for the card's corner chip.
+**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, and moves the count with the heart; `readonly` has nothing to press. Its default look is the card's corner chip, `inline` the byline's word.
 
-- On the recipe page the heart sits beside the star in the line under the title (`RecipeView`'s `byline` snippet), so the title keeps the whole width. `TastyPeople.svelte` follows: at most four faces and "+N", with one popover listing every marking person, since a per-face popover could not reach the people behind the count.
+- On the recipe page the heart ends the author's byline (`RecipeByline.svelte` in `RecipeView`'s `byline` snippet), so the title keeps the whole width. `TastyPeople.svelte` follows: at most `max` faces (4, the byline 3) and "+N", with one popover listing every marking person, since a per-face popover could not reach the people behind the count.
 - After a toggle the page adds or removes the reader's own circle in `tastyBy` locally rather than reloading, and marks it `changed` (a writable `$derived` on the recipe, so another recipe starts without one): only that circle moves.
 
 ### On the card

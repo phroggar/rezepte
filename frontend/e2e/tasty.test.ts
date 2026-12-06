@@ -283,9 +283,11 @@ test('the author circle mirrors the star down the right edge', async ({ page }, 
 	}
 });
 
-// Without a count the heart is a circle, as the star is: a pill's padding
-// around a lone heart made it an oval, on the card and on the recipe page.
+// Without a count the card's heart is a circle, as the star is: a pill's
+// padding around a lone heart made it an oval. The recipe page's heart is a
+// word in the byline (recipe-head.test.ts).
 test('a tasty button without a count is as round as the star', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'the card’s button shows from md up only');
 	const token = uniqueToken();
 	const kai = `kai${token}`.slice(0, 20);
 
@@ -295,28 +297,18 @@ test('a tasty button without a count is as round as the star', async ({ page, is
 	await uploadImage(page, recipe.id, tinyPng([200, 120, 40], 400, 300));
 	await switchTo(page, kai);
 
-	const round = async (where: string) => {
-		const tasty = await page.getByRole('button', { name: 'Tasty', exact: true }).boundingBox();
-		const star = await page.getByRole('button', { name: 'Favorite', exact: true }).boundingBox();
-		expect(tasty!.width, where).toBeCloseTo(tasty!.height, 0);
-		expect(tasty!.height, where).toBeCloseTo(star!.height, 0);
-	};
-	// The card's button shows from md up only.
-	if (!isMobile) {
-		await page.goto(`/?q=${token}`);
-		await expect(cards(page)).toHaveText([`Round ${token}`]);
-		await round('card');
-	}
-	await page.goto(`/recipes/${recipe.slug}`);
-	await round('recipe page');
+	await page.goto(`/?q=${token}`);
+	await expect(cards(page)).toHaveText([`Round ${token}`]);
+	const tasty = await page.getByRole('button', { name: 'Tasty', exact: true }).boundingBox();
+	const star = await page.getByRole('button', { name: 'Favorite', exact: true }).boundingBox();
+	expect(tasty!.width).toBeCloseTo(tasty!.height, 0);
+	expect(tasty!.height).toBeCloseTo(star!.height, 0);
 });
 
-// On a phone the recipe page is where both marks are set, so the star and the
-// heart are thumb-sized there: 44px, the phone floor for an action.
-test('the star and the heart on the recipe page are thumb-sized on a phone', async ({
-	page,
-	isMobile
-}) => {
+// On a phone the recipe page is where both marks are set, so the star is
+// thumb-sized there: 44px, the phone floor for an action. The heart's 44px
+// hit is the byline's (recipe-head.test.ts).
+test('the star on the recipe page is thumb-sized on a phone', async ({ page, isMobile }) => {
 	test.skip(!isMobile, 'the desktop keeps its 36px pair');
 	const token = uniqueToken();
 	const kai = `kai${token}`.slice(0, 20);
@@ -327,11 +319,9 @@ test('the star and the heart on the recipe page are thumb-sized on a phone', asy
 	await switchTo(page, kai);
 	await page.goto(`/recipes/${recipe.slug}`);
 
-	for (const name of ['Favorite', 'Tasty']) {
-		const box = await page.getByRole('button', { name, exact: true }).boundingBox();
-		expect(box!.height, name).toBeGreaterThanOrEqual(44);
-		expect(box!.width, name).toBeGreaterThanOrEqual(44);
-	}
+	const box = await page.getByRole('button', { name: 'Favorite', exact: true }).boundingBox();
+	expect(box!.height).toBeGreaterThanOrEqual(44);
+	expect(box!.width).toBeGreaterThanOrEqual(44);
 });
 
 test('a text card shows the tasty count in its top-left corner', async ({

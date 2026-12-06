@@ -424,13 +424,7 @@
 		<span class="sr-only">{tastyLabel}</span>
 	</span>
 	<span class="hidden md:flex">
-		<TastyButton
-			id={recipe.id}
-			active={recipe.tasty}
-			count={recipe.tastyCount}
-			readonly={own}
-			compact
-		/>
+		<TastyButton id={recipe.id} active={recipe.tasty} count={recipe.tastyCount} readonly={own} />
 	</span>
 {/snippet}
 

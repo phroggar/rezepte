@@ -1,7 +1,5 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -37,13 +35,10 @@
 	import KitchenDiary from '#lib/components/recipe/KitchenDiary.svelte';
 	import FavoriteStar from '#lib/components/recipe/FavoriteStar.svelte';
 	import RecipeColophon from '#lib/components/recipe/RecipeColophon.svelte';
-	import PersonCard from '#lib/components/ui/PersonCard.svelte';
-	import PersonPeek from '#lib/components/ui/PersonPeek.svelte';
-	import PersonRibbon from '#lib/components/ui/PersonRibbon.svelte';
+	import RecipeByline from '#lib/components/recipe/RecipeByline.svelte';
+	import { HIT44 } from '#lib/components/recipe/TastyButton.svelte';
 	import RecipeView from '#lib/components/recipe/RecipeView.svelte';
 	import ShareSheet from '#lib/components/recipe/ShareSheet.svelte';
-	import TastyButton from '#lib/components/recipe/TastyButton.svelte';
-	import TastyPeople from '#lib/components/recipe/TastyPeople.svelte';
 	import { session } from '#lib/auth.svelte.js';
 	import { clear as clearChecked } from '#lib/recipe/checked.svelte.js';
 	import { printOptions } from '#lib/recipe/print-options.svelte.js';
@@ -69,6 +64,9 @@
 	const recipeId = $derived(recipe?.id);
 	const editHref = $derived(recipe && resolve('/recipes/[slug]/edit', { slug: recipe.slug }));
 	const cookHref = $derived(recipe && resolve('/recipes/[slug]/cook', { slug: recipe.slug }));
+	// Cook mode walks the steps: without any, no way into it. Ingredients
+	// alone do not count; steps without them still cook.
+	const cookable = $derived((recipe?.steps.length ?? 0) > 0);
 	const settings = $derived(data.settings);
 	// The print shortcut as the platform spells it, beside "Print" in the menu.
 	const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -111,11 +109,7 @@
 	// tap, never a list that came with the page. Writable like `tastyBy`, so
 	// another recipe starts without one.
 	let changed = $derived.by<string | null>(() => (data.recipe, null));
-	// Your tap that starts the stack brings "Tasty by" in with your circle
-	// (`animate-pop`, after the heart's first beat), not ahead of it, and the
-	// tap that empties it fades both.
-	const joined = $derived(changed && !prefersReducedMotion.current ? 1 : 0);
-	const ownRecipe = $derived(recipe && session.user?.id === recipe.createdBy.id);
+	const ownRecipe = $derived(Boolean(recipe && session.user?.id === recipe.createdBy.id));
 	// The byline's person card (PersonPeek).
 	let authorOpen = $state(false);
 
@@ -276,9 +270,6 @@
 	// The filled bar's insets stop at 20px for the same reason; over the
 	// photo they match the photo's dots, 20px in (`--band-inset` in RecipeView).
 	const headerCircle = 'max-md:shrink max-md:h-auto max-md:aspect-square';
-	// A small pill's 44px hit: an `::after` 44px tall around its middle.
-	const HIT44 =
-		'relative after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2';
 
 	const menuTriggerClass = `${iconCircle} bg-surface text-text`;
 
@@ -434,10 +425,12 @@
 		<Share2 class="size-4" aria-hidden="true" />
 		{m.share_pass_on()}
 	</Button>
-	<Button variant="primary" href={cookHref}>
-		<ChefHat class="size-4" aria-hidden="true" />
-		{m.detail_cook_mode()}
-	</Button>
+	{#if cookable}
+		<Button variant="primary" href={cookHref}>
+			<ChefHat class="size-4" aria-hidden="true" />
+			{m.detail_cook_mode()}
+		</Button>
+	{/if}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
 			aria-label={m.detail_menu()}
@@ -463,14 +456,15 @@
 	padding would otherwise leave them sitting on its frame on the left and
 	right while clearing the image at the top. Filled in, the bar aligns with
 	the page padding like every other row. Sharing steps aside in that
-	state - "Link kopieren" is in the menu too - so the row never carries four
-	controls at once. Over the image the bar itself must not swallow taps meant
-	for the gallery, hence `pointer-events-none` on the empty middle. The
-	hairline is there in both states and only changes color: a border that
-	comes and goes animates its width in `currentColor`, a dark line that
-	outlasts the background. It covers the top (`data-covers-top`) at its
-	filled height of 4rem, also before it fills: a step's photo sheet keeps
-	the step's light below it, and the sheet's reveal scroll may fill it.
+	state for the cook circle - "Link kopieren" is in the menu too - so the row
+	never carries five controls at once; a recipe without steps keeps it. Over
+	the image the bar itself must not swallow taps meant for the gallery,
+	hence `pointer-events-none` on the empty middle. The hairline is there in
+	both states and only changes color: a border that comes and goes animates
+	its width in `currentColor`, a dark line that outlasts the background. It
+	covers the top (`data-covers-top`) at its filled height of 4rem, also
+	before it fills: a step's photo sheet keeps the step's light below it, and
+	the sheet's reveal scroll may fill it.
 	Named (`recipe-bar`), so a page change fades it in and out with the page
 	above the gliding photo, rather than under it until the photo lands.
 -->
@@ -499,7 +493,15 @@
 		>
 			{recipe?.title}
 		</p>
-		{#if scrolled}
+		<!-- The star sits with the bar's circles, never beside a phone's large
+		     title, and stays in the filled bar. -->
+		<!-- Filled in, it drops its shadow as its neighbors do. -->
+		<span
+			class="pointer-events-auto flex shrink-0 items-center {scrolled
+				? '[&>button]:shadow-none'
+				: ''}"><FavoriteStar id={recipe.id} active={recipe.favorite} /></span
+		>
+		{#if scrolled && cookable}
 			<a
 				href={cookHref}
 				aria-label={m.detail_cook_mode()}
@@ -511,7 +513,7 @@
 			<ShareButton
 				label={m.detail_share()}
 				onclick={passOn}
-				class="pointer-events-auto shadow-card {headerCircle}"
+				class="pointer-events-auto {headerCircle} {scrolled ? '' : 'shadow-card'}"
 			/>
 		{/if}
 		<DropdownMenu.Root>
@@ -547,6 +549,9 @@
 			onrecipephoto={reloadPhotos}
 		/>
 	{/snippet}
+	{#snippet star()}
+		<FavoriteStar id={recipe.id} active={recipe.favorite} />
+	{/snippet}
 	{#snippet planRow()}
 		<RecipePlanDate dates={planDates} today={planToday} shown={planShown} />
 	{/snippet}
@@ -555,6 +560,8 @@
 			{recipe}
 			addable
 			sheet
+			editHref={recipe.canEdit ? editHref : undefined}
+			titleEnd={star}
 			servingsAsked={servingsParam(page.url.searchParams.get('servings'))}
 			onopenimage={openLightbox}
 			diaryCount={diaryEntries.length}
@@ -566,30 +573,14 @@
 			onplanned={() => showPlanDates && loadPlanDates(recipe.id)}
 		>
 			{#snippet byline()}
-				<!-- Star and heart sit under the title, outside any link, and this
-				     is where a phone sets both: its cards leave the photo to the
-				     photo. The heart's count and the people it counts read as one
-				     line, like a dedication under a cookbook's title. -->
-				<FavoriteStar id={recipe.id} active={recipe.favorite} />
-				{#if !ownRecipe || recipe.tastyCount > 0}
-					<TastyButton
-						id={recipe.id}
-						active={recipe.tasty}
-						count={recipe.tastyCount}
-						readonly={ownRecipe}
-						onchange={onTasty}
-					/>
-				{/if}
-				{#if tastyBy.length > 0}
-					<div
-						class="ml-1 flex items-center gap-2 text-caption text-text-muted"
-						in:fade={{ delay: 240 * joined, duration: 200 * joined }}
-						out:fade={{ duration: 120 * joined }}
-					>
-						<span>{m.recipe_tasty_by()}</span>
-						<TastyPeople people={tastyBy} {changed} />
-					</div>
-				{/if}
+				<RecipeByline
+					{recipe}
+					own={ownRecipe}
+					{tastyBy}
+					{changed}
+					ontasty={onTasty}
+					bind:authorOpen
+				/>
 			{/snippet}
 			{#snippet kicker()}
 				<!-- The viewer's own public link, at a glance: in the tag row rather
@@ -611,48 +602,20 @@
 					</button>
 				{/if}
 			{/snippet}
-			{#snippet belowSource()}
-				<!-- The author ribbon, the title block's last word as on the public page:
-				     whose recipe this is, in their color. It opens their card. -->
-				<div class="mt-4.5 flex pl-1">
-					<PersonPeek
-						bind:open={authorOpen}
-						lifted
-						label={m.recipe_by({ name: recipe.createdBy.displayName })}
-						class="max-w-full min-w-0 rounded-pill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-						panelClass="w-80 max-w-[calc(100vw-24px)] text-caption"
-					>
-						{#snippet trigger()}
-							<PersonRibbon
-								person={recipe.createdBy}
-								text={(name) => m.recipe_by({ name })}
-								class="hover-tint"
-							/>
-						{/snippet}
-						{#snippet card(sheet)}
-							<PersonCard
-								person={recipe.createdBy}
-								asTitle={sheet}
-								compact={!sheet}
-								colored
-								onnavigate={() => (authorOpen = false)}
-							/>
-						{/snippet}
-					</PersonPeek>
-				</div>
-			{/snippet}
 			{#snippet belowMeta()}
 				<!-- On phones the primary action lives in the flow, right under the
 			     servings it scales; the desktop top bar carries it there. -->
-				<Button
-					variant="primary"
-					size="lg"
-					href={cookHref}
-					class="mt-6 w-full shadow-cta md:hidden"
-				>
-					<ChefHat class="size-5" aria-hidden="true" />
-					{m.detail_cook_mode_start()}
-				</Button>
+				{#if cookable}
+					<Button
+						variant="primary"
+						size="lg"
+						href={cookHref}
+						class="mt-6 w-full shadow-cta md:hidden"
+					>
+						<ChefHat class="size-5" aria-hidden="true" />
+						{m.detail_cook_mode_start()}
+					</Button>
+				{/if}
 			{/snippet}
 			{#snippet footer()}
 				<RecipeColophon {recipe} {share} onmanageshare={manageShare} />

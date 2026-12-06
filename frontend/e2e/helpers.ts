@@ -680,9 +680,9 @@ export function near(a: number, b: number, what: string) {
 
 /**
  * The edges of the recipe page's parts as laid out now: the desktop photo
- * column (`cover`, its bottom the thumbnail row's or the photo's) and the
- * photo itself (`photo`), the facts card with its plan row, the ingredients
- * and the method. A part not on screen is `null`; `band` says whether the
+ * column (`cover`, its bottom the thumbnail row's, the photo's or the drawn
+ * cover's) and the photo itself (`photo`), the facts card with its plan row,
+ * the ingredients and the method. A part not on screen is `null`; `band` says whether the
  * phone's photo band shows, with a photo or its placeholder.
  */
 export async function recipeEdges(page: Page) {
@@ -699,10 +699,10 @@ export async function recipeEdges(page: Page) {
 				.find((h) => h.textContent?.trim() === name)
 				?.closest('section');
 		const gallery = shown('[data-recipe-cover]')?.firstElementChild;
+		// The drawn cover is the cover itself, no gallery with a thumbnail row.
+		const last = gallery?.matches('[data-cover]') ? gallery : gallery?.lastElementChild;
 		return {
-			cover: gallery
-				? { ...edges(gallery)!, bottom: edges(gallery.lastElementChild)!.bottom }
-				: null,
+			cover: gallery ? { ...edges(gallery)!, bottom: edges(last)!.bottom } : null,
 			photo: edges(gallery?.querySelector('[data-cover]')),
 			band: shown('[data-recipe-band]') !== undefined,
 			card: edges(shown('[data-testid="recipe-facts"]')),

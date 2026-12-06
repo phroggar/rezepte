@@ -919,9 +919,9 @@ test('the recipe page never scrolls sideways', async ({ page }, testInfo) => {
 	}
 });
 
-// The star and the heart sit in the line under the title, beside the people
-// who find it tasty, so the title keeps the whole width: beside it they left a
-// phone about 180px, and "Königsberger Klopse" broke into three lines.
+// On a phone the star sits in the bar over the cover and the heart in the
+// byline under the title, so the title keeps the whole width: beside it they
+// left a phone about 180px, and "Königsberger Klopse" broke into three lines.
 test('the recipe title keeps the whole width on a phone', async ({ page }, testInfo) => {
 	test.skip(testInfo.project.name.startsWith('mobile'), 'sets the phone width itself');
 
@@ -938,15 +938,15 @@ test('the recipe title keeps the whole width on a phone', async ({ page }, testI
 
 	const title = page.getByRole('heading', { level: 1 });
 	const heart = page.getByRole('button', { name: 'Tasty', exact: true, pressed: false });
-	const star = page.getByRole('button', { name: 'Favorite', exact: true, pressed: false });
 	await expect(heart).toBeVisible();
+	await expect(
+		page.locator('[data-covers-top]').getByRole('button', { name: 'Favorite', exact: true })
+	).toBeVisible();
 
 	const titleBox = (await title.boundingBox())!;
 	const lineHeight = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
 	expect(Math.round(titleBox.height / lineHeight), 'title lines').toBe(2);
-	for (const button of [star, heart]) {
-		expect((await button.boundingBox())!.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-	}
+	expect((await heart.boundingBox())!.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
 });
 
 // From `md` up a card carries the star and the tasty heart over its photo,
@@ -3875,7 +3875,7 @@ test('removing a link clears the refusal it drew', async ({ page }) => {
 	await expect(refusal).toHaveCount(0);
 });
 
-test('the recipe page names its author under the source and opens their card', async ({
+test('the recipe page names its author under the title and opens their card', async ({
 	page
 }, testInfo) => {
 	const recipe = await createRecipe(page, {
@@ -3884,23 +3884,14 @@ test('the recipe page names its author under the source and opens their card', a
 		description: 'A note under the title.'
 	});
 	await page.goto(`/recipes/${recipe.slug}`);
-	// The ribbon closes the title block: under the description, above the servings.
+	// The byline opens the title block's text: under the title, above the description.
 	const byline = page.getByRole('main').getByRole('button', { name: 'by admin', exact: true });
 	await expect(byline).toBeVisible();
+	const title = await page.getByRole('heading', { level: 1 }).boundingBox();
 	const note = await page.getByText('A note under the title.').boundingBox();
-	const servings = await page.getByRole('button', { name: 'More servings' }).first().boundingBox();
-	const ribbon = (await byline.boundingBox())!;
-	expect(ribbon.y).toBeGreaterThan(note!.y);
-	expect(ribbon.y).toBeLessThan(servings!.y);
-	// A pointer over it tints the pill itself, the way every pill answers
-	// (`hover-tint` only where the device can hover).
-	if (testInfo.project.name !== 'mobile') {
-		const pill = byline.locator(':scope > span').first();
-		await expect(pill).toHaveCSS('background-image', 'none');
-		await byline.hover();
-		await expect(pill).not.toHaveCSS('background-image', 'none');
-		await page.mouse.move(0, 0);
-	}
+	const name = (await byline.boundingBox())!;
+	expect(name.y).toBeGreaterThan(title!.y + title!.height - 1);
+	expect(name.y + name.height).toBeLessThanOrEqual(note!.y);
 	await byline.click();
 	await expect(page.getByRole('link', { name: /Recipes by admin/ })).toBeVisible();
 	// Over the page it is cut out of the ground (a 4px rim) and lifted, so a
@@ -3913,9 +3904,7 @@ test('the recipe page names its author under the source and opens their card', a
 	}
 });
 
-test('a one-word name of full length wraps in the author ribbon on a 360px phone', async ({
-	page
-}) => {
+test('a one-word name of full length stays on a 360px phone in the byline', async ({ page }) => {
 	const username = `lw${uniqueToken()}`.slice(0, 20);
 	const displayName = 'Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenkasse';
 	await createUser(page, { username, role: 'user', displayName });
@@ -3923,13 +3912,12 @@ test('a one-word name of full length wraps in the author ribbon on a 360px phone
 	const recipe = await createRecipe(page, { ...loadFixture(0), title: `Long ${uniqueToken()}` });
 	await page.setViewportSize({ width: 360, height: 780 });
 	await page.goto(`/recipes/${recipe.slug}`);
-	const ribbon = page.getByRole('main').getByRole('button', { name: `by ${displayName}` });
-	await expect(ribbon).toBeVisible();
-	// The ribbon and its text stay inside the screen, not only the page.
-	const right = await ribbon.evaluate((el) =>
-		Math.max(...[el, ...el.querySelectorAll('*')].map((e) => e.getBoundingClientRect().right))
-	);
-	expect(right).toBeLessThanOrEqual(360);
+	const name = page.getByRole('main').getByRole('button', { name: `by ${displayName}` });
+	await expect(name).toBeVisible();
+	// It truncates inside the screen rather than push the page sideways.
+	const box = (await name.boundingBox())!;
+	expect(box.x + box.width).toBeLessThanOrEqual(360);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test.describe('ingredient search', () => {

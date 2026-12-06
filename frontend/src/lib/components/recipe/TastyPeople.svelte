@@ -11,18 +11,21 @@
 
 	let {
 		people,
-		changed = null
+		changed = null,
+		max = 4
 	}: {
 		people: Person[];
 		/** The person whose circle the reader just added or took away; only it moves. */
 		changed?: string | null;
+		/** How many circles show before the rest become "+N"; the byline's
+		 * narrow line takes 3. */
+		max?: number;
 	} = $props();
 
-	// A handful of circles says "these people" at a glance; past that they
-	// would only grow into a row of letters nobody reads, so the rest are a
-	// count and the names wait in the panel.
-	const shown = 4;
-	const circles = $derived(people.slice(0, shown));
+	// A handful of circles (`max`) says "these people" at a glance; past that
+	// they would only grow into a row of letters nobody reads, so the rest are
+	// a count and the names wait in the panel.
+	const circles = $derived(people.slice(0, max));
 	const more = $derived(people.length - circles.length);
 	const names = $derived(people.map((person) => person.displayName).join(', '));
 	let open = $state(false);

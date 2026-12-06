@@ -61,7 +61,7 @@
 					<Icon class="size-4.5 shrink-0 text-text-muted" aria-hidden="true" />
 					<span class="flex min-w-0 flex-col">
 						<!-- A long time breaks between hours and minutes on a narrow
-					     phone ("2 hr" / "30 min"), never inside a number and its unit. -->
+						     phone ("2 hr" / "30 min"), never inside a number and its unit. -->
 						<span class="font-display text-card font-semibold">
 							{formatMinutes(minutes!).replace(/(\d) /g, '$1\u00A0')}
 						</span>

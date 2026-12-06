@@ -66,9 +66,8 @@
 		tagHref?: (tag: string) => string;
 		/** Called with the index of the picture the caller tapped/clicked, for a lightbox it owns. */
 		onopenimage: (index: number) => void;
-		/** The line under the title, before the description - the detail page
-		 * sets its favorite star, tasty heart and "tasty" people here, so the
-		 * title keeps the whole width. */
+		/** The line under the title, before the description - the detail
+		 * page's byline: the author, then Lecker (`RecipeByline`). */
 		byline?: Snippet;
 		/** Floated at the end of the title's first line, one title line tall,
 		 * from md - the detail page's favorite star. */
@@ -90,8 +89,7 @@
 		 * slug-based cook route, which is not part of `RecipeContent`. */
 		belowMeta?: Snippet;
 		/** Rendered after the source line, closing the title block - the
-		 * public page's "Shared by" ribbon and the recipe page's author
-		 * ribbon (`PersonRibbon`) live here. */
+		 * public page's "Shared by" ribbon (`PersonRibbon`) lives here. */
 		belowSource?: Snippet;
 		/** Rendered after the ingredients/steps - the detail page puts `RecipeColophon` here. */
 		footer?: Snippet;
