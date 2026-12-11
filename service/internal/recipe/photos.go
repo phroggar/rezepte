@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
+	"github.com/s-frei/rezepte/service/internal/wholeword"
 )
 
 // StepPhoto ties one of the recipe's photos to a phrase of a step's text. Like
@@ -26,7 +27,7 @@ func ValidatePhotos(steps []Step, imageIDs map[string]struct{}) error {
 		var taken []span
 		for _, tm := range step.Times {
 			p := strings.TrimSpace(tm.Phrase)
-			if i := wordIndex(step.Text, p); i >= 0 {
+			if i := wholeword.Index(step.Text, p); i >= 0 {
 				taken = append(taken, span{i, i + len(p)})
 			}
 		}
@@ -35,7 +36,7 @@ func ValidatePhotos(steps []Step, imageIDs map[string]struct{}) error {
 				return &RefError{List: "photos", Step: si, Ref: pi, Field: field, Msg: msg}
 			}
 			phrase := strings.TrimSpace(ph.Phrase)
-			i := wordIndex(step.Text, phrase)
+			i := wholeword.Index(step.Text, phrase)
 			if i < 0 {
 				return fail("phrase", fmt.Sprintf("%q does not occur in the step's text", phrase))
 			}

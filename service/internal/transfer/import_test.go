@@ -392,3 +392,37 @@ func TestImportDropsBlankIngredientsAndSteps(t *testing.T) {
 		t.Fatalf("title %q, ingredients %+v, steps %+v", got.Title, ings, got.Steps)
 	}
 }
+
+// An export from before a hyphen joined two letters into one word may link
+// "Zucker" inside "Vanillin-Zucker"; Import drops that link instead of
+// refusing the archive, and keeps the others.
+func TestImportDropsALinkBuriedInAHyphenatedWord(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("zopf/recipe.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(`{"format":"` + transfer.Format + `","version":` + strconv.Itoa(transfer.Version) + `,"title":"Zopf","description":"","servings":2,"tags":[],` +
+		`"steps":[{"text":"Vanillin-Zucker in die Milch rühren.","references":[` +
+		`{"word":"Zucker","groupName":null,"ingredientName":"Zucker"},{"word":"Milch","groupName":null,"ingredientName":"Milch"}]}],` +
+		`"ingredientGroups":[{"name":null,"ingredients":[{"name":"Zucker"},{"name":"Milch"}]}],"images":[],"cover":null}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	created, err := e.svc.Import(ctx, e.admin, bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.recipes.ByID(ctx, created[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refs := got.Steps[0].References; len(refs) != 1 || refs[0].Word != "Milch" {
+		t.Fatalf("references %+v, want only Milch", refs)
+	}
+}

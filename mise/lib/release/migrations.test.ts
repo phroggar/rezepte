@@ -11,6 +11,10 @@ describe('latestMigration', () => {
 	test('takes the highest numbered .sql file', () => {
 		expect(latestMigration(['0001_init.sql', '0033_focus.sql', '0009_x.sql', 'embed.go'])).toBe(33);
 	});
+
+	test('counts a Go migration', () => {
+		expect(latestMigration(['0040_x.sql', '0041_words.go', 'doc.go'])).toBe(41);
+	});
 });
 
 describe('checkMigrationTable', () => {

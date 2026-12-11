@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -19,11 +18,7 @@ func openAt(t *testing.T, version int64) (*sql.DB, *goose.Provider) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	fsys, err := fs.Sub(migrations, "migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, fsys)
+	provider, err := newProvider(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,4 +557,49 @@ func schemaDiff(got, want []string) string {
 		}
 	}
 	return out
+}
+
+// TestDropUnanchoredMigration clears the links and times whose word stands
+// only inside a hyphenated word, and keeps the rest.
+func TestDropUnanchoredMigration(t *testing.T) {
+	ctx := t.Context()
+	conn, provider := openAt(t, 41)
+	for _, q := range []string{
+		`INSERT INTO users (id, username, display_name, password_hash, role, color, locale, created_at, updated_at)
+			VALUES ('u1', 'u', 'U', 'x', 'user', '#000', 'en', 't', 't')`,
+		`INSERT INTO recipes (id, slug, title, created_by, created_at, updated_by, updated_at)
+			VALUES ('r1', 'r1', 'R1', 'u1', 't', 'u1', 't')`,
+		`INSERT INTO ingredient_groups (id, recipe_id, name, position) VALUES ('g1', 'r1', NULL, 0)`,
+		`INSERT INTO ingredients (id, group_id, name, position) VALUES ('i1', 'g1', 'Zucker', 0), ('i2', 'g1', 'Milch', 1)`,
+		`INSERT INTO steps (id, recipe_id, position, text) VALUES
+			('s1', 'r1', 0, 'Vanillin-Zucker in die Milch rühren, 10 Minuten-Takt halten, 5 Minuten ruhen.')`,
+		`INSERT INTO step_references (step_id, ingredient_id, word, position) VALUES
+			('s1', 'i1', 'Zucker', 0), ('s1', 'i2', 'Milch', 1)`,
+		`INSERT INTO step_times (step_id, phrase, seconds, position) VALUES
+			('s1', '10 Minuten', 600, 0), ('s1', '5 Minuten', 300, 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := provider.UpTo(ctx, 42); err != nil {
+		t.Fatalf("up to 42: %v", err)
+	}
+	words := func(q string) string {
+		t.Helper()
+		var s string
+		if err := conn.QueryRowContext(ctx, q).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if got := words(`SELECT group_concat(word, ' ') FROM step_references`); got != "Milch" {
+		t.Errorf("references = %q, want Milch", got)
+	}
+	if got := words(`SELECT group_concat(phrase, ' ') FROM step_times`); got != "5 Minuten" {
+		t.Errorf("times = %q, want 5 Minuten", got)
+	}
+	if _, err := provider.DownTo(ctx, 40); err != nil {
+		t.Fatalf("down to 40: %v", err)
+	}
 }

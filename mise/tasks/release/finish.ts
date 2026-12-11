@@ -51,7 +51,7 @@ const specProblem = checkSpec(await Bun.file(OPENAPI_PATH).text(), version);
 if (specProblem) fail(specProblem);
 
 // The updates page names the migration this release can be taken back to.
-const migrations = [...new Bun.Glob('*.sql').scanSync(MIGRATIONS_DIR)];
+const migrations = [...new Bun.Glob('*.{sql,go}').scanSync(MIGRATIONS_DIR)];
 const tableProblem = checkMigrationTable(await Bun.file(UPDATES_PATH).text(), latestMigration(migrations), version);
 if (tableProblem) fail(tableProblem);
 const previous = lastTag(here, 'HEAD', true);

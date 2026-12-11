@@ -7,9 +7,9 @@
 export const UPDATES_PATH = 'docs/user/content/(hosting)/operations/updates.mdx';
 export const MIGRATIONS_DIR = 'service/internal/db/migrations';
 
-/** The highest number among goose's migration files, `0033_focus.sql` → 33. */
+/** The highest number among goose's migration files, `0033_focus.sql` → 33; a Go one (`0041_x.go`) counts too. */
 export function latestMigration(files: string[]): number {
-	return Math.max(0, ...files.map((f) => /^(\d+)_.*\.sql$/.exec(f)).filter((m) => m !== null).map((m) => Number(m[1])));
+	return Math.max(0, ...files.map((f) => /^(\d+)_.*\.(?:sql|go)$/.exec(f)).filter((m) => m !== null).map((m) => Number(m[1])));
 }
 
 /** Why the table lacks the release's row with the latest migration, or null when it has it. */

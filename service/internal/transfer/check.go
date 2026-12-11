@@ -15,6 +15,7 @@ import (
 
 	"github.com/s-frei/rezepte/service/internal/problem"
 	"github.com/s-frei/rezepte/service/internal/recipe"
+	"github.com/s-frei/rezepte/service/internal/wholeword"
 )
 
 // folder is one recipe of an import that passed every check.
@@ -107,6 +108,7 @@ func (s *Service) readFile(dir string, zf *zip.File) (File, error) {
 		return File{}, &Error{Location: loc, Msg: "not valid JSON"}
 	}
 	dropBlanks(m)
+	dropBuried(m)
 	// The File below decodes what dropBlanks left, not the bytes as read.
 	if raw, err = json.Marshal(m); err != nil {
 		return File{}, &Error{Location: loc, Msg: err.Error()}
@@ -163,6 +165,42 @@ func dropBlanks(m map[string]any) {
 	}
 	if steps, ok := m["steps"].([]any); ok {
 		m["steps"] = keepFilled(steps, "text")
+	}
+}
+
+// dropBuried drops a step's link, time or photo phrase whose word stands in
+// its text only inside a longer word. An export from before a hyphen between
+// letters joined a word may carry one ("Zucker" in "Vanillin-Zucker"), which
+// would otherwise refuse the whole archive; migration 0041 cleared the same
+// rows from installed databases. A word missing from the text altogether is
+// still refused.
+func dropBuried(m map[string]any) {
+	steps, _ := m["steps"].([]any)
+	for _, st := range steps {
+		st, ok := st.(map[string]any)
+		if !ok {
+			continue
+		}
+		text, _ := st["text"].(string)
+		for key, field := range map[string]string{"references": "word", "times": "phrase", "photos": "phrase"} {
+			list, ok := st[key].([]any)
+			if !ok {
+				continue
+			}
+			kept := make([]any, 0, len(list))
+			for _, item := range list {
+				if o, ok := item.(map[string]any); ok {
+					if w, ok := o[field].(string); ok {
+						w = strings.TrimSpace(w)
+						if w != "" && strings.Contains(text, w) && !wholeword.Contains(text, w) {
+							continue
+						}
+					}
+				}
+				kept = append(kept, item)
+			}
+			st[key] = kept
+		}
 	}
 }
 

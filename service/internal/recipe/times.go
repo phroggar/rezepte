@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/s-frei/rezepte/service/internal/wholeword"
 )
 
 // StepTime marks a duration in a step's text. Like IngredientRef it is
@@ -37,7 +39,7 @@ func validateTimes(steps []Step) error {
 				return fail("phrase", fmt.Sprintf("%q is marked twice in this step", phrase))
 			}
 			seen[phrase] = struct{}{}
-			if !containsWord(step.Text, phrase) {
+			if !wholeword.Contains(step.Text, phrase) {
 				return fail("phrase", fmt.Sprintf("%q does not occur in the step's text", phrase))
 			}
 			if tm.MaxSeconds != nil && *tm.MaxSeconds <= tm.Seconds {

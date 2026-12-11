@@ -14,10 +14,12 @@ import (
 	"github.com/pressly/goose/v3"
 	"modernc.org/sqlite" // also registers the "sqlite" driver
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/s-frei/rezepte/service/internal/db/migrations"
 )
 
 //go:embed migrations/*.sql
-var migrations embed.FS
+var sqlMigrations embed.FS
 
 // Open opens (and creates if needed) the SQLite database at path with the
 // pragmas the service relies on: WAL, busy timeout, foreign keys, recursive
@@ -61,11 +63,11 @@ func (e *NewerError) Error() string {
 }
 
 func newProvider(conn *sql.DB) (*goose.Provider, error) {
-	fsys, err := fs.Sub(migrations, "migrations")
+	fsys, err := fs.Sub(sqlMigrations, "migrations")
 	if err != nil {
 		return nil, fmt.Errorf("migrations fs: %w", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, fsys)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, fsys, goose.WithGoMigrations(migrations.Go()...))
 	if err != nil {
 		return nil, fmt.Errorf("goose provider: %w", err)
 	}

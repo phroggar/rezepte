@@ -66,6 +66,12 @@ description: Sequential goose migrations, embedded and applied at startup
     Add a test of your own if the migration transforms data.
 
   </Step>
+  <Step>
+
+    ### A data fix SQL cannot express is a Go migration
+    It lives beside the SQL files as `NNNN_short_name.go` in package `migrations`, registered in `Go()` with `goose.NewGoMigration` and the same numbering; `0042_unanchored_words.go` runs the Unicode word rule over every step. A Down that cannot restore deleted rows is `nil`, a no-op. `release:finish` counts `.go` files as migrations too.
+
+  </Step>
 </Steps>
 
 <Callout type="warn">
