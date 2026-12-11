@@ -309,7 +309,10 @@
 			/>
 		</div>
 	{:else}
-		<div data-recipe-cover class="relative hidden lg:col-start-1 lg:row-start-1 lg:block">
+		<div
+			data-recipe-cover
+			class="relative hidden self-start lg:col-start-1 lg:row-start-1 lg:block"
+		>
 			<TextCover
 				id={recipe.id}
 				title={recipe.title}

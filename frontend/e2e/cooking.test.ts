@@ -845,6 +845,26 @@ test('the recipe page sets its parts on shared column edges', async ({ page }, t
 	// Below lg the drawn cover is the band on top, as a photo is.
 	expect((await open(bare.slug, 900, 900, false)).band).toBe(true);
 
+	// A head taller than the 4:3 cover stretches the grid row; "Add a photo"
+	// still sits in the drawing's corner, not under it.
+	const towering = await createRecipe(page, {
+		...scalingRecipe(`A rather long title for a tall head ${uniqueToken()} that takes three lines`),
+		description: 'A description long enough to push the facts card below the drawn cover. '.repeat(
+			4
+		),
+		prepMinutes: 20,
+		cookMinutes: 40
+	});
+	const high = await open(towering.slug, 1280, 900, false);
+	expect(high.card!.bottom, 'head taller than cover').toBeGreaterThan(high.cover!.bottom);
+	const add = (await page
+		.getByRole('link', { name: 'Add a photo' })
+		.locator('visible=true')
+		.boundingBox())!;
+	expect(add.y + add.height, 'add-photo inside the drawn cover').toBeLessThanOrEqual(
+		high.cover!.bottom
+	);
+
 	// A recipe with only its title: the drawn cover spans the empty
 	// ingredients card's column, and both empty cards start and end on one line.
 	const sparse = await createRecipe(page, {
