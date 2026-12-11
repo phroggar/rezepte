@@ -34,7 +34,7 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 ## Scroll lock
 
-**Every dialog except the lightbox leaves the page's scroll alone; on a touch screen `app.css` locks it.** `BaseDialog`, `BottomSheet`, `CommandPalette`, `FilterPanel` and the menus pass `preventScroll={false}`. On a coarse pointer `app.css` sets `overflow: hidden` on the root while any `aria-modal='true'` element is open, since a swipe past the end of a sheet's list scrolls the page behind it. The mobile e2e test "the page stays put under an open sheet" covers it.
+**Every dialog except the lightbox leaves the page's scroll alone; on a touch screen `app.css` locks it.** `BaseDialog`, `BottomSheet`, `CommandPalette`, `FilterPanel` and the menus pass `preventScroll={false}`. On a coarse pointer `app.css` sets `overflow: hidden` on the root while any `aria-modal='true'` element is open, since a swipe past the end of a sheet's list scrolls the page behind it. The root layout's `MutationObserver` mirrors that as `data-modal` on `<html>`, never a `:root:has()` ([Scrolling](/architecture/design-layout#scrolling)). The mobile e2e test "the page stays put under an open sheet" covers it.
 
 **Of Bits UI's floating parts only `Dialog`, `AlertDialog` and the menus lock scroll by default.** `Popover`, `Select`, `Combobox`, `Tooltip` and `LinkPreview` already default to `false`. A dialog built on `Dialog.Root` directly (`FilterPanel`, `CommandPalette`) passes `preventScroll={false}`, calls `closeOnBack` and counts itself open, which only the palette at the top skips.
 

@@ -969,18 +969,23 @@
 
 	/* A page that owns the whole window (login, cook mode, a public share)
 	   keeps no such room: the login's painting stopped short of the edge.
-	   `data-bare` is the layout's alone: anywhere on a page it drops the
-	   room, and the page slides sideways. */
-	:root:has([data-bare]) {
+	   `data-bare` is the layout's alone, set on the root (+layout.svelte):
+	   anywhere else it drops the room, and the page slides sideways. Never
+	   `:root:has(...)` here: matching it walks the whole document, and every
+	   element a card's measure inserts asked again, once per card (seconds
+	   for a long list). */
+	:root[data-bare] {
 		scrollbar-gutter: auto;
 	}
 
 	/* On a touch screen the page stays put under an open sheet or dialog:
 	   the dialogs pass `preventScroll={false}`, so a swipe on the overlay or
 	   past the end of a sheet's list scrolled the page behind it. A touch
-	   screen's scrollbar takes no room, so locking here cannot shift the page. */
+	   screen's scrollbar takes no room, so locking here cannot shift the page.
+	   `data-modal` says whether any `[aria-modal='true']` is open
+	   (+layout.svelte), for the reason above. */
 	@media (pointer: coarse) {
-		:root:has([aria-modal='true']) {
+		:root[data-modal] {
 			overflow: hidden;
 		}
 	}

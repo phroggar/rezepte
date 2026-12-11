@@ -245,7 +245,11 @@
 	// its "…". That room is read from state, not from the element: it is set
 	// in another observer's callback, which may run after this one, while
 	// the element still has the old room. Reading it attaches afresh, and
-	// the cut is measured at once, before the frame paints.
+	// the cut is measured again at once, before the frame paints. The first
+	// attach leaves its measure to the observer's first call, which comes
+	// before the first paint too: measured twice, 300 cards laid the list
+	// out 300 times more while they mounted.
+	const cutBefore = new WeakSet<Element>();
 	function watchCut(full: () => string, set: (cut: string | null) => void, pad: () => string) {
 		return (element: HTMLElement) => {
 			const whole = full().trim();
@@ -289,7 +293,8 @@
 				copy.remove();
 				set(shortened);
 			};
-			fit();
+			if (cutBefore.has(element)) fit();
+			cutBefore.add(element);
 			return watch(fit, element);
 		};
 	}

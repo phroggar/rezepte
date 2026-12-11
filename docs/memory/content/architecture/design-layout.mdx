@@ -10,7 +10,7 @@ This page owns the rules that keep a layout intact at 320px, at 200% text and in
 - A `1fr` grid track stops at its min-content and pushes its rigid neighbor out of the box, in a width band no Playwright project checks ([Grids and rows](#grids-and-rows)).
 - An `@container` hides its content's width from its parents, so the floor goes on the container ([Grids and rows](#grids-and-rows)).
 - `touch-action` combines only up to the nearest scroll container ([Scrolling](#scrolling)).
-- `data-bare` anywhere in the page turns off the root's stable scrollbar gutter, so it belongs to the root layout alone ([Scrolling](#scrolling)).
+- `data-bare` on the root turns off its stable scrollbar gutter; the root layout alone sets it ([Scrolling](#scrolling)).
 - A rounded box that scrolls itself draws its scrollbar through the corners ([Scrolling](#scrolling)).
 
 </Callout>
@@ -45,7 +45,7 @@ This page owns the rules that keep a layout intact at 320px, at 200% text and in
 
 **Scrollbars are themed once, globally.** `app.css` gives every scroll box a thin `handle` thumb in `@layer base`, so no component carries a scrollbar class and a utility still wins (`[scrollbar-width:none]`, `[scrollbar-gutter:stable]` on lists whose rows must not shift). `FilterPanel` alone draws its own thumb, because iOS and macOS show the system bar only while the list moves. Below `sm` the page's own bar is hidden, as on a phone, so a narrow desktop window keeps no blank gutter and a full-width band (the focused tick row) reaches the edge.
 
-**`data-bare` belongs to the root layout alone.** Anywhere in the page it turns off `:root`'s stable scrollbar gutter, so the page widens by the scrollbar and everything centered slides sideways on the next navigation.
+**`data-bare` belongs to the root layout alone**, which sets it on `<html>`; it turns off the stable scrollbar gutter, so set elsewhere the page widens by the scrollbar and everything centered slides sideways. **Never `:root:has(...)`**: Chromium matches it by walking the whole document again after every inserted element, and a 300-card list's measures made its first frame take ten seconds.
 
 **A rounded box never scrolls itself.** The rounded box is a clipping frame with padding and a plain child scrolls, the padding clearing the corner's curve where the scroller starts. Every `BaseDialog` is built this way except with `bleed`, which puts all padding on the scroller. A scroll box also clips focus rings at its edge, so whatever sits flush with it keeps the ring's width inside.
 

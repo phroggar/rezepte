@@ -113,6 +113,24 @@
 	// tab's person (#lib/session-broadcast.ts).
 	onMount(() => followSession(() => session.user?.id ?? null));
 	onNavigate(pageTransition);
+	// The root's marks for app.css, which reads them there rather than ask
+	// `:root:has()` about the whole document on every change.
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-bare', bare);
+	});
+	onMount(() => {
+		const root = document.documentElement;
+		const look = () =>
+			root.toggleAttribute('data-modal', document.querySelector('[aria-modal="true"]') !== null);
+		const modals = new MutationObserver(look);
+		modals.observe(document.body, {
+			subtree: true,
+			childList: true,
+			attributeFilter: ['aria-modal']
+		});
+		look();
+		return () => modals.disconnect();
+	});
 	// The list import lives here, above every page, so it closes as a page
 	// would have taken it along; a page rewriting its own query is not left.
 	afterNavigate(({ from, to, type }) => {
@@ -147,17 +165,11 @@
 <!-- `min-h-dvh`, not `min-h-screen`: on mobile browsers `100vh` is taller than
      the visible viewport, so the wrapper would outgrow the `h-dvh` cooking
      page and the document would scroll under a full-screen route. -->
-<!-- `data-bare`: a page that owns the whole window keeps no room for a
-     scrollbar (app.css), or the login's painting stopped short of the edge. -->
 <!-- `overflow-x-clip`: on a phone, anything past the right edge for even one
      layout (a lifted photo) widens Chrome's layout viewport, which at the
      page's end lowers the scroll for good. `clip`, not `hidden`: no scroll
      container, so every sticky header and bar keeps sticking. -->
-<div
-	data-app
-	data-bare={bare || undefined}
-	class="min-h-dvh overflow-x-clip bg-background font-sans text-text"
->
+<div data-app class="min-h-dvh overflow-x-clip bg-background font-sans text-text">
 	{#if bare}
 		{@render children()}
 	{:else}

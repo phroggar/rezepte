@@ -39,7 +39,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **A card with neither time nor tags sets its marks at the end of the last line**, the subtitle's or the title's without one (`fitLastLine`). When that line leaves them no room, the text reserves their width at its inline end, so it breaks earlier, a word hyphenated if need be. A text cut with that padding is cut to leave the room after its "…", so the clamp keeps its height. Only an uncut text that would grow by more than the one line the marks take below sends them below.
 
-**Both layouts are measured in one observer callback**: the padding is set by hand on the whole text, measured and put back, so the answer never depends on the layout it set. The title's drawn layer gets the same padding, so both break alike. The cut's copy takes the padding from state, not from the element, and is measured at once when it changes, so a cut never paints a frame with the old room.
+**Both layouts are measured in one observer callback**: the padding is set by hand on the whole text, measured and put back, so the answer never depends on the layout it set. The title's drawn layer gets the same padding, so both break alike. The cut's copy takes the padding from state, not from the element, and is measured again at once when it changes, so a cut never paints a frame with the old room. The first measure is left to the observer's first call: each measure lays the list out once, so measuring on mount as well doubled a long list's first frame.
 
 ## Corner marks
 
