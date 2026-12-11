@@ -1,10 +1,7 @@
 <script lang="ts">
 	import { on } from 'svelte/events';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
-	import StampRow from '#lib/components/shopping/StampRow.svelte';
 	import { getToList } from '#lib/mealplan/to-list.js';
-	import { listEntryHref } from '#lib/shopping/href.js';
-	import { byListName } from '#lib/shopping/plan-ref.js';
 	import RecipeThumb, { photoOf } from '#lib/components/recipe/RecipeThumb.svelte';
 	import type { PlanEntry } from '#lib/api/mealplan.js';
 	import CardLink from '#lib/components/ui/CardLink.svelte';
@@ -12,6 +9,7 @@
 	import { recipeHref } from '#lib/mealplan/entries.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import EntryMenu from './EntryMenu.svelte';
+	import ListFoot from './ListFoot.svelte';
 
 	/**
 	 * One planned meal. `column` is the desktop's small recipe card, photo on
@@ -118,18 +116,7 @@
 
 {#snippet onList()}
 	{#if entry.lists.length > 0}
-		<!-- Each list a link, two lines at most, then "+n"; above the stretched title link. -->
-		<StampRow
-			class="relative z-10 w-full"
-			label={m.plans_card_lists()}
-			stamps={byListName(entry.lists).map((l) => ({
-				key: l.id,
-				kind: 'list' as const,
-				label: l.name,
-				href: listEntryHref(l.id, entry.id),
-				card: true
-			}))}
-		/>
+		<ListFoot lists={entry.lists} entryId={entry.id} />
 	{:else if unlisted && toList}
 		<!-- A press here is its own, never the start of a drag of the card. -->
 		<button
@@ -195,8 +182,14 @@
 			<div class="flex flex-col gap-0.5 px-2.5 pt-3 pb-2.5">
 				{@render title('text-body-sm leading-snug font-semibold text-text [hyphens:none]')}
 				<span class="text-caption whitespace-nowrap text-text-muted">{servings}</span>
-				<div class="mt-1 flex min-w-0">{@render onList()}</div>
+				{#if entry.lists.length === 0 && unlisted && toList}
+					<div class="mt-1 flex min-w-0">{@render onList()}</div>
+				{/if}
 			</div>
+			{#if entry.lists.length > 0}
+				<!-- The lists are the card's foot, edge to edge. -->
+				<ListFoot lists={entry.lists} entryId={entry.id} edge />
+			{/if}
 			<!-- 4px in, so the ⋯ (radius 14) is concentric with the card's 18. -->
 			<div class="absolute top-1 right-1 z-10">
 				{@render menu('size-7 bg-surface text-text shadow-card hover:bg-background')}

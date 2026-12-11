@@ -4,7 +4,6 @@
 	import { Popover } from 'bits-ui';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fitStamps, type StampFit } from '#lib/shopping/stamp-fit.js';
-	import { narrow } from '#lib/ui/narrow.js';
 	import LinkStamp, { stampTone, type StampProps } from './LinkStamp.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
@@ -13,8 +12,7 @@
 	 * to `lines` lines: all whole when they fit, else all without their
 	 * detail ("· 10 offen", "· Mo") if that shows more; a name is never cut
 	 * and never wraps. What does not fit goes behind a "+n" on the last
-	 * stamp's line, which opens the rest in a popover (on a plan card one
-	 * hanging below the card, as wide as it); when not even the
+	 * stamp's line, which opens the rest in a popover; when not even the
 	 * first bare name fits, the row is one "3 Listen" in its kind's tint that
 	 * opens them all. Accessible names keep every detail. Fitted before the
 	 * first paint, again once the fonts are in and when the row's width or a
@@ -38,18 +36,6 @@
 	const GAP = 6;
 	let row = $state<HTMLUListElement>();
 	let meter = $state<HTMLElement>();
-	/**
-	 * On a plan card the "+n" panel hangs below the card it belongs to and
-	 * spans its width, like the author panel on a recipe card: the entry's
-	 * own card from `md`, the day's card below it, where an entry is a row.
-	 */
-	const inCard = $derived(stamps.some((s) => s.card));
-	const anchor = $derived(
-		inCard && row
-			? (row.closest(narrow.current ? 'section' : 'article') as HTMLElement | null)
-			: null
-	);
-
 	let content = $state<HTMLElement | null>(null);
 	/** Until the first fit the row keeps its place but shows nothing, so no stamp flashes past. */
 	let measured = $state(false);
@@ -167,17 +153,8 @@
 				align="start"
 				sideOffset={6}
 				collisionPadding={12}
-				customAnchor={anchor}
-				class="z-50 rounded-2xl outline-none {anchor
-					? `w-[var(--bits-floating-anchor-width)] p-3.5 shadow-float ring-4 ring-background dark:shadow-float-dark ${stampTone(stamps[0]?.kind ?? 'list')}`
-					: 'max-w-[calc(100vw-24px)] border border-popover-border bg-popover p-3 shadow-dialog'}"
+				class="z-50 max-w-[calc(100vw-24px)] rounded-2xl border border-popover-border bg-popover p-3 shadow-dialog outline-none"
 			>
-				{#if anchor}
-					<!-- All of them behind "1 Liste", the rest behind "+n". -->
-					<p class="mb-2.5 text-caption opacity-75">
-						{visible.length === 0 ? (label ?? all) : m.link_more_lists_title()}
-					</p>
-				{/if}
 				<ul class="flex flex-col items-start gap-2.5">
 					{#each rest as stamp (stamp.key)}
 						<li class="flex max-w-full min-w-0">
@@ -187,7 +164,7 @@
 								{...stamp}
 								card={false}
 								wrap
-								class="{stampClass} h-auto! min-h-6 rounded-lg! py-1 {anchor ? 'bg-surface!' : ''}"
+								class="{stampClass} h-auto! min-h-6 rounded-lg! py-1"
 							/>
 						</li>
 					{/each}

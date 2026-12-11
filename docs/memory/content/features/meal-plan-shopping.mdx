@@ -53,7 +53,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 
 ### Shopped blocks
 
-**A block whose items are all gone stays linked, hidden.** The list hides it ([Shopping lists](/features/shopping-lists#the-list-page)), but the row still tells the plan the meal is on that list, so `unlisted`, the bulk dialog and `put_meal_plan_on_list` skip a meal bought and cleared (`TestEmptiedBlockStaysListed`). The link queries return `has_items`, which an entry's `Lists` carry as `cleared`. With `alsoListed`, `ToList` deletes the picked entries' cleared blocks on the target list and adds fresh ones; other entries keep theirs (`TestReaddReplacesOnlyThePickedBlock`).
+**A block whose items are all gone stays linked, hidden.** The list hides it ([Shopping lists](/features/shopping-lists#the-list-page)), but the row still tells the plan the meal is on that list, so `unlisted`, the bulk dialog and `put_meal_plan_on_list` skip a meal bought and cleared (`TestEmptiedBlockStaysListed`). The link queries return `has_items`, which an entry's `Lists` carry as `cleared`; the card shows it as a check on that list ([Design components](/architecture/design-components)). With `alsoListed`, `ToList` deletes the picked entries' cleared blocks on the target list and adds fresh ones; other entries keep theirs (`TestReaddReplacesOnlyThePickedBlock`).
 
 ### Who sees which list
 
@@ -63,7 +63,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 
 **A planned block names its plan only to a reader in that plan.** `PlanRef`, embedded in `Entry` and `SummaryRecipe`, carries `planMember`, the plan's name only then, `planAddedBy` (who put the block on the list, from `shopping_list_entries.added_by`) and `planDay`. `ListShoppingEntries` and `ListShoppingEntryTitlesForUser` join the plan predicate in the `ON`; outside it `added_by` stands in. The client links to the plan only on `planMember`, never on `planId`. Anyone else reads "Planned by" with the first name and weekday: when someone planned a meal is no secret, which plan is. A `lists:read` token acts as its issuer ([API tokens](/features/api-tokens)). The gate is `TestListEntriesNameThePlanOnlyToItsMembers`.
 
-**All plan wording on a list comes from `PlanRef`.** `planStamp` in `#lib/shopping/plan-ref.ts` and `plannedDay`, `entryTitle`, `groupByPlan` in `#lib/shopping/rows.ts` build the stamps, heads and overview line. A member's stamp links to `/plans/<id>?day=&entry=`; a plan card's list stamp links back with `listEntryHref`, which borrows the recipe view for that visit (`borrowListView`) and lights the block.
+**All plan wording on a list comes from `PlanRef`.** `planStamp` in `#lib/shopping/plan-ref.ts` and `plannedDay`, `entryTitle`, `groupByPlan` in `#lib/shopping/rows.ts` build the stamps, heads and overview line. A member's stamp links to `/plans/<id>?day=&entry=`; a plan card's list bar links back with `listEntryHref` while its block has items, which borrows the recipe view for that visit (`borrowListView`) and lights the block.
 
 **A list item's sheet offers one staple switch per plan its name came from.** `stapleOrigins(list, row.key)` collects the reader's plans behind items with that key; each switch acts on its plan alone, compared by `nameKey`. A name from no plan of the reader's shows no switch.
 

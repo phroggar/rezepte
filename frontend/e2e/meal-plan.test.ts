@@ -1410,7 +1410,7 @@ test('collapses past days on a phone', async ({ page, isMobile }) => {
 type List = {
 	name: string;
 	entries: { id: string; title: string; servings: number }[];
-	items: { entryId: string | null; name: string }[];
+	items: { id: string; entryId: string | null; name: string }[];
 };
 
 const toListButton = (page: Page) =>
@@ -2240,6 +2240,43 @@ test("a card's list stamp lands on the meal's block, its title in view", async (
 	expect(await title.evaluate((h) => getComputedStyle(h).outlineStyle)).toBe('none');
 });
 
+test('a meal whose list block is all bought wears a check', async ({ page, isMobile }) => {
+	await page.clock.setFixedTime(new Date('2026-11-18T10:00:00'));
+	await loginFresh(page);
+	const t = uniqueToken();
+	const pie = await createRecipe(page, { ...loadFixture(0), title: `Pie ${t}` });
+	await plan(page, { day: '2026-11-19', recipeId: pie.id });
+	const planId = await personalPlanId(page);
+	const name = `Shop ${t.slice(-3)}`;
+	const listId = await planOnList(page, planId, '2026-11-16', '2026-11-22', name);
+	await page.goto(`/plans/${planId}`);
+	const card = page.locator('[data-entry-id]', { hasText: `Pie ${t}` });
+	await expect(card.getByRole('link', { name: `List ${name}`, exact: true })).toBeVisible();
+
+	// Everything ticked and cleared: the block leaves the list, the card keeps the link, checked.
+	const list = (await (await page.request.get(`/api/v1/shopping-lists/${listId}`)).json()) as List;
+	const ticked = await page.request.post(`/api/v1/shopping-lists/${listId}/items/check`, {
+		data: { itemIds: list.items.map((i) => i.id), checked: true }
+	});
+	expect(ticked.ok(), await ticked.text()).toBe(true);
+	expect((await page.request.post(`/api/v1/shopping-lists/${listId}/clear-checked`)).ok()).toBe(
+		true
+	);
+	await page.reload();
+	// A status now, not a link: the list has nothing left for this meal.
+	await expect(
+		card.getByRole('list', { name: 'On lists' }).getByText(`${name}, shopped`)
+	).toBeVisible();
+	await expect(card.getByRole('link', { name: `List ${name}`, exact: true })).toHaveCount(0);
+	if (!isMobile) {
+		// Under a mouse the done bar says so; a finger has no hover.
+		await card.getByRole('list', { name: 'On lists' }).getByText(`${name}, shopped`).hover();
+		await expect(page.getByText('All bought', { exact: true })).toBeVisible();
+	}
+	await page.getByRole('button', { name: `Actions for Pie ${t}` }).click();
+	await expect(page.getByRole('menuitem', { name: `Open “${name}”` })).toHaveCount(0);
+});
+
 test('one meal goes on a second list from its menu', async ({ page, isMobile }) => {
 	await page.clock.setFixedTime(new Date('2026-11-18T10:00:00'));
 	await loginFresh(page);
@@ -2266,17 +2303,24 @@ test('one meal goes on a second list from its menu', async ({ page, isMobile }) 
 	await dialog.getByRole('button', { name: 'Put on the list' }).click();
 	await expect(dialog).toBeHidden();
 
-	// The card and the week's head show both lists, each a link.
+	// The card and the week's head show both lists, each a link: a phone's row
+	// as two bars, a desktop column's card, which holds one, behind "2 lists".
 	const card = page.locator('[data-entry-id]', { hasText: `Pie ${t}` });
 	const entryId = (await card.getAttribute('data-entry-id'))!;
-	// A touch screen's card has no href (`CardLink`).
-	if (isMobile) await expect(card.getByRole('link', { name: `List ${a}` })).toBeVisible();
-	else
-		await expect(card.getByRole('link', { name: `List ${a}` })).toHaveAttribute(
+	if (isMobile) {
+		// A touch screen's card has no href (`CardLink`).
+		await expect(card.getByRole('link', { name: `List ${a}` })).toBeVisible();
+		await expect(card.getByRole('link', { name: `List ${b}` })).toBeVisible();
+	} else {
+		await card.getByRole('button', { name: 'Show 2 lists' }).click();
+		const lists = page.getByRole('dialog', { name: 'On lists' });
+		await expect(lists.getByRole('link', { name: `List ${a}` })).toHaveAttribute(
 			'href',
 			`/lists/${first}?entry=${entryId}`
 		);
-	await expect(card.getByRole('link', { name: `List ${b}` })).toBeVisible();
+		await expect(lists.getByRole('link', { name: `List ${b}` })).toBeVisible();
+		await page.keyboard.press('Escape');
+	}
 	await expect(
 		page.getByRole('list', { name: 'Lists of this plan' }).getByRole('link', { name: /^List B / })
 	).toBeVisible();

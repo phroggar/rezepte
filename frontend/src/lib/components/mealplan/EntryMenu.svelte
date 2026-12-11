@@ -39,8 +39,11 @@
 	} = $props();
 
 	const toList = getToList();
-	/** Three lists at most: the card's stamps and their "+n" reach every one. */
-	const lists = $derived(byListName(entry.lists).slice(0, 3));
+	/**
+	 * Three lists at most: the card's foot reaches every one. A list whose
+	 * block is bought and cleared has nothing to open for this meal.
+	 */
+	const lists = $derived(byListName(entry.lists.filter((l) => !l.cleared)).slice(0, 3));
 	let servingsOpen = $state(false);
 	let removing = false;
 	let servings = $state(0);
@@ -111,7 +114,7 @@
 				{entry.lists.length > 0 ? m.plan_entry_to_another_list() : m.plan_entry_to_list()}
 			</MenuItem>
 		{/if}
-		{#if entry.lists.length > 0}
+		{#if lists.length > 0}
 			<MenuSeparator />
 			<DropdownMenu.Group>
 				<DropdownMenu.GroupHeading class="px-3 pt-1 pb-1 text-caption text-text-muted"
