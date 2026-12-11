@@ -132,3 +132,13 @@ func TestRecipePropertyIsAnObject(t *testing.T) {
 		}
 	}
 }
+
+// TestInlineKeepsAnUnknownRef pins that a $ref to a component recipeDefs
+// lacks stays in place instead of panicking, so resolving the schema at boot
+// fails with an error naming it.
+func TestInlineKeepsAnUnknownRef(t *testing.T) {
+	got, ok := inline(map[string]any{"$ref": "#/components/schemas/Nope"}, map[string]any{}).(map[string]any)
+	if !ok || got["$ref"] != "#/components/schemas/Nope" {
+		t.Fatalf("inline = %v", got)
+	}
+}

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -29,12 +30,8 @@ func recipeSchema(api huma.API, withID bool) (*jsonschema.Schema, error) {
 	delete(prop(defs, "Input"), "$schema")
 
 	props := map[string]any{
-		// type and description sit beside the $ref: a client that does not
-		// follow it would otherwise offer recipe as "any", and a model sends
-		// the document as a string.
 		"recipe": map[string]any{
-			"$ref":        "#/$defs/Input",
-			"type":        "object",
+			"$ref":        "#/components/schemas/Input",
 			"description": "The recipe document as a JSON object, not a string",
 		},
 	}
@@ -44,11 +41,14 @@ func recipeSchema(api huma.API, withID bool) (*jsonschema.Schema, error) {
 		required = []string{"id", "recipe"}
 	}
 	doc := map[string]any{
-		"type":                 "object",
-		"properties":           props,
+		"type": "object",
+		// Inlined, not referenced: a client that does not follow a $ref
+		// shows the model a field with no shape, and the model then sends
+		// the document as a string. No component is recursive and each is
+		// used once, so inlining duplicates nothing.
+		"properties":           inline(props, defs),
 		"required":             required,
 		"additionalProperties": false,
-		"$defs":                defs,
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -62,8 +62,7 @@ func recipeSchema(api huma.API, withID bool) (*jsonschema.Schema, error) {
 }
 
 // componentDefs copies the recipe components out of the huma registry as
-// plain JSON maps, pointing their $refs at #/$defs instead of the OpenAPI
-// document's #/components/schemas.
+// plain JSON maps; inline replaces their $refs.
 func componentDefs(api huma.API) (map[string]any, error) {
 	all := api.OpenAPI().Components.Schemas.Map()
 	defs := make(map[string]any, len(recipeDefs))
@@ -76,7 +75,6 @@ func componentDefs(api huma.API) (map[string]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("marshal %s: %w", name, err)
 		}
-		raw = []byte(strings.ReplaceAll(string(raw), "#/components/schemas/", "#/$defs/"))
 		var m map[string]any
 		if err := json.Unmarshal(raw, &m); err != nil {
 			return nil, fmt.Errorf("unmarshal %s: %w", name, err)
@@ -98,6 +96,36 @@ func requireStepLists(defs map[string]any) {
 		prop(defs, "Step")[f].(map[string]any)["type"] = "array"
 	}
 	step["required"] = req
+}
+
+// inline returns a deep copy of v with every {"$ref": "#/components/schemas/X"}
+// replaced by an inlined copy of defs[X]; keys beside the $ref, such as a
+// description, win over the component's own. A $ref to a component defs lacks
+// stays, so resolving the schema at boot fails naming it.
+func inline(v any, defs map[string]any) any {
+	switch n := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(n))
+		ref, _ := n["$ref"].(string)
+		def, found := defs[strings.TrimPrefix(ref, "#/components/schemas/")]
+		if found {
+			maps.Copy(out, inline(def, defs).(map[string]any))
+		}
+		for k, e := range n {
+			if k != "$ref" || !found {
+				out[k] = inline(e, defs)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(n))
+		for i, e := range n {
+			out[i] = inline(e, defs)
+		}
+		return out
+	default:
+		return n
+	}
 }
 
 func prop(defs map[string]any, name string) map[string]any {
