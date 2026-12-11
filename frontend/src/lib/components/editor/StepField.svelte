@@ -14,7 +14,7 @@
 		type FormRef,
 		type FormStep
 	} from '#lib/recipe/form.js';
-	import { firstWordMatch, isWordChar } from '#lib/recipe/references.js';
+	import { firstWordMatch, inWord } from '#lib/recipe/references.js';
 	import {
 		dropAbsent,
 		referenceExtension,
@@ -638,7 +638,10 @@
 				 */
 				command: ({ editor: chosen, range, props }) => {
 					const after = chosen.state.doc.resolve(range.to).nodeAfter;
-					const glued = after?.isText === true && isWordChar(after.text?.[0] ?? '');
+					// `inWord` on the name's last letter and what follows: a joining
+					// hyphen (`-Teig`) glues as a letter does.
+					const glued =
+						after?.isText === true && inWord(props.name.slice(-1) + (after.text ?? ''), 1);
 					const inserted = glued ? `${props.name} ` : props.name;
 					// The word and its link in one transaction, so one undo takes
 					// both; `onTransaction` hands the link to the form.

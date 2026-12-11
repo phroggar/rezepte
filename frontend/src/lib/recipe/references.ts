@@ -21,6 +21,21 @@ export type Segment = { text: string; quantity?: string; time?: StepTime; photo?
  */
 const WORD_CHAR_CLASS = '\\p{L}\\p{N}';
 
+const LETTER = /^\p{L}$/u;
+
+/**
+ * One word as the matcher reads them: letters and digits, and a hyphen only
+ * where it joins two letters. "Vanillin-Zucker" is one word, so its "Zucker"
+ * is neither a later mention of the ingredient Zucker nor linkable on its
+ * own; "Zucker- und Vanillinzucker" and "1-2 Stunden" keep their hyphen as a
+ * boundary, the first because it ends a word, the second because digits
+ * stand on both sides.
+ */
+const WORD = new RegExp(
+	`[${WORD_CHAR_CLASS}]+(?:(?<=\\p{L})-(?=\\p{L})[${WORD_CHAR_CLASS}]+)*`,
+	'gu'
+);
+
 /**
  * Matches `word` where it stands as a whole word, with the Unicode boundary
  * `WORD_CHAR_CLASS` defines. Exported because the editor has to underline the
@@ -32,7 +47,15 @@ const WORD_CHAR_CLASS = '\\p{L}\\p{N}';
  */
 export function wordPattern(word: string): RegExp {
 	const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	return new RegExp(`(?<![${WORD_CHAR_CLASS}])${escaped}(?![${WORD_CHAR_CLASS}])`, 'u');
+	// A hyphen between two letters joins them ("Vanillin-Zucker"), so a word
+	// starting or ending in a letter must not continue across one.
+	const points = [...word];
+	const before = LETTER.test(points[0] ?? '') ? '(?<!\\p{L}-)' : '';
+	const after = LETTER.test(points.at(-1) ?? '') ? '(?!-\\p{L})' : '';
+	return new RegExp(
+		`(?<![${WORD_CHAR_CLASS}])${before}${escaped}${after}(?![${WORD_CHAR_CLASS}])`,
+		'u'
+	);
 }
 
 /** The word's first occurrence in `text`, or null. */
@@ -53,14 +76,30 @@ export function laterWordMatches(text: string, word: string): { from: number; to
 }
 
 /**
- * Whether one character is part of a word, by the very class `wordPattern`
- * draws its boundaries with. Exported for the editor, which grows a selection
- * out to whole words before anchoring a reference to it: a word that ended
- * anywhere else than where `wordPattern` says it does would be a link the API
- * refuses and a decoration over the wrong run of text.
+ * Whether the character at `i` belongs to a word: a letter or digit, or a
+ * hyphen joining two letters - the rule `wordPattern` draws boundaries by.
+ * Exported for the editor, which grows a selection out to whole words before
+ * anchoring a reference to it: a word that ended anywhere else than where
+ * `wordPattern` says it does would be a link the API refuses and a
+ * decoration over the wrong run of text.
  */
-export function isWordChar(char: string): boolean {
-	return new RegExp(`^[${WORD_CHAR_CLASS}]$`, 'u').test(char);
+export function inWord(text: string, i: number): boolean {
+	if (text[i] === '-')
+		return LETTER.test(pointBefore(text, i)) && LETTER.test(pointAt(text, i + 1));
+	// `i` may be either half of a surrogate pair, so the point around it counts.
+	return WORD_CHAR.test(pointAt(text, i)) || WORD_CHAR.test(pointBefore(text, i + 1));
+}
+
+const WORD_CHAR = new RegExp(`^[${WORD_CHAR_CLASS}]$`, 'u');
+
+/** The code point starting at UTF-16 index `i`, or ''. */
+function pointAt(text: string, i: number): string {
+	return [...text.slice(i, i + 2)][0] ?? '';
+}
+
+/** The code point ending just before UTF-16 index `i`, or ''. */
+function pointBefore(text: string, i: number): string {
+	return [...text.slice(Math.max(0, i - 2), i)].at(-1) ?? '';
 }
 
 /**
@@ -211,8 +250,13 @@ const MIN_COMPOUND_REMAINDER = 3;
 
 /** Head noun of a possibly multi-word name ("Crème fraîche" -> "fraîche"). */
 function head(name: string): string {
-	const parts = name.trim().toLowerCase().split(/\s+/);
+	const parts = unhyphen(name.trim()).split(/\s+/);
 	return parts[parts.length - 1] ?? '';
+}
+
+/** Lower case, hyphens dropped: how the matcher compares a word with a name. */
+function unhyphen(text: string): string {
+	return text.toLowerCase().replaceAll('-', '');
 }
 
 /**
@@ -282,10 +326,11 @@ export function matchStep(
 	const ambiguous: AmbiguousWord[] = [];
 	const taken = new Set<string>();
 
-	for (const found of text.matchAll(new RegExp(`[${WORD_CHAR_CLASS}]+`, 'gu'))) {
+	for (const found of text.matchAll(WORD)) {
 		const word = found[0];
 		if (taken.has(word)) continue;
-		const w = word.toLowerCase();
+		// Without hyphens, so "Vanillin-Zucker" finds `Vanillinzucker` and back.
+		const w = unhyphen(word);
 
 		// Exact match always wins, and is never filtered by NOT_INGREDIENTS:
 		// that is what lets the ingredient "Salz" match the word "Salz".

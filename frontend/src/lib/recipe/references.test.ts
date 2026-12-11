@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentStep, suggestReferences } from './references';
+import { firstWordMatch, segmentStep, suggestReferences } from './references';
 import type { IngredientGroup } from '#lib/api/recipes.js';
 
 const groups: IngredientGroup[] = [
@@ -233,7 +233,53 @@ const klopse: IngredientGroup[] = [
 	}
 ];
 
+describe('firstWordMatch', () => {
+	// Guard: the same cases as TestContainsWordRespectsUnicodeBoundaries in
+	// service/internal/recipe/references_test.go - the API refuses a word the
+	// editor finds where the two disagree.
+	it.each([
+		['Zucker und Vanillin-Zucker verrühren.', 'Vanillin-Zucker', true],
+		['Vanillin-Zucker verrühren.', 'Zucker', false],
+		['Vanillin-Zucker verrühren.', 'Vanillin', false],
+		['Eier-Milch-Mischung gießen.', 'Milch', false],
+		['Zucker- und Salz mischen.', 'Zucker', true],
+		['1-2 Stunden ruhen lassen.', '2 Stunden', true],
+		['Type-405 Mehl sieben.', '405', true],
+		['a-\u{1D400} b', '\u{1D400}', false]
+	])('%s / %s', (text, word, found) => {
+		expect(firstWordMatch(text, word) !== null).toBe(found);
+	});
+});
+
 describe('suggestReferences', () => {
+	const baking: IngredientGroup[] = [
+		{
+			name: null,
+			ingredients: [
+				{ quantity: 125, unit: 'g', name: 'Zucker', note: null },
+				{ quantity: 1, unit: 'Pck.', name: 'Vanillinzucker', note: null }
+			]
+		}
+	];
+
+	// Guard: a hyphen between letters joins one word, and the matcher compares
+	// without it - "Vanillin-Zucker" is the ingredient Vanillinzucker, not a
+	// second mention of Zucker.
+	it('reads a hyphenated word as one word and matches it without the hyphen', () => {
+		expect(suggestReferences('Zucker und Vanillin-Zucker verrühren.', baking)).toEqual([
+			{ word: 'Zucker', groupName: null, ingredientName: 'Zucker' },
+			{ word: 'Vanillin-Zucker', groupName: null, ingredientName: 'Vanillinzucker' }
+		]);
+	});
+
+	// Guard: a hyphen ending a word ("Zucker- und ...") stays a boundary.
+	it('keeps a trailing hyphen a boundary', () => {
+		expect(suggestReferences('Zucker- und Vanillinzucker mischen.', baking)).toEqual([
+			{ word: 'Zucker', groupName: null, ingredientName: 'Zucker' },
+			{ word: 'Vanillinzucker', groupName: null, ingredientName: 'Vanillinzucker' }
+		]);
+	});
+
 	// Guard: exercises the exact-head-noun branch on its own, with several
 	// unrelated words in the sentence that must not spuriously overlap.
 	it('matches an exact word', () => {

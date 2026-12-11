@@ -8,7 +8,7 @@ import {
 	type FormRef,
 	type FormStep
 } from './form';
-import { firstWordMatch, isWordChar, laterWordMatches, matchStep } from './references';
+import { firstWordMatch, inWord, laterWordMatches, matchStep } from './references';
 import { formatQuantity } from './format';
 import { withShownPhotos, type PhotoTile } from './step-photos';
 import { addTime, pendingTimes } from './step-times';
@@ -513,10 +513,10 @@ export function wordAt(text: string, from: number, to: number): string | null {
 	let start = Math.max(0, Math.min(from, to, text.length));
 	let end = Math.min(Math.max(from, to), text.length);
 	if (end < start) end = start;
-	while (start > 0 && isWordChar(text[start - 1])) start--;
-	while (end < text.length && isWordChar(text[end])) end++;
-	while (start < end && !isWordChar(text[start])) start++;
-	while (end > start && !isWordChar(text[end - 1])) end--;
+	while (start > 0 && inWord(text, start - 1)) start--;
+	while (end < text.length && inWord(text, end)) end++;
+	while (start < end && !inWord(text, start)) start++;
+	while (end > start && !inWord(text, end - 1)) end--;
 	return start < end ? text.slice(start, end) : null;
 }
 

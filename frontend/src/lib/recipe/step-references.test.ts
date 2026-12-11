@@ -127,6 +127,12 @@ describe('choicesFor', () => {
 });
 
 describe('repeatAtCaret', () => {
+	// Guard: "Zucker" in "Vanillin-Zucker" is part of another word, not a
+	// later mention, so its card must not say "only the first is linked".
+	it('does not take a hyphenated word for a repeat', () => {
+		const text = 'Zucker und Vanillin-Zucker verrühren.';
+		expect(repeatAtCaret(text, ['Zucker'], text.lastIndexOf('Zucker') + 2)).toBeNull();
+	});
 	const text = 'Quark verrühren. Den Quark kühlen.';
 	it('finds the caret in a later occurrence only', () => {
 		expect(repeatAtCaret(text, ['Quark'], text.lastIndexOf('Quark') + 2)).toBe('Quark');
@@ -487,6 +493,14 @@ describe('firstWordMatch', () => {
 });
 
 describe('wordAt', () => {
+	// Guard: a caret in either half of a hyphenated word takes the whole
+	// word; a hyphen that ends a word does not.
+	it('grows across a hyphen between letters only', () => {
+		const text = 'Zucker und Vanillin-Zucker, Zucker- und Salz.';
+		expect(wordAt(text, text.indexOf('-Z') + 3, text.indexOf('-Z') + 3)).toBe('Vanillin-Zucker');
+		expect(wordAt(text, 13, 13)).toBe('Vanillin-Zucker');
+		expect(wordAt(text, text.indexOf('Zucker-') + 2, text.indexOf('Zucker-') + 2)).toBe('Zucker');
+	});
 	// Offsets: 0-6 Fleisch, 7 space, 8-9 in, 10 space, 11-12 Öl, 13 space,
 	// 14-19 scharf, 20 space, 21-28 anbraten, 29 full stop.
 	const text = 'Fleisch in Öl scharf anbraten.';

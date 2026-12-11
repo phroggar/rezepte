@@ -7,7 +7,7 @@ A word in a preparation step can point at one ingredient of the recipe; the deta
 
 <Callout type="warn" title="Traps">
 
-- Whole-word matching must treat Unicode letters and digits as word characters, never Go's ASCII `\b` ([resolution](#the-anchor-and-its-resolution)).
+- Whole-word matching must treat Unicode letters and digits as word characters, never Go's ASCII `\b`, and a hyphen between two letters as part of the word ([resolution](#the-anchor-and-its-resolution)).
 - A client that PUTs a recipe back without `references` drops every link silently ([Limits](#limits)).
 - The server accepts duplicate ingredient names in one group; only a link into one fails ([ambiguity](#ambiguity-is-refused)).
 
@@ -19,7 +19,7 @@ A word in a preparation step can point at one ingredient of the recipe; the deta
 
 **The anchor is three names, never an index.** `IngredientRef` carries `Word` (as it stands in the sentence), `IngredientName` and `GroupName` (`nil` for the unnamed group); on the wire `word`, `ingredientName`, `groupName`. The fields say *Name* so no client expects an id there. `Step.References` sits on the step, so `Input.Steps` is `[]Step`. Word and ingredient are separate so "**Fleisch** in Öl anbraten" can point at `Rinderbraten`. `Word` may be 120 characters, as long as an ingredient name, because `@` inserts that name as the word.
 
-**Resolution runs once, before the transaction.** `resolveRefs` is pure; `Service.Create` and `Service.Update` call it before `db.Tx` opens. Per reference it trims `word`, requires it as a whole word in the step's text (`containsWord`: `unicode.IsLetter`/`IsNumber`, the `\p{L}\p{N}` class of `wordPattern`, so `Öl` and `Äpfel` match), and finds the one group named `groupName` and the one ingredient in it named `ingredientName`. Its result map, keyed by step and reference index, lets `writeChildren` attach the ids it just minted; `InsertStepReference` writes inside the save's transaction.
+**Resolution runs once, before the transaction.** `resolveRefs` is pure; `Service.Create` and `Service.Update` call it before `db.Tx` opens. Per reference it trims `word`, requires it as a whole word in the step's text (`containsWord`: `unicode.IsLetter`/`IsNumber`, the `\p{L}\p{N}` class of `wordPattern`, so `Öl` and `Äpfel` match), and finds the one group named `groupName` and the one ingredient in it named `ingredientName`. A hyphen between two letters joins them, on both sides alike (`inWord` in `references.ts`): `Vanillin-Zucker` is one word and holds no `Zucker`, while `Zwiebel- und` and `1-2` keep the hyphen a boundary. Its result map, keyed by step and reference index, lets `writeChildren` attach the ids it just minted; `InsertStepReference` writes inside the save's transaction.
 
 ### Ambiguity is refused
 
