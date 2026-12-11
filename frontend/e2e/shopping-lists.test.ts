@@ -1041,3 +1041,44 @@ test('a removed item is deleted once its toast closes', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: 'Gone' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Check off Brot' })).toHaveCount(0);
 });
+
+test('a recipe leaves the list once its items are removed', async ({ page }) => {
+	const token = uniqueToken();
+	const person = `gone${token}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	const title = `Klopse ${token}`;
+	const recipe = await createRecipe(page, { ...loadFixture(0, 'de'), title });
+	const made = await page.request.post('/api/v1/shopping-lists', {
+		data: { name: `Lauf ${token}` }
+	});
+	const { id } = (await made.json()) as { id: string };
+	const added = await page.request.post(`/api/v1/shopping-lists/${id}/recipes`, {
+		data: {
+			recipeId: recipe.id,
+			servings: 4,
+			ingredients: [
+				{ group: 0, index: 0 },
+				{ group: 0, index: 1 }
+			]
+		}
+	});
+	const { items } = (await added.json()) as { items: { name: string }[] };
+	await page.request.post(`/api/v1/shopping-lists/${id}/items`, { data: { text: '2 l Milch' } });
+
+	await page.goto(`/lists/${id}`);
+	await page.getByRole('radio', { name: 'Recipe' }).click();
+	await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
+	for (const { name } of items)
+		await page.getByRole('button', { name: `Check off ${name}` }).click();
+	await page.getByRole('button', { name: 'Remove done' }).click();
+
+	// Gone at once, while the toast still offers Undo, and after a reload.
+	await expect(page.getByText('2 done items removed')).toBeVisible();
+	await expect(page.getByText(title)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Milch', exact: true })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Milch', exact: true })).toBeVisible();
+	await expect(page.getByText(title)).toHaveCount(0);
+});

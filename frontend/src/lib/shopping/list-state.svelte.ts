@@ -47,12 +47,16 @@ export class ListState extends LiveState<ShoppingList> {
 		const ids = this.lingering;
 		const hidden = this.hidden;
 		if (ids.length === 0 && hidden.length === 0) return this.list;
+		const items = this.list.items
+			.filter((i) => !hidden.includes(i.id) && !(i.entryId && hidden.includes(i.entryId)))
+			.map((i) => (ids.includes(i.id) ? { ...i, checked: false, lingering: true } : i));
 		return {
 			...this.list,
-			entries: this.list.entries.filter((e) => !hidden.includes(e.id)),
-			items: this.list.items
-				.filter((i) => !hidden.includes(i.id) && !(i.entryId && hidden.includes(i.entryId)))
-				.map((i) => (ids.includes(i.id) ? { ...i, checked: false, lingering: true } : i))
+			// The server sends only entries with items; one whose items are all held goes too.
+			entries: this.list.entries.filter(
+				(e) => !hidden.includes(e.id) && items.some((i) => i.entryId === e.id)
+			),
+			items
 		};
 	}
 

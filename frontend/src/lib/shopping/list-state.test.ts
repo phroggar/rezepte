@@ -170,4 +170,21 @@ describe('ListState live', () => {
 		await state.toggle({ checked: false, itemIds: ['i1'] });
 		expect(state.lingering).toEqual([]);
 	});
+	it('an entry whose items are all held for deletion leaves shown', () => {
+		const list = {
+			...make(),
+			items: [
+				{ id: 'i1', entryId: 'e1', checked: true },
+				{ id: 'i2', entryId: 'e1', checked: true },
+				{ id: 'f1', checked: false }
+			],
+			entries: [{ id: 'e1' }]
+		} as unknown as ShoppingList;
+		const state = new ListState(list, vi.fn());
+		state.hidden = ['i1', 'i2'];
+		expect(state.shown.entries).toEqual([]);
+		expect(state.shown.items.map((i) => i.id)).toEqual(['f1']);
+		state.hidden = ['i1'];
+		expect(state.shown.entries.map((e) => e.id)).toEqual(['e1']);
+	});
 });

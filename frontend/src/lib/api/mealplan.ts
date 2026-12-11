@@ -10,6 +10,8 @@ export type LinkedList = {
 	openCount: number;
 	/** The plan's entries on the list; only on `MealPlan.lists` and `WeekPlan.lists`. */
 	entries?: number;
+	/** Only on an entry's `lists`: its block there has no items left, so the list hides it and a re-add replaces it. */
+	cleared?: boolean;
 };
 
 /** A recipe or a free text on a day, or on the tray (`day` null). */

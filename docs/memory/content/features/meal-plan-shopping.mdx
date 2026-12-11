@@ -39,7 +39,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 
 **The list preselects the last one a plan went to on this device** (`rezepte:last-plan-list`). Then comes `plan.lists[0]`, then the last list used anywhere (`rezepte:last-list`), else a new list named after the days (`spanLabel`) until the reader types a name. `ListPicker` is shared with the recipe page's `AddToListDialog` ([Shopping lists](/features/shopping-lists#adding-and-scaling)).
 
-**The one-entry dialog is `ToListDialog` with `only`.** It previews the entry alone (`?entry=`, `PreviewOne`, a free text is 422), offers only lists the entry is not on and sends `alsoListed`.
+**The one-entry dialog is `ToListDialog` with `only`.** It previews the entry alone (`?entry=`, `PreviewOne`, a free text is 422), offers only lists the entry is not on, counting one whose block is `cleared` as off, and sends `alsoListed`.
 
 ### Plan changes follow
 

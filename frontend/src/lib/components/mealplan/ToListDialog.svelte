@@ -127,12 +127,15 @@
 		showNew ? newName.trim() : (lists.find((l) => l.id === listId)?.name ?? '')
 	);
 
+	/** The lists the one entry is on with items; a cleared block can be filled again. */
+	const onLists = $derived(only ? only.lists.filter((l) => !l.cleared) : []);
+
 	/** "2 recipes are already on “Weekly shop” and “Market”": every list the shown week says they are on. */
 	const alreadyLine = $derived.by(() => {
 		if (only)
-			return only.lists.length > 0
+			return onLists.length > 0
 				? m.plan_to_list_one_already({
-						names: quotedList(byListName(only.lists).map((l) => l.name))
+						names: quotedList(byListName(onLists).map((l) => l.name))
 					})
 				: '';
 		const count = listed.length;
@@ -387,7 +390,7 @@
 	<Dialog.Title class="font-display text-heading font-medium"
 		>{!only
 			? m.plan_to_list()
-			: only.lists.length > 0
+			: onLists.length > 0
 				? m.plan_to_list_one_title_another()
 				: m.plan_to_list_one_title()}</Dialog.Title
 	>
@@ -507,7 +510,7 @@
 			bind:newName
 			bind:creating={showNew}
 			bind:failed={listsFailed}
-			exclude={only?.lists.map((l) => l.id)}
+			exclude={onLists.map((l) => l.id)}
 			byName={!!only}
 			prefer={[load(LAST_PLAN_LIST), plan.lists[0]?.id, load(LAST_LIST)]}
 			newUnlessKnown={!only}
