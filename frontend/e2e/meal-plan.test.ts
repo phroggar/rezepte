@@ -2263,7 +2263,7 @@ test('one meal goes on a second list from its menu', async ({ page, isMobile }) 
 	await expect(dialog.getByRole('button', { name: 'List', exact: true })).toHaveText(b);
 	await expect(dialog.getByText(`Already on “${a}”`)).toBeVisible();
 	await expect(dialog.getByRole('checkbox', { name: `Pie ${t}`, exact: true })).toHaveCount(0);
-	await dialog.getByRole('button', { name: `Put on “${b}”` }).click();
+	await dialog.getByRole('button', { name: 'Put on the list' }).click();
 	await expect(dialog).toBeHidden();
 
 	// The card and the week's head show both lists, each a link.

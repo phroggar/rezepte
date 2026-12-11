@@ -122,11 +122,6 @@
 			!saving
 	);
 
-	/** The list the one-entry button names: "Auf „Vorrat“ setzen". */
-	const target = $derived(
-		showNew ? newName.trim() : (lists.find((l) => l.id === listId)?.name ?? '')
-	);
-
 	/** The lists the one entry is on with items; a cleared block can be filled again. */
 	const onLists = $derived(only ? only.lists.filter((l) => !l.cleared) : []);
 
@@ -701,18 +696,14 @@
 		type="submit"
 		busy={saving}
 		disabled={!canSubmit}
-		class="min-w-0 grow md:grow-0 {only
-			? 'max-md:h-auto! max-md:min-h-11 max-md:py-2 max-md:text-center max-md:text-balance md:whitespace-nowrap'
-			: 'whitespace-nowrap'}"
+		class="min-w-0 grow whitespace-nowrap md:grow-0"
 	>
 		<ShoppingBasket class="size-4 shrink-0 {only ? '' : 'max-[340px]:hidden'}" aria-hidden="true" />
-		{only && chosen.length === 1 && !previewFailed && target
-			? m.plan_to_list_one_submit({ list: target })
-			: chosen.length === 0 || previewFailed
-				? m.plan_to_list()
-				: chosen.length === 1
-					? m.plan_to_list_submit_one()
-					: m.plan_to_list_submit({ count: chosen.length })}
+		{only || chosen.length === 0 || previewFailed
+			? m.plan_to_list()
+			: chosen.length === 1
+				? m.plan_to_list_submit_one()
+				: m.plan_to_list_submit({ count: chosen.length })}
 	</Button>
 {/snippet}
 
