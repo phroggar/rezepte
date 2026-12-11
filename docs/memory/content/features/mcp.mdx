@@ -7,9 +7,9 @@ An AI assistant reaches the recipe collection over the Model Context Protocol: s
 
 <Callout type="warn" title="Traps">
 
-- **`mcp.AddTool` panics when a schema does not resolve**, so `Handler` resolves the explicit schemas at boot ([Input schemas](#input-schemas)).
+- **`mcp.AddTool` panics when a schema does not resolve**, so `Handler` resolves the explicit schemas at boot ([MCP input schemas](/features/mcp-input-schemas)).
 - **The SDK's annotation defaults lie**: an unset `openWorldHint` reads as `true`, and `destructiveHint` defaults to `true` ([Annotations](#annotations-photos-and-errors)).
-- **`recipe.Service` validates none of `Input`'s constraints**, so a tool schema not taken from the huma registry accepts bad input ([Input schemas](#input-schemas)).
+- **`recipe.Service` validates none of `Input`'s constraints**, so a tool schema not taken from the huma registry accepts bad input ([MCP input schemas](/features/mcp-input-schemas)).
 - **The fetcher refuses no address by itself**; `recipeimport.PublicOnly`, passed in `main.go`, keeps `add_photo` off private addresses ([Photos](#annotations-photos-and-errors)).
 - **The SDK's own client skips `initialize`**, so its tests never cover the handshake real clients send ([Testing](#testing)).
 - **`GET` and `DELETE /mcp` must stay registered**, hidden ([Transport](#transport-and-auth)).
@@ -56,13 +56,7 @@ An AI assistant reaches the recipe collection over the Model Context Protocol: s
 
 ### Input schemas
 
-**`schema.go` takes `create_recipe`'s and `update_recipe`'s schema from the huma registry, never from struct tags read twice.** `recipe.Service` validates none of `Input`'s constraints; only huma's tags do, so another schema would accept a `javascript:` `sourceUrl`. `recipeSchema` copies the recipe types out of `api.OpenAPI().Components.Schemas` and inlines them into one schema without `$ref`, so a rule added to `Input` reaches MCP unchanged and a client that skips a `$ref` still sees every field. The lists arrive non-nullable from the registry, so `"steps": null` fails instead of deleting every step.
-
-**MCP requires `references`, `times` and `photos` on every step; REST does not.** `requireStepLists` adds them to `Step`'s `required` list; an empty array is still allowed. REST leaves them optional for old clients, but a model rewriting a step without them would silently drop every ingredient link, step time and photo link. The tool descriptions say `photos` go back as they were while their phrase still occurs.
-
-**`search_recipes` restates REST's query bounds in `searchSchema`** (`tools_read.go`), copied from `listInput` in `recipe/handler.go`; change both together. `maxSearchPage` adds a ceiling, because a page number too large for an `int` would otherwise reach the SDK's decoding. The SDK validates every call against its schema and names the failing field; the handler checks nothing again.
-
-**The explicit schemas are resolved once, at start-up.** `mcp.AddTool` panics on the first request that registers a tool whose schema does not resolve. `Handler` runs `resolveAsAddTool` on the three explicit schemas with `AddTool`'s own options and fails the boot instead.
+Every tool's input schema follows one rule, built in one place: [MCP input schemas](/features/mcp-input-schemas).
 
 ### Annotations, photos and errors
 

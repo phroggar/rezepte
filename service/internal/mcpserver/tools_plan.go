@@ -12,6 +12,8 @@ import (
 )
 
 func init() {
+	inputs["add_to_meal_plan"] = input[addToPlanIn](nil)
+	inputs["update_meal_plan_entry"] = input[moveEntryIn](nil)
 	tools = append(tools,
 		tool{auth.ScopePlanRead, addListMealPlans},
 		tool{auth.ScopePlanRead, addGetMealPlan},
@@ -131,6 +133,7 @@ type addToPlanIn struct {
 func addAddToMealPlan(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_to_meal_plan",
+		InputSchema: c.in["add_to_meal_plan"],
 		Description: "Plan a recipe or a free text at the end of a day, or on the tray without a day. Pass exactly one of recipeId, slug or title. Without planId the token owner's personal plan is used. Returns the plan for the range (default: this week).",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addToPlanIn) (*mcp.CallToolResult, any, error) {
@@ -166,17 +169,20 @@ func addAddToMealPlan(s *mcp.Server, c caller) {
 	})
 }
 
+type moveEntryIn struct {
+	entryIn
+	Day      string `json:"day,omitempty" jsonschema:"Move to this day, as YYYY-MM-DD"`
+	Tray     bool   `json:"tray,omitempty" jsonschema:"true to move to the tray, the entries with no day"`
+	Servings *int   `json:"servings,omitempty" jsonschema:"New servings, 1 to 99; recipes only"`
+}
+
 func addUpdateMealPlanEntry(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "update_meal_plan_entry",
+		InputSchema: c.in["update_meal_plan_entry"],
 		Description: "Move an entry to another day (it goes to the end of that day), to the tray, or change its servings. Pass day or tray, and servings, as needed; lists the entry is on follow. Returns the plan for the range (default: this week).",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
-		entryIn
-		Day      string `json:"day,omitempty" jsonschema:"Move to this day, as YYYY-MM-DD"`
-		Tray     bool   `json:"tray,omitempty" jsonschema:"true to move to the tray, the entries with no day"`
-		Servings *int   `json:"servings,omitempty" jsonschema:"New servings, 1 to 99; recipes only"`
-	}) (*mcp.CallToolResult, any, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in moveEntryIn) (*mcp.CallToolResult, any, error) {
 		from, to, err := c.span(in.rangeIn)
 		if err != nil {
 			return nil, nil, err

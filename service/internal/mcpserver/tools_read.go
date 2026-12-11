@@ -16,6 +16,7 @@ import (
 )
 
 func init() {
+	inputs["search_recipes"] = input[searchIn](searchBounds)
 	tools = append(tools,
 		tool{auth.ScopeRecipesRead, addSearchRecipes},
 		tool{auth.ScopeRecipesRead, addGetRecipe},
@@ -47,17 +48,11 @@ type searchIn struct {
 // cover a hundred million recipes, so no real page is cut off.
 const maxSearchPage = 1_000_000
 
-// searchSchema is search_recipes' input schema: searchIn's inferred schema
-// with the bounds REST's listInput (recipe/handler.go) declares in huma tags,
-// which jsonschema-go's struct tags cannot carry. The SDK validates every
-// call against it, so a bad value is refused with a message naming the
-// field before the handler runs.
-func searchSchema() (*jsonschema.Schema, error) {
-	s, err := jsonschema.For[searchIn](nil)
-	if err != nil {
-		return nil, fmt.Errorf("infer search_recipes schema: %w", err)
-	}
-	p := s.Properties
+// searchBounds adds to search_recipes' schema the bounds REST's listInput
+// (recipe/handler.go) declares in huma tags, which jsonschema-go's struct
+// tags cannot carry. The SDK validates every call against them, so a bad
+// value is refused with a message naming the field before the handler runs.
+func searchBounds(p map[string]*jsonschema.Schema) {
 	p["query"].MaxLength = new(100)
 	// An ingredient name's own limit; more names than count are dropped, not refused.
 	p["ingredients"].Items.MaxLength = new(120)
@@ -69,14 +64,13 @@ func searchSchema() (*jsonschema.Schema, error) {
 	p["sort"].Enum = []any{"", "updated", "created", "title", "tasty"}
 	p["page"].Minimum, p["page"].Maximum = new(1.0), new(float64(maxSearchPage))
 	p["limit"].Minimum, p["limit"].Maximum = new(1.0), new(100.0)
-	return s, nil
 }
 
 func addSearchRecipes(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "search_recipes",
 		Description: "Search the recipe collection. Returns one page of recipe cards (id, slug, title, tags, total time) and the total number of matches. With ingredients (what the user has), the best match uses most of them, and each card's pantry lists the ingredients it uses and still misses; have marks more as at hand. Use get_recipe for ingredients and steps.",
-		InputSchema: c.search,
+		InputSchema: c.in["search_recipes"],
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, any, error) {
 		page, err := c.svc.List(ctx, recipe.ListParams{

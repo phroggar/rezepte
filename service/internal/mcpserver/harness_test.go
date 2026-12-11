@@ -78,19 +78,11 @@ func newEnvWith(t *testing.T, publicURL string, allow func(netip.Addr) bool) env
 	}
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	create, err := recipeSchema(api, false)
+	in, err := buildInputs(api)
 	if err != nil {
 		t.Fatal(err)
 	}
-	update, err := recipeSchema(api, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	search, err := searchSchema()
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := caller{svc: svc, lists: lists, plans: plans, create: create, update: update, search: search, photos: photos}
+	base := caller{svc: svc, lists: lists, plans: plans, in: in, photos: photos}
 	return env{conn: conn, svc: svc, lists: lists, plans: plans, users: users, tokens: tokens, owner: owner, url: ts.URL + "/mcp", photos: photos, base: base}
 }
 

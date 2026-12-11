@@ -15,6 +15,10 @@ import (
 const maxShoppingLines = 50
 
 func init() {
+	inputs["add_recipe_to_shopping_list"] = input[addRecipeIn](nil)
+	inputs["add_shopping_items"] = input[addItemsIn](nil)
+	inputs["check_shopping_items"] = input[checkItemsIn](nil)
+	inputs["remove_shopping_items"] = input[itemIDsIn](nil)
 	tools = append(tools,
 		tool{auth.ScopeListsRead, addListShoppingLists},
 		tool{auth.ScopeListsRead, addGetShoppingList},
@@ -123,6 +127,7 @@ func addCreateShoppingList(s *mcp.Server, c caller) {
 func addRecipeToShoppingList(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_recipe_to_shopping_list",
+		InputSchema: c.in["add_recipe_to_shopping_list"],
 		Description: "Copy a recipe's ingredients onto a shopping list as one entry. Pass exactly one of recipeId or slug. Without servings the recipe's own are used; without ingredients all are added. Amounts come back already scaled to the servings, and items with the same nameKey merge into one row in the app.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addRecipeIn) (*mcp.CallToolResult, any, error) {
@@ -156,6 +161,7 @@ func addRecipeToShoppingList(s *mcp.Server, c caller) {
 func addShoppingItems(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_shopping_items",
+		InputSchema: c.in["add_shopping_items"],
 		Description: "Add free items to a shopping list, one line each as typed in the app, e.g. \"2 l Milch\" or \"Brot\". 1 to 50 lines, all or nothing: a line that fails adds none, and the error names it. Items with the same nameKey merge into one row in the app.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addItemsIn) (*mcp.CallToolResult, any, error) {
@@ -173,6 +179,7 @@ func addShoppingItems(s *mcp.Server, c caller) {
 func addCheckShoppingItems(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "check_shopping_items",
+		InputSchema: c.in["check_shopping_items"],
 		Description: "Tick items off a shopping list, or untick them. Takes item ids from get_shopping_list; ids not on the list are ignored.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in checkItemsIn) (*mcp.CallToolResult, any, error) {
@@ -187,6 +194,7 @@ func addCheckShoppingItems(s *mcp.Server, c caller) {
 func addRemoveShoppingItems(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "remove_shopping_items",
+		InputSchema: c.in["remove_shopping_items"],
 		Description: "Delete items from a shopping list. Takes item ids from get_shopping_list; ids not on the list are ignored.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in itemIDsIn) (*mcp.CallToolResult, any, error) {

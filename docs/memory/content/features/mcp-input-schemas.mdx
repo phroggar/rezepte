@@ -1,0 +1,32 @@
+---
+title: MCP input schemas
+description: How every MCP tool's input schema is built so that a model reading it can only call the tool correctly
+---
+
+Every MCP tool's input schema says exactly what the tool takes, so a model reading it can only call the tool correctly. The tools themselves are on [MCP server](/features/mcp).
+
+## How it works
+
+**One rule, pinned by `TestToolSchemasFollowTheRule`:** no `$ref` or `$defs`, and no `null` in a type except inside the recipe document of `create_recipe` and `update_recipe`, where it means unset. The test walks `tools/list` with every scope, so a new tool that breaks the rule fails `mise run check`.
+
+**`inputs` in `inputs.go` maps a tool name to the builder of its schema.** `Handler` builds them all once through `buildInputs` and hands them to the tools as `caller.in`; a tool passes `InputSchema: c.in["<name>"]`. `buildInputs` resolves each with `mcp.AddTool`'s own options, since `AddTool` panics on a schema that does not resolve, and fails the boot instead. A tool with only string inputs needs no entry: the SDK infers what the rule wants.
+
+**`input[In]` infers like the SDK, then `dropNull` strips `null`.** jsonschema-go offers `null` for every slice and pointer, and a model offered `null` sends it: `itemIds: null` would reach the service as an empty list and succeed without effect. An optional field is left out instead. `input`'s `tune` adds what struct tags cannot carry, as `searchBounds` does with REST's query bounds from `listInput` in `recipe/handler.go`; change both together. `maxSearchPage` adds a ceiling, because a page number too large for an `int` would otherwise reach the SDK's decoding.
+
+**`schema.go` takes `create_recipe`'s and `update_recipe`'s schema from the huma registry, never from struct tags read twice.** `recipe.Service` validates none of `Input`'s constraints; only huma's tags do, so another schema would accept a `javascript:` `sourceUrl`. `recipeSchema` copies the recipe types out of `api.OpenAPI().Components.Schemas` and inlines them, so a rule added to `Input` reaches MCP unchanged. The lists arrive non-nullable from the registry, so `"steps": null` fails instead of deleting every step.
+
+**MCP requires `references`, `times` and `photos` on every step; REST does not.** `requireStepLists` adds them to `Step`'s `required` list; an empty array is still allowed. REST leaves them optional for old clients, but a model rewriting a step without them would silently drop every ingredient link, step time and photo link. The tool descriptions say `photos` go back as they were while their phrase still occurs.
+
+## Why it is this way
+
+- **Inlined, never referenced.** A client that does not follow a `$ref` shows the model a field without a shape, and the model then sends the recipe document as a string. No recipe component is recursive and each is used once, so inlining duplicates nothing.
+- **Optional means omitted, never `null`.** That is JSON Schema's own reading of an absent field. OpenAI's strict mode uses the opposite convention, every field required and `null` for unset; MCP serves every client, so the schemas follow JSON Schema.
+- **The SDK refuses a bad call, the handler checks nothing again.** Its error names the failing field, which a model can act on.
+
+## Rejected
+
+- **Accepting a recipe sent as a string and parsing it.** The strict validation is the point; a schema the model cannot misread keeps the string from being sent at all.
+
+## Limits
+
+- A tool with only string inputs gets no entry, so its schema is whatever the SDK infers; the rule test is what notices when that changes.

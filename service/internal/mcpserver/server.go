@@ -24,13 +24,12 @@ import (
 // acts as, and the recipe schemas built once at start-up. user is the whole
 // account, not just its id, because editing rights read its role.
 type caller struct {
-	svc    *recipe.Service
-	lists  *shopping.Service
-	plans  *mealplan.Service
-	user   user.User
-	create *jsonschema.Schema
-	update *jsonschema.Schema
-	search *jsonschema.Schema
+	svc   *recipe.Service
+	lists *shopping.Service
+	plans *mealplan.Service
+	user  user.User
+	// in holds the input schemas built from inputs, by tool name.
+	in     map[string]*jsonschema.Schema
 	photos Photos
 	scopes []string
 }
@@ -119,22 +118,9 @@ func Register(api huma.API, svc *recipe.Service, lists *shopping.Service, plans 
 // reads the caller from auth.UserFrom and the token's scopes from
 // auth.ScopesFrom. api must already have recipe.Register applied.
 func Handler(svc *recipe.Service, lists *shopping.Service, plans *mealplan.Service, api huma.API, version string, photos Photos) (http.Handler, error) {
-	create, err := recipeSchema(api, false)
-	if err != nil {
-		return nil, fmt.Errorf("create_recipe schema: %w", err)
-	}
-	update, err := recipeSchema(api, true)
-	if err != nil {
-		return nil, fmt.Errorf("update_recipe schema: %w", err)
-	}
-	search, err := searchSchema()
+	in, err := buildInputs(api)
 	if err != nil {
 		return nil, err
-	}
-	for name, s := range map[string]*jsonschema.Schema{"create_recipe": create, "update_recipe": update, "search_recipes": search} {
-		if err := resolveAsAddTool(s); err != nil {
-			return nil, fmt.Errorf("resolve %s schema: %w", name, err)
-		}
 	}
 	cache := mcp.NewSchemaCache()
 	impl := &mcp.Implementation{Name: "rezepte", Version: version}
@@ -147,7 +133,7 @@ func Handler(svc *recipe.Service, lists *shopping.Service, plans *mealplan.Servi
 		}
 		scopes := auth.ScopesFrom(r.Context())
 		s := mcp.NewServer(impl, &mcp.ServerOptions{SchemaCache: cache})
-		c := caller{svc: svc, lists: lists, plans: plans, user: u, create: create, update: update, search: search, photos: photos, scopes: scopes}
+		c := caller{svc: svc, lists: lists, plans: plans, user: u, in: in, photos: photos, scopes: scopes}
 		for _, t := range tools {
 			if slices.Contains(scopes, t.scope) {
 				t.add(s, c)

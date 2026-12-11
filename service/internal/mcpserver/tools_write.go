@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
@@ -11,6 +13,8 @@ import (
 )
 
 func init() {
+	inputs["create_recipe"] = func(api huma.API) (*jsonschema.Schema, error) { return recipeSchema(api, false) }
+	inputs["update_recipe"] = func(api huma.API) (*jsonschema.Schema, error) { return recipeSchema(api, true) }
 	tools = append(tools,
 		tool{auth.ScopeRecipesWrite, addCreateRecipe},
 		tool{auth.ScopeRecipesWrite, addUpdateRecipe},
@@ -48,7 +52,7 @@ func addCreateRecipe(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_recipe",
 		Description: "Create a recipe as the token's owner and return it." + documentHelp,
-		InputSchema: c.create,
+		InputSchema: c.in["create_recipe"],
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in createIn) (*mcp.CallToolResult, any, error) {
 		r, err := c.svc.CreateAnnounced(ctx, c.user.ID, in.Recipe)
@@ -74,7 +78,7 @@ func addUpdateRecipe(s *mcp.Server, c caller) {
 			"send back only the editable fields in recipe: title, description, servings, prepMinutes, cookMinutes, " +
 			"sourceUrl, sourceName, tags, ingredientGroups, steps and optionally editPolicy. Anything else left out is removed. " +
 			"The slug never changes." + documentHelp,
-		InputSchema: c.update,
+		InputSchema: c.in["update_recipe"],
 		// DestructiveHint stays at its default (true): replacing the whole
 		// document can remove content the caller did not mean to touch.
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, OpenWorldHint: new(false)},
