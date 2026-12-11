@@ -23,6 +23,8 @@ func init() {
 		tool{auth.ScopeListsWrite, addShoppingItems},
 		tool{auth.ScopeListsWrite, addCheckShoppingItems},
 		tool{auth.ScopeListsWrite, addRemoveShoppingItems},
+		tool{auth.ScopeListsWrite, addClearCheckedShoppingItems},
+		tool{auth.ScopeListsWrite, addRemoveRecipeFromShoppingList},
 		tool{auth.ScopeListsWrite, addDeleteShoppingList},
 	)
 }
@@ -34,6 +36,11 @@ type listIn struct {
 type itemIDsIn struct {
 	listIn
 	ItemIDs []string `json:"itemIds" jsonschema:"Item ids from get_shopping_list"`
+}
+
+type listEntryIn struct {
+	listIn
+	EntryID string `json:"entryId" jsonschema:"The recipe's entry id on the list, from get_shopping_list"`
 }
 
 type checkItemsIn struct {
@@ -86,7 +93,7 @@ func addListShoppingLists(s *mcp.Server, c caller) {
 func addGetShoppingList(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_shopping_list",
-		Description: "Read one shopping list: its recipe entries and its items. Item amounts are already scaled to each entry's servings. Items with the same nameKey are one row in the app. Each item has a department and a checked flag; its id is what check_shopping_items and remove_shopping_items take.",
+		Description: "Read one shopping list: its recipe entries and its items. Item amounts are already scaled to each entry's servings. Items with the same nameKey are one row in the app. Each item has a department and a checked flag; its id is what check_shopping_items and remove_shopping_items take. Entry ids feed remove_recipe_from_shopping_list.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, any, error) {
 		l, err := c.lists.Get(ctx, c.user.ID, in.ListID)
@@ -184,6 +191,40 @@ func addRemoveShoppingItems(s *mcp.Server, c caller) {
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in itemIDsIn) (*mcp.CallToolResult, any, error) {
 		l, err := c.lists.RemoveItems(ctx, c.user.ID, in.ListID, in.ItemIDs)
+		if err != nil {
+			return nil, nil, shoppingError(ctx, err)
+		}
+		return nil, l, nil
+	})
+}
+
+func addClearCheckedShoppingItems(s *mcp.Server, c caller) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "clear_checked_shopping_items",
+		Description: "Delete every ticked item from a shopping list, as Remove done does in the app. A recipe left with no items leaves the list.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, any, error) {
+		l, err := c.lists.ClearChecked(ctx, c.user.ID, in.ListID)
+		if err != nil {
+			return nil, nil, shoppingError(ctx, err)
+		}
+		return nil, l, nil
+	})
+}
+
+func addRemoveRecipeFromShoppingList(s *mcp.Server, c caller) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "remove_recipe_from_shopping_list",
+		Description: "Take one recipe off a shopping list with all its items. Takes an entry id from get_shopping_list. A recipe that came from a meal plan is released, so put_meal_plan_on_list adds it again.",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in listEntryIn) (*mcp.CallToolResult, any, error) {
+		l, err := c.lists.RemoveEntry(ctx, c.user.ID, in.ListID, in.EntryID)
+		if errors.Is(err, shopping.ErrNotFound) {
+			// The service says not found for a missing list and a missing entry alike.
+			if _, lerr := c.lists.Get(ctx, c.user.ID, in.ListID); lerr == nil {
+				return nil, nil, errors.New("recipe not on this shopping list")
+			}
+		}
 		if err != nil {
 			return nil, nil, shoppingError(ctx, err)
 		}

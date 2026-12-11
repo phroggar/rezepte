@@ -16,7 +16,7 @@ import (
 
 var (
 	readTools  = []string{"list_shopping_lists", "get_shopping_list"}
-	writeTools = []string{"create_shopping_list", "add_recipe_to_shopping_list", "add_shopping_items", "check_shopping_items", "remove_shopping_items", "delete_shopping_list"}
+	writeTools = []string{"create_shopping_list", "add_recipe_to_shopping_list", "add_shopping_items", "check_shopping_items", "remove_shopping_items", "clear_checked_shopping_items", "remove_recipe_from_shopping_list", "delete_shopping_list"}
 )
 
 func (e env) list(t *testing.T) shopping.List {
@@ -46,8 +46,8 @@ func TestShoppingToolsNeedScope(t *testing.T) {
 	if has(got) != 2 || !slices.Contains(got, readTools[0]) || !slices.Contains(got, readTools[1]) {
 		t.Fatalf("lists:read tools = %v", got)
 	}
-	if n := has(toolNames(t, e.connect(t, auth.ScopeRecipesRead, auth.ScopeListsRead, auth.ScopeListsWrite))); n != 8 {
-		t.Fatalf("lists:read+write sees %d shopping tools, want 8", n)
+	if n := has(toolNames(t, e.connect(t, auth.ScopeRecipesRead, auth.ScopeListsRead, auth.ScopeListsWrite))); n != len(readTools)+len(writeTools) {
+		t.Fatalf("lists:read+write sees %d shopping tools, want %d", n, len(readTools)+len(writeTools))
 	}
 }
 
@@ -236,5 +236,43 @@ func TestDeleteShoppingListAnnotations(t *testing.T) {
 	}
 	if a == nil || a.OpenWorldHint == nil || *a.OpenWorldHint {
 		t.Error("delete_shopping_list: openWorldHint not explicitly false")
+	}
+}
+
+func TestClearCheckedTool(t *testing.T) {
+	e := newEnv(t)
+	l := e.list(t)
+	cs := e.connect(t, auth.ScopeRecipesRead, auth.ScopeListsWrite)
+	l = structured[shopping.List](t, call(t, cs, "add_recipe_to_shopping_list", map[string]any{"listId": l.ID, "slug": e.seed(t, "Leek soup").Slug}))
+	l = structured[shopping.List](t, call(t, cs, "add_shopping_items", map[string]any{"listId": l.ID, "items": []string{"Brot"}}))
+	var leek string
+	for _, it := range l.Items {
+		if it.Name == "Leek" {
+			leek = it.ID
+		}
+	}
+	call(t, cs, "check_shopping_items", map[string]any{"listId": l.ID, "itemIds": []string{leek}, "checked": true})
+	l = structured[shopping.List](t, call(t, cs, "clear_checked_shopping_items", map[string]any{"listId": l.ID}))
+	if len(l.Items) != 1 || l.Items[0].Name != "Brot" || len(l.Entries) != 0 {
+		t.Fatalf("after clear = %+v / %+v", l.Items, l.Entries)
+	}
+}
+
+func TestRemoveRecipeTool(t *testing.T) {
+	e := newEnv(t)
+	l := e.list(t)
+	cs := e.connect(t, auth.ScopeRecipesRead, auth.ScopeListsWrite)
+	l = structured[shopping.List](t, call(t, cs, "add_recipe_to_shopping_list", map[string]any{"listId": l.ID, "slug": e.seed(t, "Leek soup").Slug}))
+	res := call(t, cs, "remove_recipe_from_shopping_list", map[string]any{"listId": l.ID, "entryId": "nope"})
+	if !res.IsError || !strings.Contains(text(res), "recipe not on this shopping list") {
+		t.Fatalf("wrong entry: isError=%v %q", res.IsError, text(res))
+	}
+	res = call(t, cs, "remove_recipe_from_shopping_list", map[string]any{"listId": "nope", "entryId": l.Entries[0].ID})
+	if !res.IsError || !strings.Contains(text(res), "shopping list not found") {
+		t.Fatalf("wrong list: isError=%v %q", res.IsError, text(res))
+	}
+	l = structured[shopping.List](t, call(t, cs, "remove_recipe_from_shopping_list", map[string]any{"listId": l.ID, "entryId": l.Entries[0].ID}))
+	if len(l.Items) != 0 || len(l.Entries) != 0 {
+		t.Fatalf("after remove = %+v / %+v", l.Items, l.Entries)
 	}
 }
