@@ -3444,6 +3444,9 @@
       "LinkedList": {
         "additionalProperties": false,
         "properties": {
+          "cleared": {
+            "type": "boolean"
+          },
           "entries": {
             "format": "int64",
             "type": "integer"

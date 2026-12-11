@@ -95,12 +95,15 @@ type PlanEntry struct {
 
 // LinkedList is a shopping list a plan entry is on; OpenCount counts the
 // list's open rows as the list overview does. Entries, set only on a plan's
-// own Lists, counts the plan's entries on the list.
+// own Lists, counts the plan's entries on the list. Cleared, set only on an
+// entry's Lists, says the entry's block there has no items left: the list
+// hides it, and putting the entry on that list again replaces it.
 type LinkedList struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	OpenCount int    `json:"openCount"`
 	Entries   int    `json:"entries,omitempty"`
+	Cleared   bool   `json:"cleared,omitempty"`
 }
 
 // PlanSummary is a plan as the picker shows it.

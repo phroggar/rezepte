@@ -233,7 +233,7 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id, from, to, today strin
 	byEntry := map[string][]LinkedList{}
 	for _, l := range links {
 		if l.PlanEntryID != nil {
-			byEntry[*l.PlanEntryID] = append(byEntry[*l.PlanEntryID], LinkedList{ID: l.ListID, Name: l.ListName, OpenCount: int(l.OpenCount)})
+			byEntry[*l.PlanEntryID] = append(byEntry[*l.PlanEntryID], LinkedList{ID: l.ListID, Name: l.ListName, OpenCount: int(l.OpenCount), Cleared: !l.HasItems})
 		}
 	}
 
@@ -335,7 +335,7 @@ func (s *Service) PlansWeek(ctx context.Context, userID, from, to string) ([]Wee
 	byEntry := map[string][]LinkedList{}
 	for _, l := range links {
 		if l.PlanEntryID != nil {
-			byEntry[*l.PlanEntryID] = append(byEntry[*l.PlanEntryID], LinkedList{ID: l.ListID, Name: l.ListName, OpenCount: int(l.OpenCount)})
+			byEntry[*l.PlanEntryID] = append(byEntry[*l.PlanEntryID], LinkedList{ID: l.ListID, Name: l.ListName, OpenCount: int(l.OpenCount), Cleared: !l.HasItems})
 		}
 	}
 	today := s.today(ctx)

@@ -11,6 +11,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 - A plan change that alters what a list shows must go through `shopping.FollowPlan` and publish after commit, Move included ([Plan changes follow](#plan-changes-follow)).
 - `FollowPlan` checks no list access on purpose; adding the predicate breaks the link ([Plan changes follow](#plan-changes-follow)).
 - Every list read, count and delete must skip blocks of removed plan entries, or Restore brings a block back without its ticks ([Removed entries](#removed-entries)).
+- An emptied linked block must stay as a row; deleting it makes the plan count a shopped meal as unlisted and add it again ([Shopped blocks](#shopped-blocks)).
 - Only the one-entry dialog sends `alsoListed`; every other caller must skip entries already listed ([Putting entries on a list](#putting-entries-on-a-list)).
 - A plan's name reaches a list reader only through the reader's plan predicate in the `LEFT JOIN meal_plans … ON` ([A block names its plan](#a-block-names-its-plan)).
 
@@ -49,6 +50,10 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 ### Removed entries
 
 **A removed plan entry hides its block instead of deleting it.** Removing is a soft delete (`meal_plan_entries.removed_at`). Every list read and count (`ListShoppingEntries`, `ListShoppingItems`, the overview's counts, the plan's open counts) skips its blocks, so Restore brings the block back with its ticks (`TestRestoreBringsBackTickedBlock`). `DeleteCheckedShoppingItems` skips them too (`TestClearCheckedKeepsHiddenPlannedItems`); the purge drops the block through `ON DELETE CASCADE`. Removing the block, or deleting the list, leaves the plan alone and releases the entry (`TestDeletedListReleasesEntries`).
+
+### Shopped blocks
+
+**A block whose items are all gone stays linked, hidden.** The list hides it ([Shopping lists](/features/shopping-lists#the-list-page)), but the row still tells the plan the meal is on that list, so `unlisted`, the bulk dialog and `put_meal_plan_on_list` skip a meal bought and cleared (`TestEmptiedBlockStaysListed`). The link queries return `has_items`, which an entry's `Lists` carry as `cleared`. With `alsoListed`, `ToList` deletes the picked entries' cleared blocks on the target list and adds fresh ones; other entries keep theirs (`TestReaddReplacesOnlyThePickedBlock`).
 
 ### Who sees which list
 

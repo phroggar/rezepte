@@ -518,3 +518,99 @@ func TestUpdateIsOneChange(t *testing.T) {
 		t.Fatalf("list entry = %+v", l.Entries[0])
 	}
 }
+
+// emptied puts a planned entry on a new list and removes its items, as
+// "Remove done" does after shopping.
+func (e *env) emptied(t *testing.T) (planID, entry, listID string) {
+	t.Helper()
+	planID = e.plan(t).ID
+	entry = e.planned(t, e.a.ID, planID, e.dal(t), 4)
+	_, listID = e.toList(t, e.a.ID, planID, "", entry)
+	l := e.list(t, e.a.ID, listID)
+	if _, err := e.lists.RemoveItems(context.Background(), e.a.ID, listID, []string{l.Items[0].ID, l.Items[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	return planID, entry, listID
+}
+
+func entryOf(t *testing.T, p mealplan.Plan, id string) mealplan.PlanEntry {
+	t.Helper()
+	for _, en := range p.Entries {
+		if en.ID == id {
+			return en
+		}
+	}
+	t.Fatalf("entry %s not in plan", id)
+	return mealplan.PlanEntry{}
+}
+
+// After shopping, the emptied block leaves the list but the plan still
+// counts its meal as listed, and a bulk add skips it.
+func TestEmptiedBlockStaysListed(t *testing.T) {
+	e := setup(t)
+	planID, entry, listID := e.emptied(t)
+	if l := e.list(t, e.a.ID, listID); len(l.Entries) != 0 {
+		t.Fatalf("entries = %+v", l.Entries)
+	}
+	p, err := e.svc.Get(mealplan.WithToday(context.Background(), mon), e.a.ID, planID, mon, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links := entryOf(t, p, entry).Lists; len(links) != 1 || !links[0].Cleared {
+		t.Fatalf("links = %+v", links)
+	}
+	if p.Unlisted != 0 {
+		t.Fatalf("unlisted = %d", p.Unlisted)
+	}
+	e.toList(t, e.a.ID, planID, listID, entry)
+	if l := e.list(t, e.a.ID, listID); len(l.Items) != 0 {
+		t.Fatalf("bulk add re-added %+v", l.Items)
+	}
+}
+
+// Putting the meal on that list again on purpose replaces the emptied block.
+func TestReaddReplacesClearedBlock(t *testing.T) {
+	e := setup(t)
+	planID, entry, listID := e.emptied(t)
+	in := mealplan.ToList{ListID: &listID, AlsoListed: true, Picks: []mealplan.ToListPick{{EntryID: entry, Include: both}}}
+	p, _, err := e.svc.ToList(context.Background(), e.a.ID, planID, mon, sun, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := e.list(t, e.a.ID, listID); len(l.Entries) != 1 || len(l.Items) != 2 {
+		t.Fatalf("entries/items = %d/%d", len(l.Entries), len(l.Items))
+	}
+	if links := entryOf(t, p, entry).Lists; len(links) != 1 || links[0].Cleared {
+		t.Fatalf("links = %+v", links)
+	}
+}
+
+// Re-adding one meal replaces its own cleared block only; the week's other
+// shopped meals keep their links.
+func TestReaddReplacesOnlyThePickedBlock(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	planID := e.plan(t).ID
+	r := e.dal(t)
+	a, b := e.planned(t, e.a.ID, planID, r, 4), e.planned(t, e.a.ID, planID, r, 4)
+	_, listID := e.toList(t, e.a.ID, planID, "", a, b)
+	l := e.list(t, e.a.ID, listID)
+	ids := make([]string, 0, len(l.Items))
+	for _, it := range l.Items {
+		ids = append(ids, it.ID)
+	}
+	if _, err := e.lists.RemoveItems(ctx, e.a.ID, listID, ids); err != nil {
+		t.Fatal(err)
+	}
+	in := mealplan.ToList{ListID: &listID, AlsoListed: true, Picks: []mealplan.ToListPick{{EntryID: a, Include: both}}}
+	if _, _, err := e.svc.ToList(ctx, e.a.ID, planID, mon, sun, in); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.svc.Get(mealplan.WithToday(ctx, mon), e.a.ID, planID, mon, sun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links := entryOf(t, p, b).Lists; len(links) != 1 || !links[0].Cleared || p.Unlisted != 0 {
+		t.Fatalf("other entry links = %+v, unlisted = %d", links, p.Unlisted)
+	}
+}

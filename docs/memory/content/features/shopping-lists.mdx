@@ -65,7 +65,7 @@ A signed-in person keeps any number of shopping lists, alone or shared, fills th
 
 **The list page groups on the client.** `frontend/src/lib/shopping/rows.ts` builds both views from the server's list. By department, items with one `nameKey` form one row; ticking it ticks every item behind it, and it shows ticked only when all are. By recipe, each entry is a block with its own menu.
 
-**A recipe block leaves the list with its last item.** `ListShoppingEntries` and `ListShoppingEntryTitlesForUser` return only entries that have items, so an emptied block is gone from the recipe view, the side panel and the overview, however its items went (`TestRemovingLastItemsHidesBlock`). `RemoveItems` and `ClearChecked` delete an emptied entry without a plan link in the same transaction; a linked one stays hidden, because its row tells the plan the meal is on a list ([Removed entries](/features/meal-plan-shopping#removed-entries)).
+**A recipe block leaves the list with its last item.** `ListShoppingEntries` and `ListShoppingEntryTitlesForUser` return only entries that have items, so an emptied block is gone from the recipe view, the side panel and the overview, however its items went (`TestRemovingLastItemsHidesBlock`). `RemoveItems` and `ClearChecked` delete an emptied entry without a plan link in the same transaction; a linked one stays hidden ([Shopped blocks](/features/meal-plan-shopping#shopped-blocks)).
 
 **A merged row adds up per unit on the client.** `sumByUnit` adds weights and volumes through `frontend/src/lib/recipe/measures.ts` (metric only), rounds pieces up, and adds other units only when spelled alike. An item without an amount never joins one with an amount. The server keeps every item as it came.
 

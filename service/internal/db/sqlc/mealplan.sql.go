@@ -625,7 +625,9 @@ SELECT se.plan_entry_id, l.id AS list_id, l.name AS list_name,
        (SELECT COUNT(DISTINCT i.name_key) FROM shopping_list_items i
         LEFT JOIN shopping_list_entries ie ON ie.id = i.entry_id
         LEFT JOIN meal_plan_entries ip ON ip.id = ie.plan_entry_id
-        WHERE i.list_id = l.id AND i.checked_at IS NULL AND ip.removed_at IS NULL) AS open_count
+        WHERE i.list_id = l.id AND i.checked_at IS NULL AND ip.removed_at IS NULL) AS open_count,
+       se.id AS shopping_entry_id,
+       EXISTS (SELECT 1 FROM shopping_list_items si WHERE si.entry_id = se.id) AS has_items
 FROM shopping_list_entries se
 JOIN meal_plan_entries e ON e.id = se.plan_entry_id
 JOIN shopping_lists l ON l.id = se.list_id
@@ -640,10 +642,12 @@ type ListMealPlanEntryListsParams struct {
 }
 
 type ListMealPlanEntryListsRow struct {
-	PlanEntryID *string
-	ListID      string
-	ListName    string
-	OpenCount   int64
+	PlanEntryID     *string
+	ListID          string
+	ListName        string
+	OpenCount       int64
+	ShoppingEntryID string
+	HasItems        bool
 }
 
 // The accessible lists each entry of a plan is on, with each list's open
@@ -663,6 +667,8 @@ func (q *Queries) ListMealPlanEntryLists(ctx context.Context, arg ListMealPlanEn
 			&i.ListID,
 			&i.ListName,
 			&i.OpenCount,
+			&i.ShoppingEntryID,
+			&i.HasItems,
 		); err != nil {
 			return nil, err
 		}
@@ -966,7 +972,9 @@ SELECT se.plan_entry_id, l.id AS list_id, l.name AS list_name,
        (SELECT COUNT(DISTINCT i.name_key) FROM shopping_list_items i
         LEFT JOIN shopping_list_entries ie ON ie.id = i.entry_id
         LEFT JOIN meal_plan_entries ip ON ip.id = ie.plan_entry_id
-        WHERE i.list_id = l.id AND i.checked_at IS NULL AND ip.removed_at IS NULL) AS open_count
+        WHERE i.list_id = l.id AND i.checked_at IS NULL AND ip.removed_at IS NULL) AS open_count,
+       se.id AS shopping_entry_id,
+       EXISTS (SELECT 1 FROM shopping_list_items si WHERE si.entry_id = se.id) AS has_items
 FROM shopping_list_entries se
 JOIN meal_plan_entries e ON e.id = se.plan_entry_id
 JOIN meal_plans p ON p.id = e.plan_id
@@ -985,10 +993,12 @@ type ListMealPlanWeekEntryListsParams struct {
 }
 
 type ListMealPlanWeekEntryListsRow struct {
-	PlanEntryID *string
-	ListID      string
-	ListName    string
-	OpenCount   int64
+	PlanEntryID     *string
+	ListID          string
+	ListName        string
+	OpenCount       int64
+	ShoppingEntryID string
+	HasItems        bool
 }
 
 // ListMealPlanEntryLists for the entries ListMealPlanWeekEntries returns.
@@ -1006,6 +1016,8 @@ func (q *Queries) ListMealPlanWeekEntryLists(ctx context.Context, arg ListMealPl
 			&i.ListID,
 			&i.ListName,
 			&i.OpenCount,
+			&i.ShoppingEntryID,
+			&i.HasItems,
 		); err != nil {
 			return nil, err
 		}

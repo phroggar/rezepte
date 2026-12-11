@@ -27,9 +27,10 @@ type ToList struct {
 	NewListName *string      `json:"newListName,omitempty"`
 	Picks       []ToListPick `json:"picks"`
 	// AlsoListed skips an entry only when it is on this list already, so
-	// one entry can go on a second list (its ⋯ "Auf eine Liste…"); without
-	// it an entry on any list the caller can access is skipped, as bulk
-	// callers and MCP expect.
+	// one entry can go on a second list (its ⋯ "Auf eine Liste…"), and
+	// replaces its block there when that has no items left; without it an
+	// entry on any list the caller can access is skipped, as bulk callers
+	// and MCP expect.
 	AlsoListed bool `json:"alsoListed,omitempty"`
 }
 
@@ -67,9 +68,23 @@ func (s *Service) ToList(ctx context.Context, userID, planID, from, to string, i
 		if err != nil {
 			return fmt.Errorf("list meal plan entry lists: %w", err)
 		}
+		picked := map[string]bool{}
+		for _, pick := range in.Picks {
+			picked[pick.EntryID] = true
+		}
 		skip := map[string]bool{}
 		for _, l := range links {
-			if l.PlanEntryID != nil && (!in.AlsoListed || l.ListID == listID) {
+			if l.PlanEntryID == nil {
+				continue
+			}
+			if in.AlsoListed && l.ListID == listID && !l.HasItems && picked[*l.PlanEntryID] {
+				// Its block was shopped and cleared: a fresh one replaces it.
+				if _, err := q.DeleteShoppingEntry(ctx, sqlc.DeleteShoppingEntryParams{ID: l.ShoppingEntryID, ListID: listID}); err != nil {
+					return fmt.Errorf("replace cleared entry: %w", err)
+				}
+				continue
+			}
+			if !in.AlsoListed || l.ListID == listID {
 				skip[*l.PlanEntryID] = true
 			}
 		}
