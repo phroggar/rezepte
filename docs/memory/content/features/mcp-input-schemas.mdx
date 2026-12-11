@@ -7,11 +7,13 @@ Every MCP tool's input schema says exactly what the tool takes, so a model readi
 
 ## How it works
 
-**One rule, pinned by `TestToolSchemasFollowTheRule`:** no `$ref` or `$defs`, and no `null` in a type except inside the recipe document of `create_recipe` and `update_recipe`, where it means unset. The test walks `tools/list` with every scope, so a new tool that breaks the rule fails `mise run check`.
+**One rule, pinned by `TestToolSchemasFollowTheRule`:** no `$ref` or `$defs`, no `null` in a type except inside the recipe document of `create_recipe` and `update_recipe`, where it means unset, and a description on every property outside that document. The test walks `tools/list` with every scope, so a new tool that breaks the rule fails `mise run check`.
 
-**`inputs` in `inputs.go` maps a tool name to the builder of its schema.** `Handler` builds them all once through `buildInputs` and hands them to the tools as `caller.in`; a tool passes `InputSchema: c.in["<name>"]`. `buildInputs` resolves each with `mcp.AddTool`'s own options, since `AddTool` panics on a schema that does not resolve, and fails the boot instead. A tool with only string inputs needs no entry: the SDK infers what the rule wants.
+**`inputs` in `inputs.go` maps a tool name to the builder of its schema.** `Handler` builds them all once through `buildInputs` and hands them to the tools as `caller.in`; a tool passes `InputSchema: c.in["<name>"]`. `buildInputs` resolves each with `mcp.AddTool`'s own options, since `AddTool` panics on a schema that does not resolve, and fails the boot instead. A tool with only unbounded string inputs needs no entry: the SDK infers what the rule wants.
 
-**`input[In]` infers like the SDK, then `dropNull` strips `null`.** jsonschema-go offers `null` for every slice and pointer, and a model offered `null` sends it: `itemIds: null` would reach the service as an empty list and succeed without effect. An optional field is left out instead. `input`'s `tune` adds what struct tags cannot carry, as `searchBounds` does with REST's query bounds from `listInput` in `recipe/handler.go`; change both together. `maxSearchPage` adds a ceiling, because a page number too large for an `int` would otherwise reach the SDK's decoding.
+**`input[In]` infers like the SDK, then `dropNull` strips `null`.** jsonschema-go offers `null` for every slice and pointer, and a model offered `null` sends it: `itemIds: null` would reach the service as an empty list and succeed without effect. An optional field is left out instead. `input`'s `tune` adds what struct tags cannot carry, as `searchBounds` does with REST's query bounds from `listInput` in `recipe/handler.go`. `maxSearchPage` adds a ceiling, because a page number too large for an `int` would otherwise reach the SDK's decoding.
+
+**Bounds stand in the schema, not only in the tool description.** `itemIDBounds` makes `itemIds` non-empty, since an empty list would succeed and change nothing while the model reports the items handled; `add_shopping_items` takes 1 to `maxShoppingLines`, and `add_recipe_to_shopping_list` servings 1 to 99 and, if given, at least one ingredient. `planBounds` gives every plan day the pattern `YYYY-MM-DD`, so `"day": ""` is refused rather than read as the tray, servings 1 to 99 and a free text up to 120 characters; `add_comment` takes 1 to `recipe.MaxCommentRunes`. REST still accepts an empty `itemIds`: the frontend never sends one, and a no-op behind a button misleads no one.
 
 **`schema.go` takes `create_recipe`'s and `update_recipe`'s schema from the huma registry, never from struct tags read twice.** `recipe.Service` validates none of `Input`'s constraints; only huma's tags do, so another schema would accept a `javascript:` `sourceUrl`. `recipeSchema` copies the recipe types out of `api.OpenAPI().Components.Schemas` and inlines them, so a rule added to `Input` reaches MCP unchanged. The lists arrive non-nullable from the registry, so `"steps": null` fails instead of deleting every step.
 
@@ -29,4 +31,5 @@ Every MCP tool's input schema says exactly what the tool takes, so a model readi
 
 ## Limits
 
-- A tool with only string inputs gets no entry, so its schema is whatever the SDK infers; the rule test is what notices when that changes.
+- The bounds in a `tune` are copies of what REST or the service enforces (`searchBounds` of `listInput`, `maxItemIDs` of REST's `maxItems`, the 120-character plan title), so a change there needs the copy changed too.
+- Rules across fields, such as exactly one of `recipeId` or `slug`, stay in the handlers: `oneOf` and its kin are what clients render worst.

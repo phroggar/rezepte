@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
@@ -12,6 +13,9 @@ import (
 )
 
 func init() {
+	inputs["add_comment"] = input[addCommentIn](func(p map[string]*jsonschema.Schema) {
+		p["body"].MinLength, p["body"].MaxLength = new(1), new(recipe.MaxCommentRunes)
+	})
 	tools = append(tools,
 		tool{auth.ScopeRecipesRead, addListComments},
 		tool{auth.ScopeRecipesWrite, addAddComment},
@@ -84,6 +88,7 @@ func addListComments(s *mcp.Server, c caller) {
 func addAddComment(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_comment",
+		InputSchema: c.in["add_comment"],
 		Description: "Write a comment on a recipe as the token owner, visible to everyone on the instance. Plain text, 1 to 2000 characters. Pass exactly one of id or slug.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addCommentIn) (*mcp.CallToolResult, any, error) {

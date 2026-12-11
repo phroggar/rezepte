@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
@@ -14,11 +15,23 @@ import (
 // maxShoppingLines is how many lines one add_shopping_items call takes.
 const maxShoppingLines = 50
 
+// maxItemIDs is how many item ids one call ticks or removes, as REST's
+// maxItems on itemIds in shopping/handler.go.
+const maxItemIDs = 500
+
 func init() {
-	inputs["add_recipe_to_shopping_list"] = input[addRecipeIn](nil)
-	inputs["add_shopping_items"] = input[addItemsIn](nil)
-	inputs["check_shopping_items"] = input[checkItemsIn](nil)
-	inputs["remove_shopping_items"] = input[itemIDsIn](nil)
+	inputs["add_recipe_to_shopping_list"] = input[addRecipeIn](func(p map[string]*jsonschema.Schema) {
+		p["servings"].Minimum, p["servings"].Maximum = new(1.0), new(99.0)
+		p["ingredients"].MinItems = new(1)
+		pick := p["ingredients"].Items.Properties
+		pick["group"].Minimum, pick["group"].Description = new(0.0), "The ingredient group, counted from 0, as in get_recipe"
+		pick["index"].Minimum, pick["index"].Description = new(0.0), "The ingredient within its group, counted from 0"
+	})
+	inputs["add_shopping_items"] = input[addItemsIn](func(p map[string]*jsonschema.Schema) {
+		p["items"].MinItems, p["items"].MaxItems = new(1), new(maxShoppingLines)
+	})
+	inputs["check_shopping_items"] = input[checkItemsIn](itemIDBounds)
+	inputs["remove_shopping_items"] = input[itemIDsIn](itemIDBounds)
 	tools = append(tools,
 		tool{auth.ScopeListsRead, addListShoppingLists},
 		tool{auth.ScopeListsRead, addGetShoppingList},
@@ -63,6 +76,12 @@ type addRecipeIn struct {
 type addItemsIn struct {
 	listIn
 	Items []string `json:"items" jsonschema:"1 to 50 lines, each as typed in the app, e.g. 2 l Milch"`
+}
+
+// itemIDBounds makes itemIds non-empty: an empty list would succeed and
+// change nothing, and the model would report the items handled.
+func itemIDBounds(p map[string]*jsonschema.Schema) {
+	p["itemIds"].MinItems, p["itemIds"].MaxItems = new(1), new(maxItemIDs)
 }
 
 // shoppingError is toolError for the shopping service's refusals.
@@ -165,9 +184,6 @@ func addShoppingItems(s *mcp.Server, c caller) {
 		Description: "Add free items to a shopping list, one line each as typed in the app, e.g. \"2 l Milch\" or \"Brot\". 1 to 50 lines, all or nothing: a line that fails adds none, and the error names it. Items with the same nameKey merge into one row in the app.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in addItemsIn) (*mcp.CallToolResult, any, error) {
-		if n := len(in.Items); n < 1 || n > maxShoppingLines {
-			return nil, nil, fmt.Errorf("pass 1 to %d items, got %d; nothing was added", maxShoppingLines, n)
-		}
 		l, err := c.lists.AddFree(ctx, c.user.ID, in.ListID, in.Items...)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w; nothing was added", shoppingError(ctx, err))

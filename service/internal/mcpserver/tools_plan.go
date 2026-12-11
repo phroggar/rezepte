@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/s-frei/rezepte/service/internal/auth"
@@ -12,8 +13,11 @@ import (
 )
 
 func init() {
-	inputs["add_to_meal_plan"] = input[addToPlanIn](nil)
-	inputs["update_meal_plan_entry"] = input[moveEntryIn](nil)
+	inputs["get_meal_plan"] = input[planIn](planBounds)
+	inputs["add_to_meal_plan"] = input[addToPlanIn](planBounds)
+	inputs["update_meal_plan_entry"] = input[moveEntryIn](planBounds)
+	inputs["remove_meal_plan_entry"] = input[entryIn](planBounds)
+	inputs["put_meal_plan_on_list"] = input[putOnListIn](planBounds)
 	tools = append(tools,
 		tool{auth.ScopePlanRead, addListMealPlans},
 		tool{auth.ScopePlanRead, addGetMealPlan},
@@ -23,6 +27,25 @@ func init() {
 		tool{auth.ScopePlanWrite, also(auth.ScopeListsWrite, addPutMealPlanOnList)},
 		tool{auth.ScopePlanWrite, addDeleteMealPlan},
 	)
+}
+
+// datePattern is every day the plan tools take: YYYY-MM-DD.
+const datePattern = `^\d{4}-\d{2}-\d{2}$`
+
+// planBounds bounds the fields the plan tools share: each day as
+// YYYY-MM-DD, servings 1 to 99, a free text up to 120 characters.
+func planBounds(p map[string]*jsonschema.Schema) {
+	if s, ok := p["title"]; ok {
+		s.MaxLength = new(120)
+	}
+	for _, f := range []string{"day", "from", "to"} {
+		if s, ok := p[f]; ok {
+			s.Pattern = datePattern
+		}
+	}
+	if s, ok := p["servings"]; ok {
+		s.Minimum, s.Maximum = new(1.0), new(99.0)
+	}
 }
 
 // rangeIn is the span of days a tool answers for; both left out means the
@@ -102,6 +125,7 @@ func addListMealPlans(s *mcp.Server, c caller) {
 func addGetMealPlan(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_meal_plan",
+		InputSchema: c.in["get_meal_plan"],
 		Description: "Read a meal plan for a range of days (default: this week, Monday to Sunday): its entries by day and position, and the tray of entries with no day. Each entry is a recipe (recipeId, slug, servings) or a free text, with the lists it is on. Without planId the token owner's personal plan is read.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in planIn) (*mcp.CallToolResult, any, error) {
@@ -208,6 +232,7 @@ func addUpdateMealPlanEntry(s *mcp.Server, c caller) {
 func addRemoveMealPlanEntry(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "remove_meal_plan_entry",
+		InputSchema: c.in["remove_meal_plan_entry"],
 		Description: "Remove an entry from a meal plan, and its recipe from the shopping lists it was put on. The app can undo this for 24 hours. Returns the plan for the range (default: this week).",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in entryIn) (*mcp.CallToolResult, any, error) {
@@ -234,6 +259,7 @@ type putOnListIn struct {
 func addPutMealPlanOnList(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "put_meal_plan_on_list",
+		InputSchema: c.in["put_meal_plan_on_list"],
 		Description: "Put the recipes planned from..to on a shopping list at their planned servings, all ingredients except the plan's staples (what you always have at home). Later plan changes follow into the list. Recipes already on one of the token owner's lists are skipped. Pass exactly one of listId or newListName. Returns the list's id and the plan.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in putOnListIn) (*mcp.CallToolResult, any, error) {

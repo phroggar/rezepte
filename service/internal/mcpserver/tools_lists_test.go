@@ -136,12 +136,6 @@ func TestAddShoppingItemsParses(t *testing.T) {
 	if m.Name != "Milch" || m.Quantity == nil || *m.Quantity != 2 || m.Unit == nil || *m.Unit != "l" {
 		t.Fatalf("milk = %+v", m)
 	}
-	for _, items := range [][]string{{}, make([]string, 51)} {
-		res := call(t, cs, "add_shopping_items", map[string]any{"listId": l.ID, "items": items})
-		if !res.IsError || !strings.Contains(text(res), "nothing was added") {
-			t.Fatalf("%d items: %q", len(items), text(res))
-		}
-	}
 	res := call(t, cs, "add_shopping_items", map[string]any{"listId": l.ID, "items": []string{"Eier", " "}})
 	if !res.IsError || !strings.Contains(text(res), "line 2") || !strings.Contains(text(res), "nothing was added") {
 		t.Fatalf("blank line: %q", text(res))

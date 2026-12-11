@@ -8,15 +8,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 )
 
-// inputs holds the tools whose input schema is built here rather than
-// inferred by the SDK: tool name to builder. A tool whose inferred schema
-// would break the rule below needs an entry; TestToolSchemasFollowTheRule
-// fails when one is missing.
-//
-// The rule: a schema says exactly what the tool takes, so a model can only
-// call it correctly. No $ref, which a client may not follow; no "null" where
-// a field is simply left out, since a model offered null sends it; and every
-// bound in the schema, so the SDK refuses a bad call naming the field.
+// inputs maps a tool name to the builder of its input schema, for every tool
+// whose SDK-inferred schema would break the rule TestToolSchemasFollowTheRule
+// pins: no $ref, no null on an optional field, every bound in the schema.
 var inputs = map[string]func(api huma.API) (*jsonschema.Schema, error){}
 
 // input builds In's schema the way the SDK would infer it, without "null"
@@ -28,9 +22,7 @@ func input[In any](tune func(p map[string]*jsonschema.Schema)) func(huma.API) (*
 			return nil, fmt.Errorf("infer %s: %w", reflect.TypeFor[In](), err)
 		}
 		dropNull(s)
-		if tune != nil {
-			tune(s.Properties)
-		}
+		tune(s.Properties)
 		return s, nil
 	}
 }
