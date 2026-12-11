@@ -2401,6 +2401,7 @@
 	"link_more_lists": "{count} weitere Listen zeigen",
 	"link_more_plans_one": "1 weiteren Plan zeigen",
 	"link_more_plans": "{count} weitere Pläne zeigen",
+	"link_more_lists_title": "Weitere Listen",
 	"plans_card_tray": "{count} ohne Tag",
 	"plans_card_invited": "Eingeladen: {names}",
 	"plans_card_today_add": "Heute eintragen",

@@ -57,7 +57,9 @@ This page owns the shared components that are not controls, dialogs or fields: s
 
 **Every row of stamps goes through `StampRow`, the one fit rule** (`fitStamps` in `#lib/shopping/stamp-fit.ts`, a pure function of measured widths, tested in `stamp-fit.test.ts`). A name is never cut and never wraps. When the stamps do not all fit, the whole row drops its details at once if that shows more of them, and the rest go behind a "+n" that opens a popover. When not even the first bare stamp fits beside its "+n", the row is one pill in its kind's tint with a chevron.
 
-**Plan cards use `lines={1}`**, so their feet keep one height. A stamp's date gives way before its name, which needs a `@container` ancestor. On a stretched-link card the row is `pointer-events-none` above the card's link and only its stamps take taps. Accessible names keep every detail, and a "+n" is named by its kind. The row is fitted before its first paint and stays hidden while it has no fit; its popover takes the focus itself, so a tap lights up no stamp.
+**Plan cards use `lines={1}`**, so their feet keep one height. A stamp's date gives way before its name, which needs a `@container` ancestor. On a stretched-link card the row is `pointer-events-none` above the card's link and only its stamps take taps. Accessible names keep every detail, and a "+n" is named by its kind. The row is fitted before its first paint and stays hidden while it has no fit. Its popover takes the focus itself, so a tap lights up no stamp, with `preventScroll`: it is focused before it is placed, and a plain `focus()` scrolls the page to where it sat.
+
+**On a plan card the popover hangs below the card and spans its width**, like the author panel on a recipe card (`AuthorInitials`): the entry's `article` from `md`, the day's `section` below it, where an entry is a row. It is the stamps' list tint with a rim (`ring-4 ring-background`, `shadow-float`), headed "Auf Listen" behind the pill and "Weitere Listen" behind a "+n". Rows outside a card keep the small popover at their trigger.
 
 ## Toast and small parts
 
