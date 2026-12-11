@@ -826,15 +826,19 @@
 		     design system). It never dominates the card: 64px tall on a
 		     phone, whatever the title; from md up a share of
 		     the card's width up to a ceiling, so cards of one size draw at one
-		     size and a wide card does not grow a huge cup. -->
-		<div class="cloth soft {cloth}">
+		     size and a wide card does not grow a huge cup. A page change glides
+		     the whole cloth, as it does a photo, and slides the text in once
+		     it has landed (`data-cover-over`, page-transition.ts). -->
+		<div data-cover={recipe.slug} class="cloth soft {cloth}">
 			<div
-				data-cover={recipe.slug}
 				class="cloth scallop {cloth} px-3 pt-11 pb-3.5 text-primary desk:px-14 desk:pb-2.5 {band}"
 			>
 				<CoverArt motif={drawing} class="h-16 w-full desk:h-[clamp(64px,34cqw,112px)]" />
 			</div>
-			<div class="px-3 pt-1 pb-3 desk:px-4 desk:pt-1.5 desk:pb-3.75 roomy:pb-4 narrow-card:px-2.5">
+			<div
+				data-cover-over
+				class="px-3 pt-1 pb-3 desk:px-4 desk:pt-1.5 desk:pb-3.75 roomy:pb-4 narrow-card:px-2.5"
+			>
 				{@render body()}
 			</div>
 		</div>

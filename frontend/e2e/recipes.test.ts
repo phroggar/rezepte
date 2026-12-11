@@ -3896,6 +3896,72 @@ test('the back button glides the cover home on a touch screen too', async ({ pag
 // The phone's photo is sticky, so it never scrolls out of view: once the page
 // has slid over it, the way back has no photo to glide home. While it glides,
 // either way, the photo leaves out the strip the sheet covers right then.
+test('a drawn cover glides as its cloth and its drawing', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'one width shows the naming');
+	await page.addInitScript(() => {
+		const start = document.startViewTransition?.bind(document);
+		if (!start) return;
+		type Glide = { groups: string[]; cloth: { old: string; new: string } };
+		const w = window as unknown as { glides: Glide[] };
+		w.glides = [];
+		const shown = (side: string) =>
+			getComputedStyle(document.documentElement, `::view-transition-${side}(recipe-cloth)`).display;
+		document.startViewTransition = ((update: () => unknown) => {
+			const glide: Glide = { groups: [], cloth: { old: '', new: '' } };
+			w.glides.push(glide);
+			const transition = start(update);
+			transition.ready
+				.then(() => {
+					glide.groups = document
+						.getAnimations()
+						.map((a) => (a.effect as KeyframeEffect | null)?.pseudoElement ?? '')
+						.filter((p) => p.startsWith('::view-transition-group(recipe-'));
+					glide.cloth = { old: shown('old'), new: shown('new') };
+				})
+				.catch(() => {});
+			return transition;
+		}) as typeof document.startViewTransition;
+	});
+	const last = () =>
+		page.evaluate(() =>
+			(
+				window as unknown as {
+					glides: { groups: string[]; cloth: { old: string; new: string } }[];
+				}
+			).glides.at(-1)!
+		);
+	const settled = async () => {
+		await expect(page.locator('html[data-page-transition]')).toHaveCount(0);
+		// No name outlives the glide.
+		expect(
+			await page.evaluate(
+				() =>
+					[...document.querySelectorAll<HTMLElement | SVGElement>('*')].filter(
+						(el) => el.style.viewTransitionName
+					).length
+			)
+		).toBe(0);
+	};
+	const token = uniqueToken();
+	await createRecipe(page, { ...loadFixture(0), title: `Drawn ${token}`, tags: [token] });
+
+	await page.goto(`/?tags=${token}`);
+	await cards(page).click();
+	await expect(page).toHaveURL(/\/recipes\//);
+	await settled();
+	const there = await last();
+	expect(new Set(there.groups)).toEqual(
+		new Set(['::view-transition-group(recipe-cloth)', '::view-transition-group(recipe-art)'])
+	);
+	// The card's band has no ground of its own: only the recipe's cloth is pictured.
+	expect(there.cloth).toEqual({ old: 'none', new: 'block' });
+
+	await page.goBack();
+	await expect(cards(page)).toHaveCount(1);
+	await settled();
+	expect((await last()).cloth).toEqual({ old: 'block', new: 'none' });
+});
+
 test('the back button glides only a photo still in view', async ({ page, isMobile }) => {
 	test.skip(!isMobile, "the back button and the sheet are the phone's");
 	await page.addInitScript(() => {

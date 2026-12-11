@@ -21,7 +21,7 @@ A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/component
 
 ### The drawn cover
 
-**A recipe without a photo gets `TextCover.svelte` as its cover at every width**, the text card's tint, cloth and drawing ([The text card's drawing](/architecture/design-overview-card#the-text-cards-drawing)). It is the drawing the overview chose (`listedMotifs`), else the recipe's own pick, so the card's band glides into it. The two-column head on desktop therefore never loses its left column. An editor also gets "Add a photo" in its corner, a link to `edit#editor-section-images`. On desktop the wrapper is `self-start`: a grid item stretches to a taller head, and the button would hang below the drawing.
+**A recipe without a photo gets `TextCover.svelte` as its cover at every width**, the text card's tint, cloth and drawing ([The text card's drawing](/architecture/design-overview-card#the-text-cards-drawing)). It is the drawing the overview chose (`listedMotifs`), else the recipe's own pick, so the text card glides into it. The two-column head on desktop therefore never loses its left column. An editor also gets "Add a photo" in its corner, a link to `edit#editor-section-images`. On desktop the wrapper is `self-start`: a grid item stretches to a taller head, and the button would hang below the drawing.
 
 **On a phone the drawing clears the top bar's buttons and the sheet's lip.** It takes top padding and `--band-lip` as bottom padding; `--band-inset` and `--band-lip` are the band's custom properties that `RecipeView` sets only for the sheet.
 

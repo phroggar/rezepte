@@ -5,7 +5,8 @@
 
 	// The cover of a recipe without a photo at detail size: the text card's
 	// tint, cloth and drawing - the one the overview drew, else the recipe's
-	// own pick. `data-cover` lets the card's band glide into it (page-transition.ts).
+	// own pick. `data-cover` lets the text card glide into it, cloth and drawing
+	// apart (page-transition.ts).
 	let {
 		id,
 		title,

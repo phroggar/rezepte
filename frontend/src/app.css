@@ -1213,12 +1213,51 @@ html[data-theme-transition]::view-transition-new(root) {
 	}
 }
 
-::view-transition-group(recipe-cover) {
+::view-transition-group(recipe-cover),
+::view-transition-group(recipe-cloth),
+::view-transition-group(recipe-art) {
 	animation-duration: 420ms;
 	animation-timing-function: var(--ease-glide);
+}
+
+::view-transition-group(recipe-cover),
+::view-transition-group(recipe-cloth) {
 	/* Rounds the square pictures, from the card's corners to the cover's
 	   (`round` in page-transition.ts). */
 	overflow: clip;
+}
+
+/* A drawn cover's cloth (`CLOTH` in page-transition.ts) is one picture, the
+   recipe page's, stretched over the morphing box: its drawing glides on its
+   own, so only the faint weave scales, and a tall card never shows a gap.
+   The text card's, which has no ground of its own, is left out
+   (`--cloth-old`/`--cloth-new`). */
+::view-transition-old(recipe-cloth),
+::view-transition-new(recipe-cloth) {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	animation: none;
+	mix-blend-mode: normal;
+}
+
+::view-transition-old(recipe-cloth) {
+	display: var(--cloth-old, block);
+}
+
+::view-transition-new(recipe-cloth) {
+	display: var(--cloth-new, block);
+}
+
+/* Its drawing glides as one: both stand on the floor of their box and are
+   sized by its height, so the two pictures coincide as they cross. */
+::view-transition-old(recipe-art),
+::view-transition-new(recipe-art) {
+	height: 100%;
+	width: auto;
+	left: 50%;
+	translate: -50% 0;
+	animation-duration: 200ms;
 }
 
 ::view-transition-old(recipe-cover),

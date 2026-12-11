@@ -49,7 +49,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **The star and heart never hide below a card width.** A button that appears and vanishes while a window is resized, with no visible reason, reads as broken, and a container query is rejected for that reason. `RecipeGrid.svelte` keeps every column wide enough instead (each size sets a track minimum), and the controls change form only at `md` ([Favorites](/features/favorites)).
 
-**A page change glides the photo alone, and the card's parts follow it.** The scrim and text (`data-cover-over`) and the corner chips (`data-cover-chip`) vanish the moment the page changes, and the scrim slides back up once the photo has landed. The card's photo skips its load fade while a page change runs, and the recipe page's phone bar (`recipe-bar`) fades with the page ([Motion](/architecture/design-motion#page-change)).
+**A page change glides the photo alone, and the card's parts follow it.** The scrim and text (`data-cover-over`) and the corner chips (`data-cover-chip`) vanish the moment the page changes, and the scrim slides back up once the photo has landed. The card's photo skips its load fade while a page change runs, and the recipe page's phone bar (`recipe-bar`) fades with the page ([Motion](/architecture/design-motion#page-change)). A text card glides whole, as two: cloth (`recipe-cloth`) and drawing (`recipe-art`), its text sliding in like the scrim. Under one name two different pictures crossfaded. Only the recipe page's cloth is pictured, stretched; the card's has no ground of its own.
 
 ## The text card's drawing
 

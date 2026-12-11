@@ -13,6 +13,14 @@ const COVER = 'recipe-cover';
 const OVER = 'recipe-cover-over';
 
 /**
+ * A drawn cover (no photo) glides as two: its cloth box and its drawing.
+ * Under one name the text card and the recipe's 4:3 cover crossfaded as two
+ * different pictures, a half-clear cloth with two pots in it.
+ */
+const CLOTH = 'recipe-cloth';
+const ART = 'recipe-art';
+
+/**
  * The photo that stands for the recipe on this page: the card's photo on the
  * overview (`data-cover` carries the slug), the gallery's cover on the
  * detail page. Only a rendered one counts - the detail page keeps a phone
@@ -88,8 +96,8 @@ function corners(el: HTMLElement): string {
  * small photo grew huge corners on its way to the cover, and the cross-over
  * swapped them for the cover's halfway.
  */
-function round(from: string, to: string): void {
-	const pseudoElement = `::view-transition-group(${COVER})`;
+function round(name: string, from: string, to: string): void {
+	const pseudoElement = `::view-transition-group(${name})`;
 	const root = document.documentElement;
 	const group = getComputedStyle(root, pseudoElement);
 	root.animate([{ borderRadius: from }, { borderRadius: to }], {
@@ -212,19 +220,27 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		slug !== undefined &&
 		((from.route.id === OVERVIEW && to.route.id === DETAIL) ||
 			(from.route.id === DETAIL && to.route.id === OVERVIEW));
-	const named: HTMLElement[] = [];
+	const named: (HTMLElement | SVGElement)[] = [];
 	// Each side's corners, read before `name` squares them (see `corners`).
 	const radii: string[] = [];
-	const name = (el: HTMLElement | null) => {
-		if (el) {
-			radii.push(corners(el));
-			el.style.setProperty('view-transition-name', COVER);
-			el.style.setProperty('border-radius', '0');
-			named.push(el);
-		}
+	let drawn = false;
+	const root = document.documentElement;
+	const name = (side: 'old' | 'new', el: HTMLElement | null) => {
+		if (!el) return;
+		const art = el.querySelector<SVGElement>('[data-motif]');
+		radii.push(corners(el));
+		el.style.setProperty('view-transition-name', art ? CLOTH : COVER);
+		el.style.setProperty('border-radius', '0');
+		named.push(el);
+		if (!art) return;
+		drawn = true;
+		art.style.setProperty('view-transition-name', ART);
+		named.push(art);
+		// The text card's cloth has no ground of its own (the card wears the tint),
+		// so only the recipe page's cloth is pictured (app.css).
+		if (el.closest('[data-card]')) root.style.setProperty(`--cloth-${side}`, 'none');
 	};
 
-	const root = document.documentElement;
 	/**
 	 * Names the scrim and text over `el` when it is a card's photo: they
 	 * vanish as the photo leaves the card and slide up into it once the photo
@@ -254,7 +270,7 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 	return new Promise((resolve) => {
 		if (pair) {
 			const el = cover(from.route.id, slug);
-			name(el);
+			name('old', el);
 			over(el);
 			lip('old', el);
 		}
@@ -268,7 +284,7 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 					el.style.removeProperty('view-transition-name');
 				}
 				const target = await arrived(to.route.id!, slug!);
-				name(target);
+				name('new', target);
 				over(target);
 				lip('new', target);
 			}
@@ -280,7 +296,7 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		transition.updateCallbackDone.catch(() => {});
 		transition.ready
 			.then(() => {
-				if (radii.length) round(radii[0], radii[1] ?? radii[0]);
+				if (radii.length) round(drawn ? CLOTH : COVER, radii[0], radii[1] ?? radii[0]);
 			})
 			.catch(() => {});
 		transition.finished
@@ -292,6 +308,8 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 					root.style.removeProperty('--cover-lip-old');
 					root.style.removeProperty('--cover-lip-new');
 					root.style.removeProperty('--cover-over-radius');
+					root.style.removeProperty('--cloth-old');
+					root.style.removeProperty('--cloth-new');
 				}
 				for (const el of named) {
 					el.style.removeProperty('view-transition-name');
