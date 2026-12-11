@@ -148,16 +148,18 @@ func TestShoppingListLifecycle(t *testing.T) {
 		t.Fatalf("counts %d/%d", l.OpenCount, l.DoneCount)
 	}
 	l = a.call(t, c, http.MethodPost, p+"/clear-checked", nil, http.StatusOK)
-	if len(l.Items) != 1 || l.DoneCount != 0 {
+	if len(l.Items) != 1 || l.DoneCount != 0 || len(l.Entries) != 0 {
 		t.Fatalf("after clear: %+v", l)
 	}
 	l = a.call(t, c, http.MethodPost, p+"/items/remove", map[string]any{"itemIds": []string{l.Items[0].ID}}, http.StatusOK)
 	if len(l.Items) != 0 {
 		t.Fatalf("after remove: %+v", l)
 	}
+	l = a.call(t, c, http.MethodPost, p+"/recipes", map[string]any{"recipeId": rid, "servings": 2,
+		"ingredients": []map[string]int{{"group": 0, "index": 0}}}, http.StatusOK)
 	l = a.call(t, c, http.MethodDelete, p+"/recipes/"+l.Entries[0].ID, nil, http.StatusOK)
-	if len(l.Entries) != 0 {
-		t.Fatalf("entries %d", len(l.Entries))
+	if len(l.Entries) != 0 || len(l.Items) != 0 {
+		t.Fatalf("after remove recipe: %+v", l)
 	}
 	a.call(t, c, http.MethodPut, "/api/v1/shopping-departments", map[string]string{"name": "Milch", "department": "drinks"}, http.StatusNoContent)
 	a.call(t, c, http.MethodPut, "/api/v1/shopping-departments", map[string]string{"name": "Milch", "department": "nope"}, http.StatusUnprocessableEntity)

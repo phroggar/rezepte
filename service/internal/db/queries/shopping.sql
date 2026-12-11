@@ -56,7 +56,8 @@ JOIN shopping_lists l ON l.id = e.list_id
 LEFT JOIN meal_plan_entries p ON p.id = e.plan_entry_id
 LEFT JOIN meal_plans mp ON mp.id = p.plan_id AND (mp.created_by = sqlc.arg(user_id) OR EXISTS (SELECT 1 FROM meal_plan_members pm WHERE pm.plan_id = mp.id AND pm.user_id = sqlc.arg(user_id) AND pm.accepted_at IS NOT NULL))
 LEFT JOIN users au ON au.id = e.added_by
-WHERE p.removed_at IS NULL AND (l.created_by = sqlc.arg(user_id) OR EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = l.id AND m.user_id = sqlc.arg(user_id) AND m.accepted_at IS NOT NULL))
+WHERE p.removed_at IS NULL AND EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = e.id)
+  AND (l.created_by = sqlc.arg(user_id) OR EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = l.id AND m.user_id = sqlc.arg(user_id) AND m.accepted_at IS NOT NULL))
 ORDER BY e.created_at, e.id;
 
 -- name: RenameShoppingList :execrows
@@ -133,6 +134,7 @@ LEFT JOIN meal_plan_entries p ON p.id = e.plan_entry_id
 LEFT JOIN meal_plans mp ON mp.id = p.plan_id AND (mp.created_by = sqlc.arg(user_id) OR EXISTS (SELECT 1 FROM meal_plan_members pm WHERE pm.plan_id = mp.id AND pm.user_id = sqlc.arg(user_id) AND pm.accepted_at IS NOT NULL))
 LEFT JOIN users au ON au.id = e.added_by
 WHERE e.list_id = sqlc.arg(list_id) AND p.removed_at IS NULL
+  AND EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = e.id)
 ORDER BY e.created_at, e.id;
 
 -- name: SetShoppingEntryServings :execrows
@@ -177,6 +179,12 @@ DELETE FROM shopping_list_items WHERE list_id = sqlc.arg(list_id) AND id IN (sql
 -- name: DeleteCheckedShoppingItems :exec
 DELETE FROM shopping_list_items WHERE shopping_list_items.list_id = ? AND shopping_list_items.checked_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM shopping_list_entries he JOIN meal_plan_entries hp ON hp.id = he.plan_entry_id WHERE he.id = shopping_list_items.entry_id AND hp.removed_at IS NOT NULL);
+
+-- An entry without items and without a plan link serves nobody. A linked
+-- one stays, hidden: the plan counts its meal as on the list.
+-- name: DeleteEmptyUnlinkedShoppingEntries :exec
+DELETE FROM shopping_list_entries WHERE shopping_list_entries.list_id = ? AND shopping_list_entries.plan_entry_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = shopping_list_entries.id);
 
 -- The lists that hold entries of these plan entries, hidden ones too.
 -- name: ListShoppingListIDsByPlanEntries :many

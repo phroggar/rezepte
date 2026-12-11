@@ -765,7 +765,7 @@ func (s *Service) RemoveItems(ctx context.Context, userID, listID string, itemID
 		if err := q.DeleteShoppingItems(ctx, sqlc.DeleteShoppingItemsParams{ListID: listID, Ids: itemIDs}); err != nil {
 			return fmt.Errorf("delete shopping items: %w", err)
 		}
-		return nil
+		return dropEmptyEntries(ctx, q, listID)
 	})
 }
 
@@ -775,8 +775,18 @@ func (s *Service) ClearChecked(ctx context.Context, userID, listID string) (List
 		if err := q.DeleteCheckedShoppingItems(ctx, listID); err != nil {
 			return fmt.Errorf("clear checked items: %w", err)
 		}
-		return nil
+		return dropEmptyEntries(ctx, q, listID)
 	})
+}
+
+// dropEmptyEntries deletes the list's recipe entries left without items
+// that no plan entry links; reads hide the linked ones, whose link tells the
+// plan the meal is on a list.
+func dropEmptyEntries(ctx context.Context, q *sqlc.Queries, listID string) error {
+	if err := q.DeleteEmptyUnlinkedShoppingEntries(ctx, listID); err != nil {
+		return fmt.Errorf("delete empty entries: %w", err)
+	}
+	return nil
 }
 
 // SetDepartment sorts every item called name (by NameKey) under d on every

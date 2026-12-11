@@ -128,6 +128,18 @@ func (q *Queries) DeleteCheckedShoppingItems(ctx context.Context, listID string)
 	return err
 }
 
+const deleteEmptyUnlinkedShoppingEntries = `-- name: DeleteEmptyUnlinkedShoppingEntries :exec
+DELETE FROM shopping_list_entries WHERE shopping_list_entries.list_id = ? AND shopping_list_entries.plan_entry_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = shopping_list_entries.id)
+`
+
+// An entry without items and without a plan link serves nobody. A linked
+// one stays, hidden: the plan counts its meal as on the list.
+func (q *Queries) DeleteEmptyUnlinkedShoppingEntries(ctx context.Context, listID string) error {
+	_, err := q.db.ExecContext(ctx, deleteEmptyUnlinkedShoppingEntries, listID)
+	return err
+}
+
 const deleteShoppingEntry = `-- name: DeleteShoppingEntry :execrows
 DELETE FROM shopping_list_entries WHERE id = ?1 AND list_id = ?2
 `
@@ -468,6 +480,7 @@ LEFT JOIN meal_plan_entries p ON p.id = e.plan_entry_id
 LEFT JOIN meal_plans mp ON mp.id = p.plan_id AND (mp.created_by = ?1 OR EXISTS (SELECT 1 FROM meal_plan_members pm WHERE pm.plan_id = mp.id AND pm.user_id = ?1 AND pm.accepted_at IS NOT NULL))
 LEFT JOIN users au ON au.id = e.added_by
 WHERE e.list_id = ?2 AND p.removed_at IS NULL
+  AND EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = e.id)
 ORDER BY e.created_at, e.id
 `
 
@@ -558,7 +571,8 @@ JOIN shopping_lists l ON l.id = e.list_id
 LEFT JOIN meal_plan_entries p ON p.id = e.plan_entry_id
 LEFT JOIN meal_plans mp ON mp.id = p.plan_id AND (mp.created_by = ?1 OR EXISTS (SELECT 1 FROM meal_plan_members pm WHERE pm.plan_id = mp.id AND pm.user_id = ?1 AND pm.accepted_at IS NOT NULL))
 LEFT JOIN users au ON au.id = e.added_by
-WHERE p.removed_at IS NULL AND (l.created_by = ?1 OR EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = l.id AND m.user_id = ?1 AND m.accepted_at IS NOT NULL))
+WHERE p.removed_at IS NULL AND EXISTS (SELECT 1 FROM shopping_list_items i WHERE i.entry_id = e.id)
+  AND (l.created_by = ?1 OR EXISTS (SELECT 1 FROM shopping_list_members m WHERE m.list_id = l.id AND m.user_id = ?1 AND m.accepted_at IS NOT NULL))
 ORDER BY e.created_at, e.id
 `
 

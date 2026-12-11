@@ -554,7 +554,8 @@ func TestMemberCanReadAndChange(t *testing.T) {
 		func() (shopping.List, error) { return e.svc.Get(ctx, m, l.ID) },
 		func() (shopping.List, error) { return e.svc.Rename(ctx, m, l.ID, "Neu") },
 		func() (shopping.List, error) {
-			return e.svc.AddRecipe(ctx, m, l.ID, r.ID, 4, []shopping.IngredientPick{{Group: 0, Index: 0}})
+			// Two items, so clearing the ticked one leaves the entry on the list.
+			return e.svc.AddRecipe(ctx, m, l.ID, r.ID, 4, []shopping.IngredientPick{{Group: 0, Index: 0}, {Group: 0, Index: 1}})
 		},
 		func() (shopping.List, error) { return e.svc.AddFree(ctx, m, l.ID, "Milch") },
 	}
@@ -1049,5 +1050,83 @@ func TestEntriesCarryTheCoverShapeAndFocus(t *testing.T) {
 			en.CoverFocus.V == nil || *en.CoverFocus.V != (recipe.ImageFocus{X: 0.5, Y: 0.66}) {
 			t.Errorf("entry with cover: %v x %v at %+v", en.CoverWidth, en.CoverHeight, en.CoverFocus.V)
 		}
+	}
+}
+
+func (e env) entryRows(t *testing.T, listID string) int {
+	t.Helper()
+	var n int
+	if err := e.conn.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM shopping_list_entries WHERE list_id = ?", listID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (e env) recipeOnList(t *testing.T) shopping.List {
+	t.Helper()
+	l, err := e.svc.AddRecipe(context.Background(), e.a.ID, e.list(t).ID, e.hackfleisch(t).ID, 4, []shopping.IngredientPick{{Group: 0, Index: 0}, {Group: 0, Index: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// The app's "Remove done" sends the ticked ids to RemoveItems: a recipe
+// left without items leaves the list, and one added by hand is deleted.
+func TestRemovingLastItemsHidesBlock(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	l := e.recipeOnList(t)
+	if _, err := e.svc.AddFree(ctx, e.a.ID, l.ID, "Milch"); err != nil {
+		t.Fatal(err)
+	}
+	l, err := e.svc.RemoveItems(ctx, e.a.ID, l.ID, []string{l.Items[0].ID, l.Items[1].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Entries) != 0 || len(l.Items) != 1 {
+		t.Fatalf("entries/items = %d/%d", len(l.Entries), len(l.Items))
+	}
+	lists, err := e.svc.Lists(ctx, e.a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lists[0].Recipes) != 0 {
+		t.Fatalf("overview recipes = %+v", lists[0].Recipes)
+	}
+	if n := e.entryRows(t, l.ID); n != 0 {
+		t.Fatalf("entry rows = %d", n)
+	}
+}
+
+func TestClearCheckedHidesEmptiedBlock(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	l := e.recipeOnList(t)
+	if _, err := e.svc.SetChecked(ctx, e.a.ID, l.ID, []string{l.Items[0].ID, l.Items[1].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := e.svc.ClearChecked(ctx, e.a.ID, l.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Entries) != 0 || e.entryRows(t, l.ID) != 0 {
+		t.Fatalf("entries = %d, rows = %d", len(l.Entries), e.entryRows(t, l.ID))
+	}
+}
+
+func TestPartlyClearedBlockStays(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	l := e.recipeOnList(t)
+	if _, err := e.svc.SetChecked(ctx, e.a.ID, l.ID, []string{l.Items[0].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := e.svc.ClearChecked(ctx, e.a.ID, l.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Entries) != 1 || len(l.Items) != 1 {
+		t.Fatalf("entries/items = %d/%d", len(l.Entries), len(l.Items))
 	}
 }
