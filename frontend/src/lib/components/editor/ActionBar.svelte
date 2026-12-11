@@ -52,7 +52,7 @@
 	the buttons.
 -->
 <div
-	class="sticky -bottom-(--pad) -mx-(--pad) mt-3 -mb-(--pad) grid auto-cols-fr grid-flow-col divide-x divide-border border-t border-border bg-inherit pb-(--foot)"
+	class="sticky -bottom-(--pad) -mx-(--pad) mt-3 -mb-(--pad) grid auto-cols-fr grid-flow-col divide-x divide-[var(--bar-line,var(--color-border))] border-t border-[var(--bar-line,var(--color-border))] bg-inherit pb-(--foot)"
 >
 	{#each actions as action (action.label)}
 		<button

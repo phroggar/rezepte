@@ -88,7 +88,7 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 
 **Every menu is `MenuContent`, `MenuItem` and `MenuSeparator`** inside the caller's `DropdownMenu.Root`. The card is portaled on `z-50` and never locks page scroll; the caller adds its width. A row's `class` replaces the default height and gap rather than adding to them. A disabled row stays at half strength, readable.
 
-**The editor's step tools are one family apart from the menus**: `StepRefCard`, `IngredientPicker`, `StepPhotoPicker` and `TimeMarkPopover` are `rounded-md` with `shadow-card` and a border tinted by what they edit (orange link, teal time), so they read as the step's own cards; `IngredientPicker`'s active option is `bg-accent` on that card. Cook mode's font picker (`TypeSpecimen`) keeps its own popover look, and the lightbox's round buttons wear `lightbox` tokens, not `IconButton`'s.
+**The editor's step tools wear the menus' frame**: `StepRefCard`, `IngredientPicker`, `StepPhotoPicker` and `TimeMarkPopover` are `rounded-2xl border-popover-border bg-popover shadow-dialog`, and `ActionBar`'s hairlines follow the frame through `--bar-line`. What a tool edits shows in its content (the word in `primary`, a duration in `time-foreground`), never in its border: a colored frame stacked on the step's own focus ring and read as a second focus. `IngredientPicker`'s active option is `bg-accent`. Cook mode's font picker (`TypeSpecimen`) keeps its own popover look, and the lightbox's round buttons wear `lightbox` tokens, not `IconButton`'s.
 
 ## Icons
 

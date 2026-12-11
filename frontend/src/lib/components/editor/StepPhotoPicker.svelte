@@ -220,7 +220,7 @@
 			aria-label={m.editor_photo_for({ phrase })}
 			onOpenAutoFocus={focusChosen}
 			onCloseAutoFocus={(event) => event.preventDefault()}
-			class="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-md border border-primary bg-surface-elevated p-3 shadow-card"
+			class="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-popover-border bg-popover p-3 shadow-dialog [--bar-line:var(--color-popover-border)]"
 		>
 			{@render body()}
 			<div class="mt-3">{@render action()}</div>

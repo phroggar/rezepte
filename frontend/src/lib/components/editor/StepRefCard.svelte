@@ -31,7 +31,6 @@
 		entries,
 		label,
 		heading,
-		border,
 		choice,
 		link,
 		repeat,
@@ -60,8 +59,6 @@
 		label: string;
 		/** The phone sheet's heading. */
 		heading: string;
-		/** The desktop card's border color. */
-		border: string;
 		/** The decision at the word, a plain proposal included as one option. */
 		choice: Choice | null;
 		/** The link at the word. */
@@ -119,12 +116,12 @@
 	its buttons answer to `mousedown` with the default prevented, so the caret
 	stays in the word and typing goes on where it was; the list under the step
 	holds the same actions in the tab order, and Escape closes it. Every popup
-	there - these cards, the ingredient picker, "Mark as time" - wears one
-	frame: a solid border in the color of what it is about, primary for
-	ingredients and the time color for durations.
+	there - these cards, the ingredient picker, "Mark as time" - wears the
+	menus' frame; what it is about shows in its content, the word in primary
+	and a duration in the time color.
 
 	On a phone it is the app's bottom sheet instead, a dialog that takes
-	focus, with a heading over a hairline in place of the colored frame.
+	focus, with a heading over a hairline in place of the frame.
 	`--pad` is the action bar's bleed to the frame's edges, `--foot` the room
 	it keeps below its buttons, so they do not sit on the screen's edge (the
 	safe-area inset is 0: the viewport is not `viewport-fit=cover`).
@@ -186,14 +183,14 @@
 		bind:this={box}
 		role="group"
 		aria-label={label}
-		class="fixed z-40 flex w-64 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-md border bg-surface-elevated shadow-card {border}"
+		class="fixed z-40 flex w-64 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-popover-border bg-popover shadow-dialog [--bar-line:var(--color-popover-border)]"
 		style="left: {at.left}px; {at.top === null
 			? `bottom: ${at.bottom}px`
 			: `top: ${at.top}px`}; {at.maxHeight === null ? '' : `max-height: ${at.maxHeight}px`}"
 	>
 		<div
 			bind:this={scroll}
-			class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-surface-elevated p-3 [--foot:0px] [--pad:0.75rem]"
+			class="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-popover p-3 [--foot:0px] [--pad:0.75rem]"
 		>
 			{@render body()}
 		</div>

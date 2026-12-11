@@ -301,7 +301,7 @@
 		[...shownTimes, ...pendingTimesList].find((time) => time.phrase === cardWord) ?? null
 	);
 	const cardTime = $derived(cardAnyTime !== null && shownTimes.includes(cardAnyTime));
-	/** The card's frame: its accessible name, the sheet's heading, the card's border. */
+	/** The card's frame: its accessible name and the sheet's heading. */
 	const cardMeta = $derived.by(() => {
 		const word = cardChoice?.word ?? cardLink?.word ?? cardRepeat;
 		if (word != null) {
@@ -311,15 +311,13 @@
 					? m.editor_sheet_link()
 					: cardLink
 						? m.editor_sheet_linked()
-						: m.editor_sheet_repeat(),
-				border: 'border-primary'
+						: m.editor_sheet_repeat()
 			};
 		}
 		if (cardAnyTime === null) return null;
 		return {
 			label: m.editor_time_card({ phrase: cardAnyTime.phrase }),
-			heading: cardTime ? m.editor_sheet_time() : m.editor_sheet_take_time(),
-			border: 'border-time-foreground'
+			heading: cardTime ? m.editor_sheet_time() : m.editor_sheet_take_time()
 		};
 	});
 
@@ -1202,7 +1200,6 @@
 		{entries}
 		label={cardMeta.label}
 		heading={cardMeta.heading}
-		border={cardMeta.border}
 		choice={cardChoice}
 		link={cardLink}
 		repeat={cardRepeat}

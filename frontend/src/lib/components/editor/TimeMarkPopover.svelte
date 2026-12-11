@@ -90,7 +90,7 @@
 			// focus scope; the popover is open then, and focus stays in it.
 			if (!closedOutside && phrase === null) onreturn();
 		}}
-		class="z-50 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-md border border-time-foreground bg-surface-elevated p-3 shadow-card"
+		class="z-50 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-popover-border bg-popover p-3 shadow-dialog [--bar-line:var(--color-popover-border)]"
 	>
 		{#if phrase !== null}
 			{@const preview = manualTime(phrase, unit)}

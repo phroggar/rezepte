@@ -86,7 +86,7 @@
 	-->
 	<div
 		bind:this={picker.box}
-		class="fixed z-50 flex w-72 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-md border border-primary bg-surface-elevated shadow-card"
+		class="fixed z-50 flex w-72 max-w-[calc(100%-1rem)] flex-col overflow-hidden rounded-2xl border border-popover-border bg-popover shadow-dialog [--bar-line:var(--color-popover-border)]"
 		style="left: {picker.at.left}px; {picker.at.top === null
 			? `bottom: ${picker.at.bottom}px`
 			: `top: ${picker.at.top}px`}; max-height: {picker.at.maxHeight}px"
