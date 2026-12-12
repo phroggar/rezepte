@@ -61,7 +61,7 @@ Rezepte ships two artifacts from one commit: a multi-architecture image at `ghcr
 
 **Every release has one page, `docs/user/content/(releases)/changelog/<version>.mdx`**, newest first in its `meta.json`, with frontmatter `date` and `upgrade` (a **Before you upgrade** callout, also prepended to the Markdown export). `release:start` drafts it; `mise/lib/release/changelog.ts` holds the checks `release:finish` applies ([Write release notes](/howtos/write-release-notes)).
 
-**The GitHub release body is built, never written**: `release:notes` assembles the upgrade notice, description and two links from the page. `release:publish` first polls the page URL until Pages has published it, because the `main` push and the tag run at once; on timeout nothing is created and the job is re-run.
+**The GitHub release body is built, never written**: `release:notes` assembles the upgrade notice, description, two links and the optional thanks list from the page. `release:publish` first polls the page URL until Pages has published it, because the `main` push and the tag run at once; on timeout nothing is created and the job is re-run.
 
 **`release:start` and `release:finish` follow git flow without its tool.** `release/vX.Y.Z` lives in its own worktree; finishing fast-forwards `develop`, then `main` (`git fetch . develop:main`), keeping `main` linear. Neither task pushes.
 

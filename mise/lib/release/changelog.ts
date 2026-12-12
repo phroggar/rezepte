@@ -11,7 +11,8 @@ export const CHANGELOG_DIR = 'docs/user/content/(releases)/changelog';
 export const DRAFT_MARKER = '{/* DRAFT */}';
 export const FILL_IN = 'FILL IN';
 
-export type Frontmatter = { title?: string; description?: string; date?: string; upgrade?: string };
+// `thanks`: one line per outside contributor, only for the GitHub release body.
+export type Frontmatter = { title?: string; description?: string; date?: string; upgrade?: string; thanks?: string[] };
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
@@ -33,6 +34,7 @@ export function parseFrontmatter(src: string): { data: Frontmatter } | { error: 
 	// YAML reads an unquoted 2026-10-02 as a timestamp; keep the day only.
 	if (r.date instanceof Date) data.date = r.date.toISOString().slice(0, 10);
 	else if (r.date !== undefined && r.date !== null) data.date = String(r.date);
+	if (Array.isArray(r.thanks)) data.thanks = r.thanks.map(String);
 	return { data };
 }
 
@@ -108,6 +110,7 @@ export function releaseBody(version: string, fm: Frontmatter): string {
 		'',
 		`📖 Release notes: ${pageUrl(version)}`,
 		`🤖 For LLMs: ${markdownUrl(version)}`,
-		''
+		'',
+		...(fm.thanks?.length ? ['## Thanks', '', ...fm.thanks.map((t) => `- ${t}`), ''] : [])
 	].join('\n');
 }

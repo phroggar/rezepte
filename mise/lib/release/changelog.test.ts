@@ -139,4 +139,11 @@ describe('release body', () => {
 	test('without an upgrade notice', () => {
 		expect(releaseBody('v1.0.1', { description: 'Fixes.' })).toStartWith('Fixes.\n\n📖');
 	});
+
+	test('thanks close the body', () => {
+		const fm = parseFrontmatter('---\ndescription: Fixes.\nthanks:\n  - "@a fixed the list (#3)."\n---\n');
+		if ('error' in fm) throw new Error(fm.error);
+		expect(releaseBody('v1.0.1', fm.data)).toEndWith('content.md\n\n## Thanks\n\n- @a fixed the list (#3).\n');
+		expect(releaseBody('v1.0.1', { description: 'Fixes.' })).not.toContain('Thanks');
+	});
 });

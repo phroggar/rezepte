@@ -15,6 +15,7 @@ description: Turning a release:start draft into the changelog page people upgrad
 - Every `Breaking:` line in those bodies: the upgrade notice, already phrased for the reader ([Commits and branches](/conventions/commits)).
 - `git diff --stat <last release tag>..HEAD -- docs/user/content`: a feature that changed a guide page is worth a link to it.
 - The memory's feature pages, when a subject alone does not say what a feature is for.
+- Outside contributions: `gh pr list --state merged --search "merged:>=<date of the last release tag>" --json number,title,author`, plus the issues and discussions whose report or idea shaped a commit in this release. Take logins from `gh`, never from git author names.
 
 Drop what nobody outside the repository notices (`refactor`, `test`, `chore`, `ci`, `style`, memory-only `docs`) unless it changes behavior. Fold several commits about one feature into one entry.
 
@@ -27,6 +28,7 @@ Drop what nobody outside the repository notices (`refactor`, `test`, `chore`, `c
 | `title` | `"vX.Y.Z — "` and the biggest visible change as an outcome: `"v1.1.0 — Steps point at their ingredients"` |
 | `description` | One sentence covering the release. It is also the tag message and the GitHub release summary, so no links |
 | `date` | The day `release:start` ran; move it if the release slips |
+| `thanks` | Optional list, one entry per outside contributor: `@login`, then what they added, fixed, reported or suggested, with the PR, issue or discussion numbers in parentheses. Only what went into this release; the maintainer is never listed. It closes the GitHub release body as `## Thanks` and stays off the changelog page |
 | `upgrade` | Required when anything breaks: one imperative line from the `Breaking:` lines, actions separated by semicolons, backticks but no links |
 
 **`release:finish` asks for `upgrade` whenever a subject carries `!`**, because it reads subjects, not judgment. When the maintainer decides such a change breaks nothing anyone runs, the release stays minor and `upgrade` says so ("Nothing breaks coming from 1.3.1; back up your data directory, then pull and start …"). The change then goes under `## API` as what is different now, never as breaking.

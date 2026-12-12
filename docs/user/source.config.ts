@@ -16,6 +16,8 @@ export const docs = defineDocs({
 		schema: pageSchema.extend({
 			date: z.coerce.date().optional(),
 			upgrade: z.string().optional(),
+			// Outside contributors; only the GitHub release body shows them.
+			thanks: z.array(z.string()).optional(),
 			audience: z.enum(['admin', 'owner']).optional(),
 			// The release a page is new or much changed in, like v1.3.0; the
 			// sidebar marks it while that release is in the newest minor line.
