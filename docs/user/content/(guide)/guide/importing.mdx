@@ -3,6 +3,8 @@ title: Importing a recipe
 description: Turn a recipe from a website or from copied text into a recipe of your own
 ---
 
+import { NewIn } from '@/components/new-in';
+
 Found a recipe on a website, or in a mail or chat? Paste it into Rezepte instead of typing it. Everyone can import, not only admins.
 
 <Screenshot name="import-dialog" caption="The import dialog with a link pasted" />
@@ -15,7 +17,7 @@ Found a recipe on a website, or in a mail or chat? Paste it into Rezepte instead
 
 Pasted text reads best with the title on the first line, the headings "Ingredients" and "Method", and numbered steps. To have an AI write a recipe in exactly that shape, choose **Copy AI instruction** under the field. The format and the instruction are in [Recipes and lists as text](/guide/text-format).
 
-## Let your AI write it
+## Let your AI write it<NewIn release="v1.8.0" />
 
 When the owner has [connected an AI](/operations/ai), the switch **AI writes the recipe** sits at the foot of the field, and **Import** becomes **Write recipe**.
 

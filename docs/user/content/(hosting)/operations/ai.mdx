@@ -1,9 +1,10 @@
 ---
 title: Connect an AI
 description: Let Rezepte read recipe photos and write recipes and shopping lists with a model in the cloud or on your own network
+new: v1.8.0
 ---
 
-Connect an AI model, and members can [scan a recipe](/guide/scanning) from a photo, have [a recipe written](/guide/importing#let-your-ai-write-it) from their own words, [refine a recipe](/guide/refining) from a note or photos, and have [a shopping list written](/guide/shopping-lists#let-your-ai-write-it). Any service with an OpenAI-compatible Chat Completions endpoint works, in the cloud or on your own network. [AI providers](/operations/ai-providers) lists the address and the key for each one.
+Connect an AI model, and members can [scan a recipe](/guide/scanning) from a photo, have [a recipe written](/guide/importing#let-your-ai-write-it) from their own words, [refine a recipe](/guide/refining) from a note or photos, and have [a shopping list written](/guide/shopping-lists#let-your-ai-write-it). Any service with an OpenAI-compatible Chat Completions endpoint works. We tested with [OpenRouter](#openrouter) in the cloud and [Ollama](#a-model-on-your-own-network) at home.
 
 ## The two models
 
@@ -12,7 +13,7 @@ Connect an AI model, and members can [scan a recipe](/guide/scanning) from a pho
 | **Image model** | Recommended. Reads the photos themselves, handwriting too; without a text model it also handles all text |
 | **Text model** | Writes a recipe from the text recognized on a photo or from a member's own words, refines from a note, and writes shopping lists |
 
-Set up one or both. A text model alone is a full setup too: Rezepte then recognizes the text on a photo in the browser, and a small local model is enough. What members get follows from them:
+Set up one or both. With only a text model, Rezepte recognizes the text on a photo in the browser. What members get follows from them:
 
 | You set up | Members get |
 | --- | --- |
@@ -25,20 +26,32 @@ One model that reads images can be both. A model that reads only text belongs on
 
 ## Which model
 
-Any OpenAI-compatible model works; only the quality differs. As of December 2026, on Rezepte's own scans, refines and lists, with OpenRouter's IDs for the cloud:
+Any OpenAI-compatible model works; only the quality differs, and the stronger the model, the better the result. The table rates only the models we tested, as of December 2026, on Rezepte's own scans, recipes, refines and lists; about others we can say nothing.
 
 | Rating | Models |
 | --- | --- |
-| Recommended | `gemma4:e4b` on Ollama; Claude Haiku or Gemma 4 26B (`google/gemma-4-26b-a4b-it`) in the cloud |
-| Works | Muse Ember (`meta/muse-ember-1.1:free`, free), Mistral Small (`mistralai/mistral-small-2603`) |
-| Not recommended | Qwen3-VL (`qwen/qwen3-vl-30b-a3b-instruct`), Nemotron (`nvidia/nemotron-3.5-super-vl:free`) |
+| Recommended | Gemini 3.8 Flash (`google/gemini-3.8-flash`) or Claude Haiku, in the cloud |
+| Works | `gemma4:e4b` on Ollama, the one local model we measured, on a small machine at home |
+| Not recommended | Mistral Small, Qwen3-VL, Nemotron |
 
-The models not recommended invent amounts, keep the wrong language, or read a single word as a recipe.
+Share of test cases passed:
+
+| Model | Photo scans | Scans from recognized text | Recipes from own words | Lists | Refines |
+| --- | --- | --- | --- | --- | --- |
+| Gemini 3.8 Flash | 84 % | 85 % | 94 % | 100 % | 94 % |
+| Claude Haiku | 100 % | not tested | 100 % | 100 % | 94 % |
+| `gemma4:e4b` | 84 % | 65 % | 99 % | 90 % | 82 % |
+
+Gemini 3.8 Flash and Claude Haiku ran once, `gemma4:e4b` five times (mean). Claude Haiku answered an earlier, smaller set: 22 of the 37 photo cases, 9 of 14 lists, 79 of 93 refines.
+
+With a model that only works, check what it wrote before you save.
+
+Mistral Small and Qwen3-VL invent amounts on shopping lists and miscount steps; Qwen3-VL also keeps German ingredients for an English account. Nemotron reads a single word as a recipe and leaves ingredients untranslated.
 
 ## Set it up
 
 1. Open **Settings → AI** as the owner and press **Set up** on a model's card, **Image model** or **Text model**.
-2. Fill in the fields below. [AI providers](/operations/ai-providers) has the base URL for your service.
+2. Fill in the fields below.
 3. Press **Test connection**, then **Save**.
 
 | Field | What to enter |
@@ -49,9 +62,25 @@ The models not recommended invent amounts, keep the wrong language, or read a si
 | **API key** | Optional: only if the service needs one |
 | **AI tasks at once** | Auto or 1 to 5, counted across all members. Auto is 1 on your own network and 3 in the cloud |
 
-**AI tasks at once** counts every request to the model: photo and text scans, refines, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "The AI is busy right now" until one ends.
+**AI tasks at once** counts every request to the model. A busy model answers "The AI is busy right now" until one ends.
 
-One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL, the key and **AI tasks at once**.
+For a different text model on the same service, **From the image model** on the text card fills in the base URL, the key and **AI tasks at once**.
+
+Rezepte refuses a model ID ending in `:online`, a provider's web search: a recipe page could then send the model to any address.
+
+## OpenRouter
+
+We recommend [OpenRouter](https://openrouter.ai): one account and one key reach many providers' models. To try another model, change only the **Model ID**.
+
+| Field | What to enter |
+| --- | --- |
+| **Model ID** | An ID from [openrouter.ai/models](https://openrouter.ai/models), with its vendor in front |
+| **Base URL** | `https://openrouter.ai/api/v1` |
+| **API key** | A key from OpenRouter's [API keys page](https://openrouter.ai/keys), with a credit limit |
+
+- **Photos and text go to OpenRouter and on to the model's provider.** Its [privacy settings](https://openrouter.ai/settings/privacy) can keep your requests away from providers that may train on them.
+- **Free models share one rate limit** and often answer "The service refused (429)".
+- **Prefer a model with structured outputs.** A refine reads better with them; without, Rezepte drops the [answer format](#what-rezepte-reaches).
 
 ## Test the connection
 
@@ -60,10 +89,11 @@ A working test says **Connected**, how long it took, and whether the address is 
 | Test result | What to do |
 | --- | --- |
 | "This model does not read images" | Pick a model with vision, or move this one to the text card. |
-| "Nothing answers at this address" | Check the base URL, from Docker [too](/operations/ai-providers#on-your-own-network). See [below](#what-rezepte-reaches) for addresses it never reaches. |
+| "Nothing answers at this address" | Check the base URL, from Docker [too](#a-model-on-your-own-network). See [below](#what-rezepte-reaches) for addresses it never reaches. |
 | "The service refused (401)" or "(403)" | The key is wrong or missing, or may not use this model. |
+| "The service refused (402)" | The account has no credit left. |
 | "The service refused (404)" | The service does not know the model ID, or the base URL has the wrong path. |
-| "The service refused (429)" | The provider's rate limit or credit is used up. Check your account there. |
+| "The service refused (429)" | The provider's rate limit is used up. Wait, or check your account there. |
 | "The service refused (400)" | The service's message under the result names the reason. |
 | "No answer within a minute" | A local model may still be loading. Test again shortly. |
 
@@ -82,33 +112,25 @@ A working test says **Connected**, how long it took, and whether the address is 
 
 ## What Rezepte reaches
 
-Rezepte posts to the base URL with `/chat/completions` added, and sends the key as `Authorization: Bearer`. A service that wants the key in another header does not work. It also:
+Any other service works when it takes a streamed Chat Completions request and, for the image model, images as base64 `data:` URLs. Rezepte posts to the base URL with `/chat/completions` added, and sends the key as `Authorization: Bearer`. It also:
 
 - **follows no redirect.** Enter the final address, `https://` included where the service wants it.
 - **uses no proxy.** `HTTPS_PROXY` and `HTTP_PROXY` are ignored; Rezepte needs a direct route to the service.
 - **refuses link-local addresses**, such as `169.254.x.x`. Loopback and private addresses work.
 
-<Accordions type="single">
-  <Accordion title="When a service refuses a setting">
-    Rezepte asks for a low temperature, so the model copies the page instead of
-    inventing. For a scan, a refine and the connection test it asks the model
-    not to think; a recipe from a member's own words and a shopping list may
-    think. A refine also asks for a fixed answer format.
-
-    Some services refuse one of these settings. Rezepte then asks again
-    without it, or without all of them when the service names none, and leaves
-    them out for that model for six hours, or until you save a model. A model
-    that cannot stop thinking then thinks, which costs time and, in the cloud,
-    money. When the refused setting is the answer format, the model's card
-    says so.
-  </Accordion>
-</Accordions>
+Rezepte asks for a low temperature, a fixed answer format for a refine, and no thinking for a scan, a refine and the test. When a service refuses one of these, Rezepte asks again without it and leaves it out for six hours, or until you save a model. A model that then thinks costs time and, in the cloud, money. When the refused setting is the answer format, the model's card says so.
 
 ## A model on your own network
 
-A local model keeps the photos and the text in your house and costs nothing per scan. [AI providers](/operations/ai-providers#on-your-own-network) has the address for Ollama, LM Studio, llama.cpp and vLLM, also from inside Docker.
+A local model keeps the photos and the text in your house and costs nothing per scan. We ran `gemma4:e4b` on [Ollama](https://docs.ollama.com/api/openai-compatibility): base URL `http://<host>:11434/v1`, no key.
 
-As of December 2026, `gemma4:e4b` on the image card, serving text too, measured with Ollama on an Intel N150 with 16 GB of memory and no GPU, Ollama limited to 3 cores and 10 GiB:
+- **Inside Docker, `localhost` is Rezepte's own container.** Use `http://ollama:11434/v1` for Ollama in the same compose file, or `http://host.docker.internal:11434/v1` for Ollama on the Docker host. On Linux, that name needs `extra_hosts: ["host.docker.internal:host-gateway"]` in Rezepte's service.
+- **Ollama listens only on its own machine.** To reach it from a container or another machine, start it with `OLLAMA_HOST=0.0.0.0:11434`.
+- **Raise Ollama's context length.** Its default of 4096 tokens is too small for a recipe photo, and Ollama then cuts the prompt without an error. Start it with `OLLAMA_CONTEXT_LENGTH=8192`; more for scans of several pages.
+- **The first scan after a pause takes about 20 seconds longer.** Ollama unloads an idle model after 5 minutes; `OLLAMA_KEEP_ALIVE` sets how long it stays.
+- **A reverse proxy in front of Ollama needs a long read timeout** (nginx: `proxy_read_timeout 30m;`). Ollama sends nothing until the first word of its answer.
+
+As of December 2026, `gemma4:e4b` as the only model, measured on an Intel N150 with 16 GB of memory and no GPU, Ollama limited to 3 cores and 10 GiB:
 
 | Task | Text appears after | Done after |
 | --- | --- | --- |
@@ -122,27 +144,19 @@ As of December 2026, `gemma4:e4b` on the image card, serving text too, measured 
 | Recipe from your own text | 11 minutes | 12 minutes |
 | Shopping list | 6 minutes | 6½ minutes |
 
-The model writes about one word a second. Recipes from your own text and shopping lists think before they write, so their text appears late.
-
-Slower machines and larger models take longer still. Members can leave the page while a scan runs, and get a push when it is done. A shopping list keeps them waiting, so Rezepte stops it after 10 minutes with "The AI took too long". On such a machine, pick the smallest model of a family that reads images, and leave **AI tasks at once** on Auto.
-
-- **The first scan after a pause takes about 20 seconds longer.** Ollama unloads an idle model after 5 minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
-- **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and its OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192` in its service environment, or `-e` for its container; more for scans of several pages. Otherwise Ollama cuts the prompt without an error, and the model reads only part of it.
+Recipes from your own text and shopping lists think before they write, so their text appears late. Members can leave the page while a scan runs, and get a push when it is done. A shopping list keeps them waiting, so Rezepte stops it after 10 minutes with "The AI took too long". On such a machine, leave **AI tasks at once** on Auto.
 
 ## Switching models
 
-1. Open **Settings → AI** as the owner and press **Edit** on the model's card.
-2. Enter the new **Model ID**, and the base URL and key if the service changes.
-3. Press **Test connection**, then **Save**.
-4. Repeat a scan or refine you know, and compare the result.
+Press **Edit** on the model's card, enter the new **Model ID**, test and save. Then repeat a scan or refine you know, and compare the result.
 
-A draft may say what to check: an unreadable part of a page, or an estimated amount. From recognized or typed text, Rezepte itself flags a cut-off or smudged page and a number the text did not hold. From a photo only the model does, and a model that sends no such note shows none. When a model keeps reading wrong, [report the answer](#report-a-bad-ai-answer).
+A draft may say what to check: an unreadable part of a page, or an estimated amount. From recognized or typed text, Rezepte itself flags a cut-off or smudged page and a number the text did not hold. From a photo only the model does, and a model that sends no such note shows none.
 
-A model's card names its last failed scan, refine or shopping list, with the service's status code, until Rezepte restarts or you save a model. A model that keeps repeating itself fails each time: try a larger model, or ask members to send shorter text.
+A model's card names its last failed scan, refine or shopping list, with the service's status code, until Rezepte restarts or you save a model. When a model keeps reading wrong, [report the answer](#report-a-bad-ai-answer).
 
 ## Report a bad AI answer
 
-When the AI reads a recipe wrong, a trace shows exactly what the model got and what it answered.
+A trace shows exactly what the model got and what it answered.
 
 1. Set `REZEPTE_AI_TRACE=true` and restart Rezepte.
 2. Repeat the scan, recipe, refine or shopping list that went wrong.

@@ -1,0 +1,77 @@
+---
+title: "v1.8.0 — Connect your own AI to scan, write and refine recipes"
+description: "The owner can connect an AI model, local or in the cloud, to scan, write and refine recipes and write shopping lists; single sign-on can create accounts, and a recipe shows its dates in your meal plans."
+date: 2026-12-12
+upgrade: "Nothing breaks coming from 1.7.0; back up your data directory, then pull and start `ghcr.io/s-frei/rezepte:1.8.0`."
+thanks:
+  - "@rdoering added the `delete_shopping_list` MCP tool (#3), made the MCP tools declare `recipe` as a JSON object (#5, #6), and suggested creating accounts on first single sign-on (#4) and the tidier shopping list (#7)."
+---
+
+Upgrade as usual (see [Updates](/operations/updates)). A few things are worth knowing as the one who runs it:
+
+- **AI is off until you connect a model.** No photo or text goes to an AI before the owner sets one up under **Settings → AI**. A model's API key is stored in the database, so it is in every backup (see [Connect an AI](/operations/ai)).
+- **You can go back without restoring a backup.** From 1.8.0 on, Rezepte refuses to start on a database a newer version has updated. `--migrate-down-to` takes the database back for an older version (see [Go back to the previous version](/operations/updates#go-back-to-the-previous-version)).
+- **nginx needs two changes.** Every signed-in tab now keeps one live connection open, and a shopping list written by a slow local model can take 10 minutes. The blocks in [Reverse proxy](/operations/reverse-proxy) cover both.
+- **Rezepte warns about cookies at start.** With an `https` address in `REZEPTE_PUBLIC_URL` and `REZEPTE_SECURE_COOKIES` off, the log says so.
+- **You can stop other sites from framing Rezepte.** Set `REZEPTE_FRAME_ANCESTORS`; unset, nothing changes (see [Configuration](/getting-started/configuration#server)).
+
+## Connect your own AI to scan, write and refine recipes
+
+When the owner connects a model under **Settings → AI**, members get four new things. Any OpenAI-compatible service works, in the cloud or at home with Ollama. See [Connect an AI](/operations/ai).
+
+- **Scan a recipe.** Photograph up to four pages of a book, a magazine or a handwritten card, and get a draft to check and save. See [Scanning a recipe](/guide/scanning).
+- **Have a recipe written.** Type or dictate a recipe in your own words in the import dialog. See [Let your AI write it](/guide/importing#let-your-ai-write-it).
+- **Refine a recipe.** **Refine** in the editor suggests changes from a note or photos. You choose which ones go in and apply them together; **Undo all** takes them back until you save. See [Refining with AI](/guide/refining).
+- **Have a shopping list written.** Say what you need in any order, then check the items before they go on the list. See [Let your AI write it](/guide/shopping-lists#let-your-ai-write-it).
+
+The AI is told to add no amount, step or item you did not give. When it writes from text, Rezepte marks an amount it added anyway with **Please check**. Scans and refines run on while you do something else, and a push says when they are done. Each choice says whether its model is **local** or in the **cloud**, so you know whether your photos or text leave your network.
+## Single sign-on can create accounts
+
+Until now, single sign-on only let in people who already had an account. With **Create accounts on first sign-in** under **Settings → Sign-in**, someone who signs in at your provider for the first time gets a member account, with name, username and email from the provider. It is off by default. Turn it on only if your provider decides who may sign in: with a public one such as Google, that is practically anyone. See [Create accounts on first sign-in](/operations/single-sign-on#create-accounts-on-first-sign-in).
+
+## A recipe shows when it is on your table
+
+A recipe's page names its next date in your meal plans, with the plan and its people. Tap it for **On the table**, every date of the recipe, each leading to its meal. **Plan dates on recipes** in your profile hides it. See [See when a recipe is on your table](/guide/meal-plan#see-when-a-recipe-is-on-your-table).
+
+## API
+
+Scripts and assistants see two changes; the app handles both by itself.
+
+- **Input limits are in the OpenAPI document, and checked.** Some requests that passed before now get a `422`. That is a title, name or step text of only spaces, and a mail `from` or `to` that is no email address. So do an import `url` without `http://` or `https://`, a push `url` outside `/recipes/`, and a comment naming the same `imageId` twice.
+- **Every `4xx` says what it refused in `errors[]`.** Branch on `errors[].code`, which comes with `limit` and `line` where they apply. The words `message` used to hold, such as `taken`, `invalid` or `no-items`, are gone; `message` and `detail` are plain English and may change. See [Errors](/api#errors).
+
+New for clients:
+
+- Plan dates: `GET /api/v1/meal-plans/dates` lists a recipe's dates in your plans and takes `plan:read`. Your profile carries `showPlanDates`.
+- Recipes: a recipe carries `totalMinutes`, and a card a `summary`, the first sentence of the description.
+- Import: a page without recipe data answers `no_recipe` with the page's visible text in `pageText`. `POST /api/v1/recipe-drafts/check` and `POST /api/v1/shopping-lists/check` tell whether text is already laid out as a recipe or a list.
+- Sign-in: `/api/v1/settings/sign-in` reads and sets `createAccounts` and `allowUnverifiedEmail`.
+- AI: scans, refines, AI-written lists and the models under `/api/v1/settings/ai` work with a session only; no token reaches them.
+- MCP: four new tools, `delete_shopping_list`, `delete_meal_plan`, `clear_checked_shopping_items` and `remove_recipe_from_shopping_list`. Adding several items is all or nothing, and the tool schemas state their bounds. See [Connect an AI assistant](/api/mcp).
+
+## Also in this release
+
+- **New:** Without an AI, a photo still helps: Rezepte recognizes its text on your device, for you to check and import.
+- **New:** A recipe needs no ingredients, so a title and a photo are enough to keep one. See [Recipes](/guide/recipes).
+- **New:** The amount field in the editor takes fractions such as 1/2, 1 1/2 or ½.
+- **Improved:** Removing a list item, a recipe from a list or everything done happens at once, with **Undo** in the toast. See [Shopping lists](/guide/shopping-lists).
+- **Improved:** **Add from text** is now **Add several** beside **Shop**, and shows what each item does to the list before you add it. See [Shopping lists](/guide/shopping-lists#add-several-items-at-once).
+- **Improved:** A recipe's heading leaves a list once its last item is removed.
+- **Improved:** The top bar has **Lists** and **Plans** side by side; on a phone both sit under **Shopping & plans**.
+- **Improved:** A meal's card shows a check once everything for it is bought and removed, and the meal can go on a list again.
+- **New:** A deleted account's shared lists and plans go to the member who has been on them longest. See [People](/guide/users).
+- **New:** Fields say their limit and what is wrong right where you type.
+- **Improved:** The recipe page shows servings and times in one card, lets the photo fill the width on a phone and folds a long description on a computer.
+- **Improved:** Tap an ingredient's name or amount to tick it, not only its circle.
+- **Improved:** On a phone, dialogs and confirmations open as sheets from the bottom.
+- **Improved:** Every **Save** button shows its own success, and removing a member or disconnecting your sign-in asks first.
+- **Improved:** A link to a page without recipe data puts the page's text in the field, for your AI to write the recipe from. See [Importing](/guide/importing).
+- **Improved:** The import reads spelled-out English units such as pounds, ounces and liters.
+- **Improved:** A public link that no longer works shows an illustrated page instead of a bare error.
+- **Security:** Guessing the current password in Settings is slowed down like guessing at sign-in.
+- **Fixed:** "1 1/2 hours" in a step is read as one and a half hours, not two.
+- **Fixed:** A list shows an amount such as 1.1 kg as the recipe does, no longer rounded to 1 kg.
+- **Fixed:** Setup links keep working when the admin who sent them is deleted.
+- **Fixed:** The back gesture on a phone closes the open dialog instead of leaving the page.
+- **Fixed:** A download or PDF with an expired session leads to sign-in instead of failing silently.
+- **Fixed:** Exporting more than 500 recipes at once says so instead of failing.

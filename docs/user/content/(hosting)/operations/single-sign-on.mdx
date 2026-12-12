@@ -4,6 +4,7 @@ description: Let people sign in with Google or your own identity provider instea
 ---
 
 import { Audience } from '@/components/audience';
+import { NewIn } from '@/components/new-in';
 
 Let people sign in with Google or your own OpenID Connect provider, such as Authelia, Authentik, Pocket ID, Keycloak or Dex. The login page then shows "Continue with …" under the password form.
 
@@ -52,7 +53,7 @@ The change applies at once, without a restart.
   People connected to the old provider can no longer sign in with it. Anyone without a password then needs a setup link. Rezepte asks first and lists them under "connected accounts".
 </Callout>
 
-### Create accounts on first sign-in
+### Create accounts on first sign-in<NewIn release="v1.8.0" />
 
 With this switch on, someone who signs in at your provider without a connected account gets a new member account. It has no password, and a setup link from an admin can add one. The role is always member, never admin.
 
