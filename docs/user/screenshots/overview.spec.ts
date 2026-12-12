@@ -80,8 +80,9 @@ test('ingredient-search', async ({ page }, testInfo) => {
 		.filter({ has: page.getByRole('heading', { name: 'Leek and Potato Soup' }) });
 	await soup.getByRole('button', { name: '6 missing' }).click();
 	const row = page.getByRole('group', { name: 'Missing for Leek and Potato Soup' });
-	await row.getByRole('button', { name: 'salt' }).click();
-	await row.getByRole('button', { name: 'pepper' }).click();
+	// The bar folds after two rows, so tick two a phone still shows.
+	await row.getByRole('button', { name: 'butter' }).click();
+	await row.getByRole('button', { name: 'leeks' }).click();
 	await expect(soup.getByRole('button', { name: '4 missing' })).toBeVisible();
 	// Off the card, whose hover tilt would show in the picture.
 	await page.mouse.move(0, 0);

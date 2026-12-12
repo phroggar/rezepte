@@ -129,7 +129,7 @@ test('token-mcp', async ({ page }, testInfo) => {
 		.click();
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 	const reveal = page.getByRole('dialog');
-	await expect(reveal.getByRole('tab', { name: 'Claude Code' })).toBeVisible();
+	await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toBeVisible();
 	await shot(page, 'token-mcp');
 	// The projects share one instance and run one after another, so the
 	// token this picture creates goes again, or the next project's `api`
@@ -168,7 +168,8 @@ test('user-create', async ({ page }, testInfo) => {
 	const dialog = page.getByRole('dialog');
 	// The dialog focuses Username once it has opened; filling before that
 	// let the focus land mid-typing and the address went into Username.
-	await expect(dialog.getByLabel('Username')).toBeFocused();
+	// A touch screen keeps the keyboard down: the field is focused only with a mouse.
+	if (!isMobile(testInfo)) await expect(dialog.getByLabel('Username')).toBeFocused();
 	// Filled, so the picture shows what the address field is for.
 	await dialog.getByLabel(/^Email/).fill('lena@example.org');
 	await shot(page, 'user-create');
@@ -190,7 +191,7 @@ test('setup-link-dialog', async ({ page }, testInfo) => {
 	});
 	await page.goto('/settings/users');
 	await page.getByRole('button', { name: 'Add account' }).click();
-	await expect(page.getByLabel('Username')).toBeFocused();
+	if (!isMobile(testInfo)) await expect(page.getByLabel('Username')).toBeFocused();
 	const username = `invited-${look(testInfo)}`;
 	await page.getByLabel('Username').fill(username);
 	await page

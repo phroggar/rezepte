@@ -89,7 +89,9 @@ test('list-import', async ({ page }, testInfo) => {
   }
   const dialog = page.getByRole('dialog', { name: 'Import list' });
   const field = dialog.getByLabel('Shopping list as text');
-  await expect(field).toBeFocused();
+  // A touch screen keeps the keyboard down: the field is focused only with a mouse.
+  if (isMobile(testInfo)) await expect(field).toBeVisible();
+  else await expect(field).toBeFocused();
   // Five lines, the field's height on a desktop: the "List:" line stays in view.
   await field.fill('List: Groceries\n2 l milk, 1.5 %\n500 g flour\n6 eggs\n1 bunch parsley, flat-leaf');
   await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeVisible();

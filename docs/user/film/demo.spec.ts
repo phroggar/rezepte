@@ -66,17 +66,18 @@ test('demo', async ({ page }, testInfo) => {
 
 	// Scene 2: the editor spots a time as it is typed - accept it, then Save.
 	await f.click(page.getByRole('link', { name: 'Edit', exact: true }), 600, 'left');
-	await f.land(() => expect(page.getByText(/suggestions? open/)).toBeVisible(), 0, 'editor');
+	await f.land(() => expect(page.getByRole('button', { name: /\d+ suggestions?$/ })).toBeVisible(), 0, 'editor');
 	const step6 = page.getByRole('listitem', { name: 'Step 6' });
 	await f.scrollTo(step6, 300, 600);
 	const text6 = page.getByRole('textbox', { name: 'Step 6', exact: true });
 	await f.click(text6, 350);
-	await page.keyboard.press('End');
+	// The step wraps, so End would stop at the first line's end: go to the text's end.
+	await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
 	await f.type(' Rest for 10 minutes.', 40);
 	const summary = step6.getByRole('button', { name: '1 time, 1 suggestion' });
 	await f.land(() => expect(summary).toBeVisible(), 400, 'typed');
 	await f.click(summary, 350);
-	const accept = step6.getByRole('button', { name: 'Accept time "10 minutes"' });
+	const accept = step6.getByRole('button', { name: 'Accept time “10 minutes”' });
 	await f.land(async () => {
 		await expect(accept).toBeVisible();
 		// Only the stored time and the new one: the demo's other steps carry no duplicate suggestions here.
@@ -87,19 +88,12 @@ test('demo', async ({ page }, testInfo) => {
 	await f.glide(await wordAt(text6, '10 minutes'), 400);
 	await f.land(() => expect(step6.getByRole('button', { name: '2 times' })).toBeVisible(), 500, 'accepted');
 	await f.click(page.getByRole('button', { name: 'Save', exact: true }).filter({ visible: true }), 500);
-	await f.land(() => expect(page).toHaveURL(RECIPE), 0);
-	const toast = page.getByText('Recipe saved');
-	await f.land(() => expect(toast).toBeVisible(), 600, 'saved');
+	// Saving shows on the Save button itself and lands on the recipe.
+	await f.land(() => expect(page).toHaveURL(RECIPE), 600, 'saved');
 
-	// Scene 3: cook mode, step 3's timer. The toast leaves before cook mode opens.
+	// Scene 3: cook mode, step 3's timer.
 	const cook = page.getByRole('link', { name: 'Cook mode', exact: true });
-	await f.glide(cook, 700, 'left');
-	// Its fade-out left a gray ghost: the film cuts from the toast to the page without it.
-	await f.skip(async () => {
-		await expect(toast).toBeHidden({ timeout: 15_000 });
-		await f.settle();
-	});
-	await f.click();
+	await f.click(cook, 700, 'left');
 	// The recipe page names the same amounts, so the step counter says cook mode has arrived.
 	await f.land(async () => {
 		await expect(page.getByText('Step 1 of 6')).toBeVisible();
