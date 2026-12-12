@@ -67,7 +67,7 @@
 	let lastState = '';
 	$effect(() => {
 		const now = job ? `${job.id}:${job.state}` : '';
-		if (now && now !== lastState) toast.dismiss(REFINE_TOAST);
+		if (lastState && now && now !== lastState) toast.dismiss(REFINE_TOAST);
 		lastState = now;
 	});
 

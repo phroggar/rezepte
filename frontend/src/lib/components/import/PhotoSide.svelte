@@ -57,7 +57,8 @@
 	// title away the moment the first photo is in.
 	async function keepFocus() {
 		await tick();
-		if (document.activeElement?.closest('#scan-side, #scan-back')) return;
+		// A refine card's title that took the focus keeps it: its pages coming back are no pick.
+		if (document.activeElement?.closest('#scan-side, #scan-back, #refine-card-title')) return;
 		const order = narrow.current ? ['#scan-back', '#scan-add'] : ['#scan-add', '#scan-back'];
 		// The picker's first buttons are the phone's, hidden on a computer.
 		for (const selector of [...order, '#scan-side button']) {
