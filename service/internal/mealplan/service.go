@@ -200,7 +200,7 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 }
 
 // Get loads a plan with its entries from from to to (inclusive, YYYY-MM-DD,
-// at most 62 days apart) and on the tray.
+// at most 62 days) and on the tray.
 func (s *Service) Get(ctx context.Context, userID, id, from, to string) (Plan, error) {
 	if err := checkRange(from, to); err != nil {
 		return Plan{}, err
@@ -306,7 +306,7 @@ func rankLists(perEntry [][]LinkedList) []LinkedList {
 }
 
 // PlansWeek returns the caller's plans as Plans orders them, each with its
-// entries from from to to (inclusive, at most 62 days apart) and the lists
+// entries from from to to (inclusive, at most 62 days) and the lists
 // those and the tray are on, and the pending invitations: the plans page in
 // three queries more than Plans, however many plans there are; and how
 // many entries come after the span, and the first of them.

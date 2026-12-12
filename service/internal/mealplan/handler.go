@@ -32,7 +32,7 @@ type (
 	// exported because huma skips unexported embedded fields.
 	Range struct {
 		From string `query:"from" format:"date" doc:"First day (YYYY-MM-DD) of the entries to answer with; with to left out too, the current week"`
-		To   string `query:"to" format:"date" doc:"Last day (YYYY-MM-DD), inclusive, at most 62 days after from"`
+		To   string `query:"to" format:"date" doc:"Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days"`
 		// Today is the reader's date: unlisted counts no day before it.
 		Today string `query:"today" format:"date" doc:"The reader's today (YYYY-MM-DD): unlisted leaves out the days before it; left out, today in the server's time zone"`
 	}

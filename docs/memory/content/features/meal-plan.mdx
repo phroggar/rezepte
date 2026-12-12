@@ -47,7 +47,7 @@ A person plans recipes and free texts on days or on the tray, in a personal plan
 
 **The routes are in `handler.go` under the `meal-plans` tag.** Readers need `plan:read`, other operations `plan:write`, and a token acts as its issuer. A Go type carries a `Plan` prefix, since huma names schemas globally ([HTTP API](/architecture/api#rules-the-document-does-not-show)).
 
-**Every operation that answers a plan takes `from`, `to` and `today`.** The two ends are inclusive and at most 62 days apart (`maxSpan`); with both left out the span is the current week. `today` is the reader's date ([Plan to shopping list](/features/meal-plan-shopping#putting-entries-on-a-list)). The answer is the whole plan for that span plus the tray, and `hasEntries` says whether the plan holds an entry anywhere.
+**Every operation that answers a plan takes `from`, `to` and `today`.** The two ends are inclusive and span at most 62 days (`maxSpan`), as the range picker counts them; with both left out the span is the current week. `today` is the reader's date ([Plan to shopping list](/features/meal-plan-shopping#putting-entries-on-a-list)). The answer is the whole plan for that span plus the tray, and `hasEntries` says whether the plan holds an entry anywhere.
 
 **A plan name holds at most 80 characters and a free text 120**, enforced by `maxLength` on the request bodies in `handler.go`. The client reads the same limits as `rules.plan` (`#lib/validation/fields.ts`).
 

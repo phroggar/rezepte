@@ -266,7 +266,7 @@
 		});
 	}
 
-	/** The server takes ranges up to 62 days apart; the calendar offers 62 days, both ends counted. */
+	/** The server's limit: 62 days, both ends counted. */
 	const MAX_DAYS = 62;
 	/** With one end picked, the days that would make the range too long. */
 	const tooFar = (date: DateValue) =>

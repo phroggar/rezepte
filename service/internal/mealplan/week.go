@@ -35,7 +35,8 @@ func checkDay(day *string) error {
 	return nil
 }
 
-// checkRange validates an inclusive range of at most maxSpan days apart.
+// checkRange validates an inclusive range of at most maxSpan days, both
+// ends counted, as the app's range picker counts them.
 func checkRange(from, to string) error {
 	f, err := parseDay(from)
 	if err != nil {
@@ -48,7 +49,7 @@ func checkRange(from, to string) error {
 	if t.Before(f) {
 		return invalid(problem.RangeReversed, "range must run forward")
 	}
-	if t.Sub(f) > maxSpan*24*time.Hour {
+	if t.Sub(f) >= maxSpan*24*time.Hour {
 		return shopping.LimitedAt("", problem.RangeTooLong, maxSpan, fmt.Sprintf("range must span at most %d days", maxSpan))
 	}
 	return nil

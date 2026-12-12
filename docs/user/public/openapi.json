@@ -10716,12 +10716,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -10879,12 +10879,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11035,12 +11035,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11137,12 +11137,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11251,12 +11251,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11373,12 +11373,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11483,12 +11483,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11605,12 +11605,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11781,12 +11781,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -11903,12 +11903,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -12069,12 +12069,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -12173,12 +12173,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }
@@ -12288,12 +12288,12 @@
             }
           },
           {
-            "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+            "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
             "explode": false,
             "in": "query",
             "name": "to",
             "schema": {
-              "description": "Last day (YYYY-MM-DD), inclusive, at most 62 days after from",
+              "description": "Last day (YYYY-MM-DD), inclusive; from to to spans at most 62 days",
               "format": "date",
               "type": "string"
             }

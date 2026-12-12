@@ -436,11 +436,11 @@ func TestRangeLimit(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
 	id := e.plan(t).ID
-	if _, err := e.svc.Get(ctx, e.a.ID, id, "2026-11-01", "2027-01-02"); err != nil {
-		t.Fatalf("62 days apart = %v, want ok", err)
+	if _, err := e.svc.Get(ctx, e.a.ID, id, "2026-11-01", "2027-01-01"); err != nil {
+		t.Fatalf("62 days = %v, want ok", err)
 	}
 	for _, r := range [][2]string{
-		{"2026-11-01", "2027-01-03"}, // 63 days apart
+		{"2026-11-01", "2027-01-02"}, // 63 days
 		{sun, mon},
 		{"2026-11-16", "16.11.2026"},
 		{"", sun},
