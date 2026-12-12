@@ -52,6 +52,7 @@ A developer measures a model, or a prompt change, with `mise run ai:eval` (`serv
 **The measured passes live in `service/internal/ai/testdata/eval/baseline.<model>.json`, never on this page; only gemma4:e4b (`baseline.gemma4-e4b.json`) and Claude Haiku (`baseline.claude-haiku.json`) keep one.** gemma4:e4b's is what `mise run ai:baseline` writes. Haiku's is an agent's answers to a `--dump` of every set, scored with `--answers` and `--update-baseline`. What a developer needs to know per model:
 
 - **An OpenRouter id** runs with `--base-url https://openrouter.ai/api/v1`; free ids share one per-minute limit, so `--jobs 1`, and a free id's upstream may still answer mostly `429`.
+- **Gemini 3.8 Flash** (`google/gemini-3.8-flash`) ran once over OpenRouter, without a baseline: refine 87/93, held-out 48/49, lists 14/14, own text 16/17, photo pages 16/17 and 15/20, text pages 12/13 and 10/13 on the 13-case sets. Record a baseline before quoting it anew.
 - **Mistral Small and Qwen3-VL** invent list amounts and miscount steps; Qwen3-VL keeps German ingredients for an English account.
 - **Nemotron** reads "APFEL" as a recipe, leaves ingredients untranslated and cuts refine answers at the length limit.
 
