@@ -107,7 +107,7 @@ func TestServingsFollowIntoList(t *testing.T) {
 	before := e.list(t, e.a.ID, listID).Revision
 	events, cancel := e.lists.Hub().Subscribe(listID)
 	defer cancel()
-	if _, err := e.svc.SetServings(ctx, e.b.ID, id, entry, mon, sun, 6); err != nil {
+	if _, err := e.svc.Update(ctx, e.b.ID, id, entry, mon, sun, mealplan.EntryChange{Servings: new(6)}); err != nil {
 		t.Fatal(err)
 	}
 	signaled(t, events, "servings")
@@ -128,7 +128,7 @@ func TestMoveBumpsLinkedLists(t *testing.T) {
 	before := e.list(t, e.a.ID, listID)
 	events, cancel := e.lists.Hub().Subscribe(listID)
 	defer cancel()
-	if _, err := e.svc.Move(ctx, e.a.ID, id, entry, mon, sun, new(sun), 0); err != nil {
+	if _, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Moved: true, Day: new(sun), Position: new(0)}); err != nil {
 		t.Fatal(err)
 	}
 	signaled(t, events, "move")

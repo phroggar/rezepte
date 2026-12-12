@@ -281,7 +281,7 @@ func TestAddFreeTextHasNoServings(t *testing.T) {
 	if en := p.Entries[0]; en.Title != "Pizza bestellen" || en.Servings != nil || en.RecipeID != nil {
 		t.Fatalf("entry = %+v", en)
 	}
-	if _, err := e.svc.SetServings(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, 3); !errors.Is(err, mealplan.ErrNotFound) {
+	if _, err := e.svc.Update(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, mealplan.EntryChange{Servings: new(3)}); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("servings on free text = %v, want ErrNotFound", err)
 	}
 	for _, bad := range []mealplan.AddEntry{
@@ -303,11 +303,11 @@ func TestSetServings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err = e.svc.SetServings(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, 6)
+	p, err = e.svc.Update(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, mealplan.EntryChange{Servings: new(6)})
 	if err != nil || *p.Entries[0].Servings != 6 {
 		t.Fatalf("set servings = %+v, %v", p.Entries, err)
 	}
-	if _, err := e.svc.SetServings(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, 0); !errors.Is(err, mealplan.ErrInvalid) {
+	if _, err := e.svc.Update(ctx, e.a.ID, p.ID, p.Entries[0].ID, mon, sun, mealplan.EntryChange{Servings: new(0)}); !errors.Is(err, mealplan.ErrInvalid) {
 		t.Fatalf("servings 0 = %v, want ErrInvalid", err)
 	}
 }
@@ -323,7 +323,7 @@ func TestMoveRenumbersBothDays(t *testing.T) {
 	e.add(t, id, nil, "T1")
 	t2 := e.add(t, id, nil, "T2")
 
-	p, err := e.svc.Move(ctx, e.a.ID, id, a1, mon, sun, nil, 1)
+	p, err := e.svc.Update(ctx, e.a.ID, id, a1, mon, sun, mealplan.EntryChange{Moved: true, Position: new(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestMoveRenumbersBothDays(t *testing.T) {
 	}
 
 	// From the tray onto the day, past its end: it lands last.
-	p, err = e.svc.Move(ctx, e.a.ID, id, t2, mon, sun, tue, 9)
+	p, err = e.svc.Update(ctx, e.a.ID, id, t2, mon, sun, mealplan.EntryChange{Moved: true, Day: tue, Position: new(9)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,17 +347,17 @@ func TestMoveRenumbersBothDays(t *testing.T) {
 	}
 
 	// Within one day.
-	p, err = e.svc.Move(ctx, e.a.ID, id, t2, mon, sun, tue, 0)
+	p, err = e.svc.Update(ctx, e.a.ID, id, t2, mon, sun, mealplan.EntryChange{Moved: true, Day: tue, Position: new(0)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := titles(t, p, tue); !equal(got, []string{"T2", "A2", "A3"}) {
 		t.Fatalf("tuesday = %v", got)
 	}
-	if _, err := e.svc.Move(ctx, e.a.ID, id, "nope", mon, sun, tue, 0); !errors.Is(err, mealplan.ErrNotFound) {
+	if _, err := e.svc.Update(ctx, e.a.ID, id, "nope", mon, sun, mealplan.EntryChange{Moved: true, Day: tue, Position: new(0)}); !errors.Is(err, mealplan.ErrNotFound) {
 		t.Fatalf("move unknown = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Move(ctx, e.a.ID, id, t2, mon, sun, tue, -1); !errors.Is(err, mealplan.ErrInvalid) {
+	if _, err := e.svc.Update(ctx, e.a.ID, id, t2, mon, sun, mealplan.EntryChange{Moved: true, Day: tue, Position: new(-1)}); !errors.Is(err, mealplan.ErrInvalid) {
 		t.Fatalf("move to -1 = %v, want ErrInvalid", err)
 	}
 }
@@ -556,8 +556,14 @@ func TestChangesPublish(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"move", func() error { _, err := e.svc.Move(ctx, e.a.ID, id, entry, mon, sun, nil, 0); return err }},
-		{"servings", func() error { _, err := e.svc.SetServings(ctx, e.a.ID, id, entry, mon, sun, 2); return err }},
+		{"move", func() error {
+			_, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Moved: true, Position: new(0)})
+			return err
+		}},
+		{"servings", func() error {
+			_, err := e.svc.Update(ctx, e.a.ID, id, entry, mon, sun, mealplan.EntryChange{Servings: new(2)})
+			return err
+		}},
 		{"remove", func() error { _, err := e.svc.Remove(ctx, e.a.ID, id, entry, mon, sun); return err }},
 		{"restore", func() error { _, err := e.svc.Restore(ctx, e.a.ID, id, entry, mon, sun); return err }},
 		{"rename", func() error { _, err := e.svc.Rename(ctx, e.a.ID, id, "Neu"); return err }},

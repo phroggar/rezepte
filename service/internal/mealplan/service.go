@@ -575,11 +575,6 @@ func move(ctx context.Context, q *sqlc.Queries, planID, entryID string, c EntryC
 	return insertAt(ctx, q, planID, day, entryID, position)
 }
 
-// Move is Update with only a move to day (nil: the tray) at position.
-func (s *Service) Move(ctx context.Context, userID, planID, entryID, from, to string, day *string, position int) (Plan, error) {
-	return s.Update(ctx, userID, planID, entryID, from, to, EntryChange{Moved: true, Day: day, Position: &position})
-}
-
 func sameDay(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
 // insertAt renumbers the live entries of day to 0..n-1 with entryID at
@@ -599,12 +594,6 @@ func insertAt(ctx context.Context, q *sqlc.Queries, planID string, day *string, 
 		}
 	}
 	return nil
-}
-
-// SetServings is Update with only servings; a free text has none and
-// reports ErrNotFound.
-func (s *Service) SetServings(ctx context.Context, userID, planID, entryID, from, to string, servings int) (Plan, error) {
-	return s.Update(ctx, userID, planID, entryID, from, to, EntryChange{Servings: &servings})
 }
 
 // followed tells the open streams of the lists a committed plan change
