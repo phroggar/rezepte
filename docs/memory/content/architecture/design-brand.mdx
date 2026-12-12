@@ -76,7 +76,7 @@ This page owns the logo and everything drawn from it: the mascot painting, the l
 
 ## Scenes and copies
 
-**Four wide paintings show the mascot at home**, each generated as an edit of the mascot so the figure stays the same; originals and prompts are in `assets/brand/scenes/` (Git LFS): `kitchen` (the README header and the login), `guests` (the docs overview), `laptop` ("Tour of the app") and `phone` ("Cook mode"). `laptop` and `phone` carry a chroma-green screen, and `mise run //docs/user:hero-images` puts the current docs screenshot on it, light and dark, so the pictures follow the app.
+**Four wide paintings show the mascot at home**, each generated as an edit of the mascot so the figure stays the same; originals and prompts are in `assets/brand/scenes/` (Git LFS): `kitchen` (the login), `guests` (the docs overview), `laptop` ("Tour of the app") and `phone` ("Cook mode"). `laptop` and `phone` carry a chroma-green screen, and `mise run //docs/user:hero-images` puts the current docs screenshot on it, light and dark, so the pictures follow the app.
 
 **The user docs hold copies of the brand files**, because Next cannot import from outside `docs/user` at build time. They are the lockup in the navigation, the tab and touch icons in `docs/user/app/` (a raster beside the SVG, since search results show an icon reliably only as a raster), and the social preview as `og:image` through `OG_IMAGES` in `docs/user/lib/shared.ts`. `mise run //docs/user:brand-assets` refreshes them, and `docs/user/scripts/brand-assets.test.ts` fails when one drifts.
 

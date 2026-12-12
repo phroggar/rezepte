@@ -47,7 +47,7 @@ Apply writes a [refine](/features/recipe-refine)'s chosen changes into the edito
 
 ### Undo
 
-**Undo lives in `AppliedChanges` and names how many it takes back ("Undo all 6"); no toast repeats the count.** It is offered while the `canUndo` that `onapplied` hands over holds, the review's `canUndo(form)`, and until a save. An edit drops it while the card stays. The sent input is let go then, on a save and when the editor goes (`forget`). `onapplied` holds a new apply's `forget` only after its `tick()`: held before, the edit effect the apply sets off would release the new apply instead of the last.
+**Undo lives in `AppliedChanges` and names how many it takes back ("Undo all 6"); no toast repeats the count.** It is offered while the `canUndo` that `onapplied` hands over holds, the review's `canUndo(form)` with no later refine running, and until a save. An edit drops it while the card stays. The sent input is let go then, on a save and when the editor goes (`forget`). `onapplied` holds a new apply's `forget` only after its `tick()`: held before, the edit effect the apply sets off would release the new apply instead of the last.
 
 **Undo only undoes:** the form is restored, so the marks go, and a short toast says it. While the dialog is closed and holds a review (`bind:held`), or this recipe's refine ended in the background (`reviewWaiting` in `RecipeForm`), every "Refine" button wears `PendingMark`, a still `ai-ring` with a dot on its top-right curve. Its name says "suggestions open" ("result open" for an answer without a change, [Refine dialog](/features/recipe-refine-dialog)), and a tap opens the review without Save's checks. A new apply, a new start, Discard and Back end the hold.
 

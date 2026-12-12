@@ -35,7 +35,7 @@ A recipe is a document, not a row: one `recipes` row plus ordered ingredient gro
 
 **`created_by`/`created_at` are written once; `updated_by`/`updated_at` move together on every change.** `Create` seeds all four from the author, so "never edited" needs no NULL. Timestamps have second resolution, so `hasBeenEdited` in `frontend/src/lib/recipe/authorship.ts` compares both columns: an edit landing in the creating second leaves `updated_at` equal.
 
-**Every write that touches the recipe takes the acting `user.User`.** `Service.Update` and `image.Service`'s `Upload`, `Delete`, `Reorder` and `SetCover` all move `updated_at` (`TouchRecipe`, `SetRecipeCover`), so each sets `updated_by` from `auth.CurrentUser(ctx)` too.
+**Every write that touches the recipe takes the acting `user.User`.** `Service.Update` and `image.Service`'s `Upload`, `AddCommentImageToRecipe`, `Delete`, `Reorder`, `SetCover` and `SetFocus` all move `updated_at` (`TouchRecipe`, `SetRecipeCover`), so each sets `updated_by` from `auth.CurrentUser(ctx)` too.
 
 **Author and editor travel as people, joined on read.** `GetRecipeAuthors` fills `createdBy` and `updatedBy` on the detail response; the list loads them per page with `ListAuthorsForIDs`. Joining rather than copying makes a rename reach every card, and a `recipes:read` token, which cannot read `/api/v1/people`, still gets the names. The join stays out of `GetRecipe` because the image service reads that row to check a recipe exists. A card compares author and editor by id, since display names are not unique.
 

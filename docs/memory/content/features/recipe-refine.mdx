@@ -17,7 +17,7 @@ A member refines the recipe open in the editor, saved or not, with the configure
 
 ### Starting a refine
 
-**`refine-recipe` takes `{recipe, recipeId?, mode, note?, pagesText?, photos?}` and starts a job followed through the scan operations ([Scan jobs](/features/scan-jobs#starting-a-job)).** `note` is the member's instruction, the only one the prompt obeys; without one the photos' default request applies. `pagesText` is the browser's recognized text of the photos and `photos` the pages, both content. `recipeId` names the saved recipe for the way back only and is never trusted: the editor's own load checks access.
+**`refine-recipe` takes `{recipe, recipeId?, mode, note?, pagesText?, photos?, unreadable?}` and starts a job followed through the scan operations ([Scan jobs](/features/scan-jobs#starting-a-job)).** `note` is the member's instruction, the only one the prompt obeys; without one the photos' default request applies. `pagesText` is the browser's recognized text of the photos and `photos` the pages, both content; `unreadable` is the device's flag ([AI hints](/features/ai-hints#where-they-come-from)). `recipeId` names the saved recipe for the way back only and is never trusted: the editor's own load checks access.
 
 **It mirrors `start-recipe-scan`.** Text mode needs `note` or `pagesText` (`422 required body.note`), photo mode at least one photo (`422 required body.photos`). Photos upload in both modes, so a failed job gives them back, and are cropped only in photo mode. The order is `ai_off`, the required fields, `Room` (`429` before any page is decoded), `readPage` per photo, then `Start`. `maxRefineBody` holds four base64 pages.
 

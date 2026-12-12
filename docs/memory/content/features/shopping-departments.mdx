@@ -22,7 +22,7 @@ A shopping list sorts its items by store department, and items with the same nam
 
 ### Finding the department
 
-**A department comes from an override or from the word list.** A row in `shopping_department_overrides` wins. Otherwise `DefaultDepartment` looks the key up in `words` in `departments.go`, one German and English word list per department. An exact match wins; after that the longest known word the key ends with decides, so "rinderhackfleisch" lands with "hackfleisch". That ending needs four letters or a word boundary, so "graham" never lands on "ham".
+**A department comes from an override or from the word list.** A row in `shopping_department_overrides` wins. Otherwise `DefaultDepartment` looks the key up in `words` in `departments.go`, one German and English word list per department. An exact match wins; after that the longest known word the key ends with decides, so "rinderhackfleisch" lands with "hackfleisch". That ending needs four letters or a word boundary, so "graham" never lands on "ham"; "öl" is the one shorter ending allowed ("rapsöl").
 
 **Every name is looked up in German and English at once**, because recipes carry no language. A qualifier after a comma or in parentheses is cut off for the lookup only. Unknown names go to `other`. The order of `Departments` is the aisle order on the page.
 

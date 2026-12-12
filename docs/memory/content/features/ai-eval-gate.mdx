@@ -36,7 +36,7 @@ description: How the AI eval reads its runs against a kept baseline and decides 
 
 **Cases asked at once share the model's batch, so a request unchanged to the byte can still fall; the gate therefore asks one case at a time.** Under `--jobs 2` page requests passed in one full run and fell in the next with nothing changed, and passed every time alone. `--jobs 2` is for quick iteration on a prompt, never for a result held against the baseline.
 
-**Check that a model is deterministic before trusting `--jobs 1`.** Run the same set twice with `--jobs 1` and without `--cache` into two logs and compare them without the time lines: `diff <(grep -v '^first byte' a.log) <(grep -v '^first byte' b.log)`. Photo and refine requests run at temperature 0, text at 0.2; a difference at temperature 0 means the host batches or samples anyway, and only the aggregate rule absorbs it. A prompt prefix Ollama reuses from its cache can change the answer, so such a case is no `mustPass`: refine 55, English Käsespätzle, and English lemon drizzle, which drops its times when asked cold.
+**Check that a model is deterministic before trusting `--jobs 1`.** Run the same set twice with `--jobs 1` and without `--cache` into two logs and compare them without the time lines: `diff <(grep -v '^first byte' a.log) <(grep -v '^first byte' b.log)`. Photo and refine requests run at temperature 0 ([AI client](/features/ai-client#the-request)); a difference there means the host batches or samples anyway, and only the aggregate rule absorbs it. A prompt prefix Ollama reuses from its cache can change the answer, so such a case is no `mustPass`: refine 55, English Käsespätzle, and English lemon drizzle, which drops its times when asked cold.
 
 ## Why it is this way
 

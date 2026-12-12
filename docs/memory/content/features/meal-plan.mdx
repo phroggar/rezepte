@@ -27,7 +27,7 @@ A person plans recipes and free texts on days or on the tray, in a personal plan
 
 **A deleted recipe leaves its entry with the copied title and `recipeId` null** (`ON DELETE SET NULL`, `TestDeletedRecipeKeepsEntry`), so every client draws an entry without a link.
 
-**A day's live entries always sit at positions 0..n-1.** Add appends; Move and Remove renumber every day they touch.
+**A day's live entries always sit at positions 0..n-1.** Add appends; `move`, Remove and Restore renumber every day they touch.
 
 **Removing is a soft delete, restorable for 24 hours** (`purgeAfter`). `removed_at` hides the entry and its list blocks; Restore puts it back at its old position, clamped. Each Remove purges the plan's older removals (`PurgeRemovedMealPlanEntries`), and their list blocks cascade.
 

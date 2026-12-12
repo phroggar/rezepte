@@ -42,7 +42,7 @@ The overview searches title, description, ingredient names and tags, and narrows
 
 ### Tags narrow
 
-**`?tags=a,b` keeps recipes carrying all of them.** huma reads a `[]string` query parameter as one comma-separated value. A subquery over `recipe_tags` ends in `HAVING COUNT(DISTINCT t.name) = ?`, bound to the number of names, which keeps the outer query at one row per recipe. `normalizeTagQuery` in `List` trims, lower-cases, dedupes and caps at 20; a duplicate would push the bound past the distinct count.
+**`?tags=a,b` keeps recipes carrying all of them.** huma reads a `[]string` query parameter as one comma-separated value. A subquery over `recipe_tags` ends in `HAVING COUNT(DISTINCT t.name) = ?`, bound to the number of names, which keeps the outer query at one row per recipe. `normalizeTagQuery` in `ListParams.filter` trims, lower-cases, dedupes and caps at 20; a duplicate would push the bound past the distinct count.
 
 ### Time, favorites, author
 
@@ -57,7 +57,7 @@ The overview searches title, description, ingredient names and tags, and narrows
 
 ### Tag counts follow the filters
 
-**`GET /api/v1/tags` takes the list's `tags`, `maxMinutes`, `favorites` and `author`, and `Service.TagsFor` builds the same filter as `List`.** A returned tag's count is the grid after adding it; `TestTagsForCountsUnderTheFilter` holds that. `q` is optional: the overview asks once without the text and once with it ([Tag counts on screen](/features/recipe-overview#tag-counts-on-screen)). `Tags(ctx)` is `TagsFor` without filters, for the import and the MCP tool.
+**`GET /api/v1/tags` takes the list's `tags`, `maxMinutes`, `favorites` and `author`, and `Service.TagsFor` builds the same filter as `List`.** A returned tag's count is the grid after adding it; `TestTagsForCountsUnderTheFilter` holds that. `q` is optional: the overview asks once without the text and once with it ([Tag counts on screen](/features/recipe-overview#tag-counts-on-screen)). The import (`recipeimport.Service.Tags`) and the MCP tool call `TagsFor` without filters.
 
 ### Paging
 
@@ -67,9 +67,9 @@ The overview searches title, description, ingredient names and tags, and narrows
 
 **A search puts its best hits first only in the `updated` order.** With search words and that order, `ListRecipes` orders by `RecipeFilter.tier` and then by `RecipeFilter.rank`. Ties go to the shorter title, then to the most recently changed. Any other order stays as picked, and the API has no `relevance` value.
 
-**`tier` is where a recipe's strongest find lies.** The tiers are, in order: a title that is exactly the search (compared word for word through `fold_words`), the title, the tags, the ingredients, the description.
+**`tier` is where a recipe's strongest find lies.** The tiers are, in order: the title, the tags, the ingredients, the description.
 
-**`rank` sums fixed weights.** Every word scores in every column once for each way it is found there (whole word, word start, part of a word), weighted by column in `rankColumns`, and the scores of all words add up. Each part is an uncorrelated `rowid IN (… MATCH ?)`, which SQLite runs once per query, not per row. `service/internal/recipe/ranking_test.go` pins the orders the weights must produce.
+**`rank` sums fixed weights.** Every word scores in every column once for each way it is found there (whole word, word start, part of a word), weighted by column in `rankColumns`, and the scores of all words add up. A title that is exactly the search (compared word for word through `fold_words`) outweighs them all. Each part is an uncorrelated `rowid IN (… MATCH ?)`, which SQLite runs once per query, not per row. `service/internal/recipe/ranking_test.go` pins the orders the weights must produce.
 
 **Sections are tiers.** Because the server orders by tier first, each section of the overview is one run of cards, and "Load more" only extends the last. `CountSections` counts every section over all pages (`Page.sections`), since the loaded cards are only part of them. The server sends `sections` only with the best-match order.
 

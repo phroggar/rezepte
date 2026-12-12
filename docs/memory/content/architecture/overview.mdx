@@ -46,7 +46,7 @@ flowchart LR
 - `internal/userapi`, `internal/tokenapi` hold admin-only handlers in packages of their own, because they need `auth` and `auth` already imports `user`.
 - `internal/problem` is the body of every API error ([API errors](/architecture/api-errors)); `internal/sse` opens every event stream.
 - `internal/web` embeds the SPA build in `dist/`; `internal/db` holds the migrations, `queries/` and the generated `sqlc/` ([Data model](/architecture/data-model)).
-- `cmd/aieval` scores prompts against a model ([AI prompts](/features/ai-prompts)); `cmd/demo-photos` derives the demo photos from `assets/demo-photos`.
+- `cmd/aieval` scores prompts against a model ([AI eval](/features/ai-eval)); `cmd/demo-photos` derives the demo photos from `assets/demo-photos`.
 - `frontend/src/lib/api` holds hand-written types; nothing generates them from the OpenAPI document ([The SPA's types](/architecture/api#the-spas-types)).
 - `frontend/src/routes/+layout.ts` sets `ssr = false`; UI copy lives in `frontend/messages/`.
 - `docs/memory/` and `docs/user/` are the two Fumadocs apps ([Docs](/architecture/docs)).

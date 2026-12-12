@@ -388,7 +388,7 @@ erDiagram
 
 **Migrations are embedded and applied by `db.Migrate` at start**, so deploying is one binary with no migration step. They are numbered in sequence: timestamps only prevent collisions between parallel streams, and there is one. A shipped migration is never edited ([Add a migration](/howtos/add-migration)).
 
-**A binary refuses a database a newer binary has migrated.** `db.Migrate` compares the database's highest goose version with the newest embedded one and returns `*db.NewerError`, since goose itself ignores versions it lacks. The way back is the newer binary's `--migrate-down-to <n>` (`db.MigrateDownTo`), because only it embeds those Down sections. The check exists from 1.8.0 on: an older binary starts on a newer database without a warning, so going back below 1.8.0 means restoring the backup (`docs/user/content/(hosting)/operations/updates.mdx`).
+**A binary refuses a database a newer binary has migrated.** `db.Migrate` compares the database's highest goose version with the newest embedded one and returns `*db.NewerError`, since goose itself ignores versions it lacks. The way back is the newer binary's `--migrate-down-to <n>` (`db.MigrateDownTo`), because only it embeds those Down sections. Releases up to 1.7 lack the check: such a binary starts on a newer database without a warning, so the database is taken back, or the backup restored, before one starts (`docs/user/content/(hosting)/operations/updates.mdx`).
 
 **Tests run against a real migrated database**, never mocks ([Go tests](/conventions/go-tests)).
 

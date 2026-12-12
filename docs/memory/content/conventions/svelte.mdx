@@ -32,7 +32,7 @@ description: Runes, Bits UI, Tailwind, i18n
 
 **A path known only at runtime (a `?next=`, a navigation target) goes through `resolvePath()` from `#lib/paths.js`**, never `resolve(x as Path)`: past 25 routes TypeScript no longer checks a union against `resolve`'s per-route signatures, so the cast fails `svelte-check`.
 
-**`goto` in SvelteKit 3 rejects a path no route matches.** A `goto` to an outside path asks `match()` from `$app/paths` first. When nothing matches it takes a full load.
+**`goto` in SvelteKit 3 rejects a path no route matches.** A target that may lie outside the app (a `next` pointing at the API docs) takes a full load, and `match()` from `$app/paths` tells whether a route has it ([Sign-in arrival](/features/sign-in-arrival#the-arrival-panel)).
 
 **Shallow routing uses `replaceState` from `$app/navigation`**, deprecated in SvelteKit 3 but kept: `goto(url, { shallow: true })` runs every navigation callback, so the page transition and each overlay closing on navigation would fire on each step. `replaceState` leaves `page.url` at the loaded address and writes `page.shallow.url`, also on back or forward onto the entry, so read `page.shallow?.url ?? page.url`.
 
@@ -72,7 +72,7 @@ The rules for Bits UI primitives (Combobox, RadioGroup, Escape) have a page of t
 
 **A browser API that needs the tap's user activation is called synchronously in the handler, before any `await`.** That covers `navigator.share`, a clipboard write, a permission prompt (`Notification.requestPermission`), starting audio and focusing a field to raise the iOS keyboard. An `await` spends the activation and Safari refuses. So whatever the call needs is prepared before the tap, such as the share image and link ([Recipe card](/features/recipe-card)).
 
-**Every copy button goes through `copyText` (`frontend/src/lib/clipboard.ts`).** Without `navigator.clipboard` (plain http) it selects a hidden field inside the open dialog, whose focus trap keeps the selection, and calls `execCommand('copy')`. Where that fails too, the toast shows the text itself.
+**Every button that copies text goes through `copyText` (`frontend/src/lib/clipboard.ts`).** Without `navigator.clipboard` (plain http) it selects a hidden field inside the open dialog, whose focus trap keeps the selection, and calls `execCommand('copy')`. Where that fails too, the toast shows the text itself.
 
 **A tap that navigates to a page with a field to type in calls `holdKeyboard()` from `#lib/keyboard.ts`**, which focuses a hidden stand-in inside the tap; the next page's field takes over with `handKeyboardTo(field)` and the keyboard stays up. Headless Chromium has no software keyboard, so check this on an iPhone ([Shopping lists](/features/shopping-lists#the-overview-and-a-new-list)).
 

@@ -40,11 +40,11 @@ This page owns the shell around every page: `AppShell`, `TopBar`, `BottomNav`, a
 
 **The ticket folds only as far as its labels do not fit, the stub first.** `fitLabel` measures the track, since the label's width is the language's and a fixed breakpoint cuts one language or wastes room in another. `e2e/top-bar.test.ts` sweeps the widths in both languages for the exact middle, no overlap and the fold order; the fold is `shell.fold`.
 
-**The avatar says it is a menu**: `shadow-halo` while hovered or its menu is open, a little give on a press, no chevron. **The user menu sits on the `popover` tokens**, since `surface` merges into the overview's chips in dark. Its order is Settings, Appearance, a rule, Sign out and, for the owner, the version band last ([Update check](/features/update-check)); Appearance's segments are `DropdownMenu.RadioItem`s with `closeOnSelect={false}`.
+**The avatar says it is a menu**: `shadow-halo` while hovered or its menu is open, a little give on a press, no chevron. **The user menu sits on the `popover` tokens**, since `surface` merges into the overview's chips in dark. Under the person its order is "Who's cooking?", the install row while the browser offers one, Settings, Appearance, a rule, Sign out and, for the owner, the version band last ([Update check](/features/update-check)); Appearance's segments are `DropdownMenu.RadioItem`s with `closeOnSelect={false}`.
 
 ## Phone bottom nav
 
-**`BottomNav.svelte` is one bar: Recipes, Shopping & plans, Search (the command palette), You (the You sheet), and New at its end.** New opens `NewSheet` with two ways to something new where you are: a recipe, or on the lists a list, named "New list" as the empty lists' note button it stands in for. **Icons only, no printed word**, so no language can squeeze it; the names are the accessible names. You is a line icon, never the person's circle, so the bar reads as one set.
+**`BottomNav.svelte` is one bar: Recipes, Shopping & plans, Search (the command palette), You (the You sheet), and New at its end.** New opens `NewSheet` with the ways to something new where you are: writing, importing or scanning a recipe, or on the lists writing or importing a list, named "New list" as the empty lists' note button it stands in for. **Icons only, no printed word**, so no language can squeeze it; the names are the accessible names. You is a line icon, never the person's circle, so the bar reads as one set.
 
 **The current place is one `bg-accent` pill, moved by slot.** An open Search or You sheet takes it and gives it back on close. `aria-current="page"` marks the page; on settings You carries `aria-current="true"`, since it opens a sheet rather than being the page.
 

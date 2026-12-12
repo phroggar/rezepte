@@ -72,7 +72,7 @@ Rezepte ships two artifacts from one commit: a multi-architecture image at `ghcr
 
 ## The build context is an allowlist
 
-**`.dockerignore` starts with `*` and re-includes each file and directory the build reads.** Docker matches full paths, so a path re-includes under an excluded parent. `assets/brand/lockups`, imported by the SPA as `$brand`, is the one frontend input outside `frontend/` and is copied explicitly. `check` and `build` see the whole checkout, so only a Docker build catches a missing line.
+**`.dockerignore` starts with `*` and re-includes each file and directory the build reads.** Docker matches full paths, so a path re-includes under an excluded parent. The frontend stage reads two inputs outside `frontend/`, each copied explicitly: `assets/brand/lockups`, imported by the SPA as `$brand`, and `service/internal/i18n/locales.json`, the list of languages. `check` and `build` see the whole checkout, so only a Docker build catches a missing line.
 
 ## Building and running locally
 

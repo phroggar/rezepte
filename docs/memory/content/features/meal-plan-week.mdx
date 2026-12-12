@@ -46,7 +46,7 @@ description: One plan's days at every width, the page's address, the add sheet a
 
 **The button shows whenever the days at rest or the tray hold a recipe** (`listable`). That is looser than its count on purpose: for past days or listed recipes the dialog still says why nothing is left.
 
-**A card and its lists point at each other.** An entry's list stamps go by name (`byListName`), so none moves when counts change. Cards reach the dialog through `setToList` / `getToList` (`#lib/mealplan/to-list.ts`), not props.
+**A card and its lists point at each other.** An entry's list bars (`ListFoot`) go by name (`byListName`), so none moves when counts change. Cards reach the dialog through `setToList` / `getToList` (`#lib/mealplan/to-list.ts`), not props.
 
 **Every change is optimistic through `PlanState.apply`.** `placeEntry` (`#lib/mealplan/entries.ts`) renumbers both days as the server will; a refused change puts the plan back, and a 404 for the entry refetches. Adding waits for the server, which names the entry.
 

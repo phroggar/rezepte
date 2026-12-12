@@ -28,7 +28,7 @@ One scan on the member's screen is a `ScanRun` (`frontend/src/lib/scan/run.svelt
 
 **The AI's clock (`AiClock` in `components/scan/`) is the model's time, never the stage's: `secondsBetween(startedAt, finishedAt ?? now)` from the job.** It counts at the status line's end; done, it holds ("in 0:41"). The final event carries no time, so `ScanRun` and `RefineRun` reread the list on it and settle on `finishedAt`. A paced reading never stretches it; a reload or resume counts from `startedAt`. A run started here counts from its device start until `finishedAt` (`runSeconds`), as `startedAt` mid-run jumps by the clocks' skew. The list's AI wait has no job: it times its request on the device; its preview shows the model and its time. Its e2e tests move the clock with `setSystemTime`: a jump firing timers trips `STALL_MS`.
 
-**`write` runs a member's own text without recognition**: it sets the text as typed and recognized, and `startScan` sends `mode=text` without a `photo` part ([Text through the AI](/features/ai-text#running-the-text)).
+**`write` runs a member's own text as a job with no page to recognize** ([Text through the AI](/features/ai-text#running-the-text)).
 
 ### Cancel, close and discard
 

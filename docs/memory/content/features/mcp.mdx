@@ -1,6 +1,6 @@
 ---
 title: MCP server
-description: Search, read, create, edit, delete, favorite, mark recipes tasty, read and write their comments and work with shopping lists from an AI assistant, over the Model Context Protocol
+description: Search, read, create, edit, delete, favorite, mark recipes tasty, read and write their comments and work with shopping lists and meal plans from an AI assistant, over the Model Context Protocol
 ---
 
 An AI assistant reaches the recipe collection over the Model Context Protocol: stateless Streamable HTTP at `POST /mcp`, served by `service/internal/mcpserver` and authenticated by `auth.TokenOnly`, bearer only, never a session cookie. Each tool is gated by one scope, except `put_meal_plan_on_list`, which needs two. The `tools_*.go` files hold the tools; the table below lists only what their code would not make you guess.
@@ -44,7 +44,7 @@ An AI assistant reaches the recipe collection over the Model Context Protocol: s
 | `put_meal_plan_on_list` | `plan:write` + `lists:write` | `Preview` minus the plan's staples, then `ToList`, as the HTTP route does |
 | `delete_meal_plan` | `plan:write` | shared plans only, creator only |
 
-**The list and plan tools act as the token owner through `caller.lists` and `caller.plans`.** What the owner cannot reach answers "not found" (`shoppingError`, `planError`), never a hint that it exists. Plan tools take an optional `from`/`to`, this week by default. Sharing, renaming, invitations and staples stay app-only.
+**The list and plan tools act as the token owner through `caller.lists` and `caller.plans`.** What the owner cannot reach answers "not found" (`shoppingError`, `planError`), never a hint that it exists. The plan tools that answer with the plan take an optional `from`/`to`, this week by default; `put_meal_plan_on_list` requires both. Sharing, renaming, invitations and staples stay app-only.
 
 ## How it works
 

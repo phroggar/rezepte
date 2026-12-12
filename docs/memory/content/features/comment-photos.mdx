@@ -26,7 +26,7 @@ A member attaches photos to a comment before sending it, and an editor can later
 
 ### The sweep
 
-**A staged photo nobody claimed is swept after 24 hours, or at once when its uploader is gone.** The sweep runs at startup and on the share sweep interval; one goroutine in `main.go` runs both sweeps. The files go after the database delete, so a failure wastes disk and never leaves a row without files. One failed removal does not stop the rest of the batch: the errors are joined and logged at warn.
+**A staged photo nobody claimed is swept after 24 hours, or at once when its uploader is gone.** The sweep runs at startup and on the share sweep interval; one goroutine in `main.go` runs it with the share and scan sweeps. The files go after the database delete, so a failure wastes disk and never leaves a row without files. One failed removal does not stop the rest of the batch: the errors are joined and logged at warn.
 
 ### Serving
 

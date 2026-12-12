@@ -26,13 +26,14 @@ Read the page for the thing you change first, and leave it saying the new thing 
 | A feature's behavior | its page under `features/`, then the architecture page it links |
 | An API endpoint, a refusal code | [HTTP API](/architecture/api), [API errors](/architecture/api-errors), [Add an API endpoint](/howtos/add-endpoint) |
 | A mail or a push Rezepte sends | [Email](/features/email), [Mail templates](/features/email-templates), [Notifications](/features/notifications), [Add a notification kind](/howtos/add-a-notification-kind), [Push](/features/push), [New-recipes digest](/features/recipe-digest), [Account links](/features/account-links) for setup, reset and confirmation mails |
-| A new field on a recipe or a step | [Add a field to a recipe or step](/howtos/add-a-recipe-field), the checklist of every place it has to reach |
+| A new field on a recipe or a step | [Add a field to a recipe or step](/howtos/add-a-recipe-field) |
 | Search, the overview, ingredient search | [Recipe search](/features/recipe-search), [Ingredient search](/features/ingredient-search), [Focusing a card in the tick row](/features/ingredient-search-page) |
 | Shopping lists, meal plans, live updates | [Shopping lists](/features/shopping-lists), [Importing a list from text](/features/shopping-list-import), [Meal plan](/features/meal-plan), [The plan page](/features/meal-plan-week), [Plan to shopping list](/features/meal-plan-shopping), [Live updates](/features/live-updates) |
 | A table, a migration, a query | [Data model](/architecture/data-model), [Add a database migration](/howtos/add-migration), [Add a sqlc query](/howtos/add-query) |
 | A component, a page, a layout | [Design system](/architecture/design-system), [Controls](/architecture/design-controls), [Choices](/architecture/design-choices), [Layout](/architecture/design-layout), [Dialogs and sheets](/architecture/design-dialogs-and-sheets), [Svelte conventions](/conventions/svelte), [Drag and drop](/conventions/drag-and-drop), [Add a UI component](/howtos/add-component), [Add a route](/howtos/add-route) (also for a page that opens without signing in) |
 | A form field's limit, message or error | [Add a validated field](/howtos/add-a-validated-field), [Forms](/architecture/design-forms) |
 | Sign-in, sessions, the people list, roles, who may do what to whom | [Users and authentication](/features/users-and-auth), [Roles](/features/roles), [People](/features/people), [Editing rights](/features/editing-rights) |
+| API tokens, MCP, public links, single sign-on | [API tokens](/features/api-tokens), [MCP](/features/mcp), [Public shares](/features/public-shares), [OIDC](/features/oidc) |
 | Navigation, page changes, back and forth | [Leaving a finished page](/architecture/design-app-shell#leaving-a-finished-page) (`leaveTo`), [Back closes the top layer](/architecture/design-dialogs-and-sheets#back-and-focus), [View transitions](/architecture/design-motion#view-transitions), [Page change](/architecture/design-motion#page-change) (a navigation during a running one is `held`), [Overlapping requests](/conventions/svelte#overlapping-requests) |
 | Checking a UI change, handing over a demo | [Verify UI with Playwright](/howtos/verify-ui), [Run the end-to-end tests](/howtos/run-e2e), [Hand a running demo to the owner](/howtos/hand-over-a-demo), [Keep the user docs in step with the UI](/howtos/update-user-docs) |
 | UI copy, languages | [Add a translation](/howtos/add-translation), [Add a language](/howtos/add-language), [Languages](/features/languages) |
@@ -50,7 +51,7 @@ Read the page for the thing you change first, and leave it saying the new thing 
 | A release | [Release](/howtos/release), [Write release notes](/howtos/write-release-notes), [Releases](/architecture/releases) |
 | This memory | [Update the memory](/howtos/update-the-memory) |
 
-Every how-to is listed in [How-tos](/howtos). `mise run check` must pass before every commit.
+Every how-to is listed in [How-tos](/howtos).
 
 ## Repository map
 

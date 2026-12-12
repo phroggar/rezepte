@@ -11,8 +11,9 @@ description: Paraglide message keys
 
     Name keys `<area>_<name>` (`overview_search_placeholder`) and place them in the area's blank-line-separated section. Interpolate with `{param}`:
     ```json
-    "overview_no_results_text": "No recipes found for \"{query}\"."
+    "overview_no_results_text": "No recipes found for “{query}”."
     ```
+    English copy takes typographic quotes and apostrophes (“…”, ’), German „…“; never a straight `\"` or `'`.
 
   </Step>
   <Step>
@@ -24,7 +25,7 @@ description: Paraglide message keys
     m.overview_load_more();
     m.overview_no_results_text({ query });
     ```
-    Never write a UI string in a component, in either language.
+    Never write a UI string in a component, in either language. **Call each message by its name, never as a computed `m[...]` lookup**, which keeps every message of both languages in the chunk; a label per enum value is a map of named calls (`frontend/src/lib/shopping/departments.ts`).
 
   </Step>
   <Step>

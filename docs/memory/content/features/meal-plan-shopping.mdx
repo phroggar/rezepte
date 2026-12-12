@@ -8,7 +8,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 <Callout type="warn" title="Traps">
 
 - Every list name, id or count in a plan answer must come through the viewer's list predicate, or a private list leaks ([Who sees which list](#who-sees-which-list)).
-- A plan change that alters what a list shows must go through `shopping.FollowPlan` and publish after commit, Move included ([Plan changes follow](#plan-changes-follow)).
+- A plan change that alters what a list shows must go through `shopping.FollowPlan` and publish after commit, a move included ([Plan changes follow](#plan-changes-follow)).
 - `FollowPlan` checks no list access on purpose; adding the predicate breaks the link ([Plan changes follow](#plan-changes-follow)).
 - Every list read, count and delete must skip blocks of removed plan entries, or Restore brings a block back without its ticks ([Removed entries](#removed-entries)).
 - An emptied linked block must stay as a row; deleting it makes the plan count a shopped meal as unlisted and add it again ([Shopped blocks](#shopped-blocks)).
@@ -43,7 +43,7 @@ A plan member puts the planned recipes of some days on a shopping list, and the 
 
 ### Plan changes follow
 
-**Plan changes reach every linked list, whoever makes them.** Servings, Move, Remove, Restore, the 24-hour purge and deleting the plan call `shopping.FollowPlan`. It sets the linked entries' servings when they changed, bumps every list they are on and returns the ids; `followed` in `mealplan/service.go` publishes them on the shopping hub after commit ([Live updates](/features/live-updates#the-hub)). Move changes no list row but bumps and signals, since a list shows the planned day. The gates are `TestServingsFollowIntoList`, `TestMoveBumpsLinkedLists`, `TestRemoveFollowsIntoForeignList` and `TestPurgeAndDeleteFollowIntoList`.
+**Plan changes reach every linked list, whoever makes them.** `Update` (servings or a move), Remove, Restore, the 24-hour purge and deleting the plan call `shopping.FollowPlan`. It sets the linked entries' servings when they changed, bumps every list they are on and returns the ids; `followed` in `mealplan/service.go` publishes them on the shopping hub after commit ([Live updates](/features/live-updates#the-hub)). A move changes no list row but bumps and signals, since a list shows the planned day. The gates are `TestServingsFollowIntoList`, `TestMoveBumpsLinkedLists`, `TestRemoveFollowsIntoForeignList` and `TestPurgeAndDeleteFollowIntoList`.
 
 **`FollowPlan` checks no list access on purpose.** The list's owner chose the link, and the change reveals nothing of the list to the person editing the plan.
 

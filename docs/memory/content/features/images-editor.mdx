@@ -44,12 +44,12 @@ The recipe editor shows a recipe's photos as one grid of tiles where an author u
 
 ### Settle and flush
 
-**`settle()` waits for the upload chain and the queue; `flush()` sends every pending delete, then settles.** Callers outside the section use these two and nothing else:
+**`settle()` waits for the upload chain and the queue; `flush()` sends every pending delete, then settles.** Callers outside the section wait through these two and nothing else:
 
 - **Save awaits `settle()` before building the payload**, so a step's photo link names an uploaded photo by its new id and a removed one not at all. It awaits `flush()` only after the save succeeded, so a refused save leaves the removal undoable. `flush()` returns the keys whose delete failed.
 - **Cancel and Discard await `flush()` before `goto`**, or the next page's `load` runs before the unmount's flush and still shows the removed photo. Waiting on the queue lock alone misses an upload the chain has not reached yet ("leaving the editor waits for the photos still going up"). A Cancel stopped by the discard dialog flushes only on Discard, so staying keeps the undo.
 
-`RecipeForm` reaches the dialog through `canFocus()` and `focusAll()` on the section.
+`RecipeForm` reaches the dialog through `canFocus()` and `focusAll()` on the section, and a refine's photos enter and leave through `addPhoto` and `dropPhoto` ([Applying a refine](/features/recipe-refine-apply#applied-photos)).
 
 ### The focus dialog
 

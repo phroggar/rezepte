@@ -55,7 +55,7 @@ A signed-in person keeps any number of shopping lists, alone or shared, fills th
 
 ### The overview and a new list
 
-**A new list starts as its own page, and only "Create" makes it.** "New list" opens `/lists/new`, the list layout with the name as a field and the rest `inert`. Enter or "Create" makes the list and replaces the draft (`replaceState`, so Back goes to the overview); leaving any other way makes nothing. The keyboard is handed across the navigation with `holdKeyboard()` and `handKeyboardTo` ([User activation](/conventions/svelte#user-activation)). The New sheet closes synchronously before navigating, or iOS drops the keyboard.
+**A new list starts as its own page, and only "Create" makes it.** "New list" opens `/lists/new`, the list layout with the name as a field and the rest `inert`. Enter or "Create" makes the list and replaces the draft (`goto` with `replace`, so Back goes to the overview); leaving any other way makes nothing. The keyboard is handed across the navigation with `holdKeyboard()` and `handKeyboardTo` ([User activation](/conventions/svelte#user-activation)). The New sheet closes synchronously before navigating, or iOS drops the keyboard.
 
 ### Shopping mode
 

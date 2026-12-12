@@ -45,7 +45,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **The corner marks are concentric: corner radius = mark radius + gap.** The star, the tasty mark and the author circles share one diameter, and the star and the tasty chip share the corners' centers. They are one pair of chips (`chip` in `RecipeCard`) with the same height and ground, and the corner radius and padding step with `desk:` and `roomy:`. Over a photo `shadow-chip` raises them, never a backdrop blur: four per photo card made long lists stutter on phones.
 
-**The star is a button on every width; the heart is display only below `md`** and lets taps through to the link ([Tasty](/features/tasty#on-the-card)). Which form a mark takes follows `md`, never `desk:`. In an ingredient search the pantry stamp holds the top-left corner and the heart sits right of it from `md`. The marks come first in the document, so Tab reaches them before the link, and `e2e/tasty.test.ts` measures their diameters and insets.
+**The star is a button on every width; the heart is display only below `md`** and lets taps through to the link ([Tasty](/features/tasty#on-the-card)). Which form a mark takes follows `md`, never `desk:`. In an ingredient search the pantry stamp holds the top-left corner and the heart sits right of it from `md`. The top-left marks come first in the document, so Tab reaches them before the link and the star after it; `e2e/tasty.test.ts` measures their diameters and insets.
 
 **The star and heart never hide below a card width.** A button that appears and vanishes while a window is resized, with no visible reason, reads as broken, and a container query is rejected for that reason. `RecipeGrid.svelte` keeps every column wide enough instead (each size sets a track minimum), and the controls change form only at `md` ([Favorites](/features/favorites)).
 
@@ -53,7 +53,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 ## The text card's drawing
 
-**`coverMotifs` (`frontend/src/lib/recipe/motif.ts`) picks every text card's drawing over the whole list, and the overview passes each card its pick.** A title word, then a tag, names a motif when it ends in one of a few stems (cup, bowl, bread, salad, pasta, pan), since German puts a compound's head last: "Linseneintopf" is a bowl. The title decides first. Anything else takes one of five neutral motifs from a hash of its id, stepped past the last three text cards' motifs, so the drawing is known before the card paints and "Load more" never changes one on screen.
+**`coverMotifs` (`frontend/src/lib/recipe/motif.ts`) picks every text card's drawing over the whole list, and the overview passes each card its pick.** A title word, then a tag, names a motif when it ends in one of a few stems (cup, bowl, coupe, bread, salad, pasta, pan), since German puts a compound's head last: "Linseneintopf" is a bowl. The title decides first. Anything else takes one of five neutral motifs from a hash of its id, stepped past the last three text cards' motifs, so the drawing is known before the card paints and "Load more" never changes one on screen.
 
 **`CoverArt.svelte` also draws two non-title motifs, `basket` and `note`, for the recipe page's empty ingredients and steps (`EmptyList`).** The `.cloth*` rules in `app.css` serve the card and `TextCover`, the recipe page's drawn cover ([The recipe page](/features/recipe-page#the-drawn-cover)).
 

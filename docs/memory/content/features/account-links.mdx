@@ -54,7 +54,7 @@ An admin invites a person with a setup link instead of a handed-over password; a
 
 **`auth.Service.ForgotPassword` decides who gets a reset mail.** Input with an `@` first matches confirmed addresses (`ListByVerifiedEmail`), else it is a username whose address must be confirmed. The owner is always dropped. A per-account `cooldown` (`resetMailEvery`) lets one mail through per period. An account with a password gets the link; one with only a provider identity gets a hint naming the provider; one never set up, or with an open setup link, gets nothing.
 
-**`forgot-password` answers `204` at once and works in a goroutine after the commit**, so neither answer nor timing reveals an account. A stop waits for it (`Service.Wait`) before the queue drains. A failed lookup logs a fixed message, never the typed text, and `/login` hands the name over in navigation state (`App.PageState.login`), never the URL.
+**`forgot-password` answers `204` at once and works in a goroutine bounded by `forgotTimeout`**, so neither answer nor timing reveals an account. A stop waits for it (`Service.Wait`) before the queue drains. A failed lookup logs a fixed message, never the typed text, and `/login` hands the name over in navigation state (`App.PageState.login`), never the URL.
 
 **The forgot-password page never tells names apart either.** It answers a `422`, which a name longer than any account's gets, with the same "check your inbox" state as a success.
 

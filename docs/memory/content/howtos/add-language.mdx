@@ -9,12 +9,13 @@ A language is three files: its code in `service/internal/i18n/locales.json`, its
   <Step>
 
     ### Add the code
-    Append it to `locales` in `service/internal/i18n/locales.json`, leaving `baseLocale` alone. The order is the order the picker shows.
+    Append it to `locales` in `service/internal/i18n/locales.json` and give it its English name in `names`, leaving `baseLocale` alone. The order is the order the picker shows; the service refuses a locale without a name, which the AI prompt writes in ([Languages](/features/languages)).
 
     ```json
     {
     	"baseLocale": "en",
-    	"locales": ["en", "de", "fr"]
+    	"locales": ["en", "de", "fr"],
+    	"names": { "en": "English", "de": "German", "fr": "French" }
     }
     ```
 

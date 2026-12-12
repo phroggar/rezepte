@@ -27,7 +27,7 @@ A recipe needs only a title, so `RecipeView.svelte` (`frontend/src/lib/component
 
 ### Empty lists
 
-**`hasIngredients` (`frontend/src/lib/recipe/fill.ts`) is the one test for "has ingredients"; a named empty group does not count.** Without ingredients the heading stays and `EmptyList.svelte` stands under it: the basket drawing, then for an editor a title, a hint and an "add" button, for everyone else one neutral line. The servings stepper, "Copy" and the shopping button are hidden; the facts card hugs its content. Without steps the same card shows the note drawing.
+**`hasIngredients` (`frontend/src/lib/recipe/fill.ts`) is the one test for "has ingredients"; a named empty group does not count.** Without ingredients the heading stays and `EmptyList.svelte` stands under it: the basket drawing, then for an editor a title, a hint and an "add" button, for everyone else one neutral line. The servings stepper, "Copy" and the shopping button are hidden; the facts card loses its servings cell, and is left out with no times and no plan row either. Without steps the same card shows the note drawing.
 
 **`editHref` is "may edit".** `RecipeView` takes it only when the viewer can edit; it turns on every call to action, and a reader or the share page never sees one. The buttons link to `edit#editor-section-ingredients` and `#editor-section-steps`; the editor scrolls to that section and focuses its first control (`e2e/editor-deep-links.test.ts`).
 

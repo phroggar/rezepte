@@ -30,13 +30,13 @@ Every mail Rezepte sends is a template pair in `service/internal/mail/templates`
 
 **The sheet fits a phone.** The layout's content cell sets `overflow-wrap:anywhere`, so a long word breaks instead of widening the sheet; a long German recipe title at phone width shows it. The owner's `rezepte --reset-superadmin-password` lines go through `command`, which escapes the copy and keeps the command unbroken.
 
-**The unsubscribe footer never carries an empty link.** It takes the catalog keys of its two links (`mail_unsubscribe_kind_<kind>`, `mail_unsubscribe_group_<group>`) and shows them only when the kind's URL is set, so no mail carries `href=""`. Security notices have no footer link at all ([Account links](/features/security-notices)).
+**The unsubscribe footer never carries an empty link.** It takes the catalog keys of its two links (`mail_unsubscribe_kind_<kind>`, `mail_unsubscribe_group_<group>`) and shows them only when the kind's URL is set, so no mail carries `href=""`. Security notices have no footer link at all ([Security notices](/features/security-notices)).
 
 ### Inline pictures
 
 **A picture travels inside the mail.** A member's picture sits behind a login and clients block remote pictures, so `letter.Inline` carries it as JPEG: `build` wraps the alternative body in `multipart/related` (RFC 2387) with a base64 part whose `Content-ID` the HTML names. A mail without pictures stays `multipart/alternative`.
 
-**A Content-ID is unique per mail.** It is `avatar.<id>@<sender domain>` (the digest numbers them, `photo.<n>.<id>@…`), with the same random `<id>` as the Message-ID (`newID`, passed to `build` as `letter.ID`). RFC 2392 wants it unique, and a client caching by cid would otherwise show one author's picture in another's mail. The URL reaches the template as `html/template.URL`, since html/template rewrites a plain `cid:` string to `ZgotmplZ`.
+**A Content-ID is unique per mail.** It is `avatar.<id>@<sender domain>` (photos are numbered, `photo.<n>.<id>@…`, as are the digest's creator pictures), with the same random `<id>` as the Message-ID (`newID`, passed to `build` as `letter.ID`). RFC 2392 wants it unique, and a client caching by cid would otherwise show one author's picture in another's mail. The URL reaches the template as `html/template.URL`, since html/template rewrites a plain `cid:` string to `ZgotmplZ`.
 
 **A person is a circle beside the text.** The `circle` partial takes a `cid:` picture or the initial on the light pair of the person's color: `mail.Circle` inlines `app.css`'s light `--color-user-*` values (`userColors` in `mail/notifications.go`), since a mail cannot read the stylesheet; the push mark reuses this palette. An empty name shows "?". Mails about a member's act show the picture when there is one. The setup mail and the invitation-accepted mail show the initial only: the first goes to an unconfirmed address, and a newcomer has no picture yet (`TestInviteMailsShowAnInitialNeverAPicture`).
 

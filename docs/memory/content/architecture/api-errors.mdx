@@ -59,6 +59,6 @@ Declare it in `problem.go`, [regenerate the API reference](/howtos/regenerate-ap
 
 **`generic` is one shared constant**, written beside a code with the reason it never reaches a field; `server-errors.test.ts` fails on a row that reads so without being that constant.
 
-**`error.status` is read only where a status carries no code**: the `422` gate in front of `serverProblems`, the `401` redirect, a `404` page, status `0`, a `502`, a proxy's `504` or bodiless `413`, and `startScan`'s `413`. The forgot-password page answers any `422` like an unknown name on purpose, so it reveals no names. `ApiError` in `client.ts` carries the status.
+**`error.status` is read only where a status carries no code**: the `422` gate in front of `serverProblems` (with `409` for a taken username), the `401` redirect and a `404` page. It is also read for a `403` on a recipe that is no longer the member's to edit, status `0`, a `502`, a proxy's `504` or bodiless `413`, and `startScan`'s `413`. The forgot-password page answers any `422` like an unknown name on purpose, so it reveals no names. `ApiError` in `client.ts` carries the status.
 
 **An error handler returns on `isSignedOut(error)` instead of toasting.** It is true for the `401` that `api` already turned into the signed-out redirect ([Signed-out requests](/features/users-and-auth#signed-out-requests)), so the browser is leaving the page anyway.

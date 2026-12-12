@@ -48,5 +48,4 @@ While a recipe is open in the editor, each step's ingredient links, times and ph
 
 ## Limits
 
-- **Deleting a linked row blocks the save** until the author removes the link.
-- **Emptying all four fields of a linked row is not caught before the save.** `toInput` drops the row and sends `ingredient: ""`, which the API refuses on `minLength`, shown under the same step.
+- **Deleting a linked row, or clearing its name, blocks the save** until the author removes the link or names the row again (`pointsAtDeletedRow`).

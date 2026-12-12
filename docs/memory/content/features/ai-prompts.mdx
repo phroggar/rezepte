@@ -3,7 +3,7 @@ title: AI prompts
 description: How Rezepte composes what it asks a model, which template holds a rule, the copied chat instruction and how a model is measured
 ---
 
-A scan and a list write ask the model for Rezepte's import text format, a refine for JSON ops ([Refine answer](/features/recipe-refine-answer)); each prompt is composed of English master texts and per-language slots. A member can also copy the format's instruction into an AI chat of their own. The code is `service/internal/ai/prompt.go` and the templates in `service/internal/ai/prompts/`; the models and the client that sends the prompt are [AI models](/features/ai-models).
+A scan and a list write ask the model for Rezepte's import text format, a refine for JSON ops ([Refine answer](/features/recipe-refine-answer)); each prompt is composed of English master texts and per-language slots. A member can also copy the format's instruction into an AI chat of their own. The code is `service/internal/ai/prompt.go` and the templates in `service/internal/ai/prompts/`; the models are [AI models](/features/ai-models), the client that sends the prompt [AI client](/features/ai-client).
 
 <Callout type="warn" title="Traps">
 

@@ -9,7 +9,7 @@ The owner sees under the Email card what became of every mail: sent, on its way 
 
 ### The rows
 
-**Every mail leaves a row, never its body.** `mail_log` holds kind (the template name), recipient, subject, status (`queued`, `sent`, `failed`), attempts, the last failed attempt's reason and `next_attempt_at` while a retry waits. A setup or reset body carries a link that signs someone in, so it is never stored. The worker drops rows older than `logKeep`.
+**Every mail leaves a row, never its body.** `mail_log` holds kind (the template name; `list_invite` or `plan_invite` for the shared `share_invite`), recipient, subject, status (`queued`, `sent`, `failed`), attempts, the last failed attempt's reason and `next_attempt_at` while a retry waits. A setup or reset body carries a link that signs someone in, so it is never stored. The worker drops rows older than `logKeep`.
 
 **The reason survives a later success.** A mail that got through on its second attempt keeps the first attempt's reason, so the owner sees that it took two and why.
 

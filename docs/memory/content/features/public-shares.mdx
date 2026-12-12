@@ -39,7 +39,7 @@ A member shares a recipe with people outside the instance through a link that op
 
 **`POST /api/v1/recipes/{id}/public-share`, body `{days}`.** Two answers carry more than a status:
 
-- A `403` carries `reason` (`RefusedError`): `sharing-off` or `not-allowed`; the SPA switches on that word, never on `detail`.
+- A `403` carries `reason` (`RefusedError`), `sharing-off` or `not-allowed`, beside the error code `sharing_off` or `sharing_not_allowed`; the SPA switches on the code, never on `detail`.
 - A caller with a live link gets it back as a `409` with the link in `share` (`ExistingShareError`). **This check runs before `days` is validated**, so a member who already shares gets their link, not a lifetime error from a since-lowered maximum. An invalid `days` is a `422` at `body.days`.
 
 ### Reading and managing links

@@ -27,7 +27,7 @@ This page owns the rules that keep a layout intact at 320px, at 200% text and in
 
 ## Page heads
 
-**A page's H1 has two tiers**: a tab page (`PlaceSwitch`, settings, the overview, the error page) is `text-display-sm` (30px), a detail page (a list, a plan, a recipe) `text-display-md` (34px), and both are `text-display-lg` from `md`. Lists, plans and settings start the H1 at one offset (80px on a desktop, 24px on a phone), so the title never jumps between tabs; `SettingsLayout` pads `md:pt-4` for it. The overview opens with its search and has its own head.
+**A page's H1 has two tiers**: a tab page (`PlaceSwitch`, settings, the overview, the error page) is `text-display-sm` (30px), a detail page (a list, a plan, a recipe) `text-display-md` (34px), and both are `text-display-lg` from `md`. Only the recipe's title steps to `text-display-xl` there (`RecipeView`). Lists, plans and settings start the H1 at one offset (80px on a desktop, 24px on a phone), so the title never jumps between tabs; `SettingsLayout` pads `md:pt-4` for it. The overview opens with its search and has its own head.
 
 ## Grids and rows
 

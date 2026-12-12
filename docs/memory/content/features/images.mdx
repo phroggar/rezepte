@@ -18,7 +18,7 @@ Recipes carry photos: a cover on the card, a gallery and lightbox on the detail 
 
 ### Rendering and storage
 
-**Three JPEG variants, rendered once on write.** `process.go` writes `<id>.jpg` (the `original`), `<id>_detail.jpg` and `<id>_thumb.jpg`; its constants hold sizes and qualities. The first is the source of the other two and gives the row its dimensions. `thumb` serves cards, strips and tiles, `detail` the gallery, `original` the lightbox and download. Only `image.MailPhoto` scales on the fly, for the [new-recipes digest](/features/recipe-digest).
+**Three JPEG variants, rendered once on write.** `process.go` writes `<id>.jpg` (the `original`), `<id>_detail.jpg` and `<id>_thumb.jpg`; its constants hold sizes and qualities. The first is the source of the other two and gives the row its dimensions. `thumb` serves cards, strips and tiles, `detail` the gallery, `original` the lightbox and download. Only `image.MailPhoto`, for the [new-recipes digest](/features/recipe-digest), and `CropRegion`, for a [scan page](/features/photo-scan)'s region, render on the fly.
 
 **Decoding judges the bytes, not the declared type.** JPEG and PNG come from the standard library, WebP from `golang.org/x/image/webp`, and `image.DecodeConfig` names the format. `golang.org/x/image/draw` scales onto white, so transparency turns white.
 

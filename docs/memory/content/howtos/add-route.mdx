@@ -24,7 +24,7 @@ description: Page, +page.ts load, guard, messages
   <Step>
 
     ### Auth guard
-    - **The root `+layout.ts` already guards every route**, redirecting to `/login?next=<path>` without a session. Add no per-route guard ([signed-out requests](/features/users-and-auth#signed-out-requests)).
+    - **The root `+layout.ts` already guards every route**, redirecting without a session to `/switch` or `/login` with `?next=<path>`. Add no per-route guard ([signed-out requests](/features/users-and-auth#signed-out-requests)).
     - **A page that opens without a session** (sign-in, password reset, email confirmation) goes into `authPages` in `src/lib/auth.svelte.ts`. The layout lets that path through, and renders every path starting with it without the shell, for members too. Public shares under `/s/` are exempted in the layout itself.
     - **A page `load` that calls the API starts with `await parent()`**, as `settings/notifications/+page.ts` does. It runs beside the root layout's `load`, so a signed-out call gets `401`, and `api()` redirects with `next` set to the page the browser is still on.
     - **A missing resource throws `error(404, m.not_found())`** (see `loadRecipeBySlug`); a 404 is not a redirect.

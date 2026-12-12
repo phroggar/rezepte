@@ -50,7 +50,7 @@ Rezepte is one repository with a Go service in `service/`, a SvelteKit SPA in `f
 
 ## Git LFS
 
-**Git LFS holds generated originals**: the demo photos in `assets/demo-photos/`, the demo avatars and the mascot in `assets/brand/mascot/`. `.lfsconfig` excludes the demo photos from every clone's fetch, and `mise run demo-photos:pull` fetches them when a photo is regenerated. CI checks out no LFS file, so a check must read only generated outputs, never an LFS original. Files the binary embeds, such as the OCR data in `frontend/src/lib/scan/tessdata/`, are plain git ([size](/features/photo-scan-ocr#loading-the-files)).
+**Git LFS holds generated originals**: the demo photos in `assets/demo-photos/`, the demo avatars, and the mascot and its scenes in `assets/brand/mascot/` and `assets/brand/scenes/`. `.lfsconfig` excludes the demo photos from every clone's fetch, and `mise run demo-photos:pull` fetches them when a photo is regenerated. CI checks out no LFS file, so a check must read only generated outputs, never an LFS original. Files the binary embeds, such as the OCR data in `frontend/src/lib/scan/tessdata/`, are plain git ([size](/features/photo-scan-ocr#loading-the-files)).
 
 ## Check and CI
 
@@ -76,7 +76,7 @@ Rezepte is one repository with a Go service in `service/`, a SvelteKit SPA in `f
 
 **Every port derives from one offset.** Each `RZP_*_PORT` in the root `[env]` is `base + REZEPTE_PORT_OFFSET * 100`, with the offset read from `[vars]` in the worktree's `mise.local.toml`. The main checkout runs at offset 0 on the default numbers; each worktree gets its own, so two stacks never share a socket. The instances tasks start for themselves (e2e, screenshots, OpenAPI fetch) have ports apart from dev and demo. `mise run ports` prints the map: never write a port number into a file or assume one in a command.
 
-**Every consumer reads the variable, never a literal.** `REZEPTE_ADDR` stays the exception: it is operator configuration taking an address, so `//service:dev` sets `REZEPTE_ADDR="${REZEPTE_ADDR:-:$RZP_BACKEND_PORT}"` and no Go code knows the offset.
+**Every consumer reads the variable, never a literal.** `REZEPTE_ADDR` stays the exception: it is operator configuration taking an address, so `//service:dev` defaults it with `${REZEPTE_ADDR:=:$RZP_BACKEND_PORT}` and no Go code knows the offset.
 
 **The live worktrees are the register.** `worktree:new` walks `git worktree list --porcelain`, reads each `mise.local.toml` and takes the lowest free offset in 1–9; removing a worktree frees its offset. A `mkdir` lock under the main checkout's `.git` serializes the scan, or two creations would take the same offset. A tenth worktree fails with the list of holders.
 

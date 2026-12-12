@@ -7,10 +7,10 @@ Every AI task of the instance, a scan, a refine, a list write or the connection 
 
 <Callout type="warn" title="Traps">
 
-- Reasoning models such as `qwen3` think by default; the client asks for no reasoning and strips a leading `<think>` block ([The client](#the-request)).
+- Reasoning models such as `qwen3` think by default; the client asks for no reasoning and strips a leading `<think>` block ([The request](#the-request)).
 - Ollama silently cuts a prompt longer than its context window, so a multi-image prompt needs `OLLAMA_CONTEXT_LENGTH` raised ([Deadlines and context](#deadlines-and-context)).
 - A stream that ends without `[DONE]` or a `finish_reason` is `ErrCut`, so a fake stream in a test ends with `[DONE]` ([How an answer ends](#how-an-answer-ends)).
-- `/chat/completions` joins the base URL's path, never the raw string, or Azure's `api-version` query swallows it ([The client](#the-request)).
+- `/chat/completions` joins the base URL's path, never the raw string, or Azure's `api-version` query swallows it ([The request](#the-request)).
 
 </Callout>
 

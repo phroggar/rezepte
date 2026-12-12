@@ -42,7 +42,7 @@ Rezepte's interface exists in English and German. `en` is the base locale (the f
 
 **Only the account holder changes it.** `PATCH /api/v1/auth/me/profile` accepts `locale` and targets only the caller's row; the admin-only `PATCH /api/v1/users/{id}` has no `locale` field, like a rename (`user.GuardProfileEdit`).
 
-**A new member starts in the admin's language.** `CreateUserDialog.svelte` seeds its picker from `getLocale()`, so the API fallback to `REZEPTE_LOCALE` serves only the seed and a bare `POST /api/v1/users`.
+**A new member starts in the admin's language.** `CreateUserDialog.svelte` seeds its picker from `getLocale()`, so the API fallback to `REZEPTE_LOCALE` serves only the seed, a bare `POST /api/v1/users` and an account a first OIDC sign-in creates (`user.Service.CreateFromIdentity` passes no locale).
 
 ### Reaching the browser
 

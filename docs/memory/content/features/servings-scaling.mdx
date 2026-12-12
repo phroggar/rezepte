@@ -48,7 +48,7 @@ A cook scales a recipe to another number of eaters without editing it: the detai
 
 **The list copies as plain text in two shapes, both scaled and both through `copyText`** from `frontend/src/lib/clipboard.ts` ([User activation](/conventions/svelte#user-activation) owns its fallback without https).
 
-- **The stub at the foot of a `copyable` `IngredientList`** (detail page, public share page) copies `shoppingList`: every ingredient not ticked off, one per line, no group names, no notes. Reminders, Todoist and Keep turn every pasted line into an item, so a group name or "(sifted)" would become one. Beside the copy key, an `addable` list (the reader's own recipe) offers "Add to shopping list" (`ingredients_slip_add`, [Shopping lists](/features/shopping-lists)) and "Add to plan" (`plan_add_from_recipe`, [Meal plan](/features/meal-plan)).
+- **The stub at the foot of a `copyable` `IngredientList`** (detail page, public share page) copies `shoppingList`: every ingredient not ticked off, one per line, no group names, no notes. Reminders, Todoist and Keep turn every pasted line into an item, so a group name or "(sifted)" would become one. Beside the copy key, an `addable` list (the signed-in recipe page, for any recipe) offers "Add to shopping list" (`ingredients_slip_add`, [Shopping lists](/features/shopping-lists)) and "Add to plan" (`plan_add_from_recipe`, [Meal plan](/features/meal-plan)).
 - **The copy on the ingredients heading** copies `fullList`: the list as shown, with group names and notes, for a message or a note.
 - **Cook mode's ingredient sheet leaves `copyable` off**: by then the shopping is done.
 

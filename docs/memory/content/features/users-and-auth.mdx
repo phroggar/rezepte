@@ -22,7 +22,7 @@ Signing in, staying signed in and signing out, in `service/internal/auth` and `s
 
 ### Login
 
-**An unknown name costs the same as a wrong password**. `user.Service.Authenticate` runs one `VerifyPassword` against `dummyHash` for an unknown name or an empty hash, so timing never separates the cases. `VerifyPassword` in `service/internal/user/password.go` bounds the stored argon2id parameters by the `maxArgon*` constants, so a tampered row cannot make one attempt allocate a gigabyte.
+**An unknown name costs the same as a wrong password**. `user.Service.Authenticate` runs one `VerifyPassword` against `dummyHash` for an unknown name or an empty hash, so timing never separates the cases. `VerifyPassword` in `service/internal/user/password.go` bounds the stored argon2id parameters by the `maxArgon*` constants, so a tampered row cannot make one attempt allocate more than a gigabyte.
 
 **Signing out names who left, once**, through navigation state (`page.state.signedOut`, set by `signOut` in `frontend/src/lib/sign-out.ts`), never the URL or storage.
 

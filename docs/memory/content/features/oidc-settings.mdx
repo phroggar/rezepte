@@ -21,7 +21,7 @@ The provider an instance signs in through is set in the environment or by the ow
 
 **`REZEPTE_PUBLIC_URL` is environment-only and required for both sources.** `config.load` refuses an issuer without a client ID and a public URL, and a public URL with a path or query, since Rezepte serves from the host's root. Without the public URL the owner cannot turn sign-in on, and a provider already stored can still be turned off.
 
-**The provider is resolved on every request and discovered lazily.** `(*Login).config` reads it per request, so a saved change needs no restart. `(*Login).discover` caches the discovered provider by issuer and never caches a failure, so the next press tries again.
+**The provider is resolved on every request and discovered lazily.** Every operation asks `Settings.active` per request, so a saved change needs no restart. `(*Login).discover` caches the discovered provider by issuer and never caches a failure, so the next press tries again.
 
 ### Creating accounts
 

@@ -3,7 +3,9 @@ title: Link previews
 description: A recipe link shared from the app shows the recipe in chat previews for a lifetime the owner sets, through a signed token on the normal recipe path
 ---
 
-A link pasted into a chat app turns into a card built from the page's Open Graph and Twitter Card tags. Every page carries the app's card: the social preview image, "Rezepte" and a one-line description ([Design system](/architecture/design-brand#export-and-check) owns the image and the tags in `app.html`). A recipe link shared from the app - the "Copy link" menu item or the mobile share button - can carry the recipe's own title, description and cover instead, while the owner has link previews on. The link is the normal recipe path, so opening the recipe still takes an account. The code is `service/internal/preview`; `renderLinkPreview` in `service/internal/httpserver/spa.go` fills the tags; the page's side is `frontend/src/lib/recipe/share.svelte.ts`. `docs/user/content/(guide)/guide/sharing.mdx` tells the rule to members.
+A link pasted into a chat app turns into a card built from the page's Open Graph and Twitter Card tags. Every page carries the app's card: the social preview image, "Rezepte" and a one-line description ([Design system](/architecture/design-brand#export-and-check) owns the image and the tags in `app.html`). A recipe link shared from the app can carry the recipe's own title, description and cover instead, while the owner has link previews on. Such a link comes from the "Copy link" menu item or the "Just for us" row of the [Link tab](/features/share-link-tab). The link is the normal recipe path, so opening the recipe still takes an account.
+
+The code is `service/internal/preview`; `renderLinkPreview` in `service/internal/httpserver/spa.go` fills the tags; the page's side is `frontend/src/lib/recipe/share.svelte.ts`. `docs/user/content/(guide)/guide/sharing.mdx` tells the rule to members.
 
 <Callout type="warn" title="Traps">
 

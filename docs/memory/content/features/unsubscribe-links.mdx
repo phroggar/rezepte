@@ -38,7 +38,7 @@ Every notification mail carries a link that switches that kind of mail off witho
 
 **Undo posts the same scope with `subscribed: true`.** The group scope writes only the group's row, so an undo never turns on a kind the person had off.
 
-**The shell gets `Referrer-Policy: no-referrer` and `noindex`** (`share.ShellHeaders`), since the token is in the address. A `410`, or a `422` for a link missing its parameters, shows "This link no longer works".
+**The shell gets `Referrer-Policy: no-referrer` and `noindex`** (`share.ShellHeaders`), since the token is in the address. A `410`, which a link missing its parameters gets too, shows "This link no longer works".
 
 ## Why it is this way
 

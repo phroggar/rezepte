@@ -31,7 +31,7 @@ A developer measures a model, or a prompt change, with `mise run ai:eval` (`serv
 
 ### The sources
 
-**`--mode text` reads the committed `.txt` beside each image, the text tesseract recognized.** An image without one is skipped. `--all` sends every page as one scan, as the app does. 
+**`--mode text` reads the committed `.txt` beside each image, the text tesseract recognized.** An image without one is skipped. `--all` sends every page as one scan, as the app does.
 
 **With `--source pages` (the default), `eval/pages.json` holds each image's ground truth in an own-text case's fields, and `checkPage` runs `checkOwn`'s checks on it.** It checks every ingredient by stem and no other, with its amount, the servings, the prep and cook minutes (exactly the page's), the step count and no description the page lacks. The title is the printed one, in either account. A case holds one account's stems (`locale`), so an English account that keeps the German ingredients fails. The card's 50 baking minutes stand only in its last step; `stepTime` lets an answer keep them there. `apfel-wort.jpg`, the word "APFEL" alone, must read as no recipe (`noRecipe`); `--all` leaves it out.
 
