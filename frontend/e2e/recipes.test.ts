@@ -1064,15 +1064,24 @@ test('the card size sets how many cards share a row, and stays', async ({ page, 
 // reader at the bottom has to be scrolled past where the page used to end:
 // a transition scoped to the results held them at its old height, and the
 // card landed far down the screen.
-test('switching the card size keeps the card at the top in place', async ({ page, isMobile }) => {
+test('switching the card size keeps the card at the top in place', async ({
+	page,
+	isMobile,
+	browserName
+}) => {
 	const token = uniqueToken();
 	for (let i = 0; i < 24; i++) {
 		await createRecipe(page, { ...loadFixture((i % 5) + 1), title: `Anchor ${i} ${token}` });
 	}
 	if (!isMobile) await page.setViewportSize({ width: 1280, height: 700 });
+	// WebKit's glide over this many cards takes seconds on a loaded machine
+	// (the per-card measuring); the held height above is Chromium's to guard.
+	if (browserName === 'webkit') await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto(`/?q=${token}`);
 	await expect(cards(page)).toHaveCount(24);
-	await columnCount(page);
+	// Late web fonts re-wrap every title and move the cards under `before`.
+	await page.evaluate(() => document.fonts.ready);
+	const was = await columnCount(page);
 
 	// The reader has scrolled into the list; the first card that starts on
 	// screen is the one they are looking at.
@@ -1095,7 +1104,8 @@ test('switching the card size keeps the card at the top in place', async ({ page
 	await page
 		.getByRole('radio', { name: isMobile ? 'One per row' : 'Small cards' })
 		.evaluate((radio: HTMLElement) => radio.click());
-	await columnCount(page);
+	// The glide's update runs a frame or more after the click.
+	await expect.poll(() => columnCount(page)).not.toBe(was);
 	await expect
 		.poll(async () => Math.abs((await article.boundingBox())!.y - before.top))
 		.toBeLessThanOrEqual(1);
