@@ -1,0 +1,18 @@
+---
+title: Design system - dialog footers
+description: The foot of every dialog and sheet - the pinned row, its hairline, the 20px around its buttons, and DialogActions
+---
+
+This page owns the foot of every covering layer; the layers themselves are [Dialogs and sheets](/architecture/design-dialogs-and-sheets).
+
+## The row
+
+**`ResponsiveDialog`'s footer is pinned to the foot of `BaseDialog`'s scroller on the computer**, so a body taller than the window scrolls under the hairline and the buttons stay in reach. `PasteForm`'s row is pinned alike, its text fading under it. Given `children` the caller lays out both; given `actions` the footer is a `DialogActions` row on both, and `problems` adds the problem bar. On a viewport under `32rem` tall (200% text on a phone) the footer is unpinned: the sheet or dialog scrolls as one, or the buttons would eat the height.
+
+**`DialogActions` is every dialog's buttons**: they wrap instead of squeezing, never break a label, fill their line below `md` and sit at the end from `md`. A dialog of several fields passes `problems` from the start (`{ count: v.submitted ? v.open : 0, onnext }`), and the `ProblemBar` stands above the buttons once the count is above zero.
+
+## Hairline and spacing
+
+**Every footer's hairline runs edge to edge on the computer (`-mx-7`), its buttons 20px under it and 20px over the card's edge**, in the sheet too. Beside the photo side's pages `PasteForm`'s row is `bare` (`row(true)`): it drops the line and ends on the tray's bottom edge. The probes and `import-photo.test.ts` measure it from the buttons' row, never from a fade strip laid over the line.
+
+**A plain `BaseDialog` footer reaches over the scroller's padding itself**: `-mx-7 px-7 pt-5 -mb-2` (`RegionDialog`, `ImageFocusDialog`), since the scroller pads 16px and the frame 12px below it.

@@ -12,8 +12,15 @@
 	let {
 		count,
 		onnext,
+		secondary = false,
 		class: className = ''
-	}: { count: number; onnext: () => void; class?: string } = $props();
+	}: {
+		count: number;
+		onnext: () => void;
+		/** Its button as `secondary`, where a primary submit sits right under it. */
+		secondary?: boolean;
+		class?: string;
+	} = $props();
 
 	const text = $derived(count === 1 ? m.validation_bar_one() : m.validation_bar({ count }));
 </script>
@@ -31,8 +38,11 @@
 				aria-hidden="true"
 				class="min-w-0 leading-tight font-bold whitespace-nowrap text-destructive">{text}</span
 			>
-			<Button size="sm" class="shrink-0 whitespace-nowrap max-[359px]:px-3" onclick={onnext}
-				>{count === 1 ? m.validation_bar_show() : m.validation_bar_next()}</Button
+			<Button
+				size="sm"
+				variant={secondary ? 'secondary' : 'primary'}
+				class="shrink-0 max-[359px]:px-3"
+				onclick={onnext}>{count === 1 ? m.validation_bar_show() : m.validation_bar_next()}</Button
 			>
 		</div>
 	</div>

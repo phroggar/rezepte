@@ -95,7 +95,7 @@
 	import { Dialog } from 'bits-ui';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import { followVisibleArea, type VisibleArea } from '#lib/visible-area.js';
+	import { followVisibleArea, isTextField, type VisibleArea } from '#lib/visible-area.js';
 	import Overlay from './Overlay.svelte';
 	import SheetHandle from './SheetHandle.svelte';
 
@@ -159,7 +159,9 @@
 	// room above; lifted off the screen edge it is a card, so it rounds its
 	// bottom corners too. Chromium shrinks the layout itself and reads 0.
 	// Every time the area moves, the focused field scrolls back into view
-	// inside the sheet's body.
+	// inside the sheet's body. Only a field: the area also moves while the
+	// sheet opens and the toolbar slides, and a focused title or button
+	// pulled back into view would undo the member's own scroll.
 	let area = $state<VisibleArea>({ top: 0, bottom: 0 });
 	let probe = $state<HTMLElement>();
 	$effect(() => {
@@ -177,7 +179,7 @@
 	async function reveal() {
 		await tick();
 		const focused = document.activeElement;
-		if (!(focused instanceof HTMLElement) || !panel?.contains(focused)) return;
+		if (!isTextField(focused) || !panel?.contains(focused)) return;
 		// A field grown taller than the body would be scrolled to its top,
 		// taking the caret out of sight; the browser keeps the caret in view.
 		const body = focused.closest('[data-sheet-body]');

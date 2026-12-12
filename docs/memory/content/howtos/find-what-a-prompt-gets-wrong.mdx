@@ -1,0 +1,77 @@
+---
+title: Find what a prompt gets wrong
+description: Deciding what to change in an AI prompt - the case, several models, the wrong answers, the templates, then one-sentence proposals
+---
+
+This page is the step before [Change a prompt](/howtos/change-a-prompt): it turns failing eval cases into proposals. That page's loop then measures each one.
+
+<Callout type="warn" title="Traps">
+
+- A case every model fails is more often a wrong expectation or a checker bug than a prompt gap ([Check the case and the checker](#check-the-case-and-the-checker)).
+- A model's own account of why it wrote something is a hint, never proof ([Ask the model why](#ask-the-model-why)).
+
+</Callout>
+
+**The held-out set stays closed during a diagnosis** ([The eval sets](/howtos/change-a-prompt#the-eval-sets)).
+
+## The diagnosis
+
+<Steps>
+  <Step>
+
+    ### Check the case and the checker
+    Before blaming the prompt, prove the case can pass: send the expected answer through the checker, or trace what the request holds. A refine case that sends servings 4 and expects a servings op for a page that says 4 fails every model, because no change exists. A checker that reads the alternatives `40|45` as one literal word fails every right answer. Fix the case or the checker first and score the answers again with `--answers`.
+
+  </Step>
+  <Step>
+
+    ### Score the same cases on several models
+    Run the set on the default small model, on a larger local one (`--model mistral-small3.1:24b`) and, when one is available, on a strong reference through `--dump` and `--answers` ([AI eval](/features/ai-eval#running-it)). Build one table, a row per case and a column per model; a model fails a case when it passes fewer than half its runs.
+
+    **A case two or more models fail points at the prompt; a case one model fails points at that model's capability.** Capability is never fixed in the prompt: a sentence written for one model's quirk overfits it and costs the others.
+
+  </Step>
+  <Step>
+
+    ### Read the wrong answers beside the request
+    For every case the prompt is suspected of, put each model's wrong answer next to the exact request it got: the snapshot in `service/internal/ai/testdata/prompts/` or the `--dump` folder, never the template from memory. Then give the case one class:
+
+    | Class | Meaning | Evidence to write down |
+    |---|---|---|
+    | a | The wording is ambiguous or contradicts itself | The sentence, quoted, and the reading each model took |
+    | b | An instruction is missing | What the models did in its place, and that they differ |
+    | c | A capability limit | The rule the answer breaks although the request states it plainly |
+    | d | The case's expectation is wrong or debatable | Why a careful reader would answer as the models did |
+
+    Models that fail one case in different ways are usually class c, even when two of them fail.
+
+  </Step>
+  <Step>
+
+    ### Read every template as an editor
+    Read each file in `service/internal/ai/prompts/` whole, and each rendered snapshot, without a failing case in mind. Look for two things. Sentences that contradict each other: "my request always asks for at least one change" beside an allowed empty answer makes a model invent a change. And example values the models copy: an example with servings and a prep time puts exactly those numbers into answers for texts that state none.
+
+  </Step>
+  <Step>
+
+    ### Ask the model why
+    Asking a model why it wrote a line can show how it read a rule, and which sentence it weighed. The answer is written after the fact and may be invented, so it only says where to look in the request; the class still needs the evidence from the table above.
+
+  </Step>
+  <Step>
+
+    ### Hand a silent prompt to the owner
+    When the models disagree and the prompt says nothing, the question is a product decision, not a wording problem: a page showing another dish can mean "add its lines" or "change nothing". Ask the owner, record the behavior on the feature's page, write the case for it, and only then the sentence.
+
+  </Step>
+  <Step>
+
+    ### Propose one-sentence changes
+    Write each proposal as one sentence to add, change or delete, true for any model: no model name, no trick for one language. Name the cases it targets and the passing cases it could endanger; a rule about times, for example, endangers every case that expects only a step to change. Order the proposals by how many models fail their targets, deletions of a contradiction first. Each one then goes through [the loop](/howtos/change-a-prompt#the-loop) alone.
+
+  </Step>
+</Steps>
+
+## Trying a proposal fast
+
+**A proposal is tried first on a fast hosted model, and gated once at the end on the local one.** Run the sets its snapshots reach against `google/gemma-4-26b-a4b-it` (`--base-url https://openrouter.ai/api/v1 --model google/gemma-4-26b-a4b-it --jobs 6 --runs 4 --cache`), before and after the change, and compare the per-case pass counts. The templates are embedded, so `go build -o <dir>/aieval ./cmd/aieval` per variant runs several variants side by side. The hosted model is not deterministic, so trust only a difference that holds over the runs. This says whether a change helps in principle and is never the gate, which is `mise run ai:baseline` on the branch's rebased tip ([Change a prompt](/howtos/change-a-prompt#run-the-whole-baseline)).

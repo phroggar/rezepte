@@ -125,6 +125,8 @@ func TestLoadFromParsesValuesVerbatim(t *testing.T) {
 		{map[string]string{"REZEPTE_SECURE_COOKIES": "false"}, func(c Config) bool { return !c.SecureCookies }},
 		{map[string]string{}, func(c Config) bool { return c.UpdateCheck }},
 		{map[string]string{"REZEPTE_UPDATE_CHECK": "false"}, func(c Config) bool { return !c.UpdateCheck }},
+		{map[string]string{}, func(c Config) bool { return !c.AITrace }},
+		{map[string]string{"REZEPTE_AI_TRACE": "1"}, func(c Config) bool { return c.AITrace }},
 		{map[string]string{"REZEPTE_LOG_LEVEL": "WARN"}, func(c Config) bool { return c.LogLevel == slog.LevelWarn }},
 		{map[string]string{"REZEPTE_LOG_LEVEL": "info+2"}, func(c Config) bool { return c.LogLevel == slog.LevelInfo+2 }},
 		{map[string]string{"REZEPTE_LOG_LEVEL": "error"}, func(c Config) bool { return c.LogLevel == slog.LevelError }},

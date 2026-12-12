@@ -1,16 +1,27 @@
 import { api, ApiError, BASE, redirectSignedOut, refusedWith } from './client';
 import type { RecipeDraft } from './drafts';
+import type { RefinePreview, RefineResult } from './refine';
 import type { AiModelName } from './settings';
 import { regionParam, type Region } from '#lib/scan/region.js';
 
 const FAILURES = [
 	'no-ai',
 	'bad-input',
+	/** The start's body was refused as too large (413): fewer or smaller pages can help. */
+	'too-large',
 	'busy',
 	'unreachable',
 	'refused',
 	'timeout',
+	/** The model answered nothing: worth another try. */
+	'empty',
 	'no-recipe-in-text',
+	/** The answer broke off: worth another try. */
+	'cut',
+	/** The answer ran past what the service reads: a runaway repeats, a shorter request helps. */
+	'too-long',
+	/** Rezepte failed, not the model: worth another try. */
+	'internal',
 	'connection-lost',
 	'gone',
 	/** A reason this client does not know yet: the generic fallback. */
@@ -26,6 +37,10 @@ export type ScanEvent =
 	| { kind: 'preview'; draft: ScanPreview }
 	| { kind: 'alive' }
 	| { kind: 'draft'; draft: RecipeDraft }
+	/** A running refine's changes so far, as the service reads them. */
+	| { kind: 'refining'; preview: RefinePreview }
+	/** A refine's end: the recipe as sent and the changes. */
+	| { kind: 'refine'; result: RefineResult }
 	| { kind: 'error'; reason: ScanFailure };
 
 /** A draft still being written, and whether it names its servings yet (else they are the default). */
@@ -46,6 +61,8 @@ export type ScanJob = {
 	regions: (Region | null)[];
 	/** The member's own text, for a scan of text alone. */
 	text?: string;
+	/** Set on a recipe refine, absent on a scan. `nothing`: done, and its answer holds no change. */
+	refine?: { recipeId?: string; note: string; nothing?: boolean };
 };
 
 /**
@@ -56,37 +73,51 @@ const STALL_MS = 20_000;
 
 const asFailure = (v: unknown): ScanFailure | undefined => FAILURES.find((f) => f === v);
 
-/** Starts a background scan; the service's `rate_limited` means `busy`, a 422 carries the reason. */
+/** Starts a background scan; a refusal is its reason (`startFailure`). */
 export async function startScan(input: {
 	mode: ScanMode;
 	text: string;
 	photos: Blob[];
 	/** One per photo: the part the AI reads in photo mode, kept for a resume in both. */
 	regions: (Region | null)[];
+	/** Write the recipe in the source's language instead of the member's. */
+	keepLanguage?: boolean;
+	/** Text recognition left part of the pages unread: the draft's hints say so. */
+	unreadable?: boolean;
 }): Promise<{ id: string } | { failure: ScanFailure }> {
 	const body = new FormData();
 	body.set('mode', input.mode);
 	body.set('text', input.text);
+	if (input.keepLanguage) body.set('keepLanguage', 'true');
+	if (input.unreadable) body.set('unreadable', 'true');
 	for (const photo of input.photos) body.append('photo', photo);
 	for (const region of input.regions) body.append('region', regionParam(region));
 	try {
 		return await api<{ id: string }>('/recipe-drafts/scans', { method: 'POST', body });
 	} catch (error) {
-		if (error instanceof ApiError) {
-			// The model's room, by the service's code: a proxy's own 429 says
-			// nothing of it and is thrown, for another try.
-			if (refusedWith(error, 'rate_limited')) return { failure: 'busy' };
-			// Too large, whoever says so: sending the same pages again cannot help.
-			if (error.status === 413) return { failure: 'bad-input' };
-			if (error.status === 422)
-				return { failure: refusedWith(error, 'ai_off') ? 'no-ai' : 'bad-input' };
-		}
-		throw error;
+		return startFailure(error);
 	}
 }
 
 /**
- * Follows a scan's events until `draft` or `error`. A stream that ends
+ * A refused start of an AI job, scan or refine, as its reason; anything
+ * else is thrown again, for another try.
+ */
+export function startFailure(error: unknown): { failure: ScanFailure } {
+	if (error instanceof ApiError) {
+		// The model's room, by the service's code: a proxy's own 429 says
+		// nothing of it and is thrown, for another try.
+		if (refusedWith(error, 'rate_limited')) return { failure: 'busy' };
+		// Too large, whoever says so: sending the same pages again cannot help.
+		if (error.status === 413) return { failure: 'too-large' };
+		if (error.status === 422)
+			return { failure: refusedWith(error, 'ai_off') ? 'no-ai' : 'bad-input' };
+	}
+	throw error;
+}
+
+/**
+ * Follows a job's events until `draft`, `refine` or `error`. A stream that ends
  * earlier reports `connection-lost` (the job still runs: watch again); a 404
  * or a 403 reports `gone` (the job is not there for this member). An abort
  * ends it silently, and so does a 401: the browser is leaving for the login
@@ -99,7 +130,7 @@ export async function watchScan(
 ): Promise<void> {
 	let ended = false;
 	const emit = (e: ScanEvent) => {
-		if (e.kind === 'draft' || e.kind === 'error') ended = true;
+		if (e.kind === 'draft' || e.kind === 'refine' || e.kind === 'error') ended = true;
 		onEvent(e);
 	};
 	// A stream silent for STALL_MS is dead even when the connection has not
@@ -177,6 +208,8 @@ function parseBlock(block: string, emit: (e: ScanEvent) => void) {
 	}
 	if (event === 'preview') emit({ kind: 'preview', draft: payload as ScanPreview });
 	else if (event === 'draft') emit({ kind: 'draft', draft: payload as RecipeDraft });
+	else if (event === 'refining') emit({ kind: 'refining', preview: payload as RefinePreview });
+	else if (event === 'refine') emit({ kind: 'refine', result: payload as RefineResult });
 	else if (event === 'error') {
 		emit({ kind: 'error', reason: asFailure((payload as { reason: string }).reason) ?? 'unknown' });
 	}
@@ -196,6 +229,12 @@ export type ScanRoom = Record<ScanMode, 'free' | 'own' | 'full'>;
 export function scanRoom(): Promise<ScanRoom> {
 	return api<ScanRoom>('/recipe-drafts/scans/room');
 }
+
+/** The member's room and jobs, as each `scans` event of `scansEventsUrl` carries them. */
+export type ScanState = { room: ScanRoom; jobs: ScanJob[] };
+
+/** The stream of the member's `ScanState`: one event on (re)connecting, then one per change. */
+export const scansEventsUrl = `${BASE}/recipe-drafts/scans/events`;
 
 /** The job's photos in order, ready for the editor's queue. */
 export function scanPhotos(job: ScanJob, signal?: AbortSignal): Promise<File[]> {

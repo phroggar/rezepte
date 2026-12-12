@@ -223,3 +223,12 @@ type AuthorCount struct {
 	Person
 	Count int `json:"count"`
 }
+
+// Deref is what p points to, or T's zero value for nil.
+func Deref[T any](p *T) T {
+	var v T
+	if p != nil {
+		v = *p
+	}
+	return v
+}

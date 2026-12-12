@@ -50,30 +50,20 @@
 			{@render face(Import, importLabel, fold === 0)}
 		</button>
 	{/if}
-	{#if newHref}
-		<a
-			href={newHref}
-			class={['coupon main', { icon: fold > 1, solo: !onimport }]}
-			aria-label={fold > 1 ? newLabel : undefined}
-			title={fold > 1 ? newLabel : undefined}
-			data-new
-			ontouchstart={() => {}}
-		>
-			{@render face(NewIcon, newLabel, fold < 2)}
-		</a>
-	{:else}
-		<button
-			type="button"
-			class={['coupon main', { icon: fold > 1, solo: !onimport }]}
-			aria-label={fold > 1 ? newLabel : undefined}
-			title={fold > 1 ? newLabel : undefined}
-			data-new
-			ontouchstart={() => {}}
-			onclick={onnew}
-		>
-			{@render face(NewIcon, newLabel, fold < 2)}
-		</button>
-	{/if}
+	<svelte:element
+		this={newHref ? 'a' : 'button'}
+		role={newHref ? 'link' : 'button'}
+		href={newHref}
+		type={newHref ? undefined : 'button'}
+		class={['coupon main', { icon: fold > 1, solo: !onimport }]}
+		aria-label={fold > 1 ? newLabel : undefined}
+		title={fold > 1 ? newLabel : undefined}
+		data-new
+		ontouchstart={() => {}}
+		onclick={newHref ? undefined : onnew}
+	>
+		{@render face(NewIcon, newLabel, fold < 2)}
+	</svelte:element>
 </div>
 
 <style>

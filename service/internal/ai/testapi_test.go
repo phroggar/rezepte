@@ -54,6 +54,7 @@ func TestConnectionTest(t *testing.T) {
 	apfel, _ := fakeModel(t, "  APFEL\n", 200)
 	blind, _ := fakeModel(t, "I can't see images", 200)
 	denied, _ := fakeModel(t, "", 401)
+	busy, busySeen := fakeModel(t, "", 503)
 	e := newAPI(t)
 	cases := []struct {
 		name, kind, url string
@@ -63,6 +64,8 @@ func TestConnectionTest(t *testing.T) {
 		{"image reads the word", "image", apfel.URL, map[string]any{"ok": true, "reply": "APFEL"}},
 		{"image cannot see", "image", blind.URL, map[string]any{"ok": false, "reason": "no-image"}},
 		{"refused", "text", denied.URL, map[string]any{"ok": false, "reason": "refused", "status": float64(401), "message": "bad key"}},
+		// The owner sees "not now" at once: the test never retries.
+		{"busy", "text", busy.URL, map[string]any{"ok": false, "reason": "refused", "status": float64(503)}},
 		// The cause is short: the network's words, not the URL.
 		{"unreachable", "text", "http://127.0.0.1:1", map[string]any{"ok": false, "reason": "unreachable", "message": "dial tcp 127.0.0.1:1: connect: connection refused"}},
 	}
@@ -77,6 +80,9 @@ func TestConnectionTest(t *testing.T) {
 				t.Errorf("%s: %s = %v, want %v", c.name, k, got[k], v)
 			}
 		}
+	}
+	if n := len(busySeen.auth); n != 1 {
+		t.Errorf("busy: %d requests, want 1", n)
 	}
 }
 

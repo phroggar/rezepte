@@ -8,6 +8,7 @@
 	let {
 		checked,
 		label,
+		id,
 		disabled = false,
 		describedby,
 		ai = false,
@@ -16,6 +17,8 @@
 		checked: boolean;
 		/** Accessible name; the visible text belongs to the caller's own row. */
 		label: string;
+		/** For a caller's `<label for>`, so tapping its visible text flips the switch. */
+		id?: string;
 		disabled?: boolean;
 		/** Id of the row's hint, read after the name. */
 		describedby?: string;
@@ -44,12 +47,13 @@
 	{checked}
 	onCheckedChange={onchange}
 	{disabled}
+	{id}
 	aria-label={label}
 	aria-describedby={describedby}
 	class="group -mx-2 -my-[11px] inline-flex h-11 shrink-0 items-center px-2 outline-none disabled:opacity-50 md:-my-[7px] md:h-9"
 >
 	<span
-		class="inline-flex h-4 w-7 items-center rounded-pill bg-border px-0.5 transition group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary {ai
+		class="inline-flex h-4 w-7 items-center rounded-pill bg-switch-off px-0.5 transition group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary {ai
 			? 'group-data-[state=checked]:bg-linear-to-r group-data-[state=checked]:from-ai-1 group-data-[state=checked]:via-ai-2 group-data-[state=checked]:to-ai-3'
 			: 'group-data-[state=checked]:bg-primary'}"
 	>

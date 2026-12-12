@@ -21,6 +21,7 @@ Back up the data directory (`REZEPTE_DATA_DIR`, `/data` in the Docker image) and
 | `rezepte.db-wal`, `rezepte.db-shm` | The newest writes, not yet folded into `rezepte.db` |
 | `images/` | Recipe and comment photos |
 | `avatars/` | Profile photos |
+| `ai-traces/` | Only with `REZEPTE_AI_TRACE` on: the newest AI requests [for a bug report](/operations/ai#report-a-bad-ai-answer), no need to back up |
 
 Back up the three `rezepte.db*` files together or not at all. Back up `avatars/` too, or every account comes back with its initial instead of its photo.
 

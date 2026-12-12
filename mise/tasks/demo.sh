@@ -146,9 +146,10 @@ elif [ -n "$OIDC_ISSUER" ]; then
 fi
 
 demo_ai() {
-	local base="http://localhost:$PORT" kind
+	local base="http://localhost:$PORT" kind current
+	current="$(curl -fsS -b "$jar" "$base/api/v1/settings/ai")" || return 1
 	# Already set up (a kept data dir): leave it as it is.
-	case "$(curl -fsS -b "$jar" "$base/api/v1/settings/ai")" in *'"text":{"name":"","baseUrl":""'*) ;; *) return 0 ;; esac
+	case "$current" in *'"set":true'*) return 0 ;; esac
 	for kind in text image; do
 		curl -fsS -b "$jar" -X PUT -H "Origin: $base" -H 'Content-Type: application/json' \
 			-d "{\"name\":\"${RZP_AI_NAME:-}\",\"baseUrl\":\"$RZP_AI_URL\",\"model\":\"$RZP_AI_MODEL\"}" \

@@ -5,6 +5,7 @@
 	import { postUnsubscribe, type Unsubscribe } from '#lib/api/notifications.js';
 	import AuthScene from '#lib/components/auth/AuthScene.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import { cut, MARK } from '#lib/i18n/mark.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -20,9 +21,8 @@
 	// Whether any kind of the group still comes by mail.
 	const groupOn = $derived(info ? Object.values(info.groupKinds).some(Boolean) : false);
 
-	const MARK = '\u0000';
 	const account = $derived(
-		info ? m.unsubscribe_for({ username: MARK, email: info.email }).split(MARK) : []
+		info ? cut(m.unsubscribe_for({ username: MARK, email: info.email })) : []
 	);
 
 	const kindLabel = {
@@ -148,7 +148,7 @@
 				<Button
 					variant={i === 0 ? 'primary' : 'secondary'}
 					size="lg"
-					class="h-auto! min-h-12 w-full py-3 text-center text-balance"
+					class="h-auto! min-h-12 w-full py-3 text-center text-balance whitespace-normal!"
 					disabled={busy}
 					onclick={() => unsubscribe(scope)}>{label}</Button
 				>

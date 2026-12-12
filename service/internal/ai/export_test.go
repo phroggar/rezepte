@@ -8,9 +8,11 @@ import (
 )
 
 // No test asks real DNS: every name fails to resolve, and isLocal reads its
-// shape, unless a test resolves names with SetLookup.
+// shape, unless a test resolves names with SetLookup. A provider that says
+// "not now" is asked again at once.
 func init() {
 	lookupIP = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no DNS in tests") }
+	retryWaits = []time.Duration{time.Millisecond, time.Millisecond}
 }
 
 // SetLookup resolves names from hosts for a test and forgets every
@@ -55,4 +57,23 @@ func (js *Jobs) ModelKey(id string) string {
 	js.mu.Lock()
 	defer js.mu.Unlock()
 	return js.jobs[id].in.Model.Key
+}
+
+// ReadPage is readPage, for its refusals' locations.
+var ReadPage = readPage
+
+// Omit leaves field out of m's requests, as a provider's refusal does.
+func (c *Client) Omit(m Model, field string) { c.omit(m, field) }
+
+// NoteFailure records a failed task on m, as a task's end does.
+func (c *Client) NoteFailure(m Model, reason string, err error) { c.noteFailure(m, reason, err) }
+
+// ListTimeout is a list request's own deadline.
+func ListTimeout() time.Duration { return listTimeout }
+
+// SetListTimeout shortens a list request's own deadline for a test.
+func SetListTimeout(d time.Duration) (restore func()) {
+	old := listTimeout
+	listTimeout = d
+	return func() { listTimeout = old }
 }

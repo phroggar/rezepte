@@ -9,6 +9,7 @@ import (
 
 	"github.com/s-frei/rezepte/service/internal/mail"
 	"github.com/s-frei/rezepte/service/internal/push"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -35,7 +36,7 @@ func (s *Service) sendPlanInvite(ctx context.Context, planID, inviterID, invitee
 		return
 	}
 	in := invite{kind: KindPlanInvite, thing: "plan", id: planID, path: "/plans/" + url.PathEscape(planID)}
-	s.sendInvite(ctx, in, deref(n), err, inviterID, inviteeID)
+	s.sendInvite(ctx, in, recipe.Deref(n), err, inviterID, inviteeID)
 }
 
 // invite is what tells a list invitation from a plan invitation: the

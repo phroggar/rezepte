@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { ScanFailure } from './scan';
 
 /** The two models the owner configures: one reads text, one reads photos. */
 export type AiKind = 'text' | 'image';
@@ -20,6 +21,16 @@ export type AiModel = {
 	scans: number;
 	/** The limit in effect; 0 while the model is not set up. */
 	scansAtOnce: number;
+	/** Optional request fields the provider refused since the service started. */
+	refused: ('reasoning_effort' | 'temperature' | 'response_format' | 'max_tokens')[];
+	/** The last scan, refine or list write that failed on it since the service started or a save. */
+	lastFailure: {
+		/** The reason the member saw. */
+		reason: ScanFailure;
+		/** The provider's HTTP status, absent when none answered with one. */
+		status?: number;
+		at: string;
+	} | null;
 };
 
 export type AiSettings = Record<AiKind, AiModel> & {

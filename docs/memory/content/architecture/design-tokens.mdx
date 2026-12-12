@@ -34,6 +34,7 @@ description: What each color, type, radius and shadow token is for, the AI and t
 | `success-soft` / `success-foreground` | success banners and a success line, always with a check icon (`CircleCheckIcon`); **green buttons are success only** ([Controls](/architecture/design-controls#buttons)) |
 | `success` | small success marks (a status dot, the password meter's strong end); theme-independent, never a text color |
 | `field-label` | a label written into a field's top border; mixed from `text-muted` and `border`, so it follows both themes |
+| `switch-off` | a `Switch`'s track while off; mixed from `text-muted` and `border` to clear 3:1 on every ground in both themes, where `border` alone is 1.4:1 |
 | `inverse` / `-foreground` / `-muted` | something laid over the page that has to invert with the theme: toasts, active filter chips, the author popover |
 | `handle` | drop slots, inactive icons, scrollbar thumbs, the cancel ring |
 | `tint-1` to `tint-3` | placeholder tiles for a recipe without a photo |
@@ -47,7 +48,11 @@ description: What each color, type, radius and shadow token is for, the AI and t
 
 **`--color-time-foreground` marks a duration in a step's text and `--color-time` the ground of a time chip and the timers** (`.time-link`, `.time-proposal` in `app.css`; [Step times](/features/step-times)); the timer dock wears the pair and turns `primary` while ringing. Their values equal `user-teal`'s pair on purpose and stay separate tokens: `user-teal` belongs to people and may be retuned, and no component outside a person's mark may use a `user-*` token.
 
-**`--color-ai-1` to `--color-ai-5` mark that an AI is working, and nothing else**: a conic glow around whatever shows an AI's running work, never a state, a kind, a button or text. The glow goes once the work is done or failed. The palette is one list, `--ai-palette` in `app.css`, taken by the `ai-glow` and `ai-ring` utilities and `flow-line-ai`; under reduced motion the glow stands still. The one standing use is `AiSparkle.svelte` beside a model's name.
+**`--color-changed` marks a field whose value differs from the saved recipe, and nothing else** ([the changed frame](/architecture/design-forms#the-changed-frame)). Its blue (OKLCH h≈238) stays apart from time's teal, `user-slate` and the AI's lavender, so a changed field never reads as a time, a person or the AI's work; it never borrows a `time-*` or `user-*` token.
+
+**`--color-ai-1` to `--color-ai-5` mark that an AI is working, and nothing else**: a conic glow around an AI's running work, never a state, a kind or text. The glow goes once the work is done or failed. The palette is `--ai-palette` in `app.css` (`ai-glow`, `ai-ring`, `flow-line-ai`); under reduced motion the glow stands still. The standing use is `AiSparkle.svelte` beside a model's name. By owner's decision the sparkle also marks the AI's entries: the list field's sparkle, the phone `EditorBar`'s, and the editor's top-bar "Refine" and the list head's "Add several" (`Button`'s `ai`). The button around it stays flat, never in a glow; only `ai` below md takes a static, thin palette ring (owner's pick).
+
+**A full-size glow in a dialog gets room instead of losing its halo.** The dialog's scroll area clips at its padding, so on a computer the scan, the refine wait and the list's wait set their glowing content 12px further in (`px-3`, `md:mx-3`); `haloRoom` in `frontend/e2e/helpers.ts` holds them to it. A phone sheet's edge is the screen's, so the cut does not show.
 
 ## Typography
 

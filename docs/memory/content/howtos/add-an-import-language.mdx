@@ -62,6 +62,12 @@ What every language shares stays in the parser: numbers and fractions, dashes in
   </Step>
   <Step>
 
+    ### Add eval cases
+    The AI's readers hold no words of their own; what a model makes of the language only the [AI eval](/features/ai-eval) shows. Add cases with the new `locale` (a refine's `lang` too) to `pages.json`, `own.json`, `list.json` and `refine.json` in `service/internal/ai/testdata/eval/`, with a page in the language as the README there describes. The scorer knows no language, so each stem lists its inflections (`ei|eier`). Then run `mise run ai:baseline` for each model that has a `baseline.<model>.json`. The photo scan's text recognition reads only the languages `frontend/src/lib/scan/ocr.ts` loads ([Photo scan OCR](/features/photo-scan-ocr)); add the language's traineddata there.
+
+  </Step>
+  <Step>
+
     ### Run the gate
     `mise run check`. Then import a few links in the new language in `mise run demo` and look at the ingredients the editor marks for checking.
 
@@ -81,4 +87,6 @@ What every language shares stays in the parser: numbers and fractions, dashes in
 - [ ] `import_example` in the catalog, the English name in `locales.json`, `prompts/examples/<tag>.tmpl`, the instructions in the user docs' `guide/text-format.mdx`
 - [ ] One trimmed, scrubbed fixture page and its golden `.json`, read and confirmed
 - [ ] [Recipe import](/features/recipe-import)'s limits and the user docs' `guide/importing.mdx` name the new language
+- [ ] `service/internal/ai/messages/<tag>.json` generated ([Add a language](/howtos/add-language))
+- [ ] Eval cases in the language in all four sets, every model rebaselined, and the OCR traineddata
 - [ ] `mise run check` green

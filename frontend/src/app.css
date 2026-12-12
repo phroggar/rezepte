@@ -14,7 +14,7 @@
 	   Plain Literata stays in the stack for a system install. */
 	--font-display: 'Literata Variable', Literata, Georgia, serif;
 	--font-sans: 'Karla', system-ui, sans-serif;
-	/* Token prefixes, addresses and setup links: the system's own monospace,
+	/* Token prefixes, addresses, setup links and an AI's clock: the system's own monospace,
 	   no web font for a few short strings. */
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
@@ -48,6 +48,11 @@
 	   tokens, so the dark blocks need no value of their own; 4.6:1 on the
 	   surface in light, 5.1:1 in dark. */
 	--color-field-label: color-mix(in srgb, var(--color-text-muted) 90%, var(--color-border));
+	/* A Switch's track while off: the muted text leaning toward the border,
+	   3:1 or more against every ground a switch sits on (surface-elevated,
+	   surface, background) in both themes, where the border alone is 1.4:1.
+	   Mixed from the two tokens, so the dark blocks need no value of their own. */
+	--color-switch-off: color-mix(in srgb, var(--color-text-muted) 70%, var(--color-border));
 	--color-primary: #b45309;
 	--color-primary-foreground: #ffffff;
 	--color-accent: #f0dfc4;
@@ -78,6 +83,8 @@
 	   never reads as someone's even where the values match. */
 	--color-time: #d5e5e4;
 	--color-time-foreground: #2f6260;
+	/* A field whose value differs from the saved recipe (`data-changed`, below). */
+	--color-changed: #336a8c;
 	/* One pair per palette color. A foreground of its own rather than a
 	   shared one: the author circle is a 12px semibold capital, so it needs
 	   4.5:1 against its own background, and no single foreground holds that
@@ -469,6 +476,7 @@
 	--color-tint-3: #3d2a22;
 	--color-time: #1f3433;
 	--color-time-foreground: #9fd0cd;
+	--color-changed: #a0c4de;
 	--color-user-amber: #3f2f1e;
 	--color-user-amber-foreground: #f0c391;
 	--color-user-clay: #43291f;
@@ -537,6 +545,7 @@
 		--color-tint-3: #3d2a22;
 		--color-time: #1f3433;
 		--color-time-foreground: #9fd0cd;
+		--color-changed: #a0c4de;
 		--color-user-amber: #3f2f1e;
 		--color-user-amber-foreground: #f0c391;
 		--color-user-clay: #43291f;
@@ -952,6 +961,40 @@
  * the image gallery does with `[scrollbar-width:none]`.
  */
 @layer base {
+	/* A field whose value differs from the saved recipe (`changedFields`),
+	   on the box `data-changed` marks: a 2px left edge in `--color-changed`
+	   along its radius, the top and bottom border fading into the normal one
+	   over `--changed-fade` (16px), a 5% shimmer fading over 20px. It sits on
+	   the box's border box (`--limit-border` out, `--changed-top` down for a
+	   fieldset's legend), over a positioned control (the step's editor) and
+	   under the length line and its count, which come later at the same
+	   z-index (LimitEdge). Focus and an error own the border. */
+	[data-changed]:not(:focus-within, :has([aria-invalid='true']))::before {
+		content: '';
+		position: absolute;
+		inset: calc(-1 * round(down, var(--limit-border, 0px), 1px));
+		top: calc(var(--changed-top, 0px) - round(down, var(--limit-border, 0px), 1px));
+		border: 1px solid var(--color-changed);
+		border-left-width: 2px;
+		border-right-width: 0;
+		/* The group tab has no bottom line: it opens into its card. */
+		border-bottom-width: var(--changed-bottom, 1px);
+		border-radius: var(--limit-radius, var(--radius-md));
+		background: linear-gradient(
+				to right,
+				color-mix(in srgb, var(--color-changed) 5%, transparent),
+				transparent 20px
+			)
+			padding-box;
+		/* The inside keeps the shimmer whole; the border fades from its left edge. */
+		mask:
+			linear-gradient(#000, #000) padding-box,
+			linear-gradient(to right, #000 2px, transparent var(--changed-fade, 16px)) border-box;
+		/* 2: above a step's editor and a box's own scroll fades (1); the length line is 3. */
+		z-index: 2;
+		pointer-events: none;
+	}
+
 	/* A sheet's body draws its own thumb, always visible (BottomSheet), and
 	   its scroll never runs on into the page behind it. */
 	[data-sheet-body] {

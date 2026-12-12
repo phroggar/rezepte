@@ -1,11 +1,11 @@
-{{define "recipe"}}Linsen-Dal
-Cremiges Dal mit roten Linsen und Kokosmilch.
+{{define "recipe"}}Linsen-Dal{{if .Chat}}
+Cremiges Dal mit roten Linsen und Kokosmilch.{{end}}
 
 {{.Servings}}: 4
 {{.Prep}}: 15 {{.Minutes}}
-{{.Cook}}: 30 {{.Minutes}}
+{{.Cook}}: 30 {{.Minutes}}{{if .Chat}}
 {{.Tags}}: vegetarisch, indisch
-{{.Source}}: Omas Kochbuch
+{{.Source}}: Omas Kochbuch{{end}}
 
 {{.Ingredients}}
 Für das Dal:

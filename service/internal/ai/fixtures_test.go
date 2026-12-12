@@ -12,7 +12,7 @@ import (
 	"github.com/s-frei/rezepte/service/internal/recipeimport"
 )
 
-var update = flag.Bool("update", false, "rewrite the e2e scan streams in frontend/e2e/fixtures/scan")
+var update = flag.Bool("update", false, "rewrite golden files: the e2e streams in frontend/e2e/fixtures, the prompts in testdata/prompts")
 
 // The e2e scan specs stub the watch stream with what the service sends for
 // a recorded answer (`<name>.txt` beside `<name>.sse`): a preview for every

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
+	import type { Snippet } from 'svelte';
 	import ErrorDot from '#lib/components/ui/ErrorDot.svelte';
 	import BottomSheet from '#lib/components/ui/BottomSheet.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,6 +12,7 @@
 		entries,
 		current,
 		actions = [],
+		lead,
 		onselect
 	}: {
 		open?: boolean;
@@ -19,6 +21,8 @@
 		current: string;
 		/** Rows that are not entries (sign out), under a rule at the foot. */
 		actions?: ContentsAction[];
+		/** Above the entries under a rule: the editor's applied refine. */
+		lead?: Snippet;
 		/** Called for an entry without an `href`, after the sheet has closed. */
 		onselect?: (id: string) => void;
 	} = $props();
@@ -47,6 +51,10 @@
 		{m.nav_contents_title()}
 	</Dialog.Title>
 	<div data-sheet-body class="min-h-0 flex-1 overflow-y-auto px-2 pb-8">
+		{#if lead}
+			<div class="px-3 pt-1 pb-3">{@render lead()}</div>
+			<div class="mx-3 mb-2 h-px bg-border" aria-hidden="true"></div>
+		{/if}
 		{#each byGroup(entries) as run, i (run.label ?? i)}
 			{#if run.label}
 				<GroupHeading label={run.label} first={i === 0} class="px-3" />

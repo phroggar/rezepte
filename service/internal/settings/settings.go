@@ -103,23 +103,27 @@ func get(ctx context.Context, q *sqlc.Queries) (Settings, error) {
 	}, nil
 }
 
-// Patch names the settings an Update changes; a nil field, or a lifetime
-// that is not Set, keeps the stored value. The fields mean what the
-// Settings fields of the same name mean.
+// Patch names the settings an Update changes and is the update-settings
+// body; a nil field, or a lifetime that is not Set, keeps the stored value.
+// The fields mean what the Settings fields of the same name mean.
 type Patch struct {
-	RecipesLockedByDefault *bool
-	LinkPreviews           *bool
-	LinkPreviewMinutes     *int
-	PublicShares           *bool
-	PublicShareDefaultDays Days
-	PublicShareMaxDays     Days
-	PublicShareAttribution *bool
-	PublicShareSharer      *bool
-	RecipeDigestHour       *int
+	RecipesLockedByDefault *bool `json:"recipesLockedByDefault,omitempty" required:"false" doc:"Lock every recipe on the default policy to its author and admins"`
+	LinkPreviews           *bool `json:"linkPreviews,omitempty" required:"false" doc:"Let a recipe link shared from the app show the recipe's title, description and cover in link previews"`
+	LinkPreviewMinutes     *int  `json:"linkPreviewMinutes,omitempty" required:"false" enum:"15,60,1440" doc:"How many minutes such a link shows the recipe"`
+	PublicShares           *bool `json:"publicShares,omitempty" required:"false" doc:"Let members turn a recipe into a public, read-only link"`
+	PublicShareDefaultDays Days  `json:"publicShareDefaultDays,omitzero" required:"false" enum:"1,7,30,365" doc:"Lifetime preselected when a member creates a public link; omitted leaves it unchanged, null makes it permanent"`
+	PublicShareMaxDays     Days  `json:"publicShareMaxDays,omitzero" required:"false" enum:"1,7,30,365" doc:"Longest lifetime a public link may have; omitted leaves it unchanged, null removes the maximum"`
+	PublicShareAttribution *bool `json:"publicShareAttribution,omitempty" required:"false" doc:"Name Rezepte, with a link to the project, at the foot of a public share page and of a recipe card"`
+	PublicShareSharer      *bool `json:"publicShareSharer,omitempty" required:"false" doc:"Name the member who shared a recipe, by display name and an initial on their color, at the foot of its public page"`
+	RecipeDigestHour       *int  `json:"recipeDigestHour,omitempty" required:"false" minimum:"0" maximum:"23" doc:"Hour, 0 to 23 in the server's time zone, of the daily new-recipes notification, by mail and push"`
 }
 
 // Days is a public share lifetime a Patch may set: Set with Value nil makes
-// it permanent, Set with a count sets that count.
+// it permanent, Set with a count sets that count. Over the wire it tells
+// apart three states a plain *int cannot: the key absent (not Set), the key
+// sent as null (permanent) and a day count. The lifetimes are genuinely
+// nullable, not merely optional, so "send null to make it permanent again"
+// has to be expressible once a maximum has been set.
 type Days struct {
 	Set   bool
 	Value *int
@@ -207,51 +211,11 @@ func (s *Service) Update(ctx context.Context, actor user.User, p Patch) (Setting
 	return out, err
 }
 
-// The setters below change one setting through Update, for the demo seed
-// and for tests that need an instance set up one way.
-
-// SetRecipesLockedByDefault switches the instance-wide default.
-func (s *Service) SetRecipesLockedByDefault(ctx context.Context, actor user.User, on bool) error {
-	_, err := s.Update(ctx, actor, Patch{RecipesLockedByDefault: &on})
-	return err
-}
-
-// SetLinkPreviews switches link previews on or off.
-func (s *Service) SetLinkPreviews(ctx context.Context, actor user.User, on bool) error {
-	_, err := s.Update(ctx, actor, Patch{LinkPreviews: &on})
-	return err
-}
-
-// SetLinkPreviewMinutes chooses how long a link preview lasts.
-func (s *Service) SetLinkPreviewMinutes(ctx context.Context, actor user.User, minutes int) error {
-	_, err := s.Update(ctx, actor, Patch{LinkPreviewMinutes: &minutes})
-	return err
-}
+// The setters below change settings through Update for the demo seed.
 
 // SetPublicShares switches whether members may create public recipe links.
 func (s *Service) SetPublicShares(ctx context.Context, actor user.User, on bool) error {
 	_, err := s.Update(ctx, actor, Patch{PublicShares: &on})
-	return err
-}
-
-// SetPublicShareAttribution switches whether public share pages and
-// recipe cards name Rezepte.
-func (s *Service) SetPublicShareAttribution(ctx context.Context, actor user.User, on bool) error {
-	_, err := s.Update(ctx, actor, Patch{PublicShareAttribution: &on})
-	return err
-}
-
-// SetPublicShareSharer switches whether public share pages name the member
-// who shared the recipe.
-func (s *Service) SetPublicShareSharer(ctx context.Context, actor user.User, on bool) error {
-	_, err := s.Update(ctx, actor, Patch{PublicShareSharer: &on})
-	return err
-}
-
-// SetRecipeDigestHour chooses the hour of the daily new recipes
-// notification.
-func (s *Service) SetRecipeDigestHour(ctx context.Context, actor user.User, hour int) error {
-	_, err := s.Update(ctx, actor, Patch{RecipeDigestHour: &hour})
 	return err
 }
 

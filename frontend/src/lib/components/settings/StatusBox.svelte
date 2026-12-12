@@ -48,7 +48,7 @@
 			     Button's 44px instead of spilling out of it. -->
 			<div class="shrink-0 max-md:@container">
 				<div
-					class="flex *:w-full *:max-md:h-auto *:max-md:min-h-11 *:max-md:px-1.5 *:max-md:py-1.5 *:max-md:text-center md:*:w-auto [&_svg]:hidden md:[&_svg]:block @min-[14.5rem]:[&_svg]:block"
+					class="flex *:w-full *:max-md:h-auto *:max-md:min-h-11 *:max-md:px-1.5 *:max-md:py-1.5 *:max-md:text-center *:max-md:whitespace-normal! md:*:w-auto [&_svg]:hidden md:[&_svg]:block @min-[14.5rem]:[&_svg]:block"
 				>
 					{@render action()}
 				</div>

@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { session } from '#lib/auth.svelte.js';
 	import { importDialog } from '#lib/import.svelte.js';
+	import { refineDialog } from '#lib/recipe/refine-dialog.svelte.js';
 	import { invitations } from '#lib/shopping/invitations.svelte.js';
 	import { bottomNav, navPlace, playerCount } from '#lib/shell.svelte.js';
 	import TimerIndicator from '#lib/components/timer/TimerIndicator.svelte';
@@ -31,11 +32,21 @@
 				: `md:pb-8 ${withNav ? 'pb-20' : 'pb-10'}`
 	);
 
-	// The member's scans: read on start, for another account, and whenever
-	// the import dialog closes, so a scan left running there shows at once.
+	// The member's AI jobs: read on start, for another account, and whenever
+	// the import or the refine dialog closes, so a job left running there
+	// shows at once.
 	$effect(() => {
 		void session.user?.id;
-		if (!importDialog.open) untrack(() => void scanJobs.refresh());
+		if (!importDialog.open && !refineDialog.open) untrack(() => void scanJobs.refresh());
+	});
+	// The scans stream keeps the list and the room live while the tab shows:
+	// a hidden tab holds none of the browser's few connections per host,
+	// and reads the list again when it comes back.
+	let visible = $state(!document.hidden);
+	// Derived, so a navigation that stays off /s/ keeps the stream open.
+	const shared = $derived(page.url.pathname.startsWith('/s/'));
+	$effect(() => {
+		if (session.user?.id && visible && !shared) return untrack(() => scanJobs.follow());
 	});
 	// The capsule is a chunk of its own, loaded beside that first read
 	// rather than in every page's first load.
@@ -65,6 +76,7 @@
 
 <svelte:document
 	onvisibilitychange={() => {
+		visible = !document.hidden;
 		if (!document.hidden && session.user) {
 			void invitations.refresh();
 			void scanJobs.refresh();

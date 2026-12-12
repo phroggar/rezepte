@@ -14,7 +14,7 @@
 		 * from the start with `count` 0 until a save attempt: the bar stands
 		 * above the buttons while `count > 0`.
 		 */
-		problems?: { count: number; onnext: () => void };
+		problems?: { count: number; onnext: () => void; secondary?: boolean };
 		children: Snippet;
 	} = $props();
 </script>
@@ -28,7 +28,12 @@
 -->
 <div class={className}>
 	{#if problems}
-		<ProblemBar class="mb-3" count={problems.count} onnext={problems.onnext} />
+		<ProblemBar
+			class="mb-3"
+			count={problems.count}
+			onnext={problems.onnext}
+			secondary={problems.secondary}
+		/>
 	{/if}
 	<div class="flex flex-wrap justify-end gap-3 *:shrink-0 *:grow *:whitespace-nowrap md:*:grow-0">
 		{@render children()}

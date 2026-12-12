@@ -25,6 +25,19 @@ var ErrInvalidBaseURL = errors.New("the base URL must start with http:// or http
 // the stored key never goes to another address.
 var ErrKeyRequired = errors.New("enter the key for a different address, or remove it")
 
+// ErrWebSearch means a model id that turns on the provider's web search
+// (OpenRouter's ":online"): a page sent to the model could then steer it
+// to fetch what the page names.
+var ErrWebSearch = errors.New("pick a model without the provider's web search")
+
+// checkModelID refuses a model id with the provider's web search.
+func checkModelID(id string) error {
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(id)), ":online") {
+		return ErrWebSearch
+	}
+	return nil
+}
+
 // Kind names one of the two configured models.
 type Kind string
 
@@ -50,6 +63,9 @@ type Model struct {
 	// instance; 0 follows the address (ScansAtOnce).
 	Scans int
 }
+
+// key names m's provider and model in the Client's per-model maps.
+func (m Model) key() string { return m.BaseURL + "\x00" + m.ModelID }
 
 // ScansAtOnce is the model's limit: the owner's, or one on the owner's own
 // network, where a small machine serves one scan at a time, and three in
@@ -206,7 +222,19 @@ func localShape(h string) bool {
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
 // SettingsService stores the models in the instance settings.
-type SettingsService struct{ q *sqlc.Queries }
+type SettingsService struct {
+	q       *sqlc.Queries
+	changed func()
+}
+
+// OnChange sets fn to be called after every saved or removed model.
+func (s *SettingsService) OnChange(fn func()) { s.changed = fn }
+
+func (s *SettingsService) stir() {
+	if s.changed != nil {
+		s.changed()
+	}
+}
 
 // NewSettings reads and writes the models through q.
 func NewSettings(q *sqlc.Queries) *SettingsService { return &SettingsService{q: q} }
@@ -253,6 +281,9 @@ func endpoint(base, path string) string {
 // connection serves both models without the key ever reaching the browser.
 // A stored key goes only to the address it was saved for.
 func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *string, keyFrom Kind) error {
+	if err := checkModelID(m.ModelID); err != nil {
+		return fmt.Errorf("save %s model: %w", kind, err)
+	}
 	base, err := NormalizeBaseURL(m.BaseURL)
 	if err != nil {
 		return fmt.Errorf("save %s model: %w", kind, err)
@@ -279,6 +310,7 @@ func (s *SettingsService) Save(ctx context.Context, kind Kind, m Model, key *str
 	if err != nil {
 		return fmt.Errorf("save %s model: %w", kind, err)
 	}
+	s.stir()
 	return nil
 }
 
@@ -325,5 +357,6 @@ func (s *SettingsService) Clear(ctx context.Context, kind Kind) error {
 	if err != nil {
 		return fmt.Errorf("clear %s model: %w", kind, err)
 	}
+	s.stir()
 	return nil
 }

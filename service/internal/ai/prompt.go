@@ -60,11 +60,12 @@ type Source int
 const (
 	SourcePages   Source = iota // photographed pages or their recognized text
 	SourceOwnText               // the member's own text, typed or dictated
+	SourceList                  // the member's text for a shopping list
 )
 
 var formatFiles = map[Format]string{FormatRecipe: "recipe", FormatList: "list"}
 
-var sourceFiles = map[Source]string{SourcePages: "source_pages", SourceOwnText: "source_own"}
+var sourceFiles = map[Source]string{SourcePages: "source_pages", SourceOwnText: "source_own", SourceList: "source_list"}
 
 var funcs = template.FuncMap{"units": func(us []string) string { return strings.Join(us, ", ") }}
 
@@ -95,11 +96,13 @@ type slots struct {
 	Language string
 	Example  string
 	Chat     bool // for the chat, which may write what the source lacks
+	ForList  bool // for a shopping list, which has none of a recipe's parts
 }
 
-// slotsFor returns the slots for locale and format f, English's for a
-// locale without a name, an import table or an example.
-func slotsFor(locale string, f Format) slots {
+// slotsFor returns the slots for locale and format f, for the chat or for
+// the app, English's for a locale without a name, an import table or an
+// example.
+func slotsFor(locale string, f Format, chat bool) slots {
 	w, ok := recipeimport.PromptWordsFor(locale)
 	ex := examples[locale]
 	if !ok || ex == nil || i18n.EnglishName(locale) == "" {
@@ -107,7 +110,7 @@ func slotsFor(locale string, f Format) slots {
 		w, _ = recipeimport.PromptWordsFor(locale)
 		ex = examples[locale]
 	}
-	s := slots{PromptWords: w, Language: i18n.EnglishName(locale)}
+	s := slots{PromptWords: w, Language: i18n.EnglishName(locale), Chat: chat, ForList: f == FormatList}
 	s.Example = execute(ex, formatFiles[f], s)
 	return s
 }
@@ -128,8 +131,7 @@ func execute(t *template.Template, name string, data any) string {
 // the chat may estimate what it cannot read: there the member asks it to
 // make a recipe up.
 func Instruction(locale string, f Format) string {
-	sl, name := slotsFor(locale, f), formatFiles[f]
-	sl.Chat = true
+	sl, name := slotsFor(locale, f, true), formatFiles[f]
 	return execute(pieces, name+"_chat", sl) + "\n\n" + execute(pieces, name+"_format", sl) + "\n\n" + execute(pieces, name+"_ask", sl)
 }
 
@@ -139,7 +141,16 @@ func Instruction(locale string, f Format) string {
 // slots make the model write in the member's language with that
 // language's keywords and units.
 func Prompt(locale string, f Format, s Source) string {
-	sl := slotsFor(locale, f)
+	return prompt(locale, f, s, false)
+}
+
+// prompt is Prompt; keep leaves the language slot empty, so the model
+// writes in the source's language instead of translating it (language.tmpl).
+func prompt(locale string, f Format, s Source, keep bool) string {
+	sl := slotsFor(locale, f, false)
+	if keep {
+		sl.Language = ""
+	}
 	return execute(pieces, formatFiles[f]+"_format", sl) + "\n\n" + execute(pieces, "app.tmpl", sl) + "\n\n" + execute(pieces, sourceFiles[s]+".tmpl", sl)
 }
 

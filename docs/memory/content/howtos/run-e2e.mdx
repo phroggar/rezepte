@@ -7,7 +7,7 @@ description: mise run e2e, its port, and how to read a failure or a race
 
 - Inside `frontend/`, `mise run e2e` starts no instance and every test fails ([Run it](#run-it)).
 - Every test that signs in fails with a wrong password: a stale process holds the port ([Run the app locally](/howtos/run-dev#known-issues)).
-- Every run empties `frontend/test-results/` ([Run it](#run-it)).
+- `--last-failed` finds nothing without `--output` naming the run's folder ([Run it](#run-it)).
 
 </Callout>
 
@@ -30,7 +30,7 @@ REZEPTE_LOG_LEVEL=debug mise run e2e          # log every request
 
 **A request missing from the output may still have arrived**: the request log writes 2xx and 3xx at `debug`. The failing test's trace holds the browser's side.
 
-**Traces, screenshots and `error-context.md` of a failure land in `frontend/test-results/`, which Playwright empties at the start of every run**, probes included. Copy out anything that must outlive the next run.
+**Traces, screenshots and `error-context.md` of a failure land in a folder of the run's own, `frontend/test-results/<date-time>/`**, since Playwright empties its output folder when a run starts (`mise/tasks/e2e.sh`). A failure's trace outlives the reruns; `--last-failed` therefore needs `--output` with that folder.
 
 **A change that sends mail runs the suite with `mise run mail:up` first**; without Mailpit the mail spec skips locally ([Test mail](/howtos/test-mail#in-the-e2e-suite)). The OIDC specs need Dex the same way ([Test OIDC](/howtos/test-oidc)).
 
@@ -56,6 +56,7 @@ Faster iteration without a production build; `mise run dev` must be up.
 - **After a click that navigates, wait for the new page's heading** before checking anything, or the check passes against the old page.
 - **A message dispatched into the page right after `page.goto` is lost.** `goto` returns at the load event, but the SPA starts its listeners (root layout `onMount`) only once it has rendered, so wait for something on the page first.
 - **A shortcut pressed while a just-closed dialog still fades out is swallowed.** Wait for the dialog to be gone first (`import.test.ts`).
+- **A layout poll right after something slides in can pass on a frame of the slide**, then fail under load once the slide ended first: wait for its `getAnimations()` to finish (`import-photo.test.ts`).
 - **A tap before the page holds the content it acts on does nothing.** The search field scrolls to the top once on focus, and a page without its cards is too short to scroll.
 
 Three rules follow from those shapes:

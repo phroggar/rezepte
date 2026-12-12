@@ -1,4 +1,5 @@
 import type UserRound from '@lucide/svelte/icons/user-round';
+import type AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 import type { ResolvedPathname } from '$app/types';
 
 /** A Lucide icon component, as the nav lists draw them. */
@@ -56,6 +57,7 @@ export type ContentsAction = {
 	id: string;
 	label: string;
 	tone?: 'destructive';
-	icon?: IconComponent;
+	/** A Lucide icon, or `AiSparkle`, which takes only a class and hides itself. */
+	icon?: IconComponent | typeof AiSparkle;
 	onselect: () => void;
 };

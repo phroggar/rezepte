@@ -725,6 +725,22 @@ export const limits = {
 			integer: true
 		}
 	},
+	'preview-shopping-items': {
+		text: {
+			required: true,
+			minLength: 1,
+			maxLength: 20000,
+			pattern: '\\S'
+		}
+	},
+	'preview-shopping-list': {
+		text: {
+			required: true,
+			minLength: 1,
+			maxLength: 20000,
+			pattern: '\\S'
+		}
+	},
 	'put-push-subscription': {
 		auth: {
 			maxLength: 64
@@ -746,6 +762,144 @@ export const limits = {
 			required: true,
 			minLength: 1,
 			maxLength: 128
+		}
+	},
+	'refine-recipe': {
+		mode: {
+			enum: ['text', 'photo']
+		},
+		note: {
+			maxLength: 20000
+		},
+		pagesText: {
+			maxLength: 65536
+		},
+		photos: {
+			maxItems: 4
+		},
+		'recipe.cookMinutes': {
+			integer: true,
+			minimum: 0,
+			maximum: 1440
+		},
+		'recipe.description': {
+			maxLength: 2000
+		},
+		'recipe.editPolicy': {
+			enum: ['default', 'open', 'locked']
+		},
+		'recipe.ingredientGroups': {
+			minItems: 1,
+			maxItems: 20
+		},
+		'recipe.ingredientGroups[].ingredients': {
+			maxItems: 100
+		},
+		'recipe.ingredientGroups[].ingredients[].name': {
+			required: true,
+			minLength: 1,
+			maxLength: 120,
+			pattern: '\\S'
+		},
+		'recipe.ingredientGroups[].ingredients[].note': {
+			maxLength: 200
+		},
+		'recipe.ingredientGroups[].ingredients[].quantity': {
+			minimum: 0
+		},
+		'recipe.ingredientGroups[].ingredients[].unit': {
+			maxLength: 30
+		},
+		'recipe.ingredientGroups[].name': {
+			maxLength: 60
+		},
+		'recipe.prepMinutes': {
+			integer: true,
+			minimum: 0,
+			maximum: 1440
+		},
+		'recipe.servings': {
+			required: true,
+			integer: true,
+			minimum: 1,
+			maximum: 99
+		},
+		'recipe.sourceName': {
+			maxLength: 200
+		},
+		'recipe.sourceUrl': {
+			maxLength: 500,
+			pattern: '^https?://',
+			format: 'uri'
+		},
+		'recipe.steps': {
+			maxItems: 50
+		},
+		'recipe.steps[].photos': {
+			maxItems: 20
+		},
+		'recipe.steps[].photos[].imageId': {
+			required: true,
+			minLength: 1
+		},
+		'recipe.steps[].photos[].phrase': {
+			required: true,
+			minLength: 1,
+			maxLength: 120
+		},
+		'recipe.steps[].references': {
+			maxItems: 30
+		},
+		'recipe.steps[].references[].groupName': {
+			maxLength: 60
+		},
+		'recipe.steps[].references[].ingredientName': {
+			required: true,
+			minLength: 1,
+			maxLength: 120
+		},
+		'recipe.steps[].references[].word': {
+			required: true,
+			minLength: 1,
+			maxLength: 120
+		},
+		'recipe.steps[].text': {
+			required: true,
+			minLength: 1,
+			maxLength: 2000,
+			pattern: '\\S'
+		},
+		'recipe.steps[].times': {
+			maxItems: 20
+		},
+		'recipe.steps[].times[].maxSeconds': {
+			integer: true,
+			minimum: 1,
+			maximum: 604800
+		},
+		'recipe.steps[].times[].phrase': {
+			required: true,
+			minLength: 1,
+			maxLength: 60
+		},
+		'recipe.steps[].times[].seconds': {
+			required: true,
+			integer: true,
+			minimum: 1,
+			maximum: 604800
+		},
+		'recipe.tags': {
+			maxItems: 20
+		},
+		'recipe.tags[]': {
+			minLength: 1,
+			maxLength: 40
+		},
+		'recipe.title': {
+			maxLength: 200
+		},
+		recipeId: {
+			maxLength: 64
 		}
 	},
 	'remove-meal-plan-entry': {
@@ -1197,31 +1351,6 @@ export const limits = {
 		},
 		role: {
 			enum: ['admin', 'user']
-		}
-	},
-	'write-into-shopping-list': {
-		text: {
-			required: true,
-			minLength: 1,
-			maxLength: 20000,
-			pattern: '\\S'
-		}
-	},
-	'write-shopping-list': {
-		defaultName: {
-			required: true,
-			minLength: 1,
-			maxLength: 80,
-			pattern: '\\S'
-		},
-		name: {
-			maxLength: 80
-		},
-		text: {
-			required: true,
-			minLength: 1,
-			maxLength: 20000,
-			pattern: '\\S'
 		}
 	}
 } as const satisfies Record<string, Record<string, Rule>>;

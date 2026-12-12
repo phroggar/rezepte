@@ -26,6 +26,7 @@ type apiEnv struct {
 	h                 http.Handler
 	owner, admin, mem *http.Cookie
 	token             string
+	client            *ai.Client
 }
 
 func newAPI(t *testing.T) *apiEnv {
@@ -61,8 +62,9 @@ func newAPI(t *testing.T) *apiEnv {
 		SecuritySchemes: auth.SecuritySchemes(),
 	})
 	svc := ai.NewSettings(sqlc.New(conn))
-	ai.RegisterSettings(srv.API(), svc)
-	ai.RegisterTest(srv.API(), svc, ai.NewClient())
+	client := ai.NewClient()
+	ai.RegisterSettings(srv.API(), svc, client)
+	ai.RegisterTest(srv.API(), svc, client)
 	ai.RegisterInstructions(srv.API())
 	settings.Register(srv.API(), settings.NewService(conn), func(context.Context) bool { return false },
 		func() settings.PDFInfo { return settings.PDFInfo{} },
@@ -70,7 +72,7 @@ func newAPI(t *testing.T) *apiEnv {
 			s, _ := svc.Get(ctx)
 			return s.Available()
 		})
-	return &apiEnv{h: srv.Handler(), owner: cookies[user.RoleSuperadmin], admin: cookies[user.RoleAdmin], mem: cookies[user.RoleUser], token: raw}
+	return &apiEnv{h: srv.Handler(), owner: cookies[user.RoleSuperadmin], admin: cookies[user.RoleAdmin], mem: cookies[user.RoleUser], token: raw, client: client}
 }
 
 func (e *apiEnv) do(method, path, body string, c *http.Cookie, bearer string) *httptest.ResponseRecorder {
@@ -98,7 +100,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	return got
 }
 
-const textBody = `{"name":"Qwen lokal","baseUrl":"http://box:11434/v1/","model":"qwen3","key":"s3cr3t-key"}`
+const textBody = `{"name":"Qwen lokal","baseUrl":"http://ollama:11434/v1/","model":"qwen3","key":"s3cr3t-key"}`
 
 func TestOwnerReadsWithoutKey(t *testing.T) {
 	e := newAPI(t)
@@ -111,7 +113,7 @@ func TestOwnerReadsWithoutKey(t *testing.T) {
 	}
 	got := decode(t, rec)
 	text, _ := got["text"].(map[string]any)
-	want := map[string]any{"name": "Qwen lokal", "displayName": "Qwen lokal", "set": true, "baseUrl": "http://box:11434/v1", "model": "qwen3", "keySet": true}
+	want := map[string]any{"name": "Qwen lokal", "displayName": "Qwen lokal", "set": true, "baseUrl": "http://ollama:11434/v1", "model": "qwen3", "keySet": true}
 	for k, v := range want {
 		if text[k] != v {
 			t.Errorf("text.%s = %v, want %v", k, text[k], v)
@@ -133,7 +135,7 @@ func TestOwnerSeesWhereTextGoes(t *testing.T) {
 	if got := decode(t, e.do("GET", aiPath, "", e.owner, "")); got["textFrom"] != "none" {
 		t.Fatalf("no model: %v", got["textFrom"])
 	}
-	e.do("PUT", aiPath+"/image", `{"baseUrl":"http://box:11434/v1","model":"llava"}`, e.owner, "")
+	e.do("PUT", aiPath+"/image", `{"baseUrl":"http://ollama:11434/v1","model":"llava"}`, e.owner, "")
 	got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
 	if got["textFrom"] != "image" || got["image"].(map[string]any)["displayName"] != "llava" {
 		t.Fatalf("image alone: %v", got)
@@ -142,7 +144,7 @@ func TestOwnerSeesWhereTextGoes(t *testing.T) {
 
 func TestOwnerOnly(t *testing.T) {
 	e := newAPI(t)
-	const body = `{"baseUrl":"http://box:11434/v1","model":"m"}` // both the save's and the test's
+	const body = `{"baseUrl":"http://ollama:11434/v1","model":"m"}` // both the save's and the test's
 	for _, op := range []struct{ method, path string }{
 		{"GET", aiPath}, {"PUT", aiPath + "/text"}, {"DELETE", aiPath + "/text"}, {"POST", aiPath + "/text/test"},
 	} {
@@ -163,11 +165,14 @@ func TestOwnerOnly(t *testing.T) {
 func TestSaveAndTestRefusals(t *testing.T) {
 	e := newAPI(t)
 	for name, tc := range map[string]struct{ method, path, body, location string }{
-		"bad base URL":          {"PUT", "/text", `{"baseUrl":"box:11434","model":"m"}`, "body.baseUrl"},
+		"bad base URL":          {"PUT", "/text", `{"baseUrl":"ollama:11434","model":"m"}`, "body.baseUrl"},
 		"unknown kind":          {"PUT", "/nope", textBody, "path.kind"},
 		"six scans":             {"PUT", "/text", `{"baseUrl":"http://box/v1","model":"m","scans":6}`, "body.scans"},
 		"negative scans":        {"PUT", "/text", `{"baseUrl":"http://box/v1","model":"m","scans":-1}`, "body.scans"},
 		"test of a bad address": {"POST", "/text/test", `{"baseUrl":"ftp://x","model":"m"}`, "body.baseUrl"},
+		// The provider's web search would fetch what a page names.
+		"web search":         {"PUT", "/text", `{"baseUrl":"http://box/v1","model":"openai/gpt-4o:online"}`, `"code":"not_allowed","message":"pick a model without the provider's web search","location":"body.model"`},
+		"test of web search": {"POST", "/image/test", `{"baseUrl":"http://box/v1","model":"m:Online"}`, `"code":"not_allowed","message":"pick a model without the provider's web search","location":"body.model"`},
 	} {
 		rec := e.do(tc.method, aiPath+tc.path, tc.body, e.owner, "")
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), tc.location) {
@@ -194,7 +199,7 @@ func TestGetSettingsShowsAvailability(t *testing.T) {
 	e := newAPI(t)
 	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
 	rec := e.do("GET", "/api/v1/settings", "", e.mem, "")
-	if strings.Contains(rec.Body.String(), "s3cr3t-key") || strings.Contains(rec.Body.String(), "box:11434") {
+	if strings.Contains(rec.Body.String(), "s3cr3t-key") || strings.Contains(rec.Body.String(), "ollama:11434") {
 		t.Fatalf("leak: %s", rec.Body.String())
 	}
 	got := decode(t, rec)["ai"].(map[string]any)
@@ -228,8 +233,8 @@ func TestPutKeepsKeyOnlyForItsAddress(t *testing.T) {
 	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["baseUrl"] != "https://other.example/v1" || text["keySet"] != true {
 		t.Fatalf("new key: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = e.do("PUT", aiPath+"/text", `{"baseUrl":"http://box:11434/v1","model":"m","key":""}`, e.owner, "")
-	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["baseUrl"] != "http://box:11434/v1" || text["keySet"] != false {
+	rec = e.do("PUT", aiPath+"/text", `{"baseUrl":"http://ollama:11434/v1","model":"m","key":""}`, e.owner, "")
+	if text := decode(t, rec)["text"].(map[string]any); rec.Code != 200 || text["baseUrl"] != "http://ollama:11434/v1" || text["keySet"] != false {
 		t.Fatalf("key removed: %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -260,5 +265,69 @@ func TestMemberReadsTheChatInstruction(t *testing.T) {
 	}
 	if rec := e.do("GET", "/api/v1/ai/instructions/menu", "", e.mem, ""); rec.Code != 422 {
 		t.Errorf("unknown format: %d", rec.Code)
+	}
+}
+
+// The owner reads which optional fields a model's provider refused since
+// the start, so the card can say a refine goes without its schema.
+func TestOwnerReadsRefusedFields(t *testing.T) {
+	e := newAPI(t)
+	e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+	e.client.Omit(ai.Model{BaseURL: "http://ollama:11434/v1", ModelID: "qwen3"}, "response_format")
+	got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
+	text, _ := got["text"].(map[string]any)
+	image, _ := got["image"].(map[string]any)
+	if r, _ := text["refused"].([]any); len(r) != 1 || r[0] != "response_format" {
+		t.Errorf("text.refused = %v, want response_format", text["refused"])
+	}
+	if r, ok := image["refused"].([]any); !ok || len(r) != 0 {
+		t.Errorf("image.refused = %v, want []", image["refused"])
+	}
+}
+
+// A save or a removal forgets every refusal: the owner may have fixed the
+// provider or picked another model, and the next request proves it anew.
+func TestSavingForgetsRefusedFields(t *testing.T) {
+	e := newAPI(t)
+	m := ai.Model{BaseURL: "http://ollama:11434/v1", ModelID: "qwen3"}
+	for _, change := range []func(){
+		func() { e.do("PUT", aiPath+"/text", textBody, e.owner, "") },
+		func() { e.do("DELETE", aiPath+"/image", "", e.owner, "") },
+	} {
+		e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+		e.client.Omit(m, "response_format")
+		change()
+		if r := e.client.Refused(m); len(r) != 0 {
+			t.Errorf("refused %v after a change, want none", r)
+		}
+	}
+}
+
+// The owner reads each model's last failure with the provider's status,
+// and a save or a removal forgets it, as it does a refusal.
+func TestOwnerReadsLastFailure(t *testing.T) {
+	e := newAPI(t)
+	m := ai.Model{BaseURL: "http://ollama:11434/v1", ModelID: "qwen3"}
+	for _, change := range []func(){
+		func() { e.do("PUT", aiPath+"/text", textBody, e.owner, "") },
+		func() { e.do("DELETE", aiPath+"/image", "", e.owner, "") },
+	} {
+		e.do("PUT", aiPath+"/text", textBody, e.owner, "")
+		e.client.NoteFailure(m, "refused", &ai.ProviderError{Status: 400, Message: "no"})
+		got := decode(t, e.do("GET", aiPath, "", e.owner, ""))
+		text, _ := got["text"].(map[string]any)
+		image, _ := got["image"].(map[string]any)
+		f, _ := text["lastFailure"].(map[string]any)
+		if f["reason"] != "refused" || f["status"] != 400.0 || f["at"] == nil {
+			t.Errorf("text.lastFailure = %v, want refused (400) with a time", text["lastFailure"])
+		}
+		if v, ok := image["lastFailure"]; !ok || v != nil {
+			t.Errorf("image.lastFailure = %v, want null", v)
+		}
+		change()
+		got = decode(t, e.do("GET", aiPath, "", e.owner, ""))
+		if text, _ := got["text"].(map[string]any); text["lastFailure"] != nil {
+			t.Errorf("lastFailure %v after a change, want null", text["lastFailure"])
+		}
 	}
 }

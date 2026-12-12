@@ -279,6 +279,11 @@ func run() error {
 	recipes.SetTastyNotifier(notifications)
 	imports := recipeimport.NewService(recipes, version, recipeimport.PublicOnly)
 	aiClient := ai.NewClient()
+	if cfg.AITrace {
+		dir := filepath.Join(cfg.DataDir, "ai-traces")
+		aiClient.TraceTo(dir, version)
+		logger.Warn("rezepte: AI traces on, every AI request and its photos are kept", "dir", dir)
+	}
 	aiSettings := ai.NewSettings(sqlc.New(conn))
 	// Scans run on ctx, never on a request's: a member may leave the page.
 	scans := ai.NewJobs(ctx, ai.NewRun(aiClient, imports))
@@ -288,6 +293,8 @@ func run() error {
 	}
 	// Each model's scans at once, as the owner set them, read at every start.
 	scans.SetLimits(aiSettings.Limits(ctx))
+	// A saved model moves every member's room: their streams hear of it.
+	aiSettings.OnChange(scans.Stir)
 	// A scan its member has not taken 10 s after it ended pushes them.
 	scans.OnDone(notifications.ScanFinished)
 	// A deleted account's scans go from memory too, running ones canceled.
@@ -387,10 +394,11 @@ func run() error {
 	update.Register(srv.API(), updates)
 	mailapi.Register(srv.API(), mailer, users)
 	oidc.RegisterSettings(srv.API(), oidcSettings)
-	ai.RegisterSettings(srv.API(), aiSettings)
+	ai.RegisterSettings(srv.API(), aiSettings, aiClient)
 	ai.RegisterTest(srv.API(), aiSettings, aiClient)
 	ai.RegisterInstructions(srv.API())
 	ai.RegisterScans(srv.API(), scans, aiSettings, images)
+	ai.RegisterRefine(srv.API(), scans, aiSettings, images)
 	ai.RegisterListWrites(srv.API(), scans, aiSettings, aiClient, shoppingSvc)
 	preview.Register(srv.API(), previews)
 	share.Register(srv.API(), shares)

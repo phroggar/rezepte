@@ -11,6 +11,17 @@ import {
 	uniqueToken,
 	uploadImage
 } from './helpers';
+import {
+	answerFor,
+	createRecipeFromFixture,
+	openRefine,
+	refineDialog,
+	sendNote,
+	sse,
+	stubRefine,
+	toReview
+} from './refine-helpers';
+import { capsule, gemma, qwen, stubAi } from './scan-helpers';
 
 // Android's Back is a close request: every covering layer holds a
 // CloseWatcher while it is open (closeOnBack), and the newest one closes
@@ -223,4 +234,89 @@ test('escape in the to-list calendar folds only the calendar', async ({ page, is
 	await page.keyboard.press('Escape');
 	await expect(days).toHaveAttribute('aria-expanded', 'false');
 	await expect(dialog).toBeVisible();
+});
+
+test.describe('the refine review', () => {
+	// WebKit's service worker answers past `page.route`, so the stubs would miss.
+	test.use({ serviceWorkers: 'block' });
+
+	test('back steps to the wait, then closes, and keeps the choices', async ({ page }) => {
+		await login(page);
+		await stubAi(page, { text: qwen, image: gemma });
+		const recipe = await createRecipeFromFixture(page);
+		const seen = await stubRefine(page, () => answerFor(sse('happy'), recipe));
+		await page.goto(`/recipes/${recipe.slug}/edit`);
+		await openRefine(page);
+		await sendNote(page);
+		await toReview(page);
+		const review = page.getByRole('dialog', { name: 'Review suggestions' });
+		const servings = review
+			.getByRole('radiogroup', { name: 'Change: Servings' })
+			.getByRole('radio', { name: /^New/ });
+		await servings.locator('xpath=ancestor::label').click();
+		await expect(servings).toBeChecked();
+		const url = page.url();
+
+		await pressBack(page);
+		await expect(review).toBeHidden();
+		const go = refineDialog(page).getByRole('button', { name: 'Review suggestions', exact: true });
+		await expect(go).toBeVisible();
+		await pressBack(page);
+		await expect(refineDialog(page)).toBeHidden();
+		expect(page.url()).toBe(url);
+		await capsule(page).getByRole('button').click();
+		await go.click();
+		await expect(servings).toBeChecked();
+		expect(seen.deletes).toEqual([]);
+	});
+
+	test('back on a reopened review steps to the wait', async ({ page }) => {
+		await login(page);
+		await stubAi(page, { text: qwen, image: gemma });
+		const recipe = await createRecipeFromFixture(page);
+		await stubRefine(page, () => answerFor(sse('happy'), recipe));
+		await page.goto(`/recipes/${recipe.slug}/edit`);
+		await openRefine(page);
+		await sendNote(page);
+		await toReview(page);
+		const review = page.getByRole('dialog', { name: 'Review suggestions' });
+		await page.keyboard.press('Escape');
+		await expect(review).toBeHidden();
+		await page
+			.getByRole('button', { name: 'Refine – suggestions open', exact: true })
+			.filter({ visible: true })
+			.click();
+		await expect(review).toBeVisible();
+
+		await pressBack(page);
+		await expect(review).toBeHidden();
+		await expect(
+			refineDialog(page).getByRole('button', { name: 'Review suggestions', exact: true })
+		).toBeVisible();
+	});
+
+	test('back with an edit row open closes only the edit', async ({ page }) => {
+		await login(page);
+		await stubAi(page, { text: qwen, image: gemma });
+		const recipe = await createRecipeFromFixture(page);
+		await stubRefine(page, () => answerFor(sse('happy'), recipe));
+		await page.goto(`/recipes/${recipe.slug}/edit`);
+		await openRefine(page);
+		await sendNote(page);
+		await toReview(page);
+		const review = page.getByRole('dialog', { name: 'Review suggestions' });
+		await review
+			.getByRole('radiogroup', { name: 'Change: Senf' })
+			.getByRole('button', { name: 'Adjust new value' })
+			.click();
+		const done = review.getByRole('button', { name: 'Done' });
+		await expect(done).toBeVisible();
+
+		await pressBack(page);
+		await expect(done).toBeHidden();
+		await expect(review).toBeVisible();
+		await pressBack(page);
+		await expect(review).toBeHidden();
+		await expect(refineDialog(page)).toBeVisible();
+	});
 });

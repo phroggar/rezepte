@@ -147,7 +147,7 @@ jobs:
         run: mise exec -- bun scripts/flaky-summary.ts
 
       # Also on a green run: a test the retry saved keeps the trace of the
-      # attempt that failed. test-results is empty after a clean run.
+      # attempt that failed. After a clean run test-results holds only .last-run.json.
       - name: "Upload the Playwright results"
         uses: actions/upload-artifact@v7
         if: always()

@@ -80,39 +80,60 @@ type Photo struct {
 }
 
 // Input is what a scan reads: the model it asks, the member's language and
-// the pages.
+// the pages; for a refine also the recipe and the member's request.
 type Input struct {
 	Mode   Mode
 	Model  Model
 	Locale string
 	Text   string
 	Photos []Photo
+	Refine *RefineInput
+	// KeepLanguage writes a scan in its source's language, not Locale's.
+	KeepLanguage bool
+	// Unreadable says the device's text recognition left part of the pages
+	// unread: the answer's hints carry "unreadable" (withUnreadable).
+	Unreadable bool
 }
 
-// Outcome is how a run ended: a draft (JSON) with its title, or a reason.
+// withUnreadable is hints with "unreadable" added once where in says the
+// device could not read part of the pages.
+func withUnreadable(hints []string, in Input) []string {
+	if !in.Unreadable || slices.Contains(hints, "unreadable") {
+		return hints
+	}
+	return append(slices.Clone(hints), "unreadable")
+}
+
+// Outcome is how a run ended: its result (JSON), a scan's draft or a
+// refine's result, with its title, or a reason. Nothing marks a refine
+// whose answer holds no change.
 type Outcome struct {
-	Draft  json.RawMessage
-	Title  string
-	Reason string
+	Result  json.RawMessage
+	Title   string
+	Reason  string
+	Nothing bool
 }
 
-// RunFunc runs one scan on ctx, reporting through preview the draft the
-// model's answer reads as so far, whenever a line of it completes.
-type RunFunc func(ctx context.Context, in Input, preview func(recipeimport.PreviewAnswer)) Outcome
+// RunFunc runs one scan on ctx, reporting through preview what the
+// model's answer reads as so far: a scan's recipeimport.PreviewAnswer
+// whenever a line of it completes, a refine's RefinePreview whenever it
+// grows.
+type RunFunc func(ctx context.Context, in Input, preview func(any)) Outcome
 
 // ScanJob is a scan as its owner sees it.
 type ScanJob struct {
 	ID         string                        `json:"id"`
 	State      string                        `json:"state" enum:"running,done,failed"`
-	Title      string                        `json:"title" doc:"The title the answer reads as so far while running, the draft's title once done"`
+	Title      string                        `json:"title" doc:"A scan: the title the answer reads as so far while running, the draft's title once done. A refine: the sent title (empty for an untitled recipe), never the proposed one"`
 	StartedAt  time.Time                     `json:"startedAt"`
 	FinishedAt recipe.OrNull[time.Time]      `json:"finishedAt" doc:"Null while running"`
-	Reason     *string                       `json:"reason" enum:"unreachable,refused,timeout,no-recipe-in-text" nullable:"true" doc:"Why it failed; null otherwise"`
+	Reason     *string                       `json:"reason" enum:"unreachable,refused,timeout,empty,no-recipe-in-text,cut,too-long,internal" nullable:"true" doc:"Why it failed; null otherwise. empty: the model answered nothing; cut: the answer broke off; too-long: it ran past the size the service reads; internal: Rezepte failed, not the model"`
 	Photos     int                           `json:"photos" doc:"How many pages it holds, served under photos/{n}"`
 	Mode       Mode                          `json:"mode" enum:"photo,text" doc:"What went to the model: the photos or the recognized text"`
 	Regions    []recipe.OrNull[image.Region] `json:"regions" nullable:"false" doc:"Each page's framed region, null for the whole page"`
 	Text       string                        `json:"text,omitempty" doc:"The member's own text, for a scan of text alone (no photos)"`
 	Model      AIModelName                   `json:"model" doc:"The model it runs on, settled at its start"`
+	Refine     *RefineJob                    `json:"refine,omitempty" doc:"Set on a refine job, absent on a scan"`
 }
 
 type job struct {
@@ -121,8 +142,8 @@ type job struct {
 	in      Input
 	model   Kind            // the model it counts on, settled at its start
 	preview json.RawMessage // the latest preview, as its event sends it
-	draft   json.RawMessage
-	seen    bool // its result was on the member's screen: no push
+	result  json.RawMessage // a scan's draft or a refine's result
+	seen    bool            // its result was on the member's screen: no push
 	cancel  context.CancelFunc
 	changed chan struct{} // closed and replaced on every change, closed for good once gone
 }
@@ -147,6 +168,9 @@ type Jobs struct {
 	shut   context.CancelFunc // Close
 	wg     sync.WaitGroup     // the runs, so tests can wait for them
 	conn   *sql.DB            // where finished jobs are kept; nil keeps none
+	// stirred is closed and replaced whenever a member's room or job list
+	// could have changed: WatchScans waits on it.
+	stirred chan struct{}
 }
 
 // NewJobs runs every job on its own child of ctx, never on a request's.
@@ -154,7 +178,8 @@ func NewJobs(ctx context.Context, run RunFunc) *Jobs {
 	open, shut := context.WithCancel(ctx)
 	return &Jobs{
 		ctx: ctx, run: run, limits: DefaultLimits, jobs: map[string]*job{}, holds: map[*hold]struct{}{}, open: open, shut: shut,
-		after: func(f func()) { time.AfterFunc(pushGrace, f) },
+		stirred: make(chan struct{}),
+		after:   func(f func()) { time.AfterFunc(pushGrace, f) },
 	}
 }
 
@@ -166,6 +191,20 @@ func (js *Jobs) OnDone(fn func(userID string, j ScanJob)) { js.onDone = fn }
 // SetLimits replaces DefaultLimits; the settings plug in here. Set it
 // before the first Start.
 func (js *Jobs) SetLimits(fn Limits) { js.limits = fn }
+
+// Stir wakes every WatchScans, for a change outside the jobs that moves
+// the room: the owner saved or removed a model.
+func (js *Jobs) Stir() {
+	js.mu.Lock()
+	defer js.mu.Unlock()
+	js.stir()
+}
+
+// stir wakes every WatchScans; the caller holds the lock.
+func (js *Jobs) stir() {
+	close(js.stirred)
+	js.stirred = make(chan struct{})
+}
 
 // hold is a slot taken without a job: a request that asks the model while
 // it runs (a list write).
@@ -225,10 +264,12 @@ func (js *Jobs) Hold(userID string, mode Mode) (release func(), err error) {
 	}
 	h := &hold{user: userID, model: model}
 	js.holds[h] = struct{}{}
+	js.stir()
 	return func() {
 		js.mu.Lock()
 		defer js.mu.Unlock()
 		delete(js.holds, h)
+		js.stir()
 	}, nil
 }
 
@@ -242,23 +283,27 @@ func (js *Jobs) Start(userID string, in Input) (string, error) {
 	}
 	ctx, cancel := context.WithCancel(js.ctx)
 	j := &job{
-		ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in), Model: in.Model.Named(),
+		ID: rand.Text(), State: StateRunning, StartedAt: time.Now().UTC(), Photos: len(in.Photos), Mode: in.Mode, Regions: regions(in.Photos), Text: ownText(in), Model: in.Model.Named(), Refine: refineJob(in),
 		user: userID, in: in, model: model, cancel: cancel, changed: make(chan struct{}),
 	}
+	if in.Refine != nil {
+		j.Title = in.Refine.Recipe.Title
+	}
 	js.jobs[j.ID] = j
+	js.stir()
 	js.wg.Go(func() { js.exec(ctx, j) })
 	return j.ID, nil
 }
 
 func (js *Jobs) exec(ctx context.Context, j *job) {
-	out := Outcome{Reason: "unreachable"} // a panic is ours, never the provider's: worth a retry
+	out := Outcome{Reason: "internal"} // a panic is ours, never the provider's: worth a retry
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
 				slog.Error("ai: scan panicked", "panic", r)
 			}
 		}()
-		out = js.run(ctx, j.in, func(d recipeimport.PreviewAnswer) {
+		out = js.run(ctx, j.in, func(d any) {
 			b, err := json.Marshal(d)
 			if err != nil {
 				panic(fmt.Errorf("encode preview: %w", err)) // a draft always encodes
@@ -268,7 +313,11 @@ func (js *Jobs) exec(ctx context.Context, j *job) {
 			// A removed job's channel is closed for good; a line that
 			// changed nothing (a blank one, the fence) is not news.
 			if js.jobs[j.ID] == j && !bytes.Equal(b, j.preview) {
-				j.preview, j.Title = b, d.Recipe.Title
+				j.preview = b
+				if d, ok := d.(recipeimport.PreviewAnswer); ok && d.Recipe.Title != j.Title {
+					j.Title = d.Recipe.Title // a refine's stays the sent one while it runs
+					js.stir()
+				}
 				j.notify()
 			}
 		})
@@ -306,10 +355,17 @@ func (js *Jobs) finish(j *job, out Outcome) {
 	if out.Reason != "" {
 		j.State, j.Reason, j.Title = StateFailed, &out.Reason, ""
 	} else {
-		j.State, j.draft, j.Title = StateDone, out.Draft, out.Title
+		j.State, j.result, j.Title = StateDone, out.Result, out.Title
+		if j.Refine != nil {
+			// A copy: List and Get hand out the pointer, read outside the lock.
+			r := *j.Refine
+			r.Nothing = out.Nothing
+			j.Refine = &r
+		}
 	}
 	snap := j.ScanJob
 	j.notify()
+	js.stir()
 	if db.IsForeignKeyViolation(js.keep(j)) {
 		// The account went while the job ran (Start after DropUser): the
 		// scans of a deleted account are gone, here too.
@@ -366,6 +422,7 @@ func (js *Jobs) remove(j *job) {
 	delete(js.jobs, j.ID)
 	j.cancel()
 	close(j.changed)
+	js.stir()
 	if j.State != StateRunning {
 		_ = js.store("forget", func(ctx context.Context, q *sqlc.Queries) error { return q.DeleteAIScan(ctx, j.ID) })
 	}
@@ -498,8 +555,8 @@ func (js *Jobs) Persist(ctx context.Context, conn *sql.DB) error {
 			slog.Warn("ai: kept scan unreadable", "id", r.ID, "err", err)
 			continue
 		}
-		if r.Draft != "" {
-			j.draft = json.RawMessage(r.Draft)
+		if r.Result != "" {
+			j.result = json.RawMessage(r.Result)
 		}
 		j.in = Input{Mode: j.Mode, Photos: photos[r.ID]}
 		for i := range j.in.Photos {
@@ -524,7 +581,7 @@ func (js *Jobs) keep(j *job) error {
 	}
 	return js.store("keep", func(ctx context.Context, q *sqlc.Queries) error {
 		if err := q.InsertAIScan(ctx, sqlc.InsertAIScanParams{
-			ID: j.ID, UserID: j.user, Job: string(data), Draft: string(j.draft), Seen: seen, FinishedAt: db.FormatTime(*j.FinishedAt.V),
+			ID: j.ID, UserID: j.user, Job: string(data), Result: string(j.result), Seen: seen, FinishedAt: db.FormatTime(*j.FinishedAt.V),
 		}); err != nil {
 			return err
 		}
@@ -562,8 +619,9 @@ func (js *Jobs) Close() { js.shut() }
 
 // Watch writes userID's job id to send as Server-Sent Events: the latest
 // preview, then each new one, a ping while nothing comes, and the final
-// draft or error. It returns when the job ends or goes, ctx
-// ends, Close is called or send fails; only the first stops nothing else.
+// result (event refine for a refine, draft for a scan) or error. It
+// returns when the job ends or goes, ctx ends, Close is called or send
+// fails; only the first stops nothing else.
 func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) bool) {
 	js.mu.Lock()
 	j := js.get(userID, id)
@@ -579,21 +637,29 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 		js.mu.Lock()
 		gone := js.jobs[id] != j
 		preview, state, changed := j.preview, j.State, j.changed
-		draft, reason := j.draft, j.Reason
+		result, reason, refine := j.result, j.Reason, j.Refine != nil
 		js.mu.Unlock()
 		if gone {
 			return
 		}
-		// A finished job's draft is all a late watcher needs.
+		// A finished job's result is all a late watcher needs.
 		if state == StateRunning && preview != nil && !bytes.Equal(preview, sent) {
 			sent = preview
-			if !send("event: preview\ndata: " + string(preview) + "\n\n") {
+			event := "preview"
+			if refine {
+				event = "refining"
+			}
+			if !send("event: " + event + "\ndata: " + string(preview) + "\n\n") {
 				return
 			}
 		}
 		switch state {
 		case StateDone:
-			send("event: draft\ndata: " + string(draft) + "\n\n")
+			event := "draft"
+			if refine {
+				event = "refine"
+			}
+			send("event: " + event + "\ndata: " + string(result) + "\n\n")
 			return
 		case StateFailed:
 			send(fmt.Sprintf("event: error\ndata: {\"reason\":%q}\n\n", *reason))
@@ -601,6 +667,45 @@ func (js *Jobs) Watch(ctx context.Context, userID, id string, send func(string) 
 		}
 		select {
 		case <-changed:
+		case <-ping.C:
+			if !send(": ping\n\n") {
+				return
+			}
+		case <-ctx.Done():
+			return
+		case <-js.open.Done():
+			return
+		}
+	}
+}
+
+// WatchScans writes userID's room and jobs to send as Server-Sent Events:
+// one event scans now and another whenever either changed, a ping while
+// nothing does. It returns when ctx ends, Close is called or send fails.
+func (js *Jobs) WatchScans(ctx context.Context, userID string, send func(string) bool) {
+	ping := time.NewTicker(pingEvery)
+	defer ping.Stop()
+	var sent []byte
+	for {
+		// Taken before the read: a change after it closes this one.
+		js.mu.Lock()
+		stirred := js.stirred
+		js.mu.Unlock()
+		b, err := json.Marshal(ScanState{
+			Room: ScanRoom{Photo: js.Room(userID, ModePhoto), Text: js.Room(userID, ModeText)},
+			Jobs: js.List(userID),
+		})
+		if err != nil {
+			panic(fmt.Errorf("encode scan state: %w", err)) // it always encodes
+		}
+		if !bytes.Equal(b, sent) {
+			sent = b
+			if !send("event: scans\ndata: " + string(b) + "\n\n") {
+				return
+			}
+		}
+		select {
+		case <-stirred:
 		case <-ping.C:
 			if !send(": ping\n\n") {
 				return
@@ -623,9 +728,10 @@ func regions(photos []Photo) []recipe.OrNull[image.Region] {
 }
 
 // ownText is a text-alone scan's text: without its pages to fetch again, a
-// watcher elsewhere shows it, and a failed one gives it back.
+// watcher elsewhere shows it, and a failed one gives it back. A refine has
+// none: its text is the photos' recognized text.
 func ownText(in Input) string {
-	if len(in.Photos) > 0 {
+	if len(in.Photos) > 0 || in.Refine != nil {
 		return ""
 	}
 	return in.Text

@@ -14,6 +14,8 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { REASONS } from '#lib/scan/reasons.js';
+	import { relativeTime } from '#lib/shopping/relative.js';
 	import AiModelDialog from './AiModelDialog.svelte';
 	import AiTestRow, { type AiTestOutcome } from './AiTestRow.svelte';
 	import Letterhead, { type LetterheadLine } from './Letterhead.svelte';
@@ -93,6 +95,15 @@
 				]
 	);
 
+	const failure = $derived.by(() => {
+		const f = current.lastFailure;
+		if (!f) return '';
+		const args = { when: relativeTime(f.at), reason: REASONS[f.reason]?.words?.() ?? '' };
+		return f.status
+			? m.settings_ai_last_failure_status({ ...args, status: f.status })
+			: m.settings_ai_last_failure(args);
+	});
+
 	function edit() {
 		// An answer from before the edit no longer speaks for the model.
 		result = null;
@@ -151,16 +162,28 @@
 			<Button class="max-md:w-full md:shrink-0" onclick={edit}>{m.settings_ai_set_up()}</Button>
 		</div>
 	{:else}
+		<!-- The one refused field that changes an answer: a refine without its
+		     schema reads worse. The others pass unseen. -->
+		{#if current.refused.includes('response_format')}
+			<p class="mt-4 text-body-sm text-text-muted">{m.settings_ai_no_schema()}</p>
+		{/if}
+		<!-- The last task that failed on it, in the words its member saw, so
+		     the owner learns of a failing model without asking around. -->
+		{#if failure}
+			<p class="mt-4 text-body-sm text-text-muted">{failure}</p>
+		{/if}
+		<!-- The way out is a text action on its own line of explanation, so it
+		     never stacks as a second pill over the red Remove. -->
 		{#if same}
-			<div class="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
-				<p class="flex min-w-0 flex-1 items-start gap-2 text-body-sm text-text-muted">
-					<Link2 aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
-					{m.settings_ai_same()}
-				</p>
-				<Button variant="quiet" class="max-md:w-full md:shrink-0" onclick={() => void remove()}
-					>{m.settings_ai_same_drop()}</Button
+			<p class="mt-4 flex min-w-0 items-start gap-2 text-body-sm text-text-muted">
+				<Link2 aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
+				<span
+					>{m.settings_ai_same()}
+					<Button variant="text" size="md" onclick={() => void remove()}
+						>{m.settings_ai_same_drop()}</Button
+					></span
 				>
-			</div>
+			</p>
 		{/if}
 		<div class="mt-4">
 			<div class="flex flex-col-reverse gap-2 md:flex-row md:justify-end">

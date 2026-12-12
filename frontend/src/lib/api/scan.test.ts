@@ -86,6 +86,10 @@ it("maps the service's rate_limited to busy and a 422 reason through", async () 
 	expect(await startScan({ mode: 'text', text: 't', photos: [], regions: [] })).toEqual({
 		failure: 'no-ai'
 	});
+	stub(new Response(JSON.stringify({ errors: [{ code: 'too_long' }] }), { status: 422 }));
+	expect(await startScan({ mode: 'text', text: 't', photos: [], regions: [] })).toEqual({
+		failure: 'bad-input'
+	});
 });
 
 it('posts the photos and their regions as repeated parts and returns the id', async () => {
@@ -152,12 +156,12 @@ it('parses a CRLF event split between \\r and \\n', async () => {
 	]);
 });
 
-it('maps an unknown reason to unknown and 413 to bad-input', async () => {
+it('maps an unknown reason to unknown and 413 to too-large', async () => {
 	stub(new Response(stream(['event: error\ndata: {"reason":"melted"}\n\n'])));
 	expect(await watch()).toEqual([{ kind: 'error', reason: 'unknown' }]);
 	stub(new Response('{}', { status: 413 }));
 	expect(await startScan({ mode: 'photo', text: '', photos: [], regions: [] })).toEqual({
-		failure: 'bad-input'
+		failure: 'too-large'
 	});
 });
 
@@ -188,4 +192,10 @@ it('drops a stream silent for 20 s as connection-lost', async () => {
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+it('parseBlock reads a refine event', async () => {
+	const result = { recipe: { title: 'Kuchen' }, answer: { unreadable: 0 } };
+	stub(new Response(stream([`event: refine\ndata: ${JSON.stringify(result)}\n\n`])));
+	expect(await watch()).toEqual([{ kind: 'refine', result }]);
 });

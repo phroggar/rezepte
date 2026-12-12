@@ -1,0 +1,94 @@
+---
+title: Change a prompt
+description: Changing an AI prompt safely - snapshots, the eval sets, five runs, the baseline and a second model
+---
+
+<Callout type="warn" title="Traps">
+
+- A rule that names the wrong output primes it: "never Servings: 1" made gemma4:e4b write exactly that ([Negative instructions prime the output](#negative-instructions-prime-the-output)).
+- An example in a prompt that equals an eval case scores the copy, not the rule ([Leakage](#leakage)).
+- A model writes a schema's properties in the order it lists them ([Field order in the schema](#field-order-in-the-schema)).
+- A required field the model sees no use for hangs a constrained answer: it writes newlines until the token cap.
+- Tuning on the held-out set leaves nothing that measures generalization ([The eval sets](#the-eval-sets)).
+- A rule that fixes its own case often breaks another: the sentence that made a story answer `{"changes":[]}` also made a merge of two steps and a prep time in words answer nothing.
+
+</Callout>
+
+The prompts are text/template files in `service/internal/ai/prompts/`; [AI prompts](/features/ai-prompts) says how they are composed and [AI eval](/features/ai-eval) what each eval source checks. This page is the loop for changing one.
+
+## The loop
+
+<Steps>
+  <Step>
+
+    ### Find the case first
+    A failure you want to fix, chosen as [Find what a prompt gets wrong](/howtos/find-what-a-prompt-gets-wrong) says, needs a case in `service/internal/ai/testdata/eval/` that fails for it: `refine.json`, `own.json`, `list.json` or `pages.json`. Write it for the category, in your own words and with your own recipe; never copy a held-out case. A case checks what the prompt promises, not only that the answer reads: the words a change must carry (`texts`), every ingredient and no other, the stated times.
+
+  </Step>
+  <Step>
+
+    ### Change one thing
+    Edit the English template; a language never gets its own copy. One rule, one example or one request field per measurement: two changes measured together cannot be told apart. Keep the rule positive: say what to write, not what to avoid.
+
+  </Step>
+  <Step>
+
+    ### Review the snapshots
+    `mise exec -- go test ./internal/ai -run TestPromptSnapshots -update` (in `service/`) rewrites `service/internal/ai/testdata/prompts/<locale>/`, each request as the model reads it. The diff shows which requests the change reaches; measure exactly the sources whose snapshots changed, and commit the files with the template.
+
+  </Step>
+  <Step>
+
+    ### Measure with five runs
+    `mise run ai:eval -- --source <source> --runs 5 --jobs 1 --baseline internal/ai/testdata/eval` for each source the snapshots name (`--source pages` once per `--locale`). Keep the change only if each source passes the gate ([AI eval gate](/features/ai-eval-gate)) and the target case passes in more runs than before. A change that fixes its target but fails the gate is dropped, however good it reads. While iterating, `--cache` asks only the requests the change reaches ([AI eval cache](/features/ai-eval-cache)).
+
+  </Step>
+  <Step>
+
+    ### Run the whole baseline
+    `mise run ai:baseline` runs every set with five runs against the model's `baseline.<model>.json` and fails on a regression, never on one flipped run; the held-out set is only reported ([AI eval gate](/features/ai-eval-gate)). A landing run never takes `--cache`. When the change is kept, `mise run ai:baseline -- --update` writes the new result, and the baseline goes into the same commit as the prompt.
+
+  </Step>
+  <Step>
+
+    ### Check a second model
+    Run the changed sources once with a larger model (`--model mistral-small3.1:24b` on the same Ollama): a rule that helps only gemma4:e4b and hurts a model that follows instructions well is overfitted to one model's quirks. The held-out set's pass counts come from the `ai:baseline` run above; nobody runs it alone while tuning.
+
+  </Step>
+</Steps>
+
+## The eval sets
+
+| Set | File | Tuned on |
+|---|---|---|
+| Pages, both accounts | `service/internal/ai/testdata/eval/pages.json` and the images beside it | yes |
+| Own text | `service/internal/ai/testdata/eval/own.json` | yes |
+| Shopping list | `service/internal/ai/testdata/eval/list.json` | yes |
+| Refine | `service/internal/ai/testdata/eval/refine.json` | yes |
+| Refine, held out | `service/internal/ai/testdata/eval/refine-heldout.json` | **never** |
+
+**The held-out set measures whether a change generalizes, so nobody reads its answers while changing a prompt.** It was written by agents that saw no model answer. A held-out failure says which category is missing from `refine.json`; the fix starts with a new case there. Fixing a held-out case's own scoring (an answer it misjudges) is allowed and changes no expectation of the model.
+
+**The checks hold the prompt to its promises, not to the words of the answer.** A stem matches inflected forms and compound heads but not other words that end in it; a case lists alternatives with `|` when a synonym is right. An empty refine answer fails, since the app shows it as unreadable.
+
+## Runs and the gate
+
+**A change lands when `mise run ai:baseline` passes against the model's baseline, never on one run's score.** gemma4:e4b flips cases between runs even at temperature 0, so a single case's drop is noise until the gate's rules say otherwise. The rules, the baseline and why it asks one case at a time are [AI eval gate](/features/ai-eval-gate).
+
+## What a small model does with a prompt
+
+### Negative instructions prime the output
+
+**A rule names what to write, never the wrong answer.** A rule naming "never Servings: 1" made gemma4:e4b write exactly that, and the quoted placeholder ("Servings: -") puts the token it forbids in front of the model. Turning such a rule positive is still a prompt change and is measured like one. The servings wordings that failed are in [AI prompt rules](/features/ai-prompt-rules#rejected).
+
+### Field order in the schema
+
+**A constrained model writes a schema's properties in the order the schema lists them, so the deciding field comes first.** `RefineSchema` uses structs, never maps: a map's alphabetical order put `id` before `op`, and the model then repeated one replace until the token cap.
+
+### A field the model sees no use for
+
+**Every required field must be one the model has a reason to fill.** A `remove` with a required `group` wrote newlines until the timeout. Each op kind has its own shape, and every schema request carries `max_tokens`, so a runaway ends as `ErrCut`.
+
+### Leakage
+
+**An example in a prompt must not be an eval case.** A model copies its example; a case that equals it passes because of the copy, and the score says nothing about the rule. `refine.tmpl`'s cinnamon and servings examples therefore carry placeholders; its topping example stays concrete, since placeholder lines cost page cases ([AI prompt rules](/features/ai-prompt-rules#rejected)). `TestRefineCasesParse` keeps the held-out set apart from the eval set.

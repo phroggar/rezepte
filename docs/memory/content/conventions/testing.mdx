@@ -10,6 +10,7 @@ description: What to test and how, per package
 - A Bits menu focuses its first item twice ([Bits menus](#bits-menus)).
 - A mouse ignores `touch-action`, and a long press fires only on macOS ([Touch](#touch)).
 - WebKit's service worker answers before `page.route` ([Stubbing a request](#stubbing-a-request)).
+- A stub inside `route.fetch()` at the end fails the teardown ([Stubbing a request](#stubbing-a-request)).
 - An instance-wide setting flipped outside its owning file leaks into parallel tests ([Instance-wide settings](#instance-wide-settings)).
 - A box check passes text that spills out of its element ([Measuring layout](#measuring-layout)).
 - Display names repeat between test accounts ([Picking a person](#picking-a-person)).
@@ -57,6 +58,8 @@ Go tests have a page of their own: [Go tests](/conventions/go-tests).
 
 **A spec that stubs an endpoint with `page.route` sets `test.use({ serviceWorkers: 'block' })`.** In WebKit the app's service worker answers the request first, and the stub never sees it.
 
+**A stub that awaits `route.fetch()` is dropped in `afterEach` with `unrouteAll({ behavior: 'ignoreErrors' })`**, or a fetch still running at the end fails the teardown (`shopping-lists.test.ts`).
+
 **A route pattern names the full API path**, as `**/api/v1/settings/update` does. A shorter pattern such as `**/update` also matches other requests that end the same way.
 
 ### A paused page clock
@@ -74,7 +77,7 @@ Each instance-wide setting is flipped by one owning spec file only, listed on [I
 
 ### Which run when
 
-**Before every commit `check` runs in full, with only the e2e specs that cover the change.** The full e2e runs once, on a branch's rebased tip before it lands. `check` does not regenerate `openapi.json`, so a change to the API or a Go limit runs `mise run //docs/user:openapi` and `mise run //frontend:limits` and commits the output ([Regenerate the API reference](/howtos/regenerate-api-reference)).
+**Before every commit `check` runs in full, with only the e2e specs that cover the change.** The full e2e runs once, on a branch's rebased tip before it lands. `check` does not regenerate `openapi.json` ([Regenerate the API reference](/howtos/regenerate-api-reference)).
 
 | When                  | `check`              | e2e                                                                                        |
 | --------------------- | -------------------- | ------------------------------------------------------------------------------------------ |
@@ -84,7 +87,7 @@ Each instance-wide setting is flipped by one owning spec file only, listed on [I
 
 **Find the touched specs by grepping `frontend/e2e/` for what the change reaches** (a route, a button's name). `--only-changed` sees only specs and their imports, never app code, and a change to `frontend/e2e/helpers.ts` makes it select every spec.
 
-**`check` is never narrowed by path.** Warm it takes about a minute, and a change that crosses folders would be missed.
+**`check` is never narrowed by path**: a change that crosses folders would be missed.
 
 ### A test that fails once
 
@@ -118,8 +121,6 @@ Each instance-wide setting is flipped by one owning spec file only, listed on [I
 - a raw `<button>` or `<a>` styled as a pill (`rounded-pill` plus a fill) or as the orange text action.
 
 **Exempt a hit with `<!-- eslint-disable-next-line design/<rule> -- <why> -->` above the element**, with the real reason (an inline link, a chip in a row, an icon toggle), never "it looked close".
-
-**The eslint cache path carries a hash of `eslint.config.js` and `eslint/*.js`**, so a rule edit re-lints.
 
 **The gate cannot see roles, footers, wrapping, 44px targets or a class string built in `<script>`;** review owns them.
 

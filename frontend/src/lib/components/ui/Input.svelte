@@ -24,6 +24,7 @@
 		required = false,
 		satisfied,
 		floating = false,
+		changed = false,
 		value = $bindable(''),
 		class: className = '',
 		...rest
@@ -86,6 +87,8 @@
 		 * whatever is focused or filled when the page opens is simply there.
 		 */
 		floating?: boolean;
+		/** The value differs from the saved one: the box wears the changed frame (`data-changed`, app.css). */
+		changed?: boolean;
 		value?: string;
 		class?: string;
 	} & Omit<HTMLInputAttributes, 'id' | 'value' | 'class'> = $props();
@@ -141,7 +144,7 @@
 	     with it regardless of the label above or the error below. -->
 	<!-- A counted field keeps the room its count hangs into below the
 	     edge (app.css), so a tight row or the next line never runs under it. -->
-	<div class="relative" data-limit-box>
+	<div class="relative" data-limit-box data-changed={changed || undefined}>
 		<input
 			{id}
 			bind:value

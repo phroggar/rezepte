@@ -129,6 +129,10 @@ func newFanout(t *testing.T) fanout {
 	avatars := avatar.NewService(conn, f.avatarDir, nil)
 	f.images = image.NewService(conn, f.imageDir)
 	f.svc = NewService(conn, bytes.Repeat([]byte{7}, 32), f.users, avatars, f.images, f.mailer, &fakePusher{}, "https://r.example.org")
+	// A link's expiry is the signing second: a test's own UnsubscribeLinks
+	// must sign in the same second as the send it compares with.
+	at := time.Now()
+	f.svc.signer.SetClock(func() time.Time { return at })
 	// Registered after the database's cleanup, so it runs before it: a
 	// detached send still reading would find the database closed.
 	t.Cleanup(detached.Wait)

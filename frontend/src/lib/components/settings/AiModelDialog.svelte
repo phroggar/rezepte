@@ -127,6 +127,11 @@
 		severity: 'error',
 		why: m.settings_ai_field_base_url_invalid()
 	};
+	const webSearch: Problem = {
+		kind: 'app',
+		severity: 'error',
+		why: m.settings_ai_field_model_web_search()
+	};
 
 	/** The fields a test needs: address and model. */
 	function fieldsOk(): boolean {
@@ -168,6 +173,8 @@
 			// A stored key goes only to its own address: the service says so.
 			if (hasCode(refused.key, 'required')) refused.key = keyElsewhere;
 			if (hasCode(refused.baseUrl, 'not_url')) refused.baseUrl = urlInvalid;
+			// The provider's web search (`:online`) would fetch what a page names.
+			if (hasCode(refused.model, 'not_allowed')) refused.model = webSearch;
 			if (Object.keys(refused).length > 0) v.server(refused);
 			else toast.error(m.settings_ai_save_error());
 		}

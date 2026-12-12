@@ -15,6 +15,7 @@ import (
 
 	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/recipe"
+	"github.com/s-frei/rezepte/service/internal/settings"
 )
 
 // publicHeaders are what every public route sends, success or not.
@@ -118,7 +119,7 @@ func TestPublicRecipeCarriesAttribution(t *testing.T) {
 	if !attribution() {
 		t.Error("attribution = false by default, want true")
 	}
-	if err := s.settings.SetPublicShareAttribution(context.Background(), s.owner, false); err != nil {
+	if _, err := s.settings.Update(context.Background(), s.owner, settings.Patch{PublicShareAttribution: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if attribution() {
@@ -386,7 +387,7 @@ func TestPublicRecipeNamesTheSharerOnlyWhenAllowed(t *testing.T) {
 	if body := get(); strings.Contains(body, "sharedBy") || strings.Contains(body, s.member.DisplayName) {
 		t.Errorf("the sharer is named while the switch is off: %s", body)
 	}
-	if err := s.settings.SetPublicShareSharer(ctx, s.owner, true); err != nil {
+	if _, err := s.settings.Update(ctx, s.owner, settings.Patch{PublicShareSharer: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
@@ -447,7 +448,7 @@ func TestPublicSharerAvatar(t *testing.T) {
 	}
 	setSharer := func(on bool) {
 		t.Helper()
-		if err := s.settings.SetPublicShareSharer(ctx, s.owner, on); err != nil {
+		if _, err := s.settings.Update(ctx, s.owner, settings.Patch{PublicShareSharer: new(on)}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -2,8 +2,10 @@ package ai_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	stdimage "image"
 	"image/color"
 	"image/jpeg"
@@ -13,6 +15,9 @@ import (
 	"testing"
 
 	"github.com/s-frei/rezepte/service/internal/ai"
+	"github.com/s-frei/rezepte/service/internal/db/dbtest"
+	"github.com/s-frei/rezepte/service/internal/image"
+	"github.com/s-frei/rezepte/service/internal/problem"
 )
 
 // twoHalves is a 200×400 JPEG page, white above and black below.
@@ -109,5 +114,35 @@ func TestScanRegionRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			wantReason(t, e.start(t, e.ann, "photo", "", tc.regions, tc.photos...), 422, tc.reason)
 		})
+	}
+}
+
+// readPage refuses at the locations its caller names: the refine's photos
+// sit in a JSON array, the scan's in a form.
+func TestReadPage(t *testing.T) {
+	images := image.NewService(dbtest.Open(t), t.TempDir())
+	big := append(append([]byte{}, pngPage...), make([]byte, 5<<20)...)
+	for name, tc := range map[string]struct {
+		data   []byte
+		region string
+		status int
+		want   string
+	}{
+		"too large":     {big, "", 413, "file_too_large body.photos"},
+		"not an image":  {[]byte("GIF89a not allowed"), "", 422, "unsupported_type body.photos"},
+		"bad region":    {pngPage, "0.5,0,0.6,1", 422, "invalid body.photos[1].region"},
+		"cannot decode": {jpegPage, "0,0,1,0.5", 422, "unreadable_file body.photos"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ai.ReadPage(context.Background(), images, tc.data, tc.region, ai.ModePhoto, "body.photos", "body.photos[1].region")
+			m, ok := errors.AsType[*problem.ErrorModel](err)
+			if !ok || m.Status != tc.status || len(m.Errors) != 1 || string(m.Errors[0].Code)+" "+m.Errors[0].Location != tc.want {
+				t.Fatalf("err %#v, want %d %s", err, tc.status, tc.want)
+			}
+		})
+	}
+	p, err := ai.ReadPage(context.Background(), images, twoHalves(t), "0,0.5,1,0.5", ai.ModeText, "body.photos", "body.photos[0].region")
+	if err != nil || p.Crop != nil || p.Region == nil || p.MIME != "image/jpeg" {
+		t.Fatalf("text mode page %+v, %v: want the region and no crop", p.Region, err)
 	}
 }

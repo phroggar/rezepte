@@ -69,4 +69,8 @@ if rzp_dex_up; then
 	fi
 fi
 
-cd frontend && env "${PW_MAIL_ENV[@]+"${PW_MAIL_ENV[@]}"}" E2E_BASE_URL="http://localhost:$PORT" bun run test:e2e "$@"
+# Each run writes its failures (trace, screenshot) to a folder of its own:
+# Playwright empties its output folder at the start, so the next run would
+# take the trace of a failure that does not come back.
+cd frontend && env "${PW_MAIL_ENV[@]+"${PW_MAIL_ENV[@]}"}" E2E_BASE_URL="http://localhost:$PORT" \
+	bun run test:e2e --output "test-results/$(date +%Y%m%d-%H%M%S)" "$@"

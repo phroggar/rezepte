@@ -13,7 +13,7 @@ This page owns the controls that pick a value or flip a setting. Buttons, hover,
 
 ## Switch or checkbox
 
-**A setting that takes effect when flipped is a `Switch`; a checkbox marks an item in a list.** `Switch` reports `role="switch"`, so click it and read `aria-checked`. `Checkbox` is the square form checkbox, and the ingredient list draws a round one on the same primitive. `TickMark` is the round tick of a shopping row and the search's tick row; the button around it carries the state, and only the check is `aria-hidden`.
+**A setting that takes effect when flipped is a `Switch`; a checkbox marks an item in a list.** `Switch` reports `role="switch"`, so click it and read `aria-checked`. Its visible text is the caller's: a `<label for>` with the `id` passed to `Switch` makes the words flip it too (`KeepLanguage.svelte`). `Checkbox` is the square form checkbox, and the ingredient list draws a round one on the same primitive. `TickMark` is the round tick of a shopping row and the search's tick row; the button around it carries the state, and only the check is `aria-hidden`.
 
 ## One of a few, one of many
 
@@ -21,7 +21,7 @@ This page owns the controls that pick a value or flip a setting. Buttons, hover,
 
 ## What marks the chosen option
 
-**A chosen option in a boxed choice list is flat sand (`bg-accent`) with the full `primary` `RadioMark`, and no `primary` border or ring** (`CreateUserDialog`, `ScanModeChoice`, `StepRefCard`): unmistakable and calmer than a ring. A plain-row list shows the mark alone (`ItemSheet`, `ShareLinkPanel`, whose opened content wears sand itself). A picked value in a bar or calendar is `primary`, because sand there already means today or the span between (`AddToPlanDialog`); `LifetimePicker`'s value is sand on purpose, like the ticket's stub. `RadioMark` is the one mark, 20px, ringed like `Checkbox`; no radio draws its own.
+**A chosen option in a boxed choice list is flat sand (`bg-accent`) with the full `primary` `RadioMark`, and no `primary` border or ring** (`CreateUserDialog`, `ScanModeChoice`, `StepRefCard`, the refine review's tiles in `ProposalPair`): calmer than a ring. `ProposalPair`'s tiles tint their border in the fill's ink: in dark the sand barely parts from its card. A chosen removal is the quiet red (`bg-destructive-soft`) with `RadioMark`'s `destructive` mark. A plain-row list shows the mark alone (`ItemSheet`, `ShareLinkPanel`). A picked value in a bar or calendar is `primary`, because sand there already means today or the span between (`AddToPlanDialog`); `LifetimePicker`'s value is sand on purpose, like the ticket's stub. `RadioMark` is the one mark, 20px, ringed like `Checkbox`; no radio draws its own.
 
 ## Other pickers
 

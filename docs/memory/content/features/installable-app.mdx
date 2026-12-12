@@ -50,7 +50,7 @@ Rezepte installs as an app on Android and in Chrome or Edge on a computer and, t
 
 **`frontend/e2e/install.test.ts` holds the flows.** Chromium never offers an install under automation, so the tests dispatch a synthetic `beforeinstallprompt` on `load`; the user-docs screenshots do the same with `offerInstall` (`docs/user/screenshots/helpers.ts`). The installability check (`Page.getInstallabilityErrors` over CDP) proves the manifest and icons suffice without a service worker.
 
-**Testing on a phone needs HTTPS and Chrome.** Put the running demo behind a TLS tunnel such as `tailscale serve --bg <demo port>` (`mise run ports`); Android and iOS will not install from a self-signed certificate. On Android, Brave makes a home-screen shortcut, not a WebAPK, and Share → Rezepte never appears, which looks like a broken `share_target`. A WebAPK is listed under Settings → Apps.
+**Testing on a phone needs HTTPS and Chrome.** Put the running demo behind a TLS tunnel in front of the demo port (such as Tailscale Serve or a Cloudflare Tunnel; `mise run ports`); Android and iOS will not install from a self-signed certificate. On Android, Brave makes a home-screen shortcut, not a WebAPK, and Share → Rezepte never appears, which looks like a broken `share_target`. A WebAPK is listed under Settings → Apps.
 
 ## Why it is this way
 

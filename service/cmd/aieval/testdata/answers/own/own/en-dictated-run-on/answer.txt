@@ -1,0 +1,23 @@
+```
+Tomato soup
+
+Servings: 
+Prep time: 
+Cook time: 30 min
+
+Ingredients
+1 onion
+2 cloves garlic
+olive oil
+1 can tomatoes
+500 ml stock
+salt
+pepper
+
+Method
+1. Fry one onion and two cloves of garlic in olive oil.
+2. Add a can of tomatoes and 500 ml of stock.
+3. Simmer for 20 minutes.
+4. Blend it.
+5. Season with salt and pepper.
+```

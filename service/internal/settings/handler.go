@@ -37,57 +37,36 @@ type settingsOutput struct {
 	Body settings
 }
 
-// nullableDay is a PATCH field for a lifetime in days, converted to Days,
-// that tells apart three states a plain *int cannot: the key absent (leave
-// the stored value alone),
-// the key sent as null (make it permanent), and the key sent as a day count.
-// encoding/json leaves a *int nil for both of the first two, which is wrong
-// here - PublicShareDefaultDays and PublicShareMaxDays are settings that are
-// genuinely nullable, not merely optional, so "send null to make it
-// permanent again" has to be expressible once a maximum has been set.
-type nullableDay struct {
-	Set   bool
-	Value *int
-}
-
 // UnmarshalJSON records that the key was present in the body at all, on top
 // of decoding its value.
-func (n *nullableDay) UnmarshalJSON(b []byte) error {
-	n.Set = true
+func (d *Days) UnmarshalJSON(b []byte) error {
+	d.Set = true
 	if bytes.Equal(b, []byte("null")) {
-		n.Value = nil
+		d.Value = nil
 		return nil
 	}
 	var v int
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	n.Value = &v
+	d.Value = &v
 	return nil
 }
 
-// Schema documents nullableDay as the nullable integer it behaves like over
-// the wire - the shape a plain *int field would get - so the field's own
-// `enum` tag still applies on top of it.
-func (n nullableDay) Schema(r huma.Registry) *huma.Schema {
+// Schema documents Days as the nullable integer it behaves like over the
+// wire - the shape a plain *int field would get - so the field's own `enum`
+// tag still applies on top of it.
+func (Days) Schema(r huma.Registry) *huma.Schema {
 	s := r.Schema(reflect.TypeFor[int](), true, "")
 	s.Nullable = true
 	return s
 }
 
 // updateSettingsInput changes the settings it names and leaves the rest.
+// The body embeds Patch so the API schema keeps its UpdateSettingsInputBody
+// name.
 type updateSettingsInput struct {
-	Body struct {
-		RecipesLockedByDefault *bool       `json:"recipesLockedByDefault,omitempty" required:"false" doc:"Lock every recipe on the default policy to its author and admins"`
-		LinkPreviews           *bool       `json:"linkPreviews,omitempty" required:"false" doc:"Let a recipe link shared from the app show the recipe's title, description and cover in link previews"`
-		LinkPreviewMinutes     *int        `json:"linkPreviewMinutes,omitempty" required:"false" enum:"15,60,1440" doc:"How many minutes such a link shows the recipe"`
-		PublicShares           *bool       `json:"publicShares,omitempty" required:"false" doc:"Let members turn a recipe into a public, read-only link"`
-		PublicShareDefaultDays nullableDay `json:"publicShareDefaultDays,omitzero" required:"false" enum:"1,7,30,365" doc:"Lifetime preselected when a member creates a public link; omitted leaves it unchanged, null makes it permanent"`
-		PublicShareMaxDays     nullableDay `json:"publicShareMaxDays,omitzero" required:"false" enum:"1,7,30,365" doc:"Longest lifetime a public link may have; omitted leaves it unchanged, null removes the maximum"`
-		PublicShareAttribution *bool       `json:"publicShareAttribution,omitempty" required:"false" doc:"Name Rezepte, with a link to the project, at the foot of a public share page and of a recipe card"`
-		PublicShareSharer      *bool       `json:"publicShareSharer,omitempty" required:"false" doc:"Name the member who shared a recipe, by display name and an initial on their color, at the foot of its public page"`
-		RecipeDigestHour       *int        `json:"recipeDigestHour,omitempty" required:"false" minimum:"0" maximum:"23" doc:"Hour, 0 to 23 in the server's time zone, of the daily new-recipes notification, by mail and push"`
-	}
+	Body struct{ Patch }
 }
 
 // Register installs get-settings (any session or a recipes:read token) and
@@ -124,18 +103,7 @@ func Register(api huma.API, svc *Service, mailEnabled func(context.Context) bool
 		if err != nil {
 			return nil, err
 		}
-		b := in.Body
-		s, err := svc.Update(ctx, u, Patch{
-			RecipesLockedByDefault: b.RecipesLockedByDefault,
-			LinkPreviews:           b.LinkPreviews,
-			LinkPreviewMinutes:     b.LinkPreviewMinutes,
-			PublicShares:           b.PublicShares,
-			PublicShareDefaultDays: Days(b.PublicShareDefaultDays),
-			PublicShareMaxDays:     Days(b.PublicShareMaxDays),
-			PublicShareAttribution: b.PublicShareAttribution,
-			PublicShareSharer:      b.PublicShareSharer,
-			RecipeDigestHour:       b.RecipeDigestHour,
-		})
+		s, err := svc.Update(ctx, u, in.Body.Patch)
 		if errors.Is(err, ErrOwnerRequired) {
 			return nil, problem.Coded(http.StatusForbidden, problem.RoleRequired, "superadmin role required")
 		}

@@ -18,7 +18,7 @@ func newService(t *testing.T) *ai.SettingsService {
 
 func TestSaveTrimsBaseURL(t *testing.T) {
 	ctx := context.Background()
-	for _, in := range []string{"http://box:11434/v1/", "http://box:11434/v1/chat/completions"} {
+	for _, in := range []string{"http://ollama:11434/v1/", "http://ollama:11434/v1/chat/completions"} {
 		s := newService(t)
 		if err := s.Save(ctx, ai.KindText, ai.Model{BaseURL: in, ModelID: "m"}, nil, ""); err != nil {
 			t.Fatalf("%s: %v", in, err)
@@ -27,7 +27,7 @@ func TestSaveTrimsBaseURL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Text.BaseURL != "http://box:11434/v1" {
+		if got.Text.BaseURL != "http://ollama:11434/v1" {
 			t.Errorf("%s stored as %q", in, got.Text.BaseURL)
 		}
 	}
@@ -35,7 +35,7 @@ func TestSaveTrimsBaseURL(t *testing.T) {
 
 func TestSaveRefusesBadBaseURL(t *testing.T) {
 	s := newService(t)
-	for _, in := range []string{"", "box:11434", "ftp://box/v1", "http://", "not a url"} {
+	for _, in := range []string{"", "ollama:11434", "ftp://box/v1", "http://", "not a url"} {
 		err := s.Save(context.Background(), ai.KindImage, ai.Model{BaseURL: in, ModelID: "m"}, nil, "")
 		if !errors.Is(err, ai.ErrInvalidBaseURL) {
 			t.Errorf("%q: %v, want ErrInvalidBaseURL", in, err)

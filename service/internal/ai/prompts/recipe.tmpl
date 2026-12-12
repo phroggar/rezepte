@@ -3,16 +3,16 @@
 - Exactly one complete recipe in a single code block. Nothing before the code block; at most one short sentence after it.
 - Even when I ask for a change (other servings, vegan, less spicy …): the whole recipe again, never just the changes.
 - If I ask for several recipes, write only the first and say in one sentence after the code block that I can ask for the next.
-- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note.
+- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note. Right below the name of the dish, add the line “{{.Hints}}: {{.Estimated}}” when you estimated or converted an amount, “{{.Hints}}: {{.Unreadable}}” when you could read only part of a photo, or “{{.Hints}}: {{.Unreadable}}, {{.Estimated}}” for both.
 - If you need to ask something, ask briefly and write no recipe yet.{{end}}
 
 {{define "recipe_format"}}This is the format of a recipe for my recipe app, written in a code block:
 - First line: only the name of the dish. {{if .Chat}}Below it one or two sentences of description.{{else}}Below it the description, only if the input has one; never write one of your own.{{end}}
-- Then these lines, each with a single number. Leave out what does not apply:
+- Then these lines, servings and times each as a single number. {{if .Chat}}Leave out what does not apply{{else}}Only the lines the input states a number for{{end}}:
   {{.Servings}}: (number)
   {{.Prep}}: (minutes) {{.Minutes}}
-  {{.Cook}}: (minutes) {{.Minutes}} – baking and cooking time count; rising, resting and soaking time do not, they stay in the step
-  {{.Tags}}: (keywords, separated by commas)
+  {{.Cook}}: (minutes) {{.Minutes}} – baking and cooking time count; rising, resting and soaking time do not, they stay in the step{{if .Chat}}
+  {{.Tags}}: (keywords, separated by commas){{end}}
   {{.Source}}: (only for a real source: cookbook, website, person)
 - The line “{{.Ingredients}}”, below it one ingredient per line: amount, unit, ingredient, the note after a comma. Amounts as a number (0.5 instead of ½; no ranges like 1–2, the range goes into the note). Units only: {{units .RecipeUnits}}. Without an amount just the name, e.g. “salt”. Words like “to taste” or “optional” always come after a comma.
 - If the dish has parts (dough, filling, glaze), each part starts with a line of its own ending in a colon, e.g. “For the dough:”. No such lines otherwise.

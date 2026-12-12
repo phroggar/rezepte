@@ -35,7 +35,7 @@ type aiTestInput struct {
 	Kind string `path:"kind" enum:"text,image"`
 	Body struct {
 		BaseURL string  `json:"baseUrl" minLength:"1" maxLength:"2000"`
-		Model   string  `json:"model" minLength:"1" maxLength:"200"`
+		Model   string  `json:"model" minLength:"1" maxLength:"200" doc:"The provider's model id; one ending in :online, the provider's web search, is refused (not_allowed)"`
 		Key     *string `json:"key,omitempty" maxLength:"1000" doc:"Omitted uses the stored key, but only for the stored address"`
 		KeyFrom string  `json:"keyFrom,omitempty" enum:"text,image" doc:"With key omitted, use this model's stored key instead, again only for its address"`
 	}
@@ -46,6 +46,9 @@ type testOutput struct{ Body TestResult }
 // RunTest asks the model for a joke (text) or to read a word from an image
 // (image). The stored key, kind's or keyFrom's, goes only to its own address.
 func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m Model, key *string, keyFrom Kind, locale string) (TestResult, error) {
+	if err := checkModelID(m.ModelID); err != nil {
+		return TestResult{}, err
+	}
 	base, err := NormalizeBaseURL(m.BaseURL)
 	if err != nil {
 		return TestResult{}, err
@@ -63,7 +66,7 @@ func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m 
 			m.Key = stored
 		}
 	}
-	req := Request{User: []Part{{Text: text(locale, "ai_test_joke_prompt")}}}
+	req := Request{User: []Part{{Text: text(locale, "ai_test_joke_prompt")}}, once: true}
 	if kind == KindImage {
 		req.User = []Part{{Text: text(locale, "ai_test_image_prompt")}, {Image: wordPNG, MIME: "image/png"}}
 	}
@@ -73,7 +76,7 @@ func RunTest(ctx context.Context, c *Client, svc *SettingsService, kind Kind, m 
 	res := TestResult{OK: true, Reply: strings.TrimSpace(reply)}
 	pe, provider := errors.AsType[*ProviderError](err)
 	switch {
-	case err == nil, errors.Is(err, ErrCut):
+	case err == nil, errors.Is(err, ErrCut) && reply != "":
 		if kind == KindImage && !strings.Contains(strings.ToLower(reply), "apfel") {
 			res = TestResult{Reason: "no-image", Reply: res.Reply}
 		}

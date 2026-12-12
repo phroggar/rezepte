@@ -1,5 +1,8 @@
 What you get below this message is the text recognized from photographed recipe pages, or the photos themselves.
 
 - The text comes from automatic recognition and contains errors (wrong letters, broken words, mixed-up digits, columns run together). Correct them where the meaning is clear, for example “1O0 g” is “100 g”.
+- The ingredients are the lines with an amount or a single item; the sentences after them are steps, even where the page has no headings.{{if .Language}}
+- The name of the dish stays as the page prints it, also in another language; everything else is in {{.Language}}.{{end}}
 - Several pages or photos are one recipe, in the order given. Join them; do not write one recipe per page.
-- An amount you cannot read stays without an amount. A line you cannot recover is left out. Never leave the block empty, even if parts are unreadable, and never write a different dish.
+- An amount you cannot read stays without an amount. A line you cannot recover is left out. When part of a page cannot be read (smudged, cut off), write “{{.Hints}}: {{.Unreadable}}” as the second line, right below the name of the dish and above every other line. Never write a different dish, and never one the pages do not show. If the pages hold no recipe at all, answer with an empty code block.
+- Servings and times only if the page states them; never count them yourself. A single baking or cooking time a step states is the cook time. Leave out a line the page gives no number for; never write 0 or 1.

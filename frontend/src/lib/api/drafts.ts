@@ -1,9 +1,11 @@
 import { api, ApiError, redirectSignedOut } from './client';
 import type { ErrorCode } from './limits.gen';
 import type { Person, RecipeInput } from './recipes';
+import type { AiHint } from './refine';
 
 /** An ingredient line the parser was not sure about: group and row in `recipe`. */
-export type DraftReview = { group: number; ingredient: number; line: string };
+/** `invented`: the AI's line holds a number the member's text does not. */
+export type DraftReview = { group: number; ingredient: number; line: string; invented?: boolean };
 export type DraftDuplicate = { id: string; slug: string; title: string; createdBy: Person };
 export type RecipeDraft = {
 	recipe: RecipeInput;
@@ -14,6 +16,8 @@ export type RecipeDraft = {
 	truncated: boolean;
 	/** The text broke off before its end, as an AI answer that stopped early does. */
 	cut: boolean;
+	/** What the AI noticed about its answer (`unreadable`, `estimated`); absent when nothing. */
+	hints?: AiHint[];
 };
 const FAILURES = ['no_recipe', 'unreachable', 'no_recipe_in_text'] as const satisfies ErrorCode[];
 export type DraftFailure = (typeof FAILURES)[number];

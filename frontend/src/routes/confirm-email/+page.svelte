@@ -7,13 +7,13 @@
 	import { session } from '#lib/auth.svelte.js';
 	import AuthScene from '#lib/components/auth/AuthScene.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import { cut, MARK } from '#lib/i18n/mark.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let phase = $state<'loading' | 'done' | 'invalid' | 'error'>('loading');
 	let address = $state('');
-	const MARK = '\u0000';
 	// Neutral, since whoever is signed in may not own the address.
-	const doneText = m.confirm_done_text({ address: MARK }).split(MARK);
+	const doneText = cut(m.confirm_done_text({ address: MARK }));
 	const home = $derived(session.user ? resolve('/') : resolve('/login'));
 
 	// The token is read from the fragment and the address bar cleared at

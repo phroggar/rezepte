@@ -28,6 +28,10 @@ func New(key []byte, label string) *Signer {
 	return &Signer{key: key, label: label, now: time.Now}
 }
 
+// SetClock replaces the clock Sign and Verify read: a token's expiry is that
+// clock's second, so two links signed across a second boundary differ.
+func (s *Signer) SetClock(now func() time.Time) { s.now = now }
+
 // Sign returns a token for subject that lasts ttl, and the moment it
 // expires. The token is the expiry in Unix seconds, base 36, a dot and the
 // MAC.

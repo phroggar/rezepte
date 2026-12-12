@@ -26,7 +26,7 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 | `cancel` | Cancel, Back or Decline beside a primary ([Canceling](/architecture/design-save-cancel-delete#canceling)) |
 | `quiet` | the one control at a settings row's end |
 | `destructive` | a confirm's final yes of a delete ([Deleting](/architecture/design-save-cancel-delete#deleting)) |
-| `destructive-quiet` | a labeled button that starts a delete, revoke, turn-off or disconnect |
+| `destructive-quiet` | a labeled button that starts a delete, revoke, turn-off or disconnect, and every Discard |
 | `success` | a finished action; the state of `SaveButton` once saved |
 | `text` | the orange action of a heading or a line ([Text actions](#text-actions)) |
 
@@ -35,6 +35,8 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 **The `design/raw-button-look` lint reads literal class attributes only**, so a class string built in script passes unseen. A primary icon circle is `AddItemCard`'s add or the bottom nav's "+", which alone carries `shadow-cta` and a ring.
 
 **`busy` marks a request still out with `aria-busy`, never `disabled`**, which would dim the one thing that is working; the caller ignores a second press. Create, add, send, sign in and `ConfirmDialog` use it, since they are not a Save.
+
+**A disabled primary turns hollow**: no fill, a `border`-colored hairline ring and muted text. Half-strength orange read as a second primary beside a live one, such as a card's "Import as a new recipe", and a sand fill read as a second "Cancel" beside the filled one; light and dark both. Every other variant drops to half strength.
 
 **A green button is `success`, only for a finished action or a Save**, never `accent`, because amber reads as a warning; banners and small marks may be green too ([Colors](/architecture/design-tokens#color-roles)).
 
@@ -62,13 +64,15 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 
 **Every button is 44px tall on a phone, and `Button` alone makes it so.** `sm` and `md` are 44px below `md`; `lg` is the full-width call-to-action height; the `text` variant reaches 44px through its own `::after`, so its line never moves. A caller never sets a button's height or padding, since a wrapper that does drifts and an unprefixed `h-*` loses anyway. An exception says why in a comment: a button as tall as the field it ends, a label that wraps (`FieldBubble`), `pointer-coarse:h-11` under any finger.
 
-**`IconButton` (with `iconCircle`), `MenuItem` and `Select`'s rows carry 44px themselves.** A smaller control (`TagChip`, the card-size squares, a row's x) keeps its look and reaches 44px through a centered `::after` or an absolute span with `-inset-*`; a row's x is borderless with `hover-tint`, and its visible size follows its row. That inset counts from the padding box, so check it with `elementFromPoint` around the center.
+**`IconButton` (with `iconCircle`), `MenuItem` and `Select`'s rows carry 44px themselves.** A smaller control (`TagChip`, the card-size squares, a row's x) keeps its look and reaches 44px through a centered `::after` or an absolute span with `-inset-*`; a row's x is borderless with `hover-tint`, and its visible size follows its row. That inset counts from the padding box, so check it with `elementFromPoint` around the center. A scroller clips an overhang at its edge, so a control there grows its hit area away from that edge (the bare `IconButton`, a sheet's back chevron, on a phone). A checkbox inside a row's `<label>` (`ProposalAdd`) has the whole row as its target, so measure the label, not the box.
+
+**An overhanging hit area never lands on another target.** A `text` button under a row of targets keeps a margin that clears its 12px overhang (`AppliedChanges`' Undo). A positioned neighbor paints over an overhang, so on a phone `PasteForm`'s switch row takes the text area's last 4px of foot padding instead.
 
 **A hit area that overhangs inside running text grows only vertically** (`after:-inset-y-*`), because a sideways overhang widens the line past its column on a narrow phone (`StepText.svelte`, [Cook timers](/features/cook-timers)).
 
 ## Rows of buttons
 
-**A button never breaks into two lines.** It carries `whitespace-nowrap`; when its row is too narrow it takes its own full-width line (`w-full md:w-auto`).
+**A button never breaks into two lines.** `Button` carries `whitespace-nowrap` for every size; when its row is too narrow it takes its own full-width line (`w-full md:w-auto`). A button built to grow with a second line (`h-auto!`, as in `FieldBubble`) says so with `whitespace-normal!`.
 
 **A row never strands one button on a line of its own.** Where a row's buttons do not fit side by side on a phone, every button in it fills its line, as a stack (`DialogActions`). A lone action at the foot of a form, dialog or section fills its line too. A button beside a field or heading stays content-sized and fills the line once it wraps. Desktop keeps content-sized buttons. Compare the tops of a row's buttons at 320, 360, 390 and 430px.
 
@@ -80,7 +84,7 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 
 **A text action never wraps onto a line alone.** Beside a heading, the heading's text wraps and the action keeps its place; a pair in running text wraps as one.
 
-**Small orange text stands on `surface`, never on `background`.** Light `primary` misses 4.5:1 on the page ground at caption and small-body size; on a phone sheet's `background` a label takes `text`, or the action moves onto a card.
+**Small orange text stands on `surface`, never on `background`.** Light `primary` misses 4.5:1 on the page ground at caption and small-body size; on a phone sheet's `background` a label takes `text`, or the action moves onto a card. On sand (a `ReviewNotice`) an action in the sentence keeps the notice's ink, underlined as a link, since orange misses AA there.
 
 **Copy has two looks.** Beside a label or heading it is a text action with `CopyIcon`; beside a code box or link field (a token, a setup link, the calendar feed) it is a `secondary` pill. A link inside a sentence is a plain `<a>` in `primary`, underlined, the one text link that is not a `Button`; an outbound link with an arrow underlines on hover.
 
@@ -94,4 +98,4 @@ This page owns the controls a person taps: `Button`, `IconButton`, `SaveButton`,
 
 **Reuse the icon that already stands for the action**: `ellipsis` for a row's menu, `circle-alert` for an error, `chef-hat` for cooking mode. Icons are per-icon imports from `@lucide/svelte/icons/<name>`, so the imports are the list in use. An icon that moves is one of six components ([Icons that answer](/architecture/design-motion#icons-that-answer)).
 
-**`IconButton` is a circle named by `label`**, a link with `href`; a menu trigger that cannot be one takes its `iconCircle` class. Its default `bg-surface` steps aside when the caller passes a `bg-*` class, since no tailwind-merge would decide. The share button of a page's head is `ShareButton`, so the glyph sits alike on every page.
+**`IconButton` is a circle named by `label`**, a link with `href`; a menu trigger that cannot be one takes its `iconCircle` class. Its default `bg-surface` steps aside when the caller passes a `bg-*` class, since no tailwind-merge would decide. The share button of a page's head is `ShareButton`, so the glyph sits alike on every page. A dialog's back chevron beside its title (`PasteForm`, `ReviewFrame`) is an `IconButton` with `variant="bare"`: no circle, which would outweigh the title, 36px drawn and 44px hit.

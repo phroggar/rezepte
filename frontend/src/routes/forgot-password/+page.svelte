@@ -7,6 +7,7 @@
 	import AuthScene from '#lib/components/auth/AuthScene.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
+	import { cut, MARK } from '#lib/i18n/mark.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Filled in from /login's navigation state, never from the URL.
@@ -22,8 +23,7 @@
 
 	// The login sits mid-sentence in either language, so the sentence is cut
 	// at a marker the catalog never contains, and the name goes in bold.
-	const MARK = '\u0000';
-	const sentText = $derived(m.forgot_sent_text({ login: MARK }).split(MARK));
+	const sentText = $derived(cut(m.forgot_sent_text({ login: MARK })));
 
 	onMount(() => {
 		getPasswordReset()

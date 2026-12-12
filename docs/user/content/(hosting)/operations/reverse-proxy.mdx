@@ -34,11 +34,12 @@ Over plain HTTP, except on `localhost`, browsers withhold these features:
       proxy_set_header Host $host;
       proxy_set_header Origin $http_origin;
       client_max_body_size 10m;
+      proxy_read_timeout 11m;
     }
     ```
 
-    ```nginx title="nginx: beside it, for live lists and plans"
-    location ~ ^/api/v1/(shopping-lists|meal-plans)/[^/]+/events$ {
+    ```nginx title="nginx: beside it, for live pages"
+    location ~ ^/api/v1/.+/events$ {
       proxy_pass http://127.0.0.1:8060;
       proxy_set_header Host $host;
       proxy_set_header Origin $http_origin;
@@ -57,7 +58,7 @@ Over plain HTTP, except on `localhost`, browsers withhold these features:
     }
     ```
 
-    The second block is for [live lists and plans](#live-lists). `client_max_body_size 10m` matches Rezepte's photo limit; with nginx's 1 MB default, most phone photos fail with `413 Request Entity Too Large`. The third lets an [import](/guide/import-export) file reach Rezepte's limit of 1 GiB.
+    `proxy_read_timeout 11m` outlasts the 10 minutes Rezepte waits for an [AI shopping list](/guide/shopping-lists#let-your-ai-write-it); nginx's default of 60 seconds cuts a slow local model's. The second block is for [live pages](#live-lists). `client_max_body_size 10m` matches Rezepte's photo limit; with nginx's 1 MB default, most phone photos fail with `413 Request Entity Too Large`. The third lets an [import](/guide/import-export) file reach Rezepte's limit of 1 GiB.
 
   </Tab>
 </Tabs>
@@ -72,9 +73,9 @@ With an HTTPS public address and the flag off, Rezepte warns in its log at start
 
 ## Live lists<NewIn release="v1.4.0" />
 
-An open [shopping list](/guide/shopping-lists#live) keeps one long-lived response at `/api/v1/shopping-lists/<id>/events` open, an open [meal plan](/guide/meal-plan) one at `/api/v1/meal-plans/<id>/events`. The proxy must pass it on as it arrives instead of buffering it.
+An open [shopping list](/guide/shopping-lists#live) keeps one long-lived response at `/api/v1/shopping-lists/<id>/events` open, an open [meal plan](/guide/meal-plan) one at `/api/v1/meal-plans/<id>/events`. Every signed-in tab in view keeps one at `/api/v1/recipe-drafts/scans/events`, which says when the AI is free. The proxy must pass them on as they arrive instead of buffering them.
 
 - **nginx:** works as is; the second block above makes it independent of Rezepte's `X-Accel-Buffering` header.
 - **Caddy and Traefik:** stream by default and need nothing.
 
-Browsers allow six connections per host over HTTP/1.1, and each open list or plan tab holds one. Serve HTTP/2 to lift that limit: Caddy does it automatically, nginx with `http2 on;` beside `listen 443 ssl;`.
+Browsers allow six connections per host over HTTP/1.1; a tab in view holds one, a list or plan tab two. Serve HTTP/2 to lift that limit: Caddy does it automatically, nginx with `http2 on;` beside `listen 443 ssl;`.

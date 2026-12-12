@@ -13,6 +13,7 @@ import (
 	"github.com/s-frei/rezepte/service/internal/db/sqlc"
 	"github.com/s-frei/rezepte/service/internal/image"
 	"github.com/s-frei/rezepte/service/internal/mail"
+	"github.com/s-frei/rezepte/service/internal/recipe"
 	"github.com/s-frei/rezepte/service/internal/user"
 )
 
@@ -113,7 +114,7 @@ func (s *Service) RunRecipeDigest(ctx context.Context, now time.Time) error {
 		recipes[i] = mail.DigestRecipe{
 			Title: r.Title, URLPath: "/recipes/" + url.PathEscape(r.Slug),
 			CreatorName: c.DisplayName, CreatorColor: c.Color, CreatorAvatar: s.picture(ctx, c),
-			Photo: s.coverPhoto(ctx, r), Servings: int(r.Servings), Minutes: int(deref(r.PrepMinutes) + deref(r.CookMinutes)),
+			Photo: s.coverPhoto(ctx, r), Servings: int(r.Servings), Minutes: int(recipe.Deref(r.PrepMinutes) + recipe.Deref(r.CookMinutes)),
 			CreatedAt: created,
 		}
 	}
@@ -195,12 +196,4 @@ func (s *Service) coverPhoto(ctx context.Context, r sqlc.ListDueAnnouncementsRow
 		return nil
 	}
 	return b
-}
-
-func deref[T any](p *T) T {
-	var zero T
-	if p != nil {
-		zero = *p
-	}
-	return zero
 }

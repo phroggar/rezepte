@@ -3,25 +3,37 @@ title: Connect an AI
 description: Let Rezepte read recipe photos and write recipes and shopping lists with a model in the cloud or on your own network
 ---
 
-Connect an AI model, and members can [scan a recipe](/guide/scanning) from a photo, have [a recipe written](/guide/importing#let-your-ai-write-it) from their own words, and have [a shopping list written](/guide/shopping-lists#let-your-ai-write-it). Any service with an OpenAI-compatible Chat Completions endpoint works, in the cloud or on your own network. [AI providers](/operations/ai-providers) lists the address and the key for each one.
+Connect an AI model, and members can [scan a recipe](/guide/scanning) from a photo, have [a recipe written](/guide/importing#let-your-ai-write-it) from their own words, [refine a recipe](/guide/refining) from a note or photos, and have [a shopping list written](/guide/shopping-lists#let-your-ai-write-it). Any service with an OpenAI-compatible Chat Completions endpoint works, in the cloud or on your own network. [AI providers](/operations/ai-providers) lists the address and the key for each one.
 
 ## The two models
 
 | Model | What it does |
 | --- | --- |
 | **Image model** | Recommended. Reads the photos themselves, handwriting too; without a text model it also handles all text |
-| **Text model** | Writes a recipe from the text recognized on a photo or from a member's own words, and writes shopping lists |
+| **Text model** | Writes a recipe from the text recognized on a photo or from a member's own words, refines from a note, and writes shopping lists |
 
 Set up one or both. A text model alone is a full setup too: Rezepte then recognizes the text on a photo in the browser, and a small local model is enough. What members get follows from them:
 
 | You set up | Members get |
 | --- | --- |
-| Both | Photo scans on the image model; text scans, recipes and lists from text on the text model |
+| Both | Photo scans and refines from photos on the image model; the rest on the text model |
 | Only an image model | All of it, on the image model |
-| Only a text model | Text scans, recipes and lists from text; no photo goes to the AI |
+| Only a text model | Text scans, refines, recipes and lists from text; no photo goes to the AI |
 | Neither | A scan only recognizes the text, to import by hand |
 
 One model that reads images can be both. A model that reads only text belongs on the text card.
+
+## Which model
+
+Any OpenAI-compatible model works; only the quality differs. As of December 2026, on Rezepte's own scans, refines and lists, with OpenRouter's IDs for the cloud:
+
+| Rating | Models |
+| --- | --- |
+| Recommended | `gemma4:e4b` on Ollama; Claude Haiku or Gemma 4 26B (`google/gemma-4-26b-a4b-it`) in the cloud |
+| Works | Muse Ember (`meta/muse-ember-1.1:free`, free), Mistral Small (`mistralai/mistral-small-2603`) |
+| Not recommended | Qwen3-VL (`qwen/qwen3-vl-30b-a3b-instruct`), Nemotron (`nvidia/nemotron-3.5-super-vl:free`) |
+
+The models not recommended invent amounts, keep the wrong language, or read a single word as a recipe.
 
 ## Set it up
 
@@ -37,9 +49,9 @@ One model that reads images can be both. A model that reads only text belongs on
 | **API key** | Optional: only if the service needs one |
 | **AI tasks at once** | Auto or 1 to 5, counted across all members. Auto is 1 on your own network and 3 in the cloud |
 
-**AI tasks at once** counts every request to the model: photo and text scans, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "Is reading another recipe" until one ends.
+**AI tasks at once** counts every request to the model: photo and text scans, refines, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "Is reading another recipe" until one ends.
 
-One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL and the key; the key is copied on the server.
+One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL, the key and **AI tasks at once**. The key is copied on the server.
 
 ## Test the connection
 
@@ -48,7 +60,7 @@ The text model's test asks for a cooking joke; without a text model, the text ca
 | Test result | What to do |
 | --- | --- |
 | "This model does not read images" | Pick a model with vision, or move this one to the text card. |
-| "Nothing answers at this address" | Check the base URL. Inside Docker, `localhost` is Rezepte's own container. See [below](#what-rezepte-reaches) for addresses it never reaches. |
+| "Nothing answers at this address" | Check the base URL, from Docker [too](/operations/ai-providers#on-your-own-network). See [below](#what-rezepte-reaches) for addresses it never reaches. |
 | "The service refused (401)" or "(403)" | The key is wrong or missing, or may not use this model. |
 | "The service refused (404)" | The service does not know the model ID, or the base URL has the wrong path. |
 | "The service refused (429)" | The provider's rate limit or credit is used up. Check your account there. |
@@ -79,25 +91,78 @@ Rezepte posts to the base URL with `/chat/completions` added, and sends the key 
 <Accordions type="single">
   <Accordion title="When a service refuses a setting">
     Rezepte asks for a low temperature, so the model copies the page instead of
-    inventing, and asks it not to think. Some services refuse one of these
-    settings. When the refusal names the setting, Rezepte sends the request
-    again without it and leaves it out for that model until Rezepte restarts.
-    A model that cannot stop thinking then thinks, which costs time and, in
-    the cloud, money.
+    inventing. For a scan, a refine and the connection test it asks the model
+    not to think; a recipe from a member's own words and a shopping list may
+    think. A refine also asks for a fixed answer format.
+
+    Some services refuse one of these settings. Rezepte then asks again
+    without it, or without all of them when the service names none, and leaves
+    them out for that model until Rezepte restarts or you save a model. A model
+    that cannot stop thinking then thinks, which costs time and, in the cloud,
+    money. When the refused setting is the answer format, the model's card
+    says so.
   </Accordion>
 </Accordions>
 
 ## A model on your own network
 
-A local model keeps the photos and the text in your house and costs nothing per scan. [AI providers](/operations/ai-providers#on-your-own-network) has the address for Ollama, LM Studio, llama.cpp and vLLM. If Rezepte runs in Docker, use the model server's service name or the host's address, not `localhost`.
+A local model keeps the photos and the text in your house and costs nothing per scan. [AI providers](/operations/ai-providers#on-your-own-network) has the address for Ollama, LM Studio, llama.cpp and vLLM, also from inside Docker.
 
-As of December 2026, measured with Ollama on an Intel N150 with 16 GB of memory and no GPU, Ollama limited to 3 cores and 10 GiB:
+As of December 2026, `gemma4:e4b` on the image card, serving text too, measured with Ollama on an Intel N150 with 16 GB of memory and no GPU, Ollama limited to 3 cores and 10 GiB:
 
-| Model | Card | One page, sent as a photo |
+| Task | Text appears after | Done after |
 | --- | --- | --- |
-| `gemma4:e4b` | Image model, also serves text | About 5 minutes, the first 3½ without visible text |
+| Connection test, text | Under a second | 17 seconds |
+| Connection test, image | 22 seconds | 26 seconds |
+| Photo scan, one page | 3½ to 6 minutes | 5 to 8 minutes |
+| Photo scan, two pages | 9 minutes | 11 minutes |
+| Text scan, one page | Half a minute | 2 minutes |
+| Refine from a note | 1 minute | 2 minutes |
+| Refine with a photo | 5½ minutes | 9 minutes |
+| Recipe from your own text | 11 minutes | 12 minutes |
+| Shopping list | 6 minutes | 6½ minutes |
 
-A local model can take longer, on small machines up to a few minutes. Members can leave the page while a scan runs, and get a push when it is done. On such a machine, pick the smallest model of a family that reads images, and leave **AI tasks at once** on Auto.
+The model writes about one word a second. Recipes from your own text and shopping lists think before they write, so their text appears late.
 
-- **The first scan after a pause takes longer.** Ollama unloads an idle model after 5 minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
+Slower machines and larger models take longer still. Members can leave the page while a scan runs, and get a push when it is done. A shopping list keeps them waiting, so Rezepte stops it after 10 minutes with "The AI took too long". On such a machine, pick the smallest model of a family that reads images, and leave **AI tasks at once** on Auto.
+
+- **The first scan after a pause takes about 20 seconds longer.** Ollama unloads an idle model after 5 minutes and loads it again on the next request. `OLLAMA_KEEP_ALIVE` sets how long it stays.
 - **Raise Ollama's context length.** Ollama's default of 4096 tokens is too small for a recipe photo, and its OpenAI-compatible endpoint cannot change it per request. Start Ollama with `OLLAMA_CONTEXT_LENGTH=8192` in its service environment, or `-e` for its container; more for scans of several pages. Otherwise Ollama cuts the prompt without an error, and the model reads only part of it.
+
+## Switching models
+
+1. Open **Settings → AI** as the owner and press **Edit** on the model's card.
+2. Enter the new **Model ID**, and the base URL and key if the service changes.
+3. Press **Test connection**, then **Save**.
+4. Repeat a scan or refine you know, and compare the result.
+
+A scan may say what to check, such as an unreadable part of a photo or an estimated amount. In text mode, Rezepte itself flags a page its text recognition finds cut off or smudged, for scans and refines alike. Rezepte also notes an amount, time or temperature missing from the text it sent. Otherwise only the model writes these notes, and a model that sends none shows none. When a model keeps reading wrong, [report the answer](#report-a-bad-ai-answer).
+
+A model's card names its last failed scan, refine or shopping list, with the service's status code, until Rezepte restarts or you save a model. A model that keeps repeating itself fails each time: try a larger model, or ask members to send shorter text.
+
+## Report a bad AI answer
+
+When the AI reads a recipe wrong, a trace shows exactly what the model got and what it answered.
+
+1. Set `REZEPTE_AI_TRACE=true` and restart Rezepte.
+2. Repeat the scan, recipe, refine or shopping list that went wrong.
+3. Copy the newest folder in `ai-traces/` in the [data directory](/operations/data-and-backup). Its name holds the time in UTC and the task, such as `20261207-143012.120-scan-k3j7xq`.
+4. Remove `REZEPTE_AI_TRACE` and restart Rezepte.
+5. Look through the folder, then attach it to your report.
+
+| File | Holds |
+| --- | --- |
+| `system.txt`, `user.txt`, `reason.txt` | The instructions, the text sent, and whether the model may think |
+| `photo-1.jpg` … | The photos as sent, `.png` for a PNG |
+| `max_tokens.txt`, `schema.json` | The answer's length cap, 0 for none, and its fixed format when it has one |
+| `request.json` | The whole request: model ID, settings, answer format |
+| `answer.txt` | The model's answer, before Rezepte read it |
+| `trace.json` | The task, the member's text or recipe and note, the service's host, how the answer ended and how long it took. Also the Rezepte version, a short fingerprint of the instructions, and the settings the service refused earlier and Rezepte left out |
+
+A trace never holds the API key. A photo scan's folder takes a few MB; Rezepte keeps the newest 20 and deletes older ones.
+
+<Callout type="warn" title="Traces hold every member's requests">
+  While it is on, Rezepte keeps the photos, texts and recipes of every
+  member's AI requests, not only yours. Switch it on only while you repeat the
+  problem, and check what a folder shows before you share it.
+</Callout>

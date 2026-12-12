@@ -115,7 +115,9 @@
 				return {
 					...base,
 					ok: false,
-					title: m.settings_ai_test_refused({ status: r.status ?? 0 }),
+					title: r.status
+						? m.settings_ai_test_refused({ status: r.status })
+						: m.settings_ai_test_refused_no_status(),
 					said: r.message || undefined,
 					fix:
 						r.status === 401 || r.status === 403
@@ -158,14 +160,14 @@
 			if (!own.signal.aborted) result = describe(answer, took());
 		} catch (error) {
 			if (own.signal.aborted || isSignedOut(error)) return;
-			// Only a refused address is the address's fault; the dialog checks the rest first.
-			const badUrl = refusedWith(error, 'not_url');
-			result = badUrl
-				? {
-						ok: false,
-						title: m.settings_ai_field_base_url_invalid(),
-						seconds: took()
-					}
+			// Only a refused address or model is the field's fault; the dialog checks the rest first.
+			const field = refusedWith(error, 'not_url')
+				? m.settings_ai_field_base_url_invalid()
+				: refusedWith(error, 'not_allowed')
+					? m.settings_ai_field_model_web_search()
+					: null;
+			result = field
+				? { ok: false, title: field, seconds: took() }
 				: {
 						ok: false,
 						title: m.settings_ai_test_error(),

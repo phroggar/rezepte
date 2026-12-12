@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,7 +41,7 @@ func (s *script) end(o ai.Outcome) { s.step <- step{end: &o} }
 // fakeRuns hands each started run's script to the test, in start order.
 type fakeRuns struct{ started chan *script }
 
-func (f *fakeRuns) run(ctx context.Context, _ ai.Input, preview func(recipeimport.PreviewAnswer)) ai.Outcome {
+func (f *fakeRuns) run(ctx context.Context, _ ai.Input, preview func(any)) ai.Outcome {
 	s := &script{ctx: ctx, step: make(chan step)}
 	f.started <- s
 	for {
@@ -197,7 +198,7 @@ func TestJobsLateWatcherGetsThePreviewSoFar(t *testing.T) {
 	if got := e.List("ann")[0].Title; got != "Cake" {
 		t.Fatalf("title while running %q", got)
 	}
-	s.end(ai.Outcome{Draft: []byte(`{"x":1}`), Title: "T"})
+	s.end(ai.Outcome{Result: []byte(`{"x":1}`), Title: "T"})
 	if f := next(t, frames); f != "event: draft\ndata: {\"x\":1}\n\n" {
 		t.Fatalf("final frame %q", f)
 	}
@@ -229,7 +230,7 @@ func TestJobsEveryWatcherGetsTheEnd(t *testing.T) {
 func TestJobsSweepDropsOldFinished(t *testing.T) {
 	e := newJobs(t)
 	old, s := e.start(t, "ann")
-	s.end(ai.Outcome{Draft: []byte(`{}`)})
+	s.end(ai.Outcome{Result: []byte(`{}`)})
 	<-e.dones
 	running, _ := e.start(t, "ann")
 	e.Sweep(time.Now().Add(7*24*time.Hour - time.Hour))
@@ -248,7 +249,7 @@ func TestJobsKeepFourFinishedFailedGoFirst(t *testing.T) {
 	var ids []string
 	for _, reason := range []string{"", "refused", "", "timeout", ""} {
 		id, s := e.start(t, "ann")
-		s.end(ai.Outcome{Draft: []byte(`{}`), Reason: reason})
+		s.end(ai.Outcome{Result: []byte(`{}`), Reason: reason})
 		<-e.dones
 		ids = append(ids, id)
 	}
@@ -265,7 +266,7 @@ func TestJobsKeepFourFinishedFailedGoFirst(t *testing.T) {
 func TestJobsOnDone(t *testing.T) {
 	e := newJobs(t)
 	_, s := e.start(t, "ann")
-	s.end(ai.Outcome{Draft: []byte(`{}`), Title: "Cake"})
+	s.end(ai.Outcome{Result: []byte(`{}`), Title: "Cake"})
 	if d := <-e.dones; d.user != "ann" || d.job.State != ai.StateDone || d.job.Title != "Cake" {
 		t.Fatalf("done %+v", d)
 	}
@@ -316,7 +317,7 @@ func TestJobsPushOnlyWhatWasNotTaken(t *testing.T) {
 			s.say("x")
 			frames := e.watch(context.Background(), id)
 			next(t, frames)
-			s.end(ai.Outcome{Draft: []byte(`{}`), Title: "Cake"})
+			s.end(ai.Outcome{Result: []byte(`{}`), Title: "Cake"})
 			push := <-pending
 			tc.between(e, id)
 			push()
@@ -338,8 +339,8 @@ func TestJobsPanickingRunFails(t *testing.T) {
 	e := newJobs(t)
 	_, s := e.start(t, "ann")
 	s.step <- step{panic: true}
-	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason != "unreachable" {
-		t.Fatalf("job %+v, want failed as unreachable", d.job)
+	if d := <-e.dones; d.job.State != ai.StateFailed || *d.job.Reason != "internal" {
+		t.Fatalf("job %+v, want failed as internal", d.job)
 	}
 	e.start(t, "ann")
 }
@@ -420,7 +421,7 @@ func TestJobsHoldCountsAsARunningScan(t *testing.T) {
 // A finished job keeps its pages for the gallery, never the crops the
 // model read or the model's key.
 func TestJobsFinishedKeepNoCropOrKey(t *testing.T) {
-	js := ai.NewJobs(t.Context(), func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
+	js := ai.NewJobs(t.Context(), func(context.Context, ai.Input, func(any)) ai.Outcome {
 		return ai.Outcome{Reason: "refused"}
 	})
 	id, err := js.Start("ann", ai.Input{Mode: ai.ModePhoto, Model: ai.Model{Key: "sk"}, Photos: []ai.Photo{{Data: []byte{1}, Crop: []byte{2}}}})
@@ -450,8 +451,8 @@ func TestJobsPersistFinishedAcrossARestart(t *testing.T) {
 		}
 		return js
 	}
-	done := func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
-		return ai.Outcome{Draft: []byte(`{"recipe":{"title":"Kuchen"}}`), Title: "Kuchen"}
+	done := func(context.Context, ai.Input, func(any)) ai.Outcome {
+		return ai.Outcome{Result: []byte(`{"recipe":{"title":"Kuchen"}}`), Title: "Kuchen"}
 	}
 	js := restart(done)
 	region := &image.Region{X: 0, Y: 0.5, W: 1, H: 0.5}
@@ -467,7 +468,7 @@ func TestJobsPersistFinishedAcrossARestart(t *testing.T) {
 	js.SetLimits(func(ai.Mode) (ai.Kind, int) { return ai.KindImage, 2 })
 	release := make(chan struct{})
 	defer close(release)
-	js2 := restart(func(ctx context.Context, _ ai.Input, _ func(recipeimport.PreviewAnswer)) ai.Outcome {
+	js2 := restart(func(ctx context.Context, _ ai.Input, _ func(any)) ai.Outcome {
 		select {
 		case <-release:
 		case <-ctx.Done():
@@ -515,11 +516,11 @@ func TestJobsDropUser(t *testing.T) {
 	}
 	ann, bob := ids[0], ids[1]
 	// A text scan waits for its end; a photo scan is done at once.
-	run := func(ctx context.Context, in ai.Input, _ func(recipeimport.PreviewAnswer)) ai.Outcome {
+	run := func(ctx context.Context, in ai.Input, _ func(any)) ai.Outcome {
 		if in.Mode == ai.ModeText {
 			<-ctx.Done()
 		}
-		return ai.Outcome{Draft: []byte(`{}`), Title: "Kuchen"}
+		return ai.Outcome{Result: []byte(`{}`), Title: "Kuchen"}
 	}
 	restart := func() *ai.Jobs {
 		js := ai.NewJobs(ctx, run)
@@ -574,9 +575,9 @@ func TestJobsFinishedForADeletedAccountGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
-	js := ai.NewJobs(ctx, func(context.Context, ai.Input, func(recipeimport.PreviewAnswer)) ai.Outcome {
+	js := ai.NewJobs(ctx, func(context.Context, ai.Input, func(any)) ai.Outcome {
 		<-release
-		return ai.Outcome{Draft: []byte(`{}`), Title: "Kuchen"}
+		return ai.Outcome{Result: []byte(`{}`), Title: "Kuchen"}
 	})
 	if err := js.Persist(ctx, conn); err != nil {
 		t.Fatal(err)
@@ -591,5 +592,70 @@ func TestJobsFinishedForADeletedAccountGoes(t *testing.T) {
 	js.Wait()
 	if got := js.List(ann.ID); len(got) != 0 {
 		t.Fatalf("jobs of a deleted account %+v, want none", got)
+	}
+}
+
+// scansFrame reads the next frame of a WatchScans, skipping pings.
+func scansFrame(t *testing.T, frames <-chan string) ai.ScanState {
+	t.Helper()
+	for {
+		f := next(t, frames)
+		if f == ": ping\n\n" {
+			continue
+		}
+		data, ok := strings.CutPrefix(f, "event: scans\ndata: ")
+		if !ok {
+			t.Fatalf("frame %q, want event scans", f)
+		}
+		var s ai.ScanState
+		if err := json.Unmarshal([]byte(data), &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+}
+
+// A member's stream sends their room and jobs at once, then whenever a
+// job of anyone's starts or ends, or a slot is held or given back.
+func TestJobsWatchScansFollowsRoomAndJobs(t *testing.T) {
+	e := newJobs(t)
+	e.SetLimits(func(ai.Mode) (ai.Kind, int) { return ai.KindText, 1 })
+	follow := func(user string) <-chan string {
+		frames := make(chan string, 64)
+		go e.WatchScans(t.Context(), user, func(s string) bool { frames <- s; return true })
+		return frames
+	}
+	bob, ann := follow("bob"), follow("ann")
+	free := ai.ScanRoom{Photo: ai.RoomFree, Text: ai.RoomFree}
+	if s := scansFrame(t, bob); s.Room != free || len(s.Jobs) != 0 {
+		t.Fatalf("bob on connecting: %+v", s)
+	}
+	scansFrame(t, ann)
+
+	_, run := e.start(t, "ann")
+	if s := scansFrame(t, bob); s.Room.Photo != ai.RoomFull || len(s.Jobs) != 0 {
+		t.Fatalf("bob while ann scans: %+v", s)
+	}
+	if s := scansFrame(t, ann); s.Room.Photo != ai.RoomOwn || len(s.Jobs) != 1 || s.Jobs[0].State != ai.StateRunning {
+		t.Fatalf("ann while she scans: %+v", s)
+	}
+	run.end(ai.Outcome{Reason: "refused"})
+	if s := scansFrame(t, bob); s.Room != free {
+		t.Fatalf("bob after ann's scan ended: %+v", s)
+	}
+	if s := scansFrame(t, ann); s.Room != free || len(s.Jobs) != 1 || s.Jobs[0].State != ai.StateFailed {
+		t.Fatalf("ann after her scan ended: %+v", s)
+	}
+
+	release, err := e.Hold("ann", ai.ModeText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := scansFrame(t, bob); s.Room.Text != ai.RoomFull {
+		t.Fatalf("bob while ann holds: %+v", s)
+	}
+	release()
+	if s := scansFrame(t, bob); s.Room != free {
+		t.Fatalf("bob after ann gave it back: %+v", s)
 	}
 }

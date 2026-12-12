@@ -33,7 +33,7 @@ flowchart LR
 
 ## Signed tokens
 
-**`service/internal/sign` makes short, stateless tokens** for links and cookies that need no table: the expiry in Unix seconds, base 36, a dot and a truncated HMAC-SHA256 over label, subject and expiry. `Sign(subject, ttl)` returns the token and its expiry; `Verify` checks the MAC and refuses at the expiry second.
+**`service/internal/sign` makes short, stateless tokens** for links and cookies that need no table: the expiry in Unix seconds, base 36, a dot and a truncated HMAC-SHA256 over label, subject and expiry. `Sign(subject, ttl)` returns the token and its expiry; `Verify` checks the MAC and refuses at the expiry second. Two tokens for one subject differ across a second boundary, so a test that compares a sent link with one it signs itself freezes the clock with `SetClock`, as `newFanout` does.
 
 **A signer is kept apart from every other by its label.** Each feature builds `sign.New(key, "<label>")` with a label of its own, so a token from one feature never verifies in another. A new use picks a new label and its own lifetime, never another feature's signer.
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ## Configuration
 
-Every setting is an environment variable read once at startup by `service/internal/config`; mail and sign-in may instead be set by the owner in the app, where the environment still wins ([Email](/features/email), [OIDC](/features/oidc)). The user docs' configuration page (`docs/user/content/(hosting)/getting-started/configuration.mdx`) owns the list, `config.go` the defaults. The development defaults are in [Run the app locally](/howtos/run-dev).
+Every setting is an environment variable read once at startup by `service/internal/config`; mail and sign-in may instead be set by the owner in the app, where the environment still wins ([Email](/features/email), [OIDC](/features/oidc)). The AI models are set only in the app ([AI models](/features/ai-models)). The user docs' configuration page (`docs/user/content/(hosting)/getting-started/configuration.mdx`) owns the list, `config.go` the defaults. The development defaults are in [Run the app locally](/howtos/run-dev).
 
 ## Why it is this way
 

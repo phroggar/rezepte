@@ -86,7 +86,7 @@ await page.screenshot({ path: 'test-results/probe-360.png' });
 await browser.close();
 ```
 
-- **The probe lives in `frontend/test-results/`**: Bun resolves `playwright` from the script's own directory. Every e2e run empties that folder, so keep the source elsewhere and copy it in. In `frontend/` a bare `demo` is not found, hence `//:demo`.
+- **The probe lives in `frontend/test-results/`**: Bun resolves `playwright` from the script's own directory. A Playwright run without `--output` empties that folder, so keep the source elsewhere and copy it in. In `frontend/` a bare `demo` is not found, hence `//:demo`.
 - **A probe that must not change the demo's data blocks every non-GET `/api` request except `/api/v1/auth/`** with `page.route`, and blocks service workers: the app's worker fetches on the page's behalf, past `page.route`.
 - **A held request is aborted, not unrouted**: `unrouteAll` lets a request held with `page.route` go on to the instance. Keep the `Route` and `abort()` it.
 - **A page that needs no login** can be shot without a script: `bunx playwright screenshot --viewport-size=360,780 <url> <png>` through `mise exec`. Read the PNG and compare it with the [design system](/architecture/design-system).

@@ -32,7 +32,7 @@ The served document is the list of operations; read the committed copy or `docs/
 | Tag | Owner |
 |---|---|
 | `auth` | [Sessions and sign-in](/features/users-and-auth), [OIDC](/features/oidc), [Account links](/features/account-links), [Notifications](/features/notifications), [Languages](/features/languages) |
-| `recipes`, `tags` | [Recipes](/features/recipes), [Recipe search](/features/recipe-search), [Editing rights](/features/editing-rights), [Favorites](/features/favorites), [Tasty](/features/tasty), [Recipe import](/features/recipe-import), [Scan jobs](/features/scan-jobs), [Link previews](/features/link-previews), [Print and PDF](/features/print-and-pdf) |
+| `recipes`, `tags` | [Recipes](/features/recipes), [Recipe search](/features/recipe-search), [Editing rights](/features/editing-rights), [Favorites](/features/favorites), [Tasty](/features/tasty), [Recipe import](/features/recipe-import), [Scan jobs](/features/scan-jobs), [Recipe refine](/features/recipe-refine), [Link previews](/features/link-previews), [Print and PDF](/features/print-and-pdf) |
 | `comments` | [Recipe comments](/features/recipe-comments), [Images](/features/images) |
 | `images` | [Images](/features/images) |
 | `transfer` | [Import and export](/features/import-export) |
@@ -106,7 +106,9 @@ The served document is the list of operations; read the committed copy or `docs/
 
 **The types in `frontend/src/lib/api/` are hand-written, and `//frontend:api:contract` holds them to the committed document.** The script `frontend/scripts/api-contract.ts` resolves every call through `api`, `send`, `postForFile` and `uploadWithProgress` with the TypeScript checker. It compares body and answer field by field: presence, optionality, nullability, type and enum. Query names, form fields and enum values sent are checked too. A request may send less than the server takes; an answer may not. `//frontend:check` runs it.
 
-**A deliberate difference goes into `ALLOWED` with its reason; a type read without the helpers is pinned in `PINNED`.** `PublicRecipe` and `ErrorDetail` are pinned. An entry that matches nothing fails the gate, so the lists shrink when a reason goes.
+**A deliberate difference goes into `ALLOWED` with its reason; a type read without the helpers is pinned in `PINNED`.** `PublicRecipe`, `ErrorDetail` and `RefineResult` (a refine's final event, read from the watch stream) are pinned. An entry that matches nothing fails the gate, so the lists shrink when a reason goes.
+
+**huma drops a component schema nothing refers to, so a type read only from a stream needs a `$ref`.** An event stream's operation names each event's data by `$ref` in huma's `sse` shape: `streamEvents` (`scan.go`) keeps `RefineResult` in the document. Without it the schema goes silently and its pin answers "resolves nothing".
 
 - **Only calls the scan can read are compared.** A path built from anything but literals, templates, `+`, a conditional or a one-line arrow helper is reported unresolved; an unpinned raw `fetch` is not compared. A query or form name set from a variable is not read, and the value of a `?name=` written in the path text is never compared.
 - **The gate needs `//frontend:test` first**: `Locale` comes from the Paraglide output vitest generates, and without it the gate stops with a message.

@@ -19,7 +19,7 @@
 	/**
 	 * A field's fill line and remaining count, drawn on the bottom edge of the
 	 * nearest `position: relative` box marked `data-limit-box`. The line is
-	 * clipped to that box's radius. Three custom properties, read from the box
+	 * clipped to that box's radius. Four custom properties, read from the box
 	 * or any ancestor:
 	 * - `--limit-border`: the border width, when the border is the box's own
 	 *   rather than the control's, so the line covers it (default 0px);
@@ -32,6 +32,10 @@
 	 *   track ends (default 14px, clear of a `radius-md` corner), for a
 	 *   rounder box or one with a control at its bottom right. The count's
 	 *   right edge is always the line's tip, so over the limit both end there.
+	 *
+	 * A box whose own border turns into its focus ring (`FieldBox`, the
+	 * group tab) carries `data-limit-inside`: focused, the line keeps inside
+	 * the border, so the ring stays whole.
 	 *
 	 * The idle line hides while the box holds an invalid control: a format
 	 * or server problem is not about length. The box keeps the room the count
@@ -78,7 +82,7 @@
 		data-state={level}
 		data-quiet={quiet || undefined}
 		class="line"
-		style:width="calc(var(--limit-border, 0px) + {fill} * (100% - 2 * var(--limit-border, 0px) - var(--limit-tip-inset,
+		style:width="calc(var(--limit-out) + {fill} * (100% - 2 * var(--limit-out) - var(--limit-tip-inset,
 		14px)))"
 		style:opacity={lineShown ? undefined : 0}
 	></span>
@@ -97,13 +101,28 @@
 
 <style>
 	/* Chromium draws a 1.5px border 1px wide; rounded down the same way, the
-	   line never pokes past the box's edge. */
+	   line never pokes past the box's edge. `--limit-out` is how far the
+	   clip reaches out over the border; the line's track spans it. */
 	.clip {
+		--limit-out: var(--limit-border, 0px);
 		position: absolute;
-		inset: calc(-1 * round(down, var(--limit-border, 0px), 1px));
+		inset: calc(-1 * round(down, var(--limit-out), 1px));
 		border-radius: var(--limit-radius, var(--radius-md));
 		overflow: hidden;
 		pointer-events: none;
+	}
+
+	/* `data-limit-inside`, focused: the clip keeps to the padding box, its
+	   radius the border's inner curve, so the line never lies on the ring. */
+	:global([data-limit-box][data-limit-inside]:focus-within) .clip {
+		--limit-out: 0px;
+		border-radius: calc(var(--limit-radius, var(--radius-md)) - var(--limit-border, 0px));
+	}
+
+	/* Above a changed field's frame (app.css, `data-changed`, z-index 2);
+	   only there, so no line rises over a sticky footer elsewhere. */
+	:global([data-changed]) .clip {
+		z-index: 3;
 	}
 
 	.line {

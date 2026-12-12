@@ -3,12 +3,13 @@ title: AI client
 description: The one OpenAI-compatible client every AI task goes through, its request, deadlines, address rules and how it classifies an answer's end
 ---
 
-Every AI task of the instance, a scan, a list write or the connection test, reaches its model through `ai.Client` in `service/internal/ai/client.go`. It speaks streamed Chat Completions to whatever address the owner configured on [AI models](/features/ai-models); what it sends is [AI prompts](/features/ai-prompts).
+Every AI task of the instance, a scan, a refine, a list write or the connection test, reaches its model through `ai.Client` in `service/internal/ai/client.go`. It speaks streamed Chat Completions to whatever address the owner configured on [AI models](/features/ai-models); what it sends is [AI prompts](/features/ai-prompts).
 
 <Callout type="warn" title="Traps">
 
 - Reasoning models such as `qwen3` think by default; the client asks for no reasoning and strips a leading `<think>` block ([The client](#the-request)).
 - Ollama silently cuts a prompt longer than its context window, so a multi-image prompt needs `OLLAMA_CONTEXT_LENGTH` raised ([Deadlines and context](#deadlines-and-context)).
+- A stream that ends without `[DONE]` or a `finish_reason` is `ErrCut`, so a fake stream in a test ends with `[DONE]` ([How an answer ends](#how-an-answer-ends)).
 - `/chat/completions` joins the base URL's path, never the raw string, or Azure's `api-version` query swallows it ([The client](#the-request)).
 
 </Callout>
@@ -17,13 +18,19 @@ Every AI task of the instance, a scan, a list write or the connection test, reac
 
 ### The request
 
-**`ai.Client` (`client.go`) is the one OpenAI-compatible client.** It posts a streamed Chat Completions request to the base URL's path plus `/chat/completions` (`endpoint`, query kept). It forwards only `delta.content`: a string or, from Mistral, a list whose `text` parts count. Photos travel as base64 `data:` URLs, since Ollama takes no remote image URL. Without a key no `Authorization` header goes out.
+**`ai.Client` (`client.go`) is the one OpenAI-compatible client.** It posts a streamed Chat Completions request to the base URL's path plus `/chat/completions` (`endpoint`, query kept). It forwards only `delta.content`: a string or, from Mistral, a list whose `text` parts count. Photos travel as base64 `data:` URLs, since Ollama takes no remote image URL.
 
-**Optional request fields are dropped when a provider refuses them.** The request asks for a low `temperature` and `reasoning_effort: "none"`. A `400` or `422` whose message names one of them (`optional`) repeats the request without it, remembered per base URL and model until a restart; Claude's compatible endpoint refuses `temperature`. Reasoning deltas are dropped but their bytes reset the idle timer. `thinkFilter` strips a leading `<think>…</think>` from the content, where it would hold the first fence the parser takes.
+**The request asks for `temperature` 0 when it carries a photo or a schema (a photo scan, a refine that edits), 0.2 for text alone, a text scan too.** At 0 a refine's worst run scores higher.
+
+**Optional request fields are dropped when a provider refuses them.** The request also asks for `reasoning_effort: "none"` unless `Request.Reason` is set; which tasks reason is [AI prompts](/features/ai-prompts#reasoning). A `400` or `422` whose message names a field (`optional`) repeats the request without it. That is remembered per base URL and model for six hours (`refusedFor`), since one may be passing, or until the owner saves or removes a model (`Client.forget`). Claude's compatible endpoint refuses `temperature`. Once `reasoning_effort` is refused, `max_tokens` goes too, since the model may then think in the content. A refine also sends `response_format` with its schema and `max_tokens` ([Refine answer](/features/recipe-refine-answer#the-schema)); each steps down a rung before it goes (`rungs`): the schema to `{"type":"json_object"}`, `max_tokens` to `max_completion_tokens`.
+
+**A refusal that names no field is narrowed to the rung it refused (`narrow`).** A model that always thinks may refuse `reasoning_effort: "none"` in words of its own, a provider the schema (`anyOf`). Each retry leaves one more rung out (`steps`), four at most, the last bare. The first one answered (`answered`) proves and remembers its rung alone. Refused throughout, the first refusal is the error; a step never answered (a `429`, a timeout) ends with its own, worth a retry. One request per model narrows at a time (`narrowSlot`) and a waiting one rereads the memory, so a burst probes once. Each retry is the real request, so nothing streams twice. Each dropped field is logged at Warn.
+
+**Reasoning never reaches the answer.** Its deltas are dropped, their bytes reset the idle timer, and past 24 times the answer's bound (`thinkFactor`, room for qwen3's 32k-token budget) a model looping in thought ends as `ErrTooLong`. `thinkFilter` strips a leading `<think>…</think>` from the content, so no delta shows thinking; the readers drop one anywhere ([Preparing the text](/features/recipe-text-format#preparing-the-text)).
 
 ### Deadlines and context
 
-**One timer serves both deadlines.** `firstByteTimeout` runs until the first byte, then `idleTimeout` between bytes, because a local model on a CPU reads photos silently for minutes before it writes. Any byte resets it, keep-alive comments too, so `streamTimeout` caps the whole stream against a provider that only ever sends keep-alives.
+**One timer serves both deadlines.** `firstByteTimeout` runs until the first byte, then `idleTimeout` between bytes, because a local model on a CPU reads photos silently for minutes before it writes. Ollama sends even its headers only with the first token, so the timer starts before the request, not at the headers. Any byte resets it, keep-alive comments too, so `streamTimeout` caps the whole stream against a provider that only ever sends keep-alives. A list request ends after `listTimeout` ([The AI write](/features/shopping-list-import#the-ai-write)).
 
 **The owner sizes a local model's context window.** Ollama cuts an overlong prompt without an error, and its OpenAI endpoint cannot raise `num_ctx` per request, so `OLLAMA_CONTEXT_LENGTH` goes up on the Ollama server; the owner's page says so.
 
@@ -33,7 +40,27 @@ Every AI task of the instance, a scan, a list write or the connection test, reac
 
 ### How an answer ends
 
-**The client classifies how an answer ends.** An answer cut at the provider's length limit (`finish_reason: "length"`) returns its text with `ErrCut`; one over `maxAnswer`, or empty, is no recipe. A provider `408`, `429` or `5xx` is worth a retry (`retryable`), any other `4xx` a refusal. Members see only reason codes ([The event stream](/features/scan-jobs#the-event-stream)); the provider's status and message reach only the owner's connection test, capped and as text. The log holds provider status and reason, never key, prompt, text or answer. An unreachable or timed-out request logs its network cause at Warn (`logEnd`, `cause`), with the URL's query cut off, since a provider may take a secret there.
+**The client classifies how an answer ends, and an answer is whole only when `[DONE]` or a `finish_reason` arrived.** One cut at the provider's length limit (`finish_reason: "length"`) or a stream that just ends returns its text with `ErrCut`, since a dropped connection ends the body cleanly. `ErrCut` is checked before the empty check, so thinking cut at the limit is cut, not empty. An empty answer is `ErrEmpty`; one past its bound (below) is `ErrTooLong`. `ErrCut` cannot tell a length limit from a dropped stream, so its words (`validation_ai_cut_how`) only say to try again.
+
+**Every answer is bounded by its input (`answerTokens`): 1,500 tokens plus twice the input's, a photo counting 1,000, 8,000 at most.** A refine sends it as `max_tokens`; any answer whose visible text passes four bytes a token of it is `ErrTooLong`. Own text and a list send no cap, since their reasoning would count against it. Ollama sets none itself (`TestStreamBoundsTheAnswerByItsInput`).
+
+**A request that wanted a cap and went without it ends after `runawayLines` (30) identical lines in a row, as `ErrCut`.** A looping model would otherwise run to the provider's own limit; a recipe never repeats a line that often.
+
+**A provider `408`, `429`, `502`, `503` or `504` is worth a retry (`retryable`, read as `unreachable`), any other `4xx` or `5xx` a refusal.** A `500` is the provider failing this request, as Ollama does for a model it must pull again, so its words matter and the owner's test shows them (`TestStreamOllama500IsRefused`). Members see only reason codes ([The event stream](/features/scan-jobs#the-event-stream)); the provider's message reaches only the owner's connection test, capped, its status also the model card ([AI models](/features/ai-models)). The log holds provider status and reason, never key, prompt, text or answer. An unreachable or timed-out request logs its network cause at Warn (`logEnd`, `cause`), with the URL's query cut off, since a provider may take a secret there.
+
+**A "not now" or a failed connection before any content is asked again twice (`retry`).** A failed connection (`transient`) is a dial refused, a reset or an early close. The waits are 2 and 5 s, or the provider's `Retry-After` (seconds or a date) capped at 30 s, and the caller's context ends them. Once content was shown, a retry would show it twice, so the error stands. The owner's connection test asks once (`Request.once`), since it should show the status at once.
+
+**An error a provider sends inside a stream that began with 200 (OpenRouter, LiteLLM) takes its numeric `error.code` as the status** and follows the same rule, so a mid-stream `502` is worth a retry (`TestStreamErrorInTheStream`). Without a numeric code the status is 0, a refusal, and the owner's test names no number.
+
+### Traces
+
+**`REZEPTE_AI_TRACE` makes `Stream` keep each request with its answer (`trace.go`), so an owner can hand in a bad answer.** `ScanRequest`, `ListRequest` and `RefineRequest` attach their input (`traceInput`: task, mode, locale, text, refine), never the `Model` with its key; the connection test attaches none and is never traced. After the answer a goroutine writes `ai-traces/<time>-<task>-<id>/` in the data directory and keeps the newest 20. A failed write is logged at Warn, and the request never waits for it, nor does a shutdown.
+
+**A trace is written straight into its folder, since traces are a debugging aid.** A shutdown during a write may leave half a trace, which pruning removes in time like any other. Pruning goes by the time in the folder name, so a wall clock stepping back prunes the newest traces first.
+
+**A trace folder is a `--dump` folder plus its answer.** `WriteRequest` writes `system.txt`, `user.txt`, `reason.txt`, `max_tokens.txt`, `schema.json` when the answer has one, and `photo-N.jpg` or `photo-N.png` by the photo's type for both (`TestWriteRequestKeepsSchemaCapAndPNG`). A trace adds `answer.txt`, `request.json` (the body as sent, photos by file name) and `trace.json`. That holds the input, the host, how the answer ended, its times, Rezepte's version, the system prompt's short SHA-256 and the optional fields left out as `dropped`. [AI eval](/features/ai-eval#running-it) re-scores a trace.
+
+**`request.json` is rebuilt from the fields `ask` says that request left out,** since another request's refusal may change the model's fields before the write. The base URL's path, query and user info stay out, since a provider may take a secret there; `TestTraceKeepsTheRequestNeverTheKey` greps every file for the key.
 
 ## Why it is this way
 

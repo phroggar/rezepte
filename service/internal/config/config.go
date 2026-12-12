@@ -26,6 +26,7 @@ type Config struct {
 	Locale        string     // REZEPTE_LOCALE, default "en"
 	SecureCookies bool       // REZEPTE_SECURE_COOKIES, default false
 	UpdateCheck   bool       // REZEPTE_UPDATE_CHECK, default true
+	AITrace       bool       // REZEPTE_AI_TRACE, default false: every AI request goes to <DataDir>/ai-traces
 
 	// FrameAncestors is the source list of a frame-ancestors policy sent
 	// with every response, such as "'self'"; empty sends none, so any page
@@ -89,26 +90,18 @@ func load(getenv func(string) string) (Config, error) {
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("REZEPTE_LOG_LEVEL", "info"))); err != nil {
 		errs = append(errs, fmt.Errorf(`parse error on field "LogLevel" of type "slog.Level": %w`, err))
 	}
-	secure, err := strconv.ParseBool(get("REZEPTE_SECURE_COOKIES", "false"))
-	if err != nil {
-		errs = append(errs, fmt.Errorf(`parse error on field "SecureCookies" of type "bool": %w`, err))
+	boolean := func(key, def, field string) bool {
+		v, err := strconv.ParseBool(get(key, def))
+		if err != nil {
+			errs = append(errs, fmt.Errorf(`parse error on field %q of type "bool": %w`, field, err))
+		}
+		return v
 	}
-	cfg.SecureCookies = secure
-	updateCheck, err := strconv.ParseBool(get("REZEPTE_UPDATE_CHECK", "true"))
-	if err != nil {
-		errs = append(errs, fmt.Errorf(`parse error on field "UpdateCheck" of type "bool": %w`, err))
-	}
-	cfg.UpdateCheck = updateCheck
-	createAccounts, err := strconv.ParseBool(get("REZEPTE_OIDC_CREATE_ACCOUNTS", "false"))
-	if err != nil {
-		errs = append(errs, fmt.Errorf(`parse error on field "OIDCCreateAccounts" of type "bool": %w`, err))
-	}
-	cfg.OIDCCreateAccounts = createAccounts
-	allowUnverified, err := strconv.ParseBool(get("REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL", "false"))
-	if err != nil {
-		errs = append(errs, fmt.Errorf(`parse error on field "OIDCAllowUnverifiedEmail" of type "bool": %w`, err))
-	}
-	cfg.OIDCAllowUnverifiedEmail = allowUnverified
+	cfg.SecureCookies = boolean("REZEPTE_SECURE_COOKIES", "false", "SecureCookies")
+	cfg.UpdateCheck = boolean("REZEPTE_UPDATE_CHECK", "true", "UpdateCheck")
+	cfg.AITrace = boolean("REZEPTE_AI_TRACE", "false", "AITrace")
+	cfg.OIDCCreateAccounts = boolean("REZEPTE_OIDC_CREATE_ACCOUNTS", "false", "OIDCCreateAccounts")
+	cfg.OIDCAllowUnverifiedEmail = boolean("REZEPTE_OIDC_ALLOW_UNVERIFIED_EMAIL", "false", "OIDCAllowUnverifiedEmail")
 	if len(errs) > 0 {
 		format := "parse environment: env: %w" + strings.Repeat("; %w", len(errs)-1)
 		return Config{}, fmt.Errorf(format, errs...)

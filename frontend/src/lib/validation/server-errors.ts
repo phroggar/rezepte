@@ -33,11 +33,11 @@ const n = (x = 0) => x.toLocaleString(getLocale());
  */
 export const aiReadings = {
 	ai_refused: {
-		why: () => m.validation_ai_refused_why(),
+		why: () => m.ai_refused(),
 		how: () => m.validation_ai_refused_how()
 	},
 	ai_timeout: {
-		why: () => m.validation_ai_timeout_why(),
+		why: () => m.ai_timeout(),
 		how: () => m.validation_ai_timeout_how()
 	},
 	ai_cut: { why: () => m.validation_ai_cut_why(), how: () => m.validation_ai_cut_how() }

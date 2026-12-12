@@ -1,0 +1,37 @@
+---
+title: AI eval cache
+description: How the AI eval keeps the model's answers and asks only the requests a change reaches
+---
+
+`mise run ai:eval -- --cache` keeps each answer the model gave and asks only the requests it has none for ([AI eval](/features/ai-eval)). It lives in `service/cmd/aieval/cache.go` and is opt-in.
+
+<Callout type="warn" title="Traps">
+
+- A kept answer is valid only for the model build that gave it, and only Ollama names its build ([Validity](#validity)).
+- The cached cases are not asked, so the asked ones meet Ollama's prompt cache as a screen does ([Validity](#validity)).
+
+</Callout>
+
+## How it works
+
+**`--cache` keeps each answer in `--cache-dir` and asks only the requests without one; the summary prints how many were cached and how many asked.** The folder defaults to `rezepte/aieval` in the user cache dir, never the repository. `mise run ai:baseline` passes `--cache`, `--recache` and `--cache-dir` on to every set. `--dump` and `--answers` ask no model and refuse it.
+
+**The key hashes the exact body `ai.Client` first sends (`ai.Body`), the base URL, the run and the model digest (`cacheKey`, `TestCache`).** The body holds the model id, the messages with their images, the schema, the temperature, the max tokens and the reasoning setting. A changed template, case, request code or host therefore asks again, since two hosts can serve one model id, and run 2 never reuses run 1's sample. A changed reader or checker re-scores the kept answers without asking, which is the point. A failed request is never kept; a cut or empty answer is, as the scorer reads it.
+
+### Validity
+
+**A kept answer is valid only for the same model build.** The run prints the digest Ollama's `/api/tags` lists for `--model` (`ollamaDigest`). An empty one means the host lists none, so a model updated behind the same id keeps the old build's answers. After a model update, or a change to how `ai.Client` reads the stream (think stripping, cut detection), run with `--recache`: it asks every request again and keeps the new answers.
+
+**The cache measures neither time nor determinism.** A kept answer reports the time of the run that asked it and repeats itself. Only the changed cases are asked, so they meet Ollama's prompt cache as a screen does, not as a full run ([AI eval gate](/features/ai-eval-gate#reading-a-result)). A run that lands a prompt is therefore a full run without `--cache`.
+
+## Why it is this way
+
+**The key is the request,** so nothing has to list which change reaches which source: the body changes exactly where the model would read something new. The run is in it, so `--runs 5` keeps five samples and the gate still sees the model's variance.
+
+## Rejected
+
+- **Keying on the prompt files' hashes:** a case edit or a change to how a request is built would reuse a stale answer.
+
+## Limits
+
+- A host other than Ollama names no build, so its answers stay kept across a model update until `--recache`.

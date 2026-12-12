@@ -1,9 +1,9 @@
 ---
 title: Design system - components
-description: Empty states, people marks and cards, settings rows and cards, stamps, toasts and small parts
+description: Empty states, the AI notice, people marks and cards, settings rows and cards, stamps, toasts and small parts
 ---
 
-This page owns the shared components that are not controls, dialogs or fields: states, people, settings rows, link stamps and the toast. The overview card is [Overview recipe card](/architecture/design-overview-card). Every component wraps a Bits UI primitive where one exists and is styled by hand; the code carries the measurements, and this page the rule a change could break.
+This page owns the shared components that are not controls, dialogs or fields: states and the AI notice, people, settings rows, link stamps and the toast. The overview card is [Overview recipe card](/architecture/design-overview-card). Every component wraps a Bits UI primitive where one exists and is styled by hand; the code carries the measurements, and this page the rule a change could break.
 
 <Callout type="warn" title="Traps">
 
@@ -16,6 +16,8 @@ This page owns the shared components that are not controls, dialogs or fields: s
 ## States
 
 **`Skeleton` is pulse and color only**; size and radius come from the caller. **`EmptyState` is the italic "R" circle, title, sentence and actions**, used for every empty state but two.
+
+**`Notice` is the one quiet notice for an AI that gave nothing, did not answer or is busy**: the accent's sand, an icon, a title, the way on and optional actions. `alert` turns only the icon red, for a real failure. Every AI flow's empty or failed state uses it, found in tests by `data-notice`. Its `role` covers the words, never the actions; a live region needed earlier stays the caller's. `foot` puts the actions under a line, the body scrolling.
 
 **`NoteEmptyState` is the empty page that explains itself, for the two a person meets first**: the overview on an empty instance and the shopping lists with none. A plan never gets it, since its days always show under a compact hint ([Meal plan](/features/meal-plan-week#the-week-view)). It is a mascot pose beside a taped note whose steps are an `ol`, and it keeps `data-empty`, which the overview's glide names. `barAction` drops the note's own button below `md`, because the bottom bar's "+" sits right under it and does the same.
 
@@ -42,6 +44,8 @@ This page owns the shared components that are not controls, dialogs or fields: s
 **A group's label is the app's group-heading voice**: serif italic `primary`, `text-body-lg` 17px, as an ingredient group, no leader or hairline. Shop mode's `text-heading` is deliberate, read across a store. The settings cards' and dialogs' sections speak the same way. A phone sheet sits on the page background, so a dialog's heading takes `text` there, since small orange misses AA. A label over a filter's chips is no heading and stays a small muted `text-caption`. The letterhead cards (mail, sign-in, AI) place every action alike: at the end of its row on a computer, the main one last; on a phone as wide as the card, stacked, the main one on top.
 
 **`SettingsCard` is a titled surface for one instance or account setting**, with an optional intro line; a switch setting is a `SwitchRow`, title and hint beside the switch the title names. A card whose head carries a button or a version keeps its own markup.
+
+**`SectionCard` is a section of the recipe editor and of the [refine review](/features/recipe-refine-review-screen#section-cards)**: a rounded card in `--card` (`surface` unless set) with its heading. `sticky` pins the title in its card, for a scroller of several sections.
 
 **`ColorPicker` never has a disabled state, since duplicates are allowed**; on the profile and person pages picking is the save. `ProfileHead`'s Save is a `SaveButton`, and the caller's `onrename` only stores. `PeopleList` makes each person a card and an `@container`, display name over login name, and a card the viewer may open is one link with no controls.
 
@@ -72,5 +76,7 @@ This page owns the shared components that are not controls, dialogs or fields: s
 **A status dot is 8px**: on an icon (top bar, bottom nav) with a 2px ring in the ground color, inline beside text (`DiaryEntry`, `RecipeView`) without. The `TokenRow` bullet, the plan page's this-week mark and `AddToPlanDialog`'s meal dots are other roles and stay 6px.
 
 **The overview's search (`SearchBar.svelte`) is a combobox in the `TagInput` pattern.** It is a multi-select listbox with `aria-selected` on chosen tags and the highlight by `aria-activedescendant`, because VoiceOver does not announce `aria-checked` on an option. A listbox may hold only options and groups, so a rule is a row's `::after` and a note stands above the listbox as the field's `aria-describedby`. On a phone a pick blurs the field, so the keyboard closes over the cards it changed. `ActiveFilters` leads with a non-default order on a phone, where the sort control is out of sight, and folds into one bar once it needs a second line.
+
+**`FieldBox` and `NoteToggle` (`editor/`) are the ingredient row's field and note toggle, shared with the review's edit row.** In an `@xl` container the boxes form one row under a column header. The review parts in `refine/` (`ReviewFrame`, `ProposalAdd`, `ProposalPair`, `ProposalEdit`, `BulkRow`, `ReviewFooter`) are [Recipe refine](/features/recipe-refine)'s, shared with the list preview.
 
 **Other components keep their rules with their feature.** Step links are [Ingredient references](/features/ingredient-references), image tiles [Images](/features/images), the scan's connected steps [Photo scan](/features/photo-scan#the-scan-screen), the timer dock [Cook timers](/features/cook-timers), the overview's search, chips and running head [Recipe search](/features/recipe-search) and [Recipe overview](/features/recipe-overview).

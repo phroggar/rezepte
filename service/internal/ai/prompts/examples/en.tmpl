@@ -1,11 +1,11 @@
-{{define "recipe"}}Lentil dal
-Creamy dal with red lentils and coconut milk.
+{{define "recipe"}}Lentil dal{{if .Chat}}
+Creamy dal with red lentils and coconut milk.{{end}}
 
 {{.Servings}}: 4
 {{.Prep}}: 15 {{.Minutes}}
-{{.Cook}}: 30 {{.Minutes}}
+{{.Cook}}: 30 {{.Minutes}}{{if .Chat}}
 {{.Tags}}: vegetarian, Indian
-{{.Source}}: Grandma's cookbook
+{{.Source}}: Grandma's cookbook{{end}}
 
 {{.Ingredients}}
 For the dal:

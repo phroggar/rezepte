@@ -76,7 +76,9 @@ This page owns the shell around every page: `AppShell`, `TopBar`, `BottomNav`, a
 
 **A phone navigates a page's parts with a running head and a contents sheet**, as a cookbook does, in `#lib/components/nav/` over generic `ContentsEntry` items, both `md:hidden`. `RunningHead` heads pages (settings) as one sticky select-like button whose name wraps. `ContentsSheet` is a `BottomSheet` set as a contents page: one row per entry, a dotted leader, what a book prints as the page number on the right.
 
-**`EditorBar` is the editor's head**: cancel, the current section with reading progress, save, opening the same sheet. While it shows, `scroll-padding-top` is its height and the section spy's band (`PINNED`) starts under it. A picked section keeps the head until the reader scrolls again (`stillPinned` in `#lib/recipe/section-spy.ts`).
+**`EditorBar` is the editor's head**: cancel, the current section with reading progress, the refine's sparkle, save, opening the same sheet. The sparkle beside the save check is the one named exception to one control per side (owner's decision), since the phone's editor has nowhere else in reach. Cancel and the sparkle are `IconButton`s; below 360px the position drops so the section name keeps its room. While it shows, `scroll-padding-top` is its height and the section spy's band (`PINNED`) starts under it. A picked section keeps the head until the reader scrolls again (`stillPinned` in `#lib/recipe/section-spy.ts`).
+
+**An apply's marker is a line inside the middle's one button, which fills the bar's height**: 60px cannot stack two 44px targets, and a marker reaching past the bar took taps meant for the form. It says only "6 applied", since "6 changes applied" overran the line at 360px in German; the contents sheet it opens heads its entries with the apply's card ([Applying a refine](/features/recipe-refine-apply#marks-in-the-editor)).
 
 ## Error page
 

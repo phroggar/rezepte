@@ -1,0 +1,77 @@
+---
+title: AI eval
+description: How a model and a prompt change are measured on the app's own requests, per source, with checks per case
+---
+
+A developer measures a model, or a prompt change, with `mise run ai:eval` (`service/cmd/aieval/`). It sends the requests the app sends, through `ai.Client`, and checks each answer the way the app reads it. The prompts it measures are [AI prompts](/features/ai-prompts).
+
+<Callout type="warn" title="Traps">
+
+- Tuning a prompt on `refine-heldout.json` spoils the one set that measures it honestly ([The eval sets](/howtos/change-a-prompt#the-eval-sets)).
+- OpenRouter's `402` "exceed your available credits" means the account has no credits; a key's limit is no balance (`/api/v1/credits`).
+- A time measured across a host sleep is void: the timers pause and the connection drops, so a run reads short or fails. Compare its wall time with the printed times.
+
+</Callout>
+
+## How it works
+
+### Running it
+
+**`mise run ai:eval` sends each page in `service/internal/ai/testdata/eval/` through `ai.Client` and `ai.ScanRequest`, and prints the times, the answer and what `recipeimport` makes of it.** The flags are in the task's description in `mise.toml`, except `--locale` and `--dir`, which `go run ./cmd/aieval -h` lists. `--base-url`, `--model` and `--key` default to `RZP_AI_URL`, `RZP_AI_MODEL` and `RZP_AI_KEY`, so a key stays out of the shell history, and the base URL goes through `ai.NormalizeBaseURL` like a saved one. The pages are AI-generated or rendered test images (`eval/README.md`); the local-model table on the owner's page holds only times measured this way on small hardware without a GPU.
+
+**`--dump DIR` writes each request instead of sending it; `--answers DIR` scores the answers another model wrote into those folders.** A case's id is its source and name, a page's its file name, so a case inserted before it keeps its id and baseline entry (`caseIDs`, `pageID`); two cases with one id are refused. A case lands in `DIR/<source>/<id>/` as `WriteRequest` writes a request ([AI client](/features/ai-client#traces)), and its answer is `answer.txt`; under `--answers`, `--model` names who wrote them, and the summary prints it. So a model without an OpenAI-compatible endpoint is measured on the same requests and checks.
+
+**`TestRecordedAnswers` scores one recorded gemma4:e4b run in `service/cmd/aieval/testdata/answers/<set>/` as `--answers` scores them, so `check` covers a reader or checker change without a model.** It lists each set's failing cases; a change that flips one updates that list in the same commit, and says why. A case added since the recording has no answer and counts for nothing. The answers are never re-recorded to make a change pass.
+
+**`--trace DIR` reads one folder [`REZEPTE_AI_TRACE`](/features/ai-client#traces) wrote as the only case:** `mise run ai:eval -- --trace <absolute path>`, absolute since the task runs in `service/`. It reads the recorded `answer.txt` as the app does, so a reader fix shows on the answer a member got; `--ask` rebuilds the request from `trace.json` with the current prompts and sends it to the model. A trace has no expectations, so it passes when the app reads a recipe, an item or changes; a refine prints its ops and [hints](/features/ai-hints). To keep it, copy its photos into `eval/` and write the case from `trace.json`'s text, note and recipe.
+
+**`--jobs N` (default 2) asks N cases at once and prints each case's output in case order (`each`).** Concurrent requests share the model, so a case's printed times are its latency only with `--jobs 1`; time a model that way, and run the gate that way ([AI eval gate](/features/ai-eval-gate)).
+
+**`--cache` asks only the requests whose answer it lacks ([AI eval cache](/features/ai-eval-cache)).**
+
+### The sources
+
+**`--mode text` reads the committed `.txt` beside each image, the text tesseract recognized.** An image without one is skipped. `--all` sends every page as one scan, as the app does. 
+
+**With `--source pages` (the default), `eval/pages.json` holds each image's ground truth in an own-text case's fields, and `checkPage` runs `checkOwn`'s checks on it.** It checks every ingredient by stem and no other, with its amount, the servings, the prep and cook minutes (exactly the page's), the step count and no description the page lacks. The title is the printed one, in either account. A case holds one account's stems (`locale`), so an English account that keeps the German ingredients fails. The card's 50 baking minutes stand only in its last step; `stepTime` lets an answer keep them there. `apfel-wort.jpg`, the word "APFEL" alone, must read as no recipe (`noRecipe`); `--all` leaves it out.
+
+**`--source own` sends each case in `eval/own.json` as a member's own text and checks the recipe against it, printing `ok` or `FAIL` with what broke.** A case holds the text, its locale, the intended title, the ingredient stems, servings and time if stated, the step count (`steps`) and the stems given no number (`noAmount`). The "another language" cases are written in the other app language, so title and stems check the translation. An entry is one ingredient with its alternatives (`brühe|fond`). A stem matches as the eval README says (`named`, `TestNamed`). Add an alternative for a fair synonym or an inflection (`ei|eier`).
+
+**`--source refine` sends each case in `eval/refine.json` through `ai.RefineRequest` and checks the changes as the app reads them.** It sends the language the app detects (`LanguageOf`, empty on a tie); a case's `lang` only names the language its new lines must be in. A case with `photos` sends those eval images in photo mode, JPEG or PNG; a recipe of one line is a new recipe with only that title. An empty recipe goes out with servings 4, as the editor sends a new one, so a page that says 4 gives no servings change.
+
+**Four no-op cases send "Omas Apfelkuchen" as the import stores it, with its own source:** the recognized text, the photo, its own text pasted, and the photo with "3 Eier" left out, which must add only them. The recipe keeps the page's "schaumig rühren", which the import rewrites as "schlagen" from the recognized text, so a change of that word is a real one.
+
+**`checkRefine` reads the answer as the app does (`ai.ReadRefine`).** `answerOps` names the result as ops (`i~3`, `s+0`, `g+4`, `servings` …), each unreadable op one `unreadable` op. A case passes with every expected op found and no invented op (`TestAnswerOps`, `TestCheckRefine`). The op's new text must hold the words its `texts` name ("250" in `i~1`), and a servings change no changed amount. Every new line holds one of its language stems, and no new text an `absent` word (the meat of a vegetarian request). An empty answer fails, as the app reads it as unreadable.
+
+**A case's `hints` are the codes its answer may give, never must, since a model may send none; any other code fails, so a case without them expects none.** Only an import's hint line carries one. An `estimated` hint line is no estimated line. The eval README lists the case fields.
+
+**`--source list` sends each case in `eval/list.json` through `ai.ListRequest` and checks the items `shopping.ParseListText` reads.** A case names its items as stems in the account's language, so an untranslated item fails as one outside the stems, and names the stems given no number (`TestCheckList`).
+
+### Models measured
+
+**The measured passes live in `service/internal/ai/testdata/eval/baseline.<model>.json`, never on this page; only gemma4:e4b (`baseline.gemma4-e4b.json`) and Claude Haiku (`baseline.claude-haiku.json`) keep one.** gemma4:e4b's is what `mise run ai:baseline` writes. Haiku's is an agent's answers to a `--dump` of every set, scored with `--answers` and `--update-baseline`. What a developer needs to know per model:
+
+- **An OpenRouter id** runs with `--base-url https://openrouter.ai/api/v1`; free ids share one per-minute limit, so `--jobs 1`, and a free id's upstream may still answer mostly `429`.
+- **Mistral Small and Qwen3-VL** invent list amounts and miscount steps; Qwen3-VL keeps German ingredients for an English account.
+- **Nemotron** reads "APFEL" as a recipe, leaves ingredients untranslated and cuts refine answers at the length limit.
+
+A case Haiku passes and gemma4:e4b fails points at the small model; one both fail, at the prompt or the case ([Find what a prompt gets wrong](/howtos/find-what-a-prompt-gets-wrong#score-the-same-cases-on-several-models)).
+
+### Reading a result
+
+**`--runs`, the baseline and the gate that reads a result are [AI eval gate](/features/ai-eval-gate).**
+
+**The held-out set, `eval/refine-heldout.json` (`--heldout`, refine only), is scored by `mise run ai:baseline` with the rest, report only.** Who may read what of it is [The eval sets](/howtos/change-a-prompt#the-eval-sets).
+
+## Why it is this way
+
+**The eval sends the app's own requests,** so a prompt is measured as members meet it, reasoning setting included, and a fix that helps one source and breaks another shows in the same run.
+
+## Rejected
+
+- **Checking a page only for its title, description and estimates:** those checks passed every run while the card got 10 ingredients for its 7, "Servings: 1" and "Prep time: 0 min", and the word "APFEL" got an invented apple compote.
+- **Running the eval in `check`:** it needs a model, takes minutes and scores differently per run.
+
+## Limits
+
+- A prompt change is measured only when someone runs the eval.

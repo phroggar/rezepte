@@ -3,7 +3,7 @@ title: Design system - dialogs and sheets
 description: Which dialog to use, the dialog wrappers, scroll lock, toasts over a dialog, bottom sheets on a phone, the keyboard, and Back and focus
 ---
 
-This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmDialog`, `BottomSheet`, the lightbox and the command palette. The buttons at a dialog's foot follow [Rows of buttons](/architecture/design-controls#rows-of-buttons); the fields inside follow [Forms](/architecture/design-forms).
+This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmDialog`, `BottomSheet`, the lightbox and the command palette. A dialog's foot has its own page, [Dialog footers](/architecture/design-dialog-footers); its buttons follow [Rows of buttons](/architecture/design-controls#rows-of-buttons); the fields inside follow [Forms](/architecture/design-forms).
 
 <Callout type="warn" title="Traps">
 
@@ -23,9 +23,7 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 - **`BaseDialog`** is the centered dialog, capped to the viewport and scrolling inside so a tall form keeps title and buttons. A dialog that scrolls on a desktop is the signal for `wide`. `bleed` lets a side panel reach the rounded edge; `top` anchors it near the top for a live search whose results would re-center it.
 - **`ResponsiveDialog`** is a `BottomSheet` below `md` and a `BaseDialog` from there, read from `narrow` (`#lib/ui/narrow.ts`, by width alone). Given `body` and `footer` it lays both out: a `data-sheet-body` scroller over a bordered footer on the phone, `DialogActions` under a hairline on the computer, one form when `onsubmit` is set.
-- **`ResponsiveDialog`'s footer is pinned to the foot of `BaseDialog`'s scroller on the computer**, so a body taller than the window scrolls under the hairline and the buttons stay in reach. Given `children` the caller lays out both; given `actions` the footer is a `DialogActions` row on both, and `problems` adds the problem bar. On a viewport under `32rem` tall (200% text on a phone) the footer is unpinned: the sheet or dialog scrolls as one, or the buttons would eat the height.
 - **`ConfirmDialog` is a `ResponsiveDialog` with a `cancel` Cancel and a primary or `destructive` confirm.** On the computer the first control takes the focus (Cancel, or a child before it such as `Details`), never the confirm, so Enter does not confirm unasked.
-- **`DialogActions` is every dialog's buttons**: they wrap instead of squeezing, never break a label, fill their line below `md` and sit at the end from `md`. A dialog of several fields passes `problems` from the start (`{ count: v.submitted ? v.open : 0, onnext }`), and the `ProblemBar` stands above the buttons once the count is above zero.
 - **`Overlay` is the dim every dialog and sheet fades in behind it**, `z-50` like the dialogs, so dims and dialogs stack by DOM order: a confirmation opened from a sheet dims and blocks the sheet below it. Menus, selects and toasts opened over a dialog come later in the DOM or higher.
 - **A dialog's title is `text-heading` (22px), the line under it `text-body text-text-muted mt-2`**, as `ConfirmDialog` sets it. A hint under an image tool's canvas and `ShareDialog`'s long paragraph stay `text-caption`, which at 15px would run a line longer; `ContentsSheet` keeps its 24px cookbook title.
 - **Cook mode's `IngredientSheet` is a hand-built panel**, a collapsed card that opens in place under its own header ([Rejected](/features/cooking#rejected)).
@@ -40,7 +38,7 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 ## Toasts over a dialog
 
-**On a phone, toasts move to the top while a dialog or sheet is open.** At the bottom they stack over a sheet's actions. `BaseDialog`, `BottomSheet` and the filter panel count themselves open (`countWhileOpen`, `#lib/ui/open-dialogs.svelte.ts`), and the layout's `Toaster` switches to `top-center` below `md` while `openDialogs.any` holds. The command palette does not count itself, since it sits at the top.
+**On a phone, toasts move to the top while a dialog or sheet is open.** At the bottom they stack over a sheet's actions. `BaseDialog`, `BottomSheet` and the filter panel count themselves open (`countWhileOpen`, `#lib/ui/open-dialogs.svelte.ts`), and the layout's `Toaster` switches to `top-center` below `md` while `openDialogs.any` holds.
 
 **A toast's action keeps a dialog open.** `BaseDialog` and `BottomSheet` prevent their close on an outside press that lands in the toaster (`keepForToasts`), so an Undo for something the dialog shows (`StaplesDialog`) works without closing it (`e2e/meal-plan.test.ts`, "a plan shows its staples and takes one off").
 
@@ -52,17 +50,17 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 **The keyboard shrinks the layout on Android and only the visual viewport on iOS.** `interactive-widget=resizes-content` in the viewport meta of `app.html` makes Chromium shrink the layout, so every `fixed` or `100dvh` box ends at the keyboard. iOS ignores the key, so a box that must end at the keyboard follows `followVisibleArea` (`#lib/visible-area.ts`). It measures against a zero-width fixed probe, reads no keyboard unless a text field has focus, and reads 0 on Android. It measures a focusout a microtask late, since a focused button that leaves the page sends its focusout while Svelte takes the DOM down.
 
-**`BottomSheet` is the phone's one sheet.** It rests on the keyboard through `followVisibleArea`, sits on `background` in both themes, and its grip is the close button, named Close by default (`closeLabel`). A footer's Cancel or Done already takes its own word, so two buttons named alike never reach a screen reader or `getByRole`; only a sheet without such a footer passes a more specific Close (the contents, a step photo). `fill` holds a sheet at its height whatever the content, for a search while typing, and `TypingFold` folds the parts above its field.
+**`BottomSheet` is the phone's one sheet.** It rests on the keyboard through `followVisibleArea`, sits on `background` in both themes, and its grip is the close button, named Close by default (`closeLabel`). A form sheet keeps its Cancel beside the submit (`PasteForm` too), since the grip is no visible way out. A footer's Cancel or Done already takes its own word, so two buttons named alike never reach a screen reader or `getByRole`; only a sheet without such a footer passes a more specific Close (the contents, a step photo). `fill` holds a sheet at its height whatever the content, for a search while typing, and `TypingFold` folds the parts above its field.
 
-**A sheet is as tall as its content and grows to just under the top** (`--sheet-height` in `app.css`). There is no shorter cap and no taller variant; cook mode's ingredient sheet and the filter panel take the same height. `SheetHandle` is the grip, also the login sheet's: a tap, a long enough pull or a flick runs `onclose`, and the click that ends a pull is swallowed. The e2e tests "…closes when its handle is pulled down" measure the handle after the sheet's rise.
+**A sheet is as tall as its content and grows to just under the top** (`--sheet-height` in `app.css`). There is no shorter cap and no taller variant; cook mode's ingredient sheet and the filter panel take the same height. `SheetHandle` is the grip, also the login sheet's: a tap, a long enough pull or a flick runs `onclose`, and the click that ends a pull is swallowed. The e2e tests "…closes when its handle is pulled down" (`mobile-nav.test.ts`) measure the handle after the sheet's rise.
 
 ### Inside a sheet
 
 **A sheet never restructures while typing.** Its header, gaps and padding stay the same whatever the keyboard's height, since Gboard adds a number row in a password field. A collapse is decided as the keyboard opens and held while a field has focus.
 
-**A sheet taller than its room scrolls inside** (`max-height`, `overscroll-behavior: contain`, the body `min-h-0 flex-1`), and the focused field scrolls into view within it (`block: 'nearest'`). Its foot pads itself, since `env(safe-area-inset-bottom)` is 0 ([Phone bottom nav](/architecture/design-app-shell#phone-bottom-nav)). A form whose button must stay reachable puts it after the body, at the sheet's foot.
+**A sheet taller than its room scrolls inside** (`max-height`, `overscroll-behavior: contain`, the body `min-h-0 flex-1`), and the focused text field scrolls into view within it (`block: 'nearest'`). Only a text field: the area also changes while the sheet opens, and a focused title or button pulled back into view undid the member's own scroll. Its foot pads itself, since `env(safe-area-inset-bottom)` is 0 ([Phone bottom nav](/architecture/design-app-shell#phone-bottom-nav)). A form whose button must stay reachable puts it after the body, at the sheet's foot.
 
-**A field never scrolls inside a scrolling sheet.** Two scrollers in one another move whichever the finger lands on, so the import fields grow with their text (`field-sizing-content`) and only the sheet's body scrolls. `BottomSheet` then does not scroll a focused field taller than the body into view, which would hide the caret.
+**A field never scrolls inside a scrolling sheet.** Two scrollers in one another move whichever the finger lands on, so the import fields grow with their text (`field-sizing-content`) and only the sheet's body scrolls. `PasteForm`'s foot then carries the problem bar (a `secondary` button), which scrolls to an out-of-view bubble. `BottomSheet` then does not scroll a focused field taller than the body into view, which would hide the caret.
 
 **A sheet that scrolls always shows its thumb.** The caller marks the scrolling body `data-sheet-body`, and `BottomSheet` draws a `handle` thumb over its right edge while it overflows, because a phone shows a scrollbar only during a swipe. The thumb follows a `ResizeObserver` and a `MutationObserver`, since unfolding content changes the height without resizing the body.
 
@@ -74,7 +72,7 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 ## Back and focus
 
-**Back closes the top covering layer, never the page under it.** Every covering layer calls `closeOnBack(isOpen, close)` (`#lib/ui/close-on-back.svelte.ts`) during init: while it is open it holds one `CloseWatcher`, so Android's Back closes the newest layer first and only an empty stack steps back in history. `BaseDialog` and `BottomSheet` get it for free. A layer that refuses the close (a busy image-focus dialog) gets a fresh watcher, since a used one is spent. Anchored popups get none: they are part of the page.
+**Back closes the top covering layer, never the page under it.** Every covering layer calls `closeOnBack(isOpen, close)` (`#lib/ui/close-on-back.svelte.ts`) during init: while it is open it holds one `CloseWatcher`, so Android's Back closes the newest layer first and only an empty stack steps back in history. `BaseDialog` and `BottomSheet` get it for free. A layer that refuses the close (a busy image-focus dialog) gets a fresh watcher, since a used one is spent. Anchored popups get none: they are part of the page. The refine review steps back to its wait instead ([Refine dialog](/features/recipe-refine-dialog#the-wait)).
 
 **A non-dismissible dialog holds a watcher that refuses**, so Back cannot leave the page and lose what the token reveal shows. Browsers without `CloseWatcher` behave as before.
 
@@ -84,4 +82,4 @@ This page owns every covering layer: `BaseDialog`, `ResponsiveDialog`, `ConfirmD
 
 **`e2e/back-gesture.test.ts` plays Back as the newest watcher's `requestClose()`.** The stub follows creation order, not the platform's grouping, which joins a watcher made without user activation to the one before it; only a busy image-focus dialog over another layer meets that.
 
-**Focus.** Opening focuses the grip unless typing is the point (the palette's field). Closing returns focus to the opener unless that is a text field, which would raise the keyboard; then a stable neighbor takes it.
+**Focus.** Opening focuses the sheet itself unless typing is the point (the palette's field, a rename). The AI's inputs (refine, recipe import, list import) move the focus to their field unasked (opening, an answer back, Discard) only for a fine pointer, through `focusFieldOrDialog` in `PasteForm`. On a touch screen the keyboard would cover the sheet: the dialog or a notice's title takes the focus, a tap the field. Closing returns focus to the opener unless that is a text field, which would raise the keyboard; then a stable neighbor takes it.

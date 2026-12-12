@@ -283,7 +283,15 @@ export async function openImport(page: Page) {
 			.getByRole('button', { name: /^Import/ })
 			.click();
 	}
-	await expect(page.getByRole('dialog', { name: 'Import recipe' })).toBeVisible();
+	// The dialog opens only once its lazy form has loaded; a failed load closes
+	// it again and leaves a toast, which the failure names.
+	const dialog = page.getByRole('dialog', { name: 'Import recipe' });
+	const failed = page.getByText('The import did not work. Please try again.');
+	await expect(dialog.or(failed)).toBeVisible();
+	await expect(failed, 'the import form failed to load (import_error toast)').toBeHidden({
+		timeout: 1
+	});
+	await expect(dialog).toBeVisible();
 }
 
 /**
@@ -317,6 +325,23 @@ export function requireService(running: boolean, what: string): void {
 
 /** Whether the test runs on a phone project (mobile, or WebKit's iPhone). */
 export const isPhone = (testInfo: TestInfo) => Boolean(testInfo.project.use.isMobile);
+
+/**
+ * The room, in px, beside an AI glow before the nearest box that clips it
+ * (a dialog's scroll area), on its narrower side. The halo needs about 34px
+ * to fade out before that edge, as the scan's stage leaves it.
+ */
+export const haloRoom = (glow: Locator) =>
+	glow.evaluate((g) => {
+		const r = g.getBoundingClientRect();
+		for (let e = g.parentElement; e; e = e.parentElement) {
+			const css = getComputedStyle(e);
+			if (css.overflowX === 'visible' && css.overflowY === 'visible') continue;
+			const b = e.getBoundingClientRect();
+			return Math.min(r.left - b.left, b.right - r.right);
+		}
+		return Infinity;
+	});
 
 /** Opens the account menu (desktop) or the You sheet (phone); returns its surface. */
 export async function openAccountMenu(page: Page, phone: boolean): Promise<Locator> {
@@ -903,3 +928,32 @@ export async function personalPlanId(page: Page): Promise<string> {
 }
 
 export const historyLength = (page: Page) => page.evaluate(() => history.length);
+
+/**
+ * A dialog's foot as [first content under the hairline, buttons over the
+ * card's edge, hairline inset left, right]: [20, 20, 0, 0] in every dialog
+ * and sheet ([Dialog footers](/architecture/design-dialog-footers)).
+ * `button` names one of the foot's buttons; the hairline is the first
+ * bordered box above its row, and a fade laid over the line (absolute) is
+ * not content.
+ */
+export function footGaps(dialog: Locator, button: string) {
+	return dialog.evaluate((box, name) => {
+		const target = [...box.querySelectorAll('button')].find(
+			(b) => b.textContent?.trim() === name && b.offsetParent
+		)!;
+		let line: Element | null = target.parentElement;
+		while (line && parseFloat(getComputedStyle(line).borderTopWidth) === 0)
+			line = line.parentElement;
+		const first = [...line!.children].find(
+			(e) => getComputedStyle(e).position !== 'absolute' && e.getBoundingClientRect().height > 0
+		)!;
+		const [c, b, l, f] = [box, target, line!, first].map((e) => e.getBoundingClientRect());
+		return [
+			Math.round(f.top - l.top - 1),
+			Math.round(c.bottom - b.bottom),
+			Math.round(l.left - c.left),
+			Math.round(c.right - l.right)
+		];
+	}, button);
+}

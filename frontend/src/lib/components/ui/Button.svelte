@@ -3,6 +3,7 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 	import type { ResolvedPathname } from '$app/types';
 	import { Button as BitsButton } from 'bits-ui';
+	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 
 	type Variant =
 		| 'primary'
@@ -26,6 +27,7 @@
 		external = false,
 		title,
 		label,
+		ai = false,
 		current = false,
 		onclick,
 		class: className = '',
@@ -62,6 +64,13 @@
 		title?: string;
 		/** Accessible name, when the visible text needs more context. */
 		label?: string;
+		/**
+		 * The action can hand its text to the AI. From md a section at the
+		 * pill's end, set off by a divider, holds the AI's sparkle on the AI
+		 * tint; below md the sparkle leads and the AI palette rings the pill.
+		 * Decorative: the button stays one action, and `label` says it.
+		 */
+		ai?: boolean;
 		/** Marks the link as the page being shown (`aria-current="page"`); `href` only. */
 		current?: boolean;
 		onclick?: (event: MouseEvent) => void;
@@ -133,10 +142,13 @@
 		lg: 'text-body'
 	};
 
+	// A disabled primary turns neutral (below, on the element): at half
+	// strength its orange read as a second primary beside a live one.
+	// A label never wraps: every size is one line high.
 	const classes = $derived(
 		variant === 'text'
 			? `${textClasses} ${textSizes[size]} ${className}`
-			: `${busy ? busyClasses : ''} inline-flex items-center justify-center gap-2 rounded-pill font-semibold transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 ${variant === 'success' ? '' : 'focus-visible:outline-primary'} active:scale-[.98] ${variantClasses[variant]} ${sizeClasses[size]} ${className}`
+			: `${busy ? busyClasses : ''} ${ai ? 'ai-edge relative max-md:px-4 max-[359px]:gap-1.5 max-[359px]:px-3' : ''} inline-flex items-center justify-center gap-2 rounded-pill font-semibold whitespace-nowrap transition hover-tint focus-visible:outline-2 focus-visible:outline-offset-2 ${variant === 'success' ? '' : 'focus-visible:outline-primary'} active:scale-[.98] ${variantClasses[variant]} ${sizeClasses[size]} ${className}`
 	);
 </script>
 
@@ -171,8 +183,36 @@
 		{title}
 		aria-label={label}
 		{onclick}
-		class="{classes} disabled:pointer-events-none disabled:opacity-50"
+		class="{classes} disabled:pointer-events-none {variant === 'primary'
+			? 'disabled:bg-transparent disabled:text-text-muted disabled:ring-1 disabled:ring-border disabled:ring-inset'
+			: 'disabled:opacity-50'}"
 	>
+		{#if ai}<span class="md:hidden"><AiSparkle class="size-5" /></span>{/if}
 		{@render children()}
+		{#if ai}
+			<span
+				class="ms-3 -me-5 flex items-center self-stretch rounded-e-pill border-s border-border bg-linear-135 from-ai-1/12 via-ai-3/14 to-ai-4/12 px-3 max-md:hidden"
+			>
+				<AiSparkle />
+			</span>
+		{/if}
 	</BitsButton.Root>
 {/if}
+
+<style>
+	/* The AI palette as a thin ring over the pill's border, below md. */
+	@media (width < 48rem) {
+		:global(.ai-edge)::before {
+			content: '';
+			position: absolute;
+			inset: -1px;
+			padding: 1.5px;
+			border-radius: inherit;
+			background: conic-gradient(from 200deg, var(--ai-palette));
+			mask:
+				linear-gradient(black 0 0) content-box exclude,
+				linear-gradient(black 0 0);
+			pointer-events: none;
+		}
+	}
+</style>

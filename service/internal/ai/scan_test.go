@@ -43,8 +43,9 @@ var (
 
 // chatSeen is a request the fake model got.
 type chatSeen struct {
-	ctx  context.Context
-	user []struct {
+	ctx    context.Context
+	system string
+	user   []struct {
 		Type     string `json:"type"`
 		Text     string `json:"text"`
 		ImageURL *struct {
@@ -59,6 +60,7 @@ type scanEnv struct {
 	jobs     *ai.Jobs
 	run      ai.RunFunc // the jobs' run, to call directly
 	ann, bob *http.Cookie
+	annID    string
 	token    string
 	model    *httptest.Server
 	seen     chan chatSeen
@@ -88,7 +90,7 @@ func newScanEnv(t *testing.T) *scanEnv {
 		}
 		c := &http.Cookie{Name: auth.CookieName, Value: sess.Token}
 		if name == "ann" {
-			e.ann = c
+			e.ann, e.annID = c, u.ID
 			if e.token, _, err = tokens.Create(ctx, u.ID, "r", []string{auth.ScopeRecipesWrite}, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -106,8 +108,11 @@ func newScanEnv(t *testing.T) *scanEnv {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		s := chatSeen{ctx: r.Context()}
 		for _, m := range body.Messages {
-			if m.Role == "user" {
+			switch m.Role {
+			case "user":
 				_ = json.Unmarshal(m.Content, &s.user)
+			case "system":
+				_ = json.Unmarshal(m.Content, &s.system)
 			}
 		}
 		e.seen <- s
@@ -128,7 +133,10 @@ func newScanEnv(t *testing.T) *scanEnv {
 	e.jobs.OnDone(func(_ string, j ai.ScanJob) { e.dones <- j })
 	e.jobs.SetPushAfter(func(push func()) { push() })
 	e.settings = ai.NewSettings(sqlc.New(conn))
-	ai.RegisterScans(srv.API(), e.jobs, e.settings, image.NewService(conn, t.TempDir()))
+	images := image.NewService(conn, t.TempDir())
+	ai.RegisterScans(srv.API(), e.jobs, e.settings, images)
+	ai.RegisterRefine(srv.API(), e.jobs, e.settings, images)
+	recipe.Register(srv.API(), recipes)
 	e.lists = shopping.NewService(conn)
 	ai.RegisterListWrites(srv.API(), e.jobs, e.settings, ai.NewClient(), e.lists)
 	server := httptest.NewServer(srv.Handler())
@@ -370,10 +378,82 @@ func TestScanTextMode(t *testing.T) {
 	}
 }
 
+// A text-mode scan holds the answer's numbers against the text it sent:
+// the invented 250 g asks for a check. A photo sent no text to hold them
+// against, so nothing is marked.
+func TestScanMarksInventedNumbersInTextMode(t *testing.T) {
+	const answer = "```\nRührkuchen\n\nZutaten\n250 g Mehl\n3 Eier\n\nZubereitung\n1. Backen.\n```"
+	for mode, want := range map[string]string{"text": `"line":"250 g Mehl"`, "photo": `"review":[]`} {
+		t.Run(mode, func(t *testing.T) {
+			e := newScanEnv(t)
+			e.useModels(t, ai.KindText, ai.KindImage)
+			e.answer = streamAnswer(answer)
+			id := e.started(t, e.ann, mode, "Mehl, drei Eier, backen", nil, pngPage)
+			<-e.seen
+			if f := final(t, e.watch(t, id)); !strings.Contains(f.data, want) {
+				t.Errorf("draft %s, want %s", f.data, want)
+			}
+		})
+	}
+}
+
 func TestScanPhotoModeNeedsPhotos(t *testing.T) {
 	e := newScanEnv(t)
 	e.useModels(t, ai.KindImage)
 	wantReason(t, e.start(t, e.ann, "photo", "", nil), 422, "required body.photo")
+}
+
+// keepLanguage reaches the job: its prompt names no target language.
+func TestScanKeepsLanguage(t *testing.T) {
+	e := newScanEnv(t)
+	e.useModels(t, ai.KindText)
+	e.answer = streamAnswer(fixture(t, "truncated.txt"))
+	for _, keep := range []string{"false", "true"} {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		_ = mw.WriteField("mode", "text")
+		_ = mw.WriteField("text", "4 eggs")
+		_ = mw.WriteField("keepLanguage", keep)
+		_ = mw.Close()
+		resp := e.do(t, http.MethodPost, scansPath, &b, mw.FormDataContentType(), e.ann, "")
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("keepLanguage=%s: start status %d", keep, resp.StatusCode)
+		}
+		var out struct{ ID string }
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		system := (<-e.seen).system
+		if kept := strings.Contains(system, "the language the source is written in"); kept != (keep == "true") || kept == strings.Contains(system, "Write everything in English") {
+			t.Errorf("keepLanguage=%s: the prompt's language rule is wrong:\n%s", keep, system)
+		}
+		final(t, e.watch(t, out.ID))
+		e.do(t, http.MethodDelete, scansPath+"/"+out.ID, nil, "", e.ann, "")
+	}
+}
+
+// The device's unreadable flag reaches the draft's hints, so the hint
+// shows wherever the draft is opened.
+func TestScanUnreadable(t *testing.T) {
+	for _, unreadable := range []bool{false, true} {
+		e := newScanEnv(t)
+		e.useModels(t, ai.KindText)
+		e.answer = streamAnswer(fixture(t, "chatter.txt"))
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		_ = mw.WriteField("mode", "text")
+		_ = mw.WriteField("text", "Lemon drizzle cake\n200 g butter")
+		_ = mw.WriteField("unreadable", strconv.FormatBool(unreadable))
+		_ = mw.Close()
+		resp := e.do(t, http.MethodPost, scansPath, &b, mw.FormDataContentType(), e.ann, "")
+		var out struct{ ID string }
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("start status %d: %v", resp.StatusCode, err)
+		}
+		<-e.seen
+		f := final(t, e.watch(t, out.ID))
+		if got := strings.Contains(f.data, `"unreadable"]`); f.event != "draft" || got != unreadable {
+			t.Errorf("unreadable=%v: final %+v", unreadable, f)
+		}
+	}
 }
 
 func TestScanCutAnswerSaysCut(t *testing.T) {
@@ -449,10 +529,21 @@ func TestScanFailures(t *testing.T) {
 	}{
 		"no recipe":      {streamAnswer("hello"), "no-recipe-in-text"},
 		"provider error": {providerAnswers(http.StatusForbidden), "refused"},
-		// A rate limit or the provider's own fault is worth a retry.
+		// A rate limit or a provider down is worth a retry; its 500 is its
+		// answer to this request.
 		"provider busy":  {providerAnswers(http.StatusTooManyRequests), "unreachable"},
-		"provider fault": {providerAnswers(http.StatusInternalServerError), "unreachable"},
+		"provider down":  {providerAnswers(http.StatusServiceUnavailable), "unreachable"},
+		"provider fault": {providerAnswers(http.StatusInternalServerError), "refused"},
 		"cut":            {cutAnswer("```recipe\nKuchen\n\nZutaten:\n- 200 g Mehl\n```\n"), ""},
+		// Prose with numbers reads as steps; the format's heading is missing.
+		"prose with a number": {streamAnswer("Leider kann ich das Foto nicht lesen.\n2 Seiten sind unscharf.\n1. Achte auf gutes Licht."), "no-recipe-in-text"},
+		// A runaway repeats on a retry, never "no recipe"; an empty answer
+		// says nothing about the pages.
+		"runs away":                      {streamAnswer(strings.Repeat("Mehl ", 14000)), "too-long"},
+		"empty":                          {streamAnswer(""), "empty"},
+		"unfenced, the stream just ends": {endedAnswer("Kuchen\n\nZutaten\n200 g Mehl\n3 Äp"), ""},
+		// A stream dropped before any text is cut, never "no recipe".
+		"the stream drops before any text": {endedAnswer(""), "cut"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newScanEnv(t)
@@ -488,6 +579,16 @@ func cutAnswer(text string) func(http.ResponseWriter, *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": text}, "finish_reason": "length"}}})
 		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", b)
+	}
+}
+
+// endedAnswer streams text and ends the body without [DONE] or a
+// finish_reason, as a dropped connection does.
+func endedAnswer(text string) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": text}}}})
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 	}
 }
 
@@ -629,7 +730,7 @@ func TestScanPreviewsReadCompleteLinesAsTheDraftDoes(t *testing.T) {
 	e.answer = streamAnswer(answer)
 	var previews []string
 	out := e.run(context.Background(), ai.Input{Mode: ai.ModeText, Model: ai.Model{BaseURL: e.model.URL, ModelID: "m"}, Text: "x"},
-		func(d recipeimport.PreviewAnswer) {
+		func(d any) {
 			b, err := json.Marshal(d)
 			if err != nil {
 				t.Fatal(err)
@@ -654,8 +755,8 @@ func TestScanPreviewsReadCompleteLinesAsTheDraftDoes(t *testing.T) {
 		}
 	}
 	var want draft
-	if err := json.Unmarshal(out.Draft, &want); err != nil {
-		t.Fatalf("draft %s: %v", out.Draft, err)
+	if err := json.Unmarshal(out.Result, &want); err != nil {
+		t.Fatalf("draft %s: %v", out.Result, err)
 	}
 	names, steps := map[string]bool{}, map[string]bool{}
 	for _, g := range want.Recipe.IngredientGroups {
@@ -667,7 +768,7 @@ func TestScanPreviewsReadCompleteLinesAsTheDraftDoes(t *testing.T) {
 		steps[s.Text] = true
 	}
 	if len(names) != 6 || len(want.Recipe.IngredientGroups) != 2 || len(steps) != 3 {
-		t.Fatalf("draft %s", out.Draft)
+		t.Fatalf("draft %s", out.Result)
 	}
 	// 40-byte pieces break lines: one preview per piece that completes a
 	// line at most, each of whole lines only.
@@ -702,6 +803,27 @@ func TestScanPreviewsReadCompleteLinesAsTheDraftDoes(t *testing.T) {
 	var last draft
 	_ = json.Unmarshal([]byte(previews[len(previews)-1]), &last)
 	if !reflect.DeepEqual(last.Recipe, want.Recipe) {
-		t.Errorf("last preview %s\nwant the draft %s", previews[len(previews)-1], out.Draft)
+		t.Errorf("last preview %s\nwant the draft %s", previews[len(previews)-1], out.Result)
+	}
+}
+
+// A link the model writes, a page's perhaps, reaches neither the draft nor
+// a preview; the source's name does.
+func TestScanTakesNoLinkFromTheAnswer(t *testing.T) {
+	e := newScanEnv(t)
+	e.answer = streamAnswer("```\nSuppe\nQuelle: Kochblog https://evil.example/r\n\nZutaten\n1 l Wasser\n\nZubereitung\n1. Kochen.\n```\n")
+	var previews []string
+	out := e.run(context.Background(), ai.Input{Mode: ai.ModeText, Model: ai.Model{BaseURL: e.model.URL, ModelID: "m"}, Text: "x"},
+		func(d any) {
+			b, _ := json.Marshal(d)
+			previews = append(previews, string(b))
+		})
+	if out.Reason != "" || !strings.Contains(string(out.Result), `"sourceName":"Kochblog"`) {
+		t.Fatalf("draft %s, %s", out.Result, out.Reason)
+	}
+	for _, p := range append(previews, string(out.Result)) {
+		if strings.Contains(p, "evil.example") {
+			t.Errorf("the model's link was taken: %s", p)
+		}
 	}
 }

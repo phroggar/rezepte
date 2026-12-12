@@ -65,6 +65,15 @@ func TestPromptEveryLanguage(t *testing.T) {
 				t.Errorf("%s: the import table gives no prompt word for %s; %s", loc, v.Type().Field(i).Name, howto)
 			}
 		}
+		for _, pages := range []bool{false, true} {
+			if p := execute(pieces, "refine", struct {
+				slots
+				Pages bool
+			}{slotsFor(loc, FormatRecipe, false), pages}); strings.Contains(p, "<no value>") || !strings.Contains(p, "New text is in "+i18n.EnglishName(loc)) {
+				t.Errorf("%s: the refine prompt leaves a slot unfilled or names no language", loc)
+			}
+		}
+		chat, _ := recipeimport.ReadText(Instruction(loc, FormatRecipe))
 		for f := range formatFiles {
 			for s := range sourceFiles {
 				p := Prompt(loc, f, s)
@@ -78,10 +87,21 @@ func TestPromptEveryLanguage(t *testing.T) {
 				}
 				want := []string{"Write everything in " + i18n.EnglishName(loc) + ","}
 				if f == FormatRecipe {
-					want = append(want, w.Servings+": (number)", w.Prep+": (minutes) "+w.Minutes, w.Cook+": ", w.Tags+": ", w.Source+": ",
+					// The app's format and example show no tags, description
+					// or source line: the eval measured a small model copying
+					// them from the example into recipes that have none.
+					if strings.Contains(p, w.Tags+": (") || strings.Contains(p, chat.Description) {
+						t.Errorf("%s, %v: the app's prompt shows a tags line or the example's description", loc, s)
+					}
+					want = append(want, w.Servings+": (number)", w.Prep+": (minutes) "+w.Minutes, w.Cook+": ", w.Source+": ",
 						"“"+w.Ingredients+"”", "“"+w.Steps+"”", "Units only: "+strings.Join(w.RecipeUnits, ", ")+".")
 				} else {
-					want = append(want, "“"+w.List+":”", "Units only: "+strings.Join(w.ListUnits, ", ")+".")
+					// The app keeps a unit the text states; the chat writes
+					// amounts as bought (list_format's {{if .Chat}}).
+					want = append(want, "“"+w.List+":”", "; otherwise units only: "+strings.Join(w.ListUnits, ", ")+".")
+					if ins := Instruction(loc, f); !strings.Contains(ins, "Units only: "+strings.Join(w.ListUnits, ", ")+".") {
+						t.Errorf("%s: the chat's list instruction lacks its units", loc)
+					}
 				}
 				for _, s := range want {
 					if !strings.Contains(p, s) {
@@ -133,7 +153,7 @@ func TestPromptEveryLanguage(t *testing.T) {
 			len(in.Tags) == 0 || in.SourceName == nil || named < 2 || steps < 3 || len(d.Review) != 0 {
 			t.Errorf("%s: the recipe example reads as %+v, reviews %+v; it needs a title, a description, servings 4, prep and cook time, tags, a source, two named groups, three steps and no line to check; %s", loc, in, d.Review, howto)
 		}
-		ex := slotsFor(loc, FormatList).Example
+		ex := slotsFor(loc, FormatList, false).Example
 		lt, err := shopping.ParseListText(Instruction(loc, FormatList))
 		if err != nil || lt.Name == "" || len(lt.Items) != strings.Count(ex, "\n") {
 			t.Errorf("%s: the list example reads as %q, %d items, %v; want a name and one item per line; %s", loc, lt.Name, len(lt.Items), err, howto)
@@ -151,6 +171,20 @@ func TestScanPromptBySource(t *testing.T) {
 	pages := ScanRequest(Input{Mode: ModeText, Locale: "de", Text: "4 Eier", Photos: []Photo{{}}})
 	if own.System != Prompt("de", FormatRecipe, SourceOwnText) || pages.System != Prompt("de", FormatRecipe, SourcePages) {
 		t.Error("a text without pages is not read as own text, or one with pages not as pages")
+	}
+}
+
+// A scan that keeps its source's language names no target language, in
+// language.tmpl or in a source's own title rule.
+func TestScanPromptKeepsLanguage(t *testing.T) {
+	for _, in := range []Input{
+		{Mode: ModeText, Locale: "de", Text: "4 eggs", KeepLanguage: true},
+		{Mode: ModePhoto, Locale: "de", Photos: []Photo{{}}, KeepLanguage: true},
+	} {
+		p := ScanRequest(in).System
+		if !strings.Contains(p, "in the language the source is written in") || strings.Contains(p, "German") || strings.Contains(p, "translate the title") {
+			t.Errorf("mode %s: the prompt names a target language or lacks the keep rule:\n%s", in.Mode, p)
+		}
 	}
 }
 

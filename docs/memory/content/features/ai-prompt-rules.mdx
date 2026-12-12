@@ -1,0 +1,73 @@
+---
+title: AI prompt rules
+description: What each prompt template asks of the model and the failure each rule answers, so a rule is changed knowing what it guards
+---
+
+The templates in `service/internal/ai/prompts/` are composed as [AI prompts](/features/ai-prompts) says; this page is what each one asks and why. A rule is changed through [Change a prompt](/howtos/change-a-prompt), and the refine's own rules are [Refine answer](/features/recipe-refine-answer#the-request).
+
+<Callout type="warn" title="Traps">
+
+- A rule in a shared template reaches every source: the printed-title rule in `language.tmpl` also kept a German page's ingredients German and reached own text ([source_pages.tmpl](#source_pagestmpl)).
+- Each rule answers a failure a real model showed; deleting one without measuring brings that failure back.
+
+</Callout>
+
+## How it works
+
+### language.tmpl
+
+**`language.tmpl`, in both formats: the AI writes in the member's app language, translating a source in another one.** Proper names stay; how a source's title is treated is the source's rule. The member edits the recipe in that language, and the parser reads that language's keywords. Without the rule, an English text in a German account returns English prose under German keywords. A refine is the exception: it writes in the recipe's language, or in one its request asks for ([Refine answer](/features/recipe-refine-answer#the-request)).
+
+**A scan the member asked to keep its language (`keepLanguage`, the owner's one switch, no free text) leaves the `Language` slot empty (`prompt`).** `language.tmpl`'s other branch then asks for everything but the keywords in the source's language, and each source's own language line (`{{if .Language}}`) drops out. Keywords stay the account's; units stay as the source prints them, which the parser reads in any account (`anyLanguage`). The eval's `*-keep-language` page cases and own case 16 measure it.
+
+### app.tmpl and the format
+
+**`app.tmpl` and `recipe_format`: when the app asks, the AI never invents content, so the member's recipe stays theirs.** `app.tmpl` allows fixing wording, spelling and recognition errors, never adding a description, steps, ingredients, amounts, servings, times or tags. The format asks for a description only if the input has one, and for a detail line only where the input states its number (`{{if .Chat}}` in `recipe_format`); a draft without them imports. Each rule answers a real model that filled a sparse text with estimated sides and doneness cues.
+
+### source_own.tmpl
+
+**`source_own.tmpl` reads a member's own text.** It makes one step per instruction the member gave, never split and without tools, cues, times or temperatures; no instruction means no steps. It takes every ingredient the text names, also one named only in an instruction ("fry in olive oil"): "not even salt, oil or water" made every model drop a named oil. An amount appears only as stated, a vague one stays words in the note, filler is dropped. Only the chat may estimate and mark it "estimated", since there the member asks it to make a recipe up (`recipe_chat`); it also writes a hint line, which own text and a list write never ask for ([AI hints](/features/ai-hints#the-codes)).
+
+### source_pages.tmpl
+
+**`source_pages.tmpl` fixes recognition errors and joins pages in order.** An unreadable amount stays empty and adds the hint line `Hints: unreadable` ([Recipe text format](/features/recipe-text-format#the-format)), key and code from the import table, as the second line above every other: "right below the name" made gemma4:e4b write the German one as a source (`Quelle: Hinweise: unlesbar`) on a clean page, and English words left a German page's ingredients English. A line without a number is left out; the sentences after the ingredients are steps. A page without a recipe answers an empty block, never a different dish. Servings and times come only as the page states them, never counted; a single baking time a step states is the cook time.
+
+**A page's dish name stays as printed, also in another language; the lines below it are translated** (owner's decision: "Butter Chicken" stays). The rule is the pages source's own: in `language.tmpl` it made gemma4:e4b keep a German page's ingredients German too and leaked into own text, which translates its title (`source_own.tmpl`).
+
+### source_list.tmpl
+
+**`source_list.tmpl` (`SourceList`) reads a list write, never the own-text recipe rules.** It takes only the items the text names and an amount only as stated. `list.tmpl` `list_format`'s app branch shapes it like "3 lemons" and keeps a unit the text states, since "2 EL Öl" became "2 ml Öl" (list case 12); its chat branch (`{{if .Chat}}`) writes amounts as you buy them. `language.tmpl` alone translates. `app.tmpl` gives it only the list's rule, no item or amount the text lacks, never the recipe's description, step, servings and placeholder rules (`slots.ForList`). The own-text rules embedded in it made a small model rename items ("Klopapier" became "Küchenpapier").
+
+## Why it is this way
+
+**A page without a recipe may answer an empty block.** "Never leave the block empty" made gemma4:e4b invent an apple compote for the word "APFEL" in a German account. Without the steps line, the handwritten card, which has no headings, got its first instruction lines also as ingredients.
+
+## Rejected
+
+Each trial was measured on gemma4:e4b, on its target and the `mustPass` cases, unless it names another model.
+
+- **A format clause “about 20 minutes” is 20:** the clause broke the handwritten card and the Käsespätzle page. Without it, the reader takes "etwa 20 Min." as 20 ([Recipe text format](/features/recipe-text-format#limits)), whether the model keeps the "etwa" or drops it (owner's decision; own case 15, `linsensuppe-etwa.jpg`).
+- **One servings rule, in the format line, for the four wordings in `recipe.tmpl`, `app.tmpl`, `source_pages.tmpl` and `source_own.tmpl`:** the German handwritten card failed. An earlier single rule made the German account invent a recipe for "APFEL".
+- **`source_pages.tmpl` in positive words ("Write only the dish the pages show", servings and times "only as the page prints their numbers"):** the English Käsespätzle and lentil soup pages failed.
+- **"A page of another dish changes nothing" in `refine.tmpl`:** Claude Haiku stopped its merges ([Refine answer](/features/recipe-refine-answer#limits)), but gemma4:e4b then took the whole cake page (48, 75).
+- **A time rule, "a new time in my request changes the step that names the old one, and cook or prep":** it fixed Haiku's case 34, but gemma4:e4b answered `{"changes":[]}` to the tag note of case 26.
+- **Cardamom and "Only the crumble" as `refine.tmpl`'s examples,** against leakage into cases 44 and 50: "Nur die Sauce übernehmen" (case 10) removed every line, and 50 still failed.
+- **Potatoes, rice and peppers as the list example:** gemma4:e4b's list answers did not change; mistral-small3.1:24b's "6 Eier" for bare "eggs" stayed, its own amounts, not the example's.
+- **`source_own.tmpl` without its translate bullet, `language.tmpl` alone:** own case 11 mostly kept the German title "Tomatensuppe", so the title needs the source's own words.
+- **The request's language with "otherwise" first, `the language my request asks for, otherwise {{.Language}}`:** Claude Haiku then failed refine 9 and 27.
+- **`source_pages.tmpl` scoping its last rule to "the servings or time line … never write 0 or 1 there":** gemma4:e4b then kept the German lemon drizzle page's "lemons" English and the English Käsespätzle page German.
+- **`app.tmpl` without "tags", since the app's format has no tags line:** the English lentil soup page failed.
+- **cup, oz and lb in English's `recipeUnits` (the parser reads them):** the English account then kept the Käsespätzle page's ingredients German.
+- **"An ingredient replaced by another is renamed in the steps that name it" in `refine.tmpl`:** gemma4:e4b still kept the meat in the steps (cases 43, 59), and other refine cases broke.
+- **"Unless my request asks to scale", as "A change of servings alone changes no amount. Rescale only when my request asks for other amounts":** cases 42 and 64 rescale without it; with it gemma4:e4b answered "Nur die Sauce übernehmen" (case 10) by removing every line.
+- **`refine.tmpl` naming its wrapper, "Answer with JSON, `{"changes":[…]}`":** gemma4:e4b then added changes nobody asked for (cases 7, 18, 26).
+- **The "Only the topping" example with placeholder lines:** gemma4:e4b then took more than the named part of a page (cases 10, 49).
+- **`refine.tmpl` sharing the import format's ingredient-line rule (decimals, ranges, "to taste"):** refine cases broke, page cases first.
+- **The refine request at the end of the system prompt, the user turn content alone, against injection:** on `google/gemma-4-26b-a4b-it` a servings-only request rescaled every amount (cases 3, 25) and "only the topping" removed every line (50).
+- **`refine_import` naming the request's language as the one to write in:** it left the English import's German ingredients ([Limits](#limits)).
+
+## Limits
+
+- An English account still tends to write "Servings: 1" and "Prep time: 0 min" for the handwritten card; no prompt variant tried, a rule naming "never Servings: 1" among them, fixed it.
+- A refine import whose note asks for English (case 79) translates the title and steps on gemma4:e4b but keeps the ingredients German.
+- A refine asked for a change and a translation at once (case 31) changes only the named line on gemma4:e4b; sentences giving the request's language precedence left it failing and broke `mustPass` page cases.

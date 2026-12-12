@@ -90,12 +90,12 @@
 					     title (Dialog.Title is an h2) hyphenates, a button's label
 					     never does ("Ko-pie-ren").
 					     The rounded box clips and its contents scroll inside its
-					     padding, so a scrollbar runs on the straight part of the edge
-					     (as SearchBar's list): 12px down the 24px corner curves 3px
-					     in, which the 6px side clears. The padding is split between
-					     the two, 20px (28px from md) in all. The scroller's own
-					     vertical padding is `--dialog-pad`, which a footer pinned to
-					     its foot reaches over (`ResponsiveDialog`). -->
+					     vertical padding; the side padding, 20px (28px from md), is
+					     all the scroller's, so a footer's hairline reaches the box's
+					     edges (`-mx-7`). The price: the scrollbar's ends are cut ~3px
+					     by the corners. The scroller's own vertical padding is
+					     `--dialog-pad`, which a footer pinned to its foot reaches over
+					     (`ResponsiveDialog`). -->
 					<div
 						{...props}
 						class="fixed left-1/2 z-50 flex w-[calc(100%-2rem)] {top
@@ -106,13 +106,13 @@
 								? 'max-w-[720px]'
 								: 'max-w-[440px]'} -translate-x-1/2 flex-col overflow-hidden rounded-3xl bg-surface shadow-dialog {bleed
 							? ''
-							: 'px-1.5 py-3'}"
+							: 'py-3'}"
 						transition:scale={{ duration, start: 0.95 }}
 					>
 						<div
 							class="min-h-0 overflow-y-auto overscroll-contain wrap-break-word [&_h2]:hyphens-auto {bleed
 								? 'p-7 [--dialog-pad:--spacing(7)]'
-								: 'px-3.5 py-(--dialog-pad) [--dialog-pad:--spacing(2)] md:px-[22px] md:[--dialog-pad:--spacing(4)]'}"
+								: 'px-5 py-(--dialog-pad) [--dialog-pad:--spacing(2)] md:px-7 md:[--dialog-pad:--spacing(4)]'}"
 						>
 							{@render children()}
 						</div>

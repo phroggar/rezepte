@@ -23,7 +23,7 @@
 		onOpenAutoFocus,
 		onCloseAutoFocus,
 		bodyClass = 'pb-4',
-		footerClass = 'flex flex-wrap gap-3 px-5 pt-3.5',
+		footerClass = 'flex flex-wrap gap-3 px-5 pt-5',
 		fill = false,
 		top = false,
 		wide = false,
@@ -67,7 +67,7 @@
 		{@render body?.()}
 	</div>
 	{#if footer && actions !== undefined}
-		<DialogActions class="border-t border-border px-5 pt-3.5 pb-5" {problems}>
+		<DialogActions class="border-t border-border px-5 pt-5 pb-5" {problems}>
 			{@render footer()}
 		</DialogActions>
 	{:else if footer}
@@ -80,9 +80,11 @@
 {#snippet dialog()}
 	{@render body?.()}
 	{#if footer}
-		<!-- The offset and margin reach over the scroller's bottom padding. -->
+		<!-- The offset and margin reach over the scroller's bottom padding and
+		     its sides, so the hairline runs edge to edge; the buttons sit 20px
+		     under it and 20px over the card's edge (8px here, 12px the box's). -->
 		<DialogActions
-			class="sticky -bottom-(--dialog-pad) -mb-(--dialog-pad) border-t border-border bg-surface pt-4 pb-(--dialog-pad) [@media(max-height:32rem)]:static [@media(max-height:32rem)]:mb-0 {actions ??
+			class="sticky -bottom-(--dialog-pad) -mx-7 -mb-(--dialog-pad) border-t border-border bg-surface px-7 pt-5 pb-2 [@media(max-height:32rem)]:static [@media(max-height:32rem)]:mb-0 {actions ??
 				'mt-6'}"
 			{problems}
 		>

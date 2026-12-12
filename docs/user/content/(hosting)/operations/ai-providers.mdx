@@ -5,7 +5,7 @@ description: The base URL, the key and the quirks of each AI service Rezepte wor
 
 Find your service below, copy its base URL into **Settings → AI**, and pick a model from its model list. How the two models and the fields work is in [Connect an AI](/operations/ai).
 
-Models change every few months, so this page names none. For the image model, pick one the provider marks as reading images (vision); for the text model, a small, fast one is enough. When in doubt, the connection test tells you.
+Models change every few months, so this page names none; [Connect an AI](/operations/ai#which-model) recommends some. For the image model, pick one the provider marks as reading images (vision); for the text model, a small, fast one is enough. When in doubt, the connection test tells you. Pick a model without the provider's web search: Rezepte refuses a model ID ending in `:online`, since a recipe page could then send the model to any address.
 
 ## In the cloud
 
@@ -49,7 +49,30 @@ Rezepte has not been tested against Azure. Use the v1 address with your resource
 
 ### OpenRouter
 
-One key reaches many providers. Pick a model from the [vision collection](https://openrouter.ai/collections/vision-models) for the image model. Each model's page names the provider that receives your requests; set a credit limit on the key.
+One key reaches many providers' models.
+
+1. On OpenRouter's [API keys page](https://openrouter.ai/keys), create a key and give it a credit limit.
+2. Copy a model ID from [openrouter.ai/models](https://openrouter.ai/models). For the image model, take one from the [vision collection](https://openrouter.ai/collections/vision-models).
+3. In **Settings → AI**, press **Set up** on the **Image model** card and fill in the fields below.
+4. Press **Test connection**, then **Save**.
+5. Optional: set up a text model the same way. **From the image model** brings the base URL and the key along.
+
+| Field | What to enter |
+| --- | --- |
+| **Model ID** | The ID with its vendor in front, such as `openai/…` |
+| **Base URL** | `https://openrouter.ai/api/v1` |
+| **API key** | The key from step 1 |
+
+OpenRouter counts as **cloud**: photos and text go to OpenRouter and on to the model's provider. Its [privacy settings](https://openrouter.ai/settings/privacy) can keep your requests away from providers that may train on them.
+
+<Callout type="warn" title="Give the key a credit limit">
+  The key's credit limit is what really protects it ([why](/operations/ai#test-the-connection)).
+  Once the limit is used up, the test says "The service refused (402)".
+</Callout>
+
+A model without structured outputs works too: Rezepte drops the answer format as it drops any [refused setting](/operations/ai#what-rezepte-reaches). A refine reads better with it, so prefer a model with [structured outputs](https://openrouter.ai/models?supported_parameters=structured_outputs).
+
+When OpenRouter fails after its answer has begun, the test shows its message under the result, and members see that the AI refused.
 
 ### Groq
 
@@ -66,11 +89,15 @@ None of these needs a key unless you switch one on. Inside Docker, `localhost` i
 | [llama.cpp server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | `http://<host>:<port>/v1` | With a projector file |
 | [vLLM](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/) | `http://<host>:8000/v1` | Vision models |
 
-Size the model to the machine: on a small computer without a GPU, a vision model of about 4 billion parameters fits in 16 GB. It can take longer, on small machines up to a few minutes per page. [Connect an AI](/operations/ai#a-model-on-your-own-network) has measured times.
+Size the model to the machine: on a small computer without a GPU, a vision model of about 4 billion parameters fits in 16 GB. There a scan takes minutes; [Connect an AI](/operations/ai#a-model-on-your-own-network) has measured times.
 
 ### Ollama
 
 Ollama listens only on the machine it runs on. To reach it from Rezepte in a container or on another machine, start it with `OLLAMA_HOST=0.0.0.0:11434`. Its settings go in Ollama's service environment, or `-e` for its container. Raise its context length too ([how](/operations/ai#a-model-on-your-own-network)).
+
+Ollama sends no response headers until the first answer token, which for a photo on a small machine can take several minutes. If Ollama sits behind its own reverse proxy, give that proxy a long read timeout (nginx: `proxy_read_timeout 30m;`), or photo scans are cut.
+
+Qwen models think even when asked not to, so pick an `-instruct` variant.
 
 ### LM Studio
 

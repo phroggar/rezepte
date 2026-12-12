@@ -348,8 +348,7 @@ test.describe('lists and plans', () => {
 
 	test('a pasted list too long says to split it', async ({ page }) => {
 		await ownList(page);
-		await menu(page).click();
-		await page.getByRole('menuitem', { name: 'Add from text' }).click();
+		await page.getByRole('button', { name: /^Add several/ }).click();
 		const dialog = page.getByRole('dialog');
 		const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
 		await field.fill(Array.from({ length: 201 }, (_, i) => `Item ${i + 1}`).join('\n'));
@@ -1314,8 +1313,7 @@ test.describe('gallery', () => {
 	};
 	const pasteList = async (c: Ctx) => {
 		await listPage(c);
-		await mainMenu(c).click();
-		await c.page.getByRole('menuitem', { name: 'Aus Text hinzufügen' }).click();
+		await c.page.getByRole('button', { name: /^Mehrere hinzufügen/ }).click();
 		return c.page.getByRole('dialog').getByRole('textbox', { name: 'Einkaufsliste als Text' });
 	};
 	const importList = async (c: Ctx) => {

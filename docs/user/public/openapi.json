@@ -46,6 +46,17 @@
           "keySet": {
             "type": "boolean"
           },
+          "lastFailure": {
+            "description": "The last scan, refine or list write that failed on this model since Rezepte started or a model was saved; null without one",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Failure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "local": {
             "description": "True when the base URL is on the owner's own network, as in get-settings",
             "type": "boolean"
@@ -55,6 +66,19 @@
           },
           "name": {
             "type": "string"
+          },
+          "refused": {
+            "description": "Optional request fields the model's provider refused since Rezepte started; its requests go without them",
+            "items": {
+              "enum": [
+                "reasoning_effort",
+                "temperature",
+                "response_format",
+                "max_tokens"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "scans": {
             "description": "How many scans may run at once on this model across the instance, as the owner set it; 0 follows the address",
@@ -80,7 +104,9 @@
           "keySet",
           "local",
           "scans",
-          "scansAtOnce"
+          "scansAtOnce",
+          "refused",
+          "lastFailure"
         ],
         "type": "object"
       },
@@ -291,7 +317,7 @@
             "type": "string"
           },
           "baseUrl": {
-            "description": "An OpenAI-compatible base URL such as http://box:11434/v1; a trailing slash or /chat/completions is dropped, a query kept",
+            "description": "An OpenAI-compatible base URL such as http://ollama:11434/v1; a trailing slash or /chat/completions is dropped, a query kept",
             "maxLength": 2000,
             "minLength": 1,
             "type": "string"
@@ -310,6 +336,7 @@
             "type": "string"
           },
           "model": {
+            "description": "The provider's model id; one ending in :online, the provider's web search, is refused (not_allowed)",
             "maxLength": 200,
             "minLength": 1,
             "type": "string"
@@ -363,6 +390,7 @@
             "type": "string"
           },
           "model": {
+            "description": "The provider's model id; one ending in :online, the provider's web search, is refused (not_allowed)",
             "maxLength": 200,
             "minLength": 1,
             "type": "string"
@@ -1697,6 +1725,17 @@
               }
             ]
           },
+          "hints": {
+            "description": "What an AI answer noticed about itself (a hint line), absent when nothing. unreadable: parts could not be read; estimated: amounts were converted or estimated, or the description, a group name, a step, a time or the servings holds a number the text sent did not",
+            "items": {
+              "enum": [
+                "unreadable",
+                "estimated"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "photo": {
             "description": "Null when the page has no photo",
             "oneOf": [
@@ -1713,7 +1752,7 @@
             "description": "Valid for POST /api/v1/recipes once a title is set"
           },
           "review": {
-            "description": "Ingredients the parser was unsure about, by index into recipe.ingredientGroups",
+            "description": "Ingredients the parser was unsure about, or whose AI-written line holds a number the text sent did not, by index into recipe.ingredientGroups",
             "items": {
               "$ref": "#/components/schemas/DraftReview"
             },
@@ -1778,6 +1817,10 @@
           "ingredient": {
             "format": "int64",
             "type": "integer"
+          },
+          "invented": {
+            "description": "The AI's line holds a number the text sent does not; line is the AI's own",
+            "type": "boolean"
           },
           "line": {
             "type": "string"
@@ -2228,6 +2271,39 @@
         },
         "required": [
           "recipeIds"
+        ],
+        "type": "object"
+      },
+      "Failure": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The reason the member saw, as a scan job's reason",
+            "enum": [
+              "unreachable",
+              "refused",
+              "timeout",
+              "empty",
+              "no-recipe-in-text",
+              "cut",
+              "too-long",
+              "internal"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "The provider's HTTP status, absent when none answered with one",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "at"
         ],
         "type": "object"
       },
@@ -5013,6 +5089,115 @@
         ],
         "type": "object"
       },
+      "PreviewAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "cut": {
+            "description": "The text broke off before its end, as an AI answer that stopped early does: check the last lines",
+            "type": "boolean"
+          },
+          "duplicate": {
+            "description": "A recipe already imported from this page; null when there is none",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SourceMatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hints": {
+            "description": "What an AI answer noticed about itself (a hint line), absent when nothing. unreadable: parts could not be read; estimated: amounts were converted or estimated, or the description, a group name, a step, a time or the servings holds a number the text sent did not",
+            "items": {
+              "enum": [
+                "unreadable",
+                "estimated"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "photo": {
+            "description": "Null when the page has no photo",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/Input",
+            "description": "Valid for POST /api/v1/recipes once a title is set"
+          },
+          "review": {
+            "description": "Ingredients the parser was unsure about, or whose AI-written line holds a number the text sent did not, by index into recipe.ingredientGroups",
+            "items": {
+              "$ref": "#/components/schemas/DraftReview"
+            },
+            "type": "array"
+          },
+          "servingsRead": {
+            "description": "The text names the servings; false while recipe.servings is the default",
+            "type": "boolean"
+          },
+          "suggestedTags": {
+            "description": "Keywords that are not tags in this collection yet",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Something was cut to the recipe limits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "servingsRead",
+          "recipe",
+          "review",
+          "suggestedTags",
+          "photo",
+          "duplicate",
+          "truncated",
+          "cut"
+        ],
+        "type": "object"
+      },
+      "PreviewBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PreviewBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "ai": {
+            "description": "The owner's AI model writes the text as items first",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "A pasted list, or with ai the member's own words: typed, dictated or rambling",
+            "maxLength": 20000,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "ai"
+        ],
+        "type": "object"
+      },
       "PreviewEntry": {
         "additionalProperties": false,
         "properties": {
@@ -5086,6 +5271,70 @@
         ],
         "type": "object"
       },
+      "PreviewItem": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "description": "AI only: the item holds a number the text sent does not, so the member checks it",
+            "type": "boolean"
+          },
+          "department": {
+            "description": "Where the list sorts it: the household's assignment, else the built-in one",
+            "enum": [
+              "produce",
+              "bakery",
+              "chilled",
+              "meat",
+              "pantry",
+              "frozen",
+              "drinks",
+              "household",
+              "other"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "description": "Plain paste only: the text line it came from",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nameKey": {
+            "description": "The key the list merges rows by",
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "nameKey",
+          "quantity",
+          "unit",
+          "note",
+          "department"
+        ],
+        "type": "object"
+      },
       "PreviewList": {
         "additionalProperties": false,
         "properties": {
@@ -5107,6 +5356,61 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "PreviewListOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PreviewListOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Empty when the AI found nothing to put on the list",
+            "items": {
+              "$ref": "#/components/schemas/PreviewItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The text's List: line, empty without one",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "items"
+        ],
+        "type": "object"
+      },
+      "PreviewOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PreviewOutBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Empty when the AI found nothing to add",
+            "items": {
+              "$ref": "#/components/schemas/PreviewItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -5459,6 +5763,427 @@
         ],
         "type": "object"
       },
+      "RefineAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "$ref": "#/components/schemas/RefineFields"
+          },
+          "hints": {
+            "description": "What the answer noticed about itself, absent when nothing. unreadable: parts could not be read; estimated: amounts were converted or estimated",
+            "items": {
+              "enum": [
+                "unreadable",
+                "estimated"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/RefineIngredient"
+            },
+            "type": "array"
+          },
+          "otherRecipe": {
+            "description": "The photos, sent without a note, seem to show another recipe: the answer renamed this titled recipe to another dish, and keeps no change",
+            "type": "boolean"
+          },
+          "removalsAsked": {
+            "description": "The member asked for the deletes: the refine had a note and no pages, or imported pages into a near-empty recipe. The review then starts each row's and step's delete taken, and a related add on its new line alone; a tag's delete only when asked",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/RefineStep"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/RefineTag"
+            },
+            "type": "array"
+          },
+          "unreadable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields",
+          "ingredients",
+          "steps",
+          "tags",
+          "unreadable"
+        ],
+        "type": "object"
+      },
+      "RefineFields": {
+        "additionalProperties": false,
+        "properties": {
+          "cookMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "prepMinutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "servings": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RefineInBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/RefineInBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "text",
+              "photo"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "description": "The member's instruction; required in text mode",
+            "maxLength": 20000,
+            "type": "string"
+          },
+          "pagesText": {
+            "description": "Browser-recognized text of the photos; content",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/RefinePhoto"
+            },
+            "maxItems": 4,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/RefineRecipe"
+          },
+          "recipeId": {
+            "description": "The saved recipe being refined; routes the way back only, never trusted",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "unreadable": {
+            "description": "true says the browser's text recognition could not read part of the pages; the answer's hints then carry unreadable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recipe",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "RefineIngredient": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "type": "boolean"
+          },
+          "group": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ingredient": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "line": {
+            "type": "string"
+          },
+          "newGroup": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "add",
+              "change",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "related": {
+            "description": "On an add after a row: that row, by index in its group, whose name the add holds or is held by (Mehl and Weizenmehl) and which the answer deletes; the review offers the old row, the new line or both",
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "$ref": "#/components/schemas/Ingredient"
+          }
+        },
+        "required": [
+          "op",
+          "group",
+          "ingredient",
+          "check"
+        ],
+        "type": "object"
+      },
+      "RefineJob": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "The member's instruction, empty for the default one",
+            "type": "string"
+          },
+          "nothing": {
+            "description": "Done, and its answer holds no change: nothing to take (another recipe, a blank page, nothing to change)",
+            "type": "boolean"
+          },
+          "recipeId": {
+            "description": "The saved recipe being refined, absent for a new one",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "type": "object"
+      },
+      "RefinePhoto": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "contentEncoding": "base64",
+            "description": "The page, base64; JPEG, PNG or WebP, at most 4 MiB",
+            "type": "string"
+          },
+          "region": {
+            "description": "x,y,w,h fractions, as start-recipe-scan's region",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RefinePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/RefineAnswer"
+          },
+          "nothing": {
+            "description": "The final answer holds no change: nothing to take (another recipe, a blank page, nothing to change); absent on a preview",
+            "type": "boolean"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/RefineRecipe",
+            "description": "The recipe as sent; the answer's indices address it"
+          },
+          "words": {
+            "description": "The words of the answer's texts so far, the change being written included",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "words",
+          "recipe",
+          "answer"
+        ],
+        "type": "object"
+      },
+      "RefineRecipe": {
+        "additionalProperties": false,
+        "properties": {
+          "cookMinutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "editPolicy": {
+            "enum": [
+              "default",
+              "open",
+              "locked"
+            ],
+            "type": "string"
+          },
+          "ingredientGroups": {
+            "items": {
+              "$ref": "#/components/schemas/IngredientGroup"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "prepMinutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "servings": {
+            "format": "int64",
+            "maximum": 99,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sourceName": {
+            "description": "Where the recipe comes from - a book, a website or a person. Shown after \"Adapted from\"; it is text, never a link target.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "format": "uri",
+            "maxLength": 500,
+            "pattern": "^https?://",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "servings",
+          "prepMinutes",
+          "cookMinutes",
+          "sourceUrl",
+          "tags",
+          "ingredientGroups",
+          "steps"
+        ],
+        "type": "object"
+      },
+      "RefineResult": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/RefineAnswer"
+          },
+          "nothing": {
+            "description": "The final answer holds no change: nothing to take (another recipe, a blank page, nothing to change); absent on a preview",
+            "type": "boolean"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/RefineRecipe",
+            "description": "The recipe as sent; the answer's indices address it"
+          }
+        },
+        "required": [
+          "recipe",
+          "answer"
+        ],
+        "type": "object"
+      },
+      "RefineStep": {
+        "additionalProperties": false,
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "change",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "step"
+        ],
+        "type": "object"
+      },
+      "RefineTag": {
+        "additionalProperties": false,
+        "properties": {
+          "asked": {
+            "description": "On a delete: the member asked for it, with removalsAsked and a note that names the tag; the review then starts it taken, else kept",
+            "type": "boolean"
+          },
+          "op": {
+            "enum": [
+              "add",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "tag"
+        ],
+        "type": "object"
+      },
       "RefusedError": {
         "additionalProperties": false,
         "properties": {
@@ -5603,6 +6328,28 @@
         ],
         "type": "object"
       },
+      "ScanFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "enum": [
+              "unreachable",
+              "refused",
+              "timeout",
+              "empty",
+              "no-recipe-in-text",
+              "cut",
+              "too-long",
+              "internal"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "ScanJob": {
         "additionalProperties": false,
         "properties": {
@@ -5639,18 +6386,26 @@
             "type": "integer"
           },
           "reason": {
-            "description": "Why it failed; null otherwise",
+            "description": "Why it failed; null otherwise. empty: the model answered nothing; cut: the answer broke off; too-long: it ran past the size the service reads; internal: Rezepte failed, not the model",
             "enum": [
               "unreachable",
               "refused",
               "timeout",
+              "empty",
               "no-recipe-in-text",
+              "cut",
+              "too-long",
+              "internal",
               null
             ],
             "type": [
               "string",
               "null"
             ]
+          },
+          "refine": {
+            "$ref": "#/components/schemas/RefineJob",
+            "description": "Set on a refine job, absent on a scan"
           },
           "regions": {
             "description": "Each page's framed region, null for the whole page",
@@ -5683,7 +6438,7 @@
             "type": "string"
           },
           "title": {
-            "description": "The title the answer reads as so far while running, the draft's title once done",
+            "description": "A scan: the title the answer reads as so far while running, the draft's title once done. A refine: the sent title (empty for an untitled recipe), never the proposed one",
             "type": "string"
           }
         },
@@ -5754,6 +6509,25 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "ScanState": {
+        "additionalProperties": false,
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/ScanJob"
+            },
+            "type": "array"
+          },
+          "room": {
+            "$ref": "#/components/schemas/ScanRoom"
+          }
+        },
+        "required": [
+          "room",
+          "jobs"
         ],
         "type": "object"
       },
@@ -7653,69 +8427,6 @@
           "owner",
           "members",
           "updatedAt"
-        ],
-        "type": "object"
-      },
-      "WriteItemsInBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/v1/schemas/WriteItemsInBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "text": {
-            "description": "The member's own words: typed, dictated or rambling",
-            "maxLength": 20000,
-            "minLength": 1,
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "type": "object"
-      },
-      "WriteListInBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/v1/schemas/WriteListInBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "defaultName": {
-            "description": "List name when neither name nor the model gives one",
-            "maxLength": 80,
-            "minLength": 1,
-            "pattern": "\\S",
-            "type": "string"
-          },
-          "name": {
-            "description": "List name; wins over the name the model writes",
-            "maxLength": 80,
-            "type": "string"
-          },
-          "text": {
-            "description": "The member's own words: typed, dictated or rambling",
-            "maxLength": 20000,
-            "minLength": 1,
-            "pattern": "\\S",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "defaultName"
         ],
         "type": "object"
       }
@@ -12891,6 +13602,103 @@
         ]
       }
     },
+    "/api/v1/recipe-drafts/refine": {
+      "post": {
+        "description": "Starts a job that asks the owner's AI model for changes to the recipe sent, from the note in text mode, or from the photos, and answers its id at once. The job is followed through the scan operations; its final event is `refine` with a `RefineResult` (components): the recipe as sent and the changes, whose indices address it. The recipe is `create-recipe`'s body, except that the title may be empty. 422 says `ai_off` without an AI model for the mode (photo mode needs the image model), else the refused field; 429 means the model's limit of AI tasks at once is reached, by yours alone or by everyone's.",
+        "operationId": "refine-recipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefineInBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStarted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Ask the AI for changes to a recipe in the background",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
     "/api/v1/recipe-drafts/scans": {
       "get": {
         "operationId": "list-recipe-scans",
@@ -12944,7 +13752,7 @@
             "session": []
           }
         ],
-        "summary": "Your scans that run or wait to be taken",
+        "summary": "Your scans and refines that run or wait to be taken",
         "tags": [
           "recipes"
         ]
@@ -12956,6 +13764,9 @@
           "content": {
             "multipart/form-data": {
               "encoding": {
+                "keepLanguage": {
+                  "contentType": "text/plain"
+                },
                 "mode": {
                   "contentType": "text/plain"
                 },
@@ -12967,10 +13778,17 @@
                 },
                 "text": {
                   "contentType": "text/plain"
+                },
+                "unreadable": {
+                  "contentType": "text/plain"
                 }
               },
               "schema": {
                 "properties": {
+                  "keepLanguage": {
+                    "description": "true writes the recipe in the language of the pages or the text; by default it is written in the member's language",
+                    "type": "boolean"
+                  },
                   "mode": {
                     "description": "photo sends the photos to the image model, text sends only text",
                     "enum": [
@@ -13004,6 +13822,10 @@
                     "description": "The recognized text of every page, or the member's own text, at most 65,536 characters; required in text mode",
                     "maxLength": 65536,
                     "type": "string"
+                  },
+                  "unreadable": {
+                    "description": "true says the browser's text recognition could not read part of the pages; the draft's hints then carry unreadable",
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -13094,9 +13916,90 @@
         ]
       }
     },
+    "/api/v1/recipe-drafts/scans/events": {
+      "get": {
+        "description": "A Server-Sent Events stream: one `event: scans` at once, then another whenever your room or your jobs changed (a job of anyone's starts or ends, a slot is taken or given back, the owner changes a model), and a `: ping` comment every 5 seconds while nothing does. Its JSON data carries `room`, as `get-recipe-scan-room` answers it, and `jobs`, as `list-recipe-scans` does. The stream ends when the server shuts down.",
+        "operationId": "watch-recipe-scans",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/ScanState"
+                          },
+                          "event": {
+                            "const": "scans",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event scans",
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "title": "Server Sent Events",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The event stream"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Follow your room and your scans and refines",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
     "/api/v1/recipe-drafts/scans/room": {
       "get": {
-        "description": "Per mode: `free` when a scan would start, `own` when your own running AI tasks fill the model's limit (AI tasks at once), `full` when everyone's together do. Read it before uploading; `start-recipe-scan` still answers 429 when another scan started meanwhile.",
+        "description": "Per mode: `free` when a scan would start, `own` when your own running AI tasks fill the model's limit (AI tasks at once), `full` when everyone's together do. Read it before uploading; `start-recipe-scan` and `refine-recipe` still answer 429 when another job started meanwhile.",
         "operationId": "get-recipe-scan-room",
         "responses": {
           "200": {
@@ -13145,7 +14048,7 @@
             "session": []
           }
         ],
-        "summary": "Whether a scan could start now",
+        "summary": "Whether a scan or refine could start now",
         "tags": [
           "recipes"
         ]
@@ -13224,7 +14127,7 @@
             "session": []
           }
         ],
-        "summary": "Cancel or discard a scan",
+        "summary": "Cancel or discard a scan or refine",
         "tags": [
           "recipes"
         ]
@@ -13232,7 +14135,7 @@
     },
     "/api/v1/recipe-drafts/scans/{id}/events": {
       "get": {
-        "description": "A Server-Sent Events stream: while the scan runs, first one `event: preview` with the draft the model's answer reads as so far (if any), then a new `event: preview` whenever a line of the answer completes and changes it; its JSON data is the draft as `create-recipe-draft` answers it, read by the same parser from the complete lines so far, without a photo or duplicate, plus `servingsRead`, false while `recipe.servings` is the default because no line named them yet. Then a `: ping` comment every 5 seconds, and exactly one final `event: draft` (the JSON of `create-recipe-draft`) or `event: error` whose JSON data carries `reason`: `unreachable`, `refused`, `timeout` or `no-recipe-in-text`. A finished scan answers its final event at once. Closing the stream does not stop the scan; the stream ends without a final event when the scan is deleted or the server shuts down.",
+        "description": "A Server-Sent Events stream: while the scan runs, first one `event: preview` with the draft the model's answer reads as so far (if any), then a new `event: preview` whenever a line of the answer completes and changes it; its JSON data is the draft as `create-recipe-draft` answers it, read by the same parser from the complete lines so far, without a photo or duplicate, plus `servingsRead`, false while `recipe.servings` is the default because no line named them yet. Then a `: ping` comment every 5 seconds, and exactly one final `event: draft` (the JSON of `create-recipe-draft`) or `event: error` whose JSON data carries `reason`: `unreachable`, `refused`, `timeout`, `empty` (the model answered nothing), `no-recipe-in-text`, `cut` (the answer broke off), `too-long` (the answer ran past its bound) or `internal` (Rezepte failed, not the model). A finished scan answers its final event at once. Closing the stream does not stop the scan; the stream ends without a final event when the scan is deleted or the server shuts down. A refine sends `event: refining` in place of `preview`, whenever its answer grows: a `RefinePreview`, the `RefineResult` its complete changes read as so far plus `words`, the words of the answer's texts. It ends in exactly one final `event: refine` (the JSON of `RefineResult`) or `event: error` with the same reasons.",
         "operationId": "watch-recipe-scan",
         "parameters": [
           {
@@ -13249,7 +14152,103 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/DraftAnswer"
+                          },
+                          "event": {
+                            "const": "draft",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event draft",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/ScanFailure"
+                          },
+                          "event": {
+                            "const": "error",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event error",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/PreviewAnswer"
+                          },
+                          "event": {
+                            "const": "preview",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event preview",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/RefineResult"
+                          },
+                          "event": {
+                            "const": "refine",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event refine",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/RefinePreview"
+                          },
+                          "event": {
+                            "const": "refining",
+                            "description": "The event name.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event refining",
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "title": "Server Sent Events",
+                  "type": "array"
                 }
               }
             },
@@ -13311,7 +14310,7 @@
             "session": []
           }
         ],
-        "summary": "Follow a scan",
+        "summary": "Follow a scan or refine",
         "tags": [
           "recipes"
         ]
@@ -13424,7 +14423,7 @@
             "session": []
           }
         ],
-        "summary": "A page of a scan",
+        "summary": "A page of a scan or refine",
         "tags": [
           "recipes"
         ]
@@ -13432,7 +14431,7 @@
     },
     "/api/v1/recipe-drafts/scans/{id}/seen": {
       "post": {
-        "description": "The scan stays until it is taken or deleted, and its push is not sent.",
+        "description": "The job stays until it is taken or deleted, and its push is not sent.",
         "operationId": "see-recipe-scan",
         "parameters": [
           {
@@ -13504,7 +14503,7 @@
             "session": []
           }
         ],
-        "summary": "Say a scan's result is on your screen",
+        "summary": "Say a scan's or refine's result is on your screen",
         "tags": [
           "recipes"
         ]
@@ -17019,30 +18018,30 @@
         ]
       }
     },
-    "/api/v1/shopping-lists/write": {
+    "/api/v1/shopping-lists/preview": {
       "post": {
-        "description": "The owner's AI model writes the text as a list, which is then imported as `import-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off; 504 `ai_timeout` when it stopped answering.",
-        "operationId": "write-shopping-list",
+        "description": "Reads the text as `import-shopping-list` would, or with `ai` has the owner's AI model write it as a list first, and answers its name and items with the department each sorts under. Creates nothing: `import-shopping-list` creates the list from the items kept. An AI answer with nothing to add is an empty `items`. 422 says `ai_off` without an AI model, `no_items` when a paste holds no item, `line_too_long` when one of its lines is too long, `too_many` when it holds more than 200 items, or the model's answer no list to read: nothing, prose, a table or JSON instead of the format's code block, more than 200 items, a line too long, or an answer that would not end; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off, at the model's length limit or with the stream dropped; 504 `ai_timeout` when it stopped answering or took longer than ten minutes.",
+        "operationId": "preview-shopping-list",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WriteListInBody"
+                "$ref": "#/components/schemas/PreviewBody"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List"
+                  "$ref": "#/components/schemas/PreviewListOutBody"
                 }
               }
             },
-            "description": "Created"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -17120,7 +18119,7 @@
             "session": []
           }
         ],
-        "summary": "Create a shopping list from your own words with the AI",
+        "summary": "Read a new list from text without creating it",
         "tags": [
           "shopping-lists"
         ]
@@ -18098,6 +19097,133 @@
         ]
       }
     },
+    "/api/v1/shopping-lists/{id}/preview": {
+      "post": {
+        "description": "Reads the text as `import-into-shopping-list` would, or with `ai` has the owner's AI model write it as items first, and answers the items with the department each sorts under. Writes nothing. An AI answer with nothing to add is an empty `items`. 404 when you cannot reach the list; 422 says `ai_off` without an AI model, `no_items` when a paste holds no item, `line_too_long` when one of its lines is too long, `too_many` when it holds more than 200 items, or the model's answer no list to read: nothing, prose, a table or JSON instead of the format's code block, more than 200 items, a line too long, or an answer that would not end; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off, at the model's length limit or with the stream dropped; 504 `ai_timeout` when it stopped answering or took longer than ten minutes.",
+        "operationId": "preview-shopping-items",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Read items from text without adding them",
+        "tags": [
+          "shopping-lists"
+        ]
+      }
+    },
     "/api/v1/shopping-lists/{id}/recipes": {
       "post": {
         "operationId": "add-recipe-to-shopping-list",
@@ -18340,133 +19466,6 @@
           }
         ],
         "summary": "Change the servings of a recipe on a list",
-        "tags": [
-          "shopping-lists"
-        ]
-      }
-    },
-    "/api/v1/shopping-lists/{id}/write": {
-      "post": {
-        "description": "The owner's AI model writes the text as items, which are then added as `import-into-shopping-list` does. 422 says `ai_off` without an AI model, `no_items` when the model found nothing to buy; 429 that you, or the instance, run as much on the model as it allows, scans included; 502 `unreachable` when the model did not answer or should be asked again later, `ai_refused` when its provider refused the request, `ai_cut` when its answer broke off; 504 `ai_timeout` when it stopped answering.",
-        "operationId": "write-into-shopping-list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WriteItemsInBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/List"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "401": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "429": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "500": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Internal Server Error"
-          },
-          "502": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Bad Gateway"
-          },
-          "504": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Gateway Timeout"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "summary": "Add items from your own words with the AI",
         "tags": [
           "shopping-lists"
         ]

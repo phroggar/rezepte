@@ -1,0 +1,53 @@
+---
+title: AI eval gate
+description: How the AI eval reads its runs against a kept baseline and decides whether a case regressed
+---
+
+`mise run ai:eval` asks each case and checks it ([AI eval](/features/ai-eval)); this page is how its result is read: the runs, the baseline and the cases that must pass. It lives in `service/cmd/aieval/gate.go`, and `mise run ai:baseline` runs it over every set.
+
+<Callout type="warn" title="Traps">
+
+- One run proves nothing: the same prompt scores several cases apart from run to run ([Reading a result](#reading-a-result)).
+- A request unchanged to the byte can still fall when cases share the model's batch ([Reading a result](#reading-a-result)).
+
+</Callout>
+
+## How it works
+
+### Reading a result
+
+**`--runs N` asks every case N times and prints each case's pass count, the mean, the worst run and pass@all, the cases that passed in every run.** Without `--baseline` it exits non-zero when a case failed in any run (`summarize`, `TestSummarize`); with one, only the gate below fails it. An answer cut at the length limit is read as the app reads it: a scan's as a draft, a refine's and a list's as a failure.
+
+**`mise run ai:baseline` runs every set with `--runs 5 --jobs 1` against the model's baseline and fails on two rules, each exact.** A case marked `mustPass` fails it when it fails in any run. The cases both the run and the baseline measured fail it together when their passes fall short of the baseline's prediction by more than the margin (`compareBaseline`, `margin`, `TestAggregateGate`). The prediction is each case's baseline rate times this run's runs, summed; the margin is 5% of those cases' case-runs, at least 2. A case's own drop is only printed as `down`, a rise as `up`, and a new case counts on neither side.
+
+**A run that shares no case with its baseline entry, or lacks one of its cases, fails too,** since it compared nothing (`TestGateComparesEveryBaselineCase`): a renamed or removed case needs `--update-baseline`. `--heldout` runs only with `--source refine` (`checkFlags`).
+
+**The pages run in both accounts twice, as photos and as their recognized text (`--mode text`, every image with a `.txt`), each set its own baseline entry (`pages-de-text`),** since the app sends either.
+
+**Every run against a baseline ends with the cases that failed in every run, printed as `known failing` (`knownFailing`),** so the fix of one shows as `up` next time.
+
+**The held-out set is in the baseline as `refine-heldout` but never gates (`gated`):** its drop or missing entry is only printed, since a gate on it would make it a set to tune on ([The eval sets](/howtos/change-a-prompt#the-eval-sets)). Its summary and compare print counts of passing, down, up, new and failing cases, never a case's name (`heldOut`).
+
+**Each model has its own baseline, `eval/baseline.<model>.json`, chosen by `--model` (`baselineFile`, `TestBaselinePerModel`).** `--baseline` names the folder; gemma4:e4b's is `baseline.gemma4-e4b.json`. A model without a file is only reported, never failed, since one model's pass counts say nothing about another's; `--update-baseline` writes its first. Each set's entry also records `prompts`, the `ai.PromptSHA` of the system prompts it sent, and a run whose prompts differ, or a baseline without them, prints a `WARNING` that never fails (`promptNote`, `TestBaselinePrompts`).
+
+**`mustPass` holds with or without a baseline (`mustPass`, `TestMustPass`).** A refine or page case is marked when it meets three rules. gemma4:e4b passed it in all five runs of its baseline, and Claude Haiku in its run ([Models measured](/features/ai-eval#models-measured)). And gemma4:e4b's five answers to it were the same to the byte under `--jobs 1`, so it is deterministic. A case short of any rule stays unmarked, or the gate fails on variance; the page `apfel-wort.jpg` is marked because the app must never invent a recipe. A page case marked for its photo alone carries `photoMustPass`: from the printed cake page's recognized text gemma4:e4b splits step 2 where a noisy line starts "Den Teig".
+
+**Judge a prompt change by the gate over five runs, never by one run's score,** since an unchanged prompt flips cases between runs. A prompt change counts only for the sources whose snapshots it changes ([AI prompts](/features/ai-prompts#what-the-prompt-enforces)): `recipe.tmpl` and the examples are shared by pages, own, list and a refine of an empty recipe, `app.tmpl` by pages, own and list, `refine.tmpl` by refine alone.
+
+**Cases asked at once share the model's batch, so a request unchanged to the byte can still fall; the gate therefore asks one case at a time.** Under `--jobs 2` page requests passed in one full run and fell in the next with nothing changed, and passed every time alone. `--jobs 2` is for quick iteration on a prompt, never for a result held against the baseline.
+
+**Check that a model is deterministic before trusting `--jobs 1`.** Run the same set twice with `--jobs 1` and without `--cache` into two logs and compare them without the time lines: `diff <(grep -v '^first byte' a.log) <(grep -v '^first byte' b.log)`. Photo and refine requests run at temperature 0, text at 0.2; a difference at temperature 0 means the host batches or samples anyway, and only the aggregate rule absorbs it. A prompt prefix Ollama reuses from its cache can change the answer, so such a case is no `mustPass`: refine 55, English Käsespätzle, and English lemon drizzle, which drops its times when asked cold.
+
+## Why it is this way
+
+**The gate fails only on what one flip cannot cause,** since gemma4:e4b flips cases between runs at temperature 0 and a gate that fails on noise is ignored. A total over every shared case lets flips in both directions cancel, where a per-case rule fails on whichever case happened to flip.
+
+## Rejected
+
+- **A baseline gate that fails on any lower worst run, pass@all or case share:** pages de scored 2/3 in one run where three reruns gave 3/3, and the gate failed with nothing changed.
+- **A per-case rule, a case failing two more runs than its baseline share:** under `--jobs 2` it failed cases whose requests were unchanged to the byte and which passed alone.
+- **Re-asking a dropped case to confirm it:** it doubles the runs of exactly the flaky cases and still fails on batch noise; asking one case at a time removes the noise instead.
+
+## Limits
+
+- The gate compares pass counts; it never says why a case fell.

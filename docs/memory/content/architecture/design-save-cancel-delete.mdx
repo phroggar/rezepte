@@ -25,7 +25,7 @@ This page owns the three flows every form and list ends in: a Save, a Cancel and
 
 **The label is full `text`, since a dimmed label reads as disabled.** Ghost reads as a link and secondary as a second action of equal weight, so neither is the cancel. A Cancel that leaves a page keeps its `href`.
 
-**Not this variant:** a cancel that is itself the confirm (the scan's "Cancel scan" stays destructive), an icon-only close or back arrow, and a text link inside a field's label row or under a sign-in form.
+**Not this variant:** a cancel that is itself the confirm (the scan's confirmed "Cancel" stays destructive), an icon-only close or back arrow, and a text link inside a field's label row or under a sign-in form.
 
 ## Deleting
 
@@ -43,7 +43,7 @@ This page owns the three flows every form and list ends in: a Save, a Cancel and
 - **A labeled button that starts a delete, revoke, turn-off or disconnect is `destructive-quiet`.**
 - **In a menu the delete is the last row**, `MenuItem variant="destructive"` under a `MenuSeparator`.
 - **A row's x is muted and turns red on hover** where it opens a confirm; where a whole mode is about removing ("Who's cooking?") it is a `destructive-soft` circle with the quiet red's ring.
-- **A neutral way out is never red**: Cancel, Keep running, Close and Back keep [`cancel`](#canceling).
+- **A neutral way out is never red**: Cancel, Let it run, Keep writing, Close and Back keep [`cancel`](#canceling).
 
 **Three places are red without `destructive-quiet`.** Sign out is red wherever it appears (`UserMenu`, `YouSheet`, `SettingsLayout`), since leaving the app should stand out. The public-link panel's Revoke is a red text link (`ShareLinkPanel`), among footer links where a pill would stand out of the row. The editor `ActionBar`'s Remove is red text, because the bar is one row of equal text cells that a pill would break.
 

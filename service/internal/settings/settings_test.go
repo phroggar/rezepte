@@ -47,11 +47,11 @@ func TestOnlyTheOwnerSetsShareAttribution(t *testing.T) {
 	ctx := context.Background()
 	svc := settings.NewService(dbtest.Open(t))
 	admin := user.User{ID: "a", Role: user.RoleAdmin}
-	if err := svc.SetPublicShareAttribution(ctx, admin, false); !errors.Is(err, settings.ErrOwnerRequired) {
+	if _, err := svc.Update(ctx, admin, settings.Patch{PublicShareAttribution: new(false)}); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin switch: err = %v, want ErrOwnerRequired", err)
 	}
 	owner := user.User{ID: "o", Role: user.RoleSuperadmin}
-	if err := svc.SetPublicShareAttribution(ctx, owner, false); err != nil {
+	if _, err := svc.Update(ctx, owner, settings.Patch{PublicShareAttribution: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Get(ctx)
@@ -66,10 +66,10 @@ func TestOnlyTheOwnerSetsShareAttribution(t *testing.T) {
 func TestOnlyTheOwnerNamesTheSharer(t *testing.T) {
 	ctx := context.Background()
 	svc := settings.NewService(dbtest.Open(t))
-	if err := svc.SetPublicShareSharer(ctx, user.User{ID: "a", Role: user.RoleAdmin}, true); !errors.Is(err, settings.ErrOwnerRequired) {
+	if _, err := svc.Update(ctx, user.User{ID: "a", Role: user.RoleAdmin}, settings.Patch{PublicShareSharer: new(true)}); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin switch: err = %v, want ErrOwnerRequired", err)
 	}
-	if err := svc.SetPublicShareSharer(ctx, user.User{ID: "o", Role: user.RoleSuperadmin}, true); err != nil {
+	if _, err := svc.Update(ctx, user.User{ID: "o", Role: user.RoleSuperadmin}, settings.Patch{PublicShareSharer: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Get(ctx)
@@ -85,20 +85,20 @@ func TestOnlyTheOwnerSetsLinkPreviews(t *testing.T) {
 	ctx := context.Background()
 	svc := settings.NewService(dbtest.Open(t))
 	admin := user.User{ID: "a", Role: user.RoleAdmin}
-	if err := svc.SetLinkPreviews(ctx, admin, true); !errors.Is(err, settings.ErrOwnerRequired) {
+	if _, err := svc.Update(ctx, admin, settings.Patch{LinkPreviews: new(true)}); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin switch: err = %v, want ErrOwnerRequired", err)
 	}
-	if err := svc.SetLinkPreviewMinutes(ctx, admin, 60); !errors.Is(err, settings.ErrOwnerRequired) {
+	if _, err := svc.Update(ctx, admin, settings.Patch{LinkPreviewMinutes: new(60)}); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin lifetime: err = %v, want ErrOwnerRequired", err)
 	}
 	owner := user.User{ID: "o", Role: user.RoleSuperadmin}
-	if err := svc.SetLinkPreviewMinutes(ctx, owner, 30); !errors.Is(err, settings.ErrUnknownLifetime) {
+	if _, err := svc.Update(ctx, owner, settings.Patch{LinkPreviewMinutes: new(30)}); !errors.Is(err, settings.ErrUnknownLifetime) {
 		t.Errorf("30 minutes: err = %v, want ErrUnknownLifetime", err)
 	}
-	if err := svc.SetLinkPreviews(ctx, owner, true); err != nil {
+	if _, err := svc.Update(ctx, owner, settings.Patch{LinkPreviews: new(true)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.SetLinkPreviewMinutes(ctx, owner, 1440); err != nil {
+	if _, err := svc.Update(ctx, owner, settings.Patch{LinkPreviewMinutes: new(1440)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Get(ctx)
@@ -184,12 +184,12 @@ func TestOnlyTheOwnerSetsTheLock(t *testing.T) {
 	ctx := context.Background()
 	svc := settings.NewService(dbtest.Open(t))
 	for _, role := range []user.Role{user.RoleUser, user.RoleAdmin} {
-		err := svc.SetRecipesLockedByDefault(ctx, user.User{ID: "x", Role: role}, true)
+		_, err := svc.Update(ctx, user.User{ID: "x", Role: role}, settings.Patch{RecipesLockedByDefault: new(true)})
 		if !errors.Is(err, settings.ErrOwnerRequired) {
 			t.Errorf("%s: err = %v, want ErrOwnerRequired", role, err)
 		}
 	}
-	if err := svc.SetRecipesLockedByDefault(ctx, user.User{ID: "o", Role: user.RoleSuperadmin}, true); err != nil {
+	if _, err := svc.Update(ctx, user.User{ID: "o", Role: user.RoleSuperadmin}, settings.Patch{RecipesLockedByDefault: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Get(ctx)
@@ -219,16 +219,16 @@ func TestSetRecipeDigestHour(t *testing.T) {
 		t.Errorf("RecipeDigestHour = %d on a fresh instance, want 17", got.RecipeDigestHour)
 	}
 	admin := user.User{ID: "a", Role: user.RoleAdmin}
-	if err := svc.SetRecipeDigestHour(ctx, admin, 6); !errors.Is(err, settings.ErrOwnerRequired) {
+	if _, err := svc.Update(ctx, admin, settings.Patch{RecipeDigestHour: new(6)}); !errors.Is(err, settings.ErrOwnerRequired) {
 		t.Errorf("admin: err = %v, want ErrOwnerRequired", err)
 	}
 	owner := user.User{ID: "o", Role: user.RoleSuperadmin}
 	for _, hour := range []int{24, -1} {
-		if err := svc.SetRecipeDigestHour(ctx, owner, hour); !errors.Is(err, settings.ErrUnknownHour) {
+		if _, err := svc.Update(ctx, owner, settings.Patch{RecipeDigestHour: new(hour)}); !errors.Is(err, settings.ErrUnknownHour) {
 			t.Errorf("hour %d: err = %v, want ErrUnknownHour", hour, err)
 		}
 	}
-	if err := svc.SetRecipeDigestHour(ctx, owner, 6); err != nil {
+	if _, err := svc.Update(ctx, owner, settings.Patch{RecipeDigestHour: new(6)}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err = svc.Get(ctx); err != nil {

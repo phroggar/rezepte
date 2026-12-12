@@ -30,8 +30,8 @@ const ALLOWED: { match: RegExp; why: string }[] = [
 	},
 	{
 		match:
-			/^list-recipe-scans\tres\[\]\.reason\tENUM ts-only \{unknown,no-ai,bad-input,busy,connection-lost,gone\}/,
-		why: 'the job carries only the server reasons; the type also names the ones the client reads into it (watchScan)'
+			/^(list-recipe-scans\tres\[\]|ScanState\ttype\.jobs\[\]|(get|update)-ai-settings\tres\.(text|image)\.lastFailure)\.reason\tENUM ts-only \{unknown,no-ai,bad-input,too-large,busy,connection-lost,gone\}/,
+		why: "a job and a model's last failure carry only the server reasons; ScanFailure also names the ones the client reads into a job (watchScan, startFailure)"
 	},
 	{
 		match: /\.steps\[\]\.(references|times|photos)\tspec (optional|nullable)/,
@@ -77,7 +77,12 @@ const PINNED: { type: string; file: string; operation?: string; schema?: string 
 	// getPublicRecipe fetches without api(): a stranger has no session to be redirected from.
 	{ type: 'PublicRecipe', file: 'public.ts', operation: 'get-public-recipe' },
 	// Every refusal the app reads, whichever operation answered with it.
-	{ type: 'ErrorDetail', file: 'client.ts', schema: 'ErrorDetail' }
+	{ type: 'ErrorDetail', file: 'client.ts', schema: 'ErrorDetail' },
+	// A refine's final event, read from the watch stream.
+	{ type: 'RefineResult', file: 'refine.ts', schema: 'RefineResult' },
+	{ type: 'RefinePreview', file: 'refine.ts', schema: 'RefinePreview' },
+	// The member's room and jobs, read from the scans stream.
+	{ type: 'ScanState', file: 'scan.ts', schema: 'ScanState' }
 ];
 
 const root = join(import.meta.dirname, '..');

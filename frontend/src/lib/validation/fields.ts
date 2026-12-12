@@ -40,10 +40,9 @@ export const rules = {
 		renameList: limits['rename-shopping-list'].name,
 		paste: paste.text,
 		pasteName: paste.name,
-		/** Each text path by the endpoint it goes to: into a list, or the AI writing it. */
+		/** Each text path by the endpoint it goes to: a paste into a list, or either preview (one limit). */
 		pasteInto: limits['import-into-shopping-list'].text,
-		write: limits['write-shopping-list'].text,
-		writeInto: limits['write-into-shopping-list'].text
+		preview: limits['preview-shopping-list'].text
 	},
 	plan: {
 		name: limits['create-meal-plan'].name,
@@ -92,6 +91,8 @@ export const rules = {
 		/** The member's own text to the AI: a scan of text alone. */
 		aiText: limits['start-recipe-scan'].text
 	},
+	/** The note to the AI that refines the open recipe. */
+	refineNote: limits['refine-recipe'].note,
 	scan: {
 		/** The most pages one scan takes. */
 		maxPages: limits['start-recipe-scan'].photo.maxItems

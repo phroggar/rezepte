@@ -1,8 +1,17 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createUser, login, openDialog, openImport, tinyPng, uniqueToken } from './helpers';
-import { dialog, pick } from './scan-helpers';
+import {
+	createUser,
+	login,
+	openDialog,
+	openImport,
+	signedInAs,
+	tinyPng,
+	uniqueToken
+} from './helpers';
+import { openRefine, refineDialog } from './refine-helpers';
+import { capsule, dialog, pick } from './scan-helpers';
 
 // The AI models are instance-wide, so this file owns them: serial, desktop
 // only (the mobile project ignores it). The provider is a fake on loopback
@@ -20,16 +29,21 @@ const KEY = `sk-test-${uniqueToken()}`;
 const seen: { path: string; auth: string }[] = [];
 // When /slow last tried to answer.
 let slowAnswered = 0;
+// /hold answers once this is called.
+let release = () => {};
+let held = new Promise<void>((done) => (release = done));
 let provider: Server;
 let base = '';
 
 // /joke answers with a joke, /apple reads the test image, /blind answers
-// without having looked, /refuse turns the key down, /slow jokes late.
+// without having looked, /refuse turns the key down, /slow jokes late,
+// /broke and /gateway fail inside the stream, without and with a code.
 test.beforeAll(async () => {
 	provider = createServer((req, res) => {
 		seen.push({ path: req.url ?? '', auth: req.headers.authorization ?? '' });
 		req.resume();
 		req.on('end', async () => {
+			if (req.url?.startsWith('/hold/')) await held;
 			if (req.url?.startsWith('/slow/')) {
 				await new Promise((done) => setTimeout(done, 1500));
 				slowAnswered = Date.now();
@@ -37,6 +51,19 @@ test.beforeAll(async () => {
 			if (req.url?.startsWith('/refuse/')) {
 				res.writeHead(401, { 'Content-Type': 'application/json' });
 				res.end(JSON.stringify({ error: { message: 'Incorrect API key provided' } }));
+				return;
+			}
+			// OpenRouter reports an upstream failure inside a stream that began with 200.
+			const broke = req.url?.startsWith('/broke/')
+				? { message: 'Provider disconnected' }
+				: req.url?.startsWith('/gateway/')
+					? { code: 504, message: 'Upstream timed out' }
+					: undefined;
+			if (broke) {
+				res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+				res.end(
+					`data: ${JSON.stringify({ error: broke, choices: [{ finish_reason: 'error' }] })}\n\n`
+				);
 				return;
 			}
 			const reply = req.url?.startsWith('/apple/')
@@ -54,6 +81,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async ({ browser }) => {
+	release();
 	provider.close();
 	// Leave the instance without models, as the other files expect it.
 	const page = await browser.newPage();
@@ -109,6 +137,24 @@ test('a keyless model is tested before it is saved', async ({ page }) => {
 	await expect(dialog.getByRole('button', { name: 'Test connection' })).toBeFocused();
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(card.getByRole('button', { name: 'Set up' })).toBeVisible();
+});
+
+test('an error inside the stream names its code, or none', async ({ page }) => {
+	await login(page);
+	await page.goto('/settings/ai');
+	const card = page.getByRole('region', { name: 'Text model' });
+	const dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
+	await dialog.getByLabel('Model ID').fill('qwen3:4b');
+	await dialog.getByLabel('Base URL').fill(`${base}/broke/v1`);
+	await dialog.getByRole('button', { name: 'Test connection' }).click();
+	await expect(testResult(dialog)).toContainText('Provider disconnected');
+	await expect(testResult(dialog)).toContainText('The service refused');
+	await expect(testResult(dialog)).not.toContainText('refused (');
+	await dialog.getByLabel('Base URL').fill(`${base}/gateway/v1`);
+	await dialog.getByRole('button', { name: 'Test connection' }).click();
+	await expect(testResult(dialog)).toContainText('The service refused (504)');
+	await expect(testResult(dialog)).toContainText('Upstream timed out');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('a test still running when the dialog closes never shows in the next opening', async ({
@@ -275,13 +321,13 @@ test('without a text model the image model reads the text and lends its connecti
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(card).toContainText('small');
-	await expect(card).not.toContainText('Text and photos go to the same model.');
+	await expect(card).not.toContainText('Set up exactly like the image model.');
 
 	// The same model twice is said calmly, and the text model can go.
 	await save('text', { name: '', baseUrl: `${base}/joke/v1`, model: 'vision', keyFrom: 'image' });
 	await page.reload();
-	await expect(card).toContainText('Text and photos go to the same model.');
-	await card.getByRole('button', { name: 'Use the image model for text' }).click();
+	await expect(card).toContainText('Set up exactly like the image model.');
+	await card.getByRole('button', { name: 'Remove duplicate' }).click();
 	await expect(card).toContainText('Uses the image model');
 	// The image model's limit, picked in its dialog, counts for the whole instance.
 	const imageCard = page.getByRole('region', { name: 'Image model' });
@@ -297,4 +343,89 @@ test('without a text model the image model reads the text and lends its connecti
 		(await save('image', { baseUrl: `${base}/joke/v1`, model: 'vision', scans: 6 })).status()
 	).toBe(422);
 	await page.request.delete('/api/v1/settings/ai/image');
+});
+
+test('a model whose provider refused the answer format says refines go without it', async ({
+	page
+}) => {
+	await login(page);
+	const put = await page.request.put('/api/v1/settings/ai/text', {
+		data: { baseUrl: `${base}/joke/v1`, model: 'qwen3:4b' }
+	});
+	expect(put.ok()).toBe(true);
+	// The service learns a refusal only from a refine; the page shows what it reports.
+	await page.route('**/api/v1/settings/ai', async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		body.text.refused = ['temperature', 'response_format'];
+		await route.fulfill({ response, json: body });
+	});
+	await page.goto('/settings/ai');
+	const line = 'The provider refuses the answer format; refines work without it.';
+	await expect(page.getByRole('region', { name: 'Text model' })).toContainText(line);
+	await expect(page.getByRole('region', { name: 'Image model' })).not.toContainText(line);
+	await page.unroute('**/api/v1/settings/ai');
+	await page.reload();
+	await expect(page.getByRole('region', { name: 'Text model' })).not.toContainText(line);
+});
+
+test('a model card names its last failure until the model is saved again', async ({ page }) => {
+	await login(page);
+	const model = { baseUrl: `${base}/refuse/v1`, model: 'qwen3:4b' };
+	expect((await page.request.put('/api/v1/settings/ai/text', { data: model })).ok()).toBe(true);
+	// A real task on the model fails: the provider turns the key down.
+	const write = await page.request.post('/api/v1/shopping-lists/preview', {
+		data: { text: 'milk and bread', ai: true }
+	});
+	expect(write.status()).toBe(502);
+	await page.goto('/settings/ai');
+	const card = page.getByRole('region', { name: 'Text model' });
+	await expect(card).toContainText('Last failure: AI declined (401) · now');
+	await expect(page.getByRole('region', { name: 'Image model' })).not.toContainText('Last failure');
+	expect((await page.request.put('/api/v1/settings/ai/text', { data: model })).ok()).toBe(true);
+	await page.reload();
+	await expect(card).not.toContainText('Last failure');
+	await page.request.delete('/api/v1/settings/ai/text');
+});
+
+test("one member's scan turns another's open refine busy and its own other tab's capsule on, live", async ({
+	page,
+	browser
+}) => {
+	held = new Promise<void>((done) => (release = done));
+	await login(page);
+	const put = await page.request.put('/api/v1/settings/ai/text', {
+		data: { baseUrl: `${base}/hold/v1`, model: 'qwen3:4b' }
+	});
+	expect(put.ok()).toBe(true);
+	// Two accounts of their own: the owner's pages in other files never see these jobs.
+	const [scanner, waiter] = [`scan${uniqueToken()}`, `wait${uniqueToken()}`];
+	for (const username of [scanner, waiter]) await createUser(page, { username, role: 'user' });
+	const member = await signedInAs(browser, waiter);
+	await member.page.goto('/recipes/new');
+	await openRefine(member.page);
+	const busy = refineDialog(member.page).getByText('The AI is busy right now');
+	await expect(busy).toBeHidden();
+	const own = await signedInAs(browser, scanner);
+	const tab = await own.context.newPage();
+	await tab.goto('/');
+	await expect(capsule(tab)).toHaveCount(0);
+
+	// The model runs one task at a time: the scan fills it.
+	const start = await own.page.request.post('/api/v1/recipe-drafts/scans', {
+		multipart: { mode: 'text', text: 'Omas Apfelkuchen mit Butter, Zucker und Eiern.' }
+	});
+	expect(start.status()).toBe(202);
+	const { id } = await start.json();
+	await expect(busy).toBeVisible();
+	await expect(capsule(tab)).toBeVisible();
+
+	// The model answers, the scan ends, and the room is free again.
+	release();
+	await expect(busy).toBeHidden();
+	await own.page.request.delete(`/api/v1/recipe-drafts/scans/${id}`);
+	await expect(capsule(tab)).toHaveCount(0);
+	await member.context.close();
+	await own.context.close();
+	await page.request.delete('/api/v1/settings/ai/text');
 });
