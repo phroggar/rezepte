@@ -28,14 +28,14 @@ func (q *Queries) DeleteAIScansFinishedBefore(ctx context.Context, finishedAt st
 }
 
 const insertAIScan = `-- name: InsertAIScan :exec
-INSERT INTO ai_scans (id, user_id, job, draft, seen, finished_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO ai_scans (id, user_id, job, result, seen, finished_at) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type InsertAIScanParams struct {
 	ID         string
 	UserID     string
 	Job        string
-	Draft      string
+	Result     string
 	Seen       int64
 	FinishedAt string
 }
@@ -45,7 +45,7 @@ func (q *Queries) InsertAIScan(ctx context.Context, arg InsertAIScanParams) erro
 		arg.ID,
 		arg.UserID,
 		arg.Job,
-		arg.Draft,
+		arg.Result,
 		arg.Seen,
 		arg.FinishedAt,
 	)
@@ -106,14 +106,14 @@ func (q *Queries) ListAIScanPhotos(ctx context.Context) ([]AiScanPhoto, error) {
 }
 
 const listAIScans = `-- name: ListAIScans :many
-SELECT id, user_id, job, draft, seen FROM ai_scans ORDER BY finished_at
+SELECT id, user_id, job, result, seen FROM ai_scans ORDER BY finished_at
 `
 
 type ListAIScansRow struct {
 	ID     string
 	UserID string
 	Job    string
-	Draft  string
+	Result string
 	Seen   int64
 }
 
@@ -130,7 +130,7 @@ func (q *Queries) ListAIScans(ctx context.Context) ([]ListAIScansRow, error) {
 			&i.ID,
 			&i.UserID,
 			&i.Job,
-			&i.Draft,
+			&i.Result,
 			&i.Seen,
 		); err != nil {
 			return nil, err

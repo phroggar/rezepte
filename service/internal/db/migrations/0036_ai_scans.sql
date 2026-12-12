@@ -1,14 +1,15 @@
--- Finished photo scans, kept for 7 days so a restart loses none
--- (docs/memory/content/features/photo-scan.mdx). Running scans stay in
--- memory only. job is the scan as list-recipe-scans answers it (JSON),
--- draft the create-recipe-draft JSON ('' for a failed scan), and the pages
--- are kept whole as uploaded, for the gallery and a retry.
+-- Finished AI jobs, photo scans and refines, kept for 7 days so a restart
+-- loses none (docs/memory/content/features/scan-jobs.mdx). Running jobs stay
+-- in memory only. job is the job as list-recipe-scans answers it (JSON),
+-- result a scan's create-recipe-draft JSON or a refine's result ('' for a
+-- failed job), and a scan's pages are kept whole as uploaded, for the
+-- gallery and a retry.
 -- +goose Up
 CREATE TABLE ai_scans (
     id          TEXT PRIMARY KEY,
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     job         TEXT NOT NULL,
-    draft       TEXT NOT NULL DEFAULT '',
+    result      TEXT NOT NULL DEFAULT '',
     seen        INTEGER NOT NULL DEFAULT 0,
     finished_at TEXT NOT NULL
 );

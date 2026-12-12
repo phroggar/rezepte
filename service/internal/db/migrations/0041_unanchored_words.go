@@ -16,12 +16,12 @@ import (
 // Go returns the Go migrations, for goose.WithGoMigrations.
 func Go() []*goose.Migration {
 	return []*goose.Migration{
-		// 0042: a hyphen between two letters joins them into one word, so a
+		// 0041: a hyphen between two letters joins them into one word, so a
 		// link, time or photo phrase saved inside one ("Zucker" in
 		// "Vanillin-Zucker") no longer finds its word. Saving such a recipe
 		// back unchanged would be refused, so they go. Down keeps nothing to
 		// restore: the rows are gone, and the older rule never needed them.
-		goose.NewGoMigration(42, &goose.GoFunc{RunTx: dropUnanchored}, nil),
+		goose.NewGoMigration(41, &goose.GoFunc{RunTx: dropUnanchored}, nil),
 	}
 }
 

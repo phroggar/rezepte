@@ -41,7 +41,7 @@ description: Sequential goose migrations, embedded and applied at startup
 
     **A rebuild cascades.** The connection runs with `foreign_keys(ON)`, and goose wraps a migration in a transaction where that pragma cannot be switched off. Dropping a table others reference with `ON DELETE CASCADE` therefore deletes their rows: copy the children away first, or add a column instead.
 
-    **A trigger that names the table makes the `RENAME` fail** with "no such table", even one on another table. Drop it before the rebuild and create it again after, in Up and Down, with its text unchanged (`0039_setup_link_outlives_issuer.sql`).
+    **A trigger that names the table makes the `RENAME` fail** with "no such table", even one on another table. Drop it before the rebuild and create it again after, in Up and Down, with its text unchanged (`0038_setup_link_outlives_issuer.sql`).
 
     - `ADD COLUMN` takes only a constant default. A random or computed value is written by a following `UPDATE`, as `0004_link_previews.sql` does for `link_preview_key` with `randomblob(32)`.
     - A new `NOT NULL` column carries a default, which is what an upgraded instance holds: `DEFAULT FALSE` on a feature switch means an upgrade changes nothing. A text column follows the [storage rules](/architecture/data-model#storage).
@@ -69,7 +69,7 @@ description: Sequential goose migrations, embedded and applied at startup
   <Step>
 
     ### A data fix SQL cannot express is a Go migration
-    It lives beside the SQL files as `NNNN_short_name.go` in package `migrations`, registered in `Go()` with `goose.NewGoMigration` and the same numbering; `0042_unanchored_words.go` runs the Unicode word rule over every step. A Down that cannot restore deleted rows is `nil`, a no-op. `release:finish` counts `.go` files as migrations too.
+    It lives beside the SQL files as `NNNN_short_name.go` in package `migrations`, registered in `Go()` with `goose.NewGoMigration` and the same numbering; `0041_unanchored_words.go` runs the Unicode word rule over every step. A Down that cannot restore deleted rows is `nil`, a no-op. `release:finish` counts `.go` files as migrations too.
 
   </Step>
 </Steps>

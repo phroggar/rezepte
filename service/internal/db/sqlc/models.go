@@ -8,7 +8,7 @@ type AiScan struct {
 	ID         string
 	UserID     string
 	Job        string
-	Draft      string
+	Result     string
 	Seen       int64
 	FinishedAt string
 }
@@ -125,11 +125,11 @@ type InstanceSetting struct {
 	AiTextBaseUrl            string
 	AiTextKey                string
 	AiTextModel              string
+	AiTextScans              int64
 	AiImageName              string
 	AiImageBaseUrl           string
 	AiImageKey               string
 	AiImageModel             string
-	AiTextScans              int64
 	AiImageScans             int64
 	OidcCreateAccounts       bool
 	OidcAllowUnverifiedEmail bool

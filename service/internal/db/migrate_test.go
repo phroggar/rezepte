@@ -563,7 +563,7 @@ func schemaDiff(got, want []string) string {
 // only inside a hyphenated word, and keeps the rest.
 func TestDropUnanchoredMigration(t *testing.T) {
 	ctx := t.Context()
-	conn, provider := openAt(t, 41)
+	conn, provider := openAt(t, 40)
 	for _, q := range []string{
 		`INSERT INTO users (id, username, display_name, password_hash, role, color, locale, created_at, updated_at)
 			VALUES ('u1', 'u', 'U', 'x', 'user', '#000', 'en', 't', 't')`,
@@ -582,8 +582,8 @@ func TestDropUnanchoredMigration(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	if _, err := provider.UpTo(ctx, 42); err != nil {
-		t.Fatalf("up to 42: %v", err)
+	if _, err := provider.UpTo(ctx, 41); err != nil {
+		t.Fatalf("up to 41: %v", err)
 	}
 	words := func(q string) string {
 		t.Helper()
@@ -599,7 +599,7 @@ func TestDropUnanchoredMigration(t *testing.T) {
 	if got := words(`SELECT group_concat(phrase, ' ') FROM step_times`); got != "5 Minuten" {
 		t.Errorf("times = %q, want 5 Minuten", got)
 	}
-	if _, err := provider.DownTo(ctx, 40); err != nil {
-		t.Fatalf("down to 40: %v", err)
+	if _, err := provider.DownTo(ctx, 39); err != nil {
+		t.Fatalf("down to 39: %v", err)
 	}
 }
