@@ -127,7 +127,7 @@ func (s *Service) create(ctx context.Context, createdBy string, in Input, announ
 }
 
 // Update replaces every editable field of the recipe id - title,
-// description, servings, prep and cook minutes, source URL, edit policy -
+// description, servings, prep and cook minutes, source URL and name, edit policy -
 // along with all its child rows (ingredient groups, ingredients, steps,
 // tags), keeping its slug and creation metadata. An empty in.EditPolicy
 // keeps the stored policy. actor is recorded as the editor. Errors:

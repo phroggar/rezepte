@@ -13,7 +13,7 @@
 
 	/**
 	 * A plan card's lists, each a bar in the list tint: basket, name, and a
-	 * check at the end once its block is all bought: then no link, since the
+	 * check at the end once its block is bought and removed: then no link, since the
 	 * list has nothing left to show for it. On a column's card the
 	 * foot is a band across the bottom edge, its basket under the title; in a
 	 * row the bars run from the title to the row's end, at most 20rem. Each

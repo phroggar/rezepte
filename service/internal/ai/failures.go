@@ -10,7 +10,7 @@ type Failure struct {
 }
 
 // noteFailure remembers a task on m that ended with reason, until a restart
-// or the owner saves or removes a model, as Refused does.
+// or the owner saves or removes a model; unlike Refused, it never expires.
 func (c *Client) noteFailure(m Model, reason string, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

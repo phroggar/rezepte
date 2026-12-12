@@ -130,7 +130,7 @@ func addGetShoppingList(s *mcp.Server, c caller) {
 func addCreateShoppingList(s *mcp.Server, c caller) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "create_shopping_list",
-		Description: "Create an empty shopping list owned by the token owner. Sharing, renaming and deleting lists are app-only.",
+		Description: "Create an empty shopping list owned by the token owner. Sharing and renaming lists are app-only.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in struct {
 		Name string `json:"name" jsonschema:"The list's name, e.g. Weekend"`

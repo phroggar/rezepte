@@ -29,7 +29,7 @@ type Scene = {
   wordmark?: { x: number; y: number; width: number; glow?: boolean };
 };
 
-// kitchen: the README header. guests: the docs home. laptop and phone sit on
+// kitchen: the login. guests: the docs home. laptop and phone sit on
 // pages that already carry a title, so they go without the wordmark and are
 // cut where the painting ends.
 export const SCENES: Scene[] = [

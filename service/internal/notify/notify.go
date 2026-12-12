@@ -32,7 +32,8 @@ type Kind string
 // The kinds: a comment on a recipe the account follows, the daily digest
 // of recipes others added, a tasty mark on the account's recipe, an invitation to a shopping list, an invitation to a meal plan, a person
 // setting up an account the admin invited, the owner's warning that
-// mail is not getting out, and a photo scan of the account's that ended.
+// mail is not getting out, and an AI job of the account's that ended: a
+// scan, a recipe from text or refine suggestions.
 const (
 	KindComment        Kind = "comment"
 	KindRecipe         Kind = "recipe"

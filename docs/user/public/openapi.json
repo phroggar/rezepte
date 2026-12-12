@@ -985,7 +985,7 @@
             "type": "integer"
           },
           "images": {
-            "description": "Photos in upload order; empty when there are none",
+            "description": "Photos in the order they are shown; empty when there are none",
             "items": {
               "$ref": "#/components/schemas/CommentImage"
             },

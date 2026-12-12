@@ -27,7 +27,8 @@
 	 *   a rounder field such as a pill;
 	 * - `--limit-ring`: the background the field sits on, which the count's
 	 *   ring is drawn in (default `--color-surface`). Shared containers set it
-	 *   once (BottomSheet, popovers in app.css), never a caller;
+	 *   once (BottomSheet, popovers in app.css); a caller sets it only on a
+	 *   field over another background;
 	 * - `--limit-tip-inset`: how far from the box's right edge the line's
 	 *   track ends (default 14px, clear of a `radius-md` corner), for a
 	 *   rounder box or one with a control at its bottom right. The count's

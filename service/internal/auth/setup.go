@@ -253,7 +253,7 @@ func (s *Service) afterConsume(ctx context.Context, c consumed, withPassword boo
 		s.noticeByID(ctx, c, func(u user.User) { s.PasswordChanged(ctx, u, mail.OriginResetLink, "") })
 	case c.Purpose == PurposeSetup && c.HadCredential && (withPassword || c.Linked):
 		// An issuer deleted since leaves the name empty; the mail then names
-		// a former member, and the notice still goes.
+		// a former admin, and the notice still goes.
 		var issuer string
 		if c.CreatedBy != "" {
 			creator, err := s.users.ByID(ctx, c.CreatedBy)
