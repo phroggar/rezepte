@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import {
 	createRecipe,
 	createUser,
+	haloRoom,
 	loadFixture,
 	login,
 	uniqueToken,
@@ -19,6 +20,11 @@ import { stubAi } from './scan-helpers';
 // sets while this file runs: pinned to none, a test that wants one stubs it.
 test.beforeEach(async ({ page }) => {
 	await stubAi(page, { text: null, image: null });
+});
+// A page that reads the settings again as the test ends leaves a stub inside
+// route.fetch(); the context's teardown then disposes its response.
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 /** The department block headed `label` on the list page. */
@@ -79,7 +85,7 @@ test('a person without lists sees the steps, and the button starts one', async (
 	await expect(steps.getByRole('listitem')).toHaveText([
 		/Start a list/,
 		/Add recipes/,
-		/Fill in and share/
+		/Add and share/
 	]);
 	// The note's own button from md; on a phone the bar's "+" right under it.
 	const startEmpty = () =>
@@ -483,7 +489,8 @@ test('a shared list is ticked by both, until the owner removes the member', asyn
 		await page.goto('/lists');
 		await expect(page.getByText(new RegExp(`Changed by ${mila}`))).toBeVisible();
 
-		// Removed, her next change finds the list gone.
+		// Removed, she is sent away live: the change on the list's stream
+		// refetches it, and its 404 says the list is gone.
 		await page.goto(listUrl);
 		await page.getByRole('button', { name: 'Share', exact: true }).first().click();
 		await page
@@ -496,7 +503,6 @@ test('a shared list is ticked by both, until the owner removes the member', asyn
 		await ask.getByRole('button', { name: 'Remove', exact: true }).click();
 		await expect(page.getByRole('dialog').getByText(mila)).toHaveCount(0);
 
-		await lists.getByRole('button', { name: 'Check off Brot' }).click();
 		await expect(lists.getByText('This list is no longer there for you')).toBeVisible();
 		await expect(lists).toHaveURL('/lists');
 	} finally {
@@ -700,7 +706,12 @@ test('a pasted list becomes a new list; a paste too long makes none', async ({ p
 	await startFromLists(page, 'import');
 	let dialog = page.getByRole('dialog', { name: 'Import list' });
 	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
-	await expect(field).toBeFocused();
+	// A touch screen's keyboard would cover the sheet: the dialog takes the focus, a tap the field.
+	if (test.info().project.name === 'desktop') await expect(field).toBeFocused();
+	else {
+		await expect(dialog).toBeFocused();
+		await expect(field).not.toBeFocused();
+	}
 	const create = dialog.getByRole('button', { name: 'Import', exact: true });
 	await expect(create).toBeDisabled();
 
@@ -831,8 +842,7 @@ test('text adds to a list, and Undo takes exactly that back', async ({ page }) =
 	await addFree(page, 'Zucker');
 	await expect(openRows(page)).toHaveCount(1);
 
-	await page.getByRole('button', { name: 'More actions' }).click();
-	await page.getByRole('menuitem', { name: 'Add from text' }).click();
+	await page.getByRole('button', { name: 'Add several', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: `Add to “Vorrat ${token}”` });
 	// Adding has no name field: the list keeps its name.
 	await expect(dialog.getByRole('button', { name: 'Choose a name' })).toHaveCount(0);
@@ -840,7 +850,10 @@ test('text adds to a list, and Undo takes exactly that back', async ({ page }) =
 		.getByRole('textbox', { name: 'Shopping list as text' })
 		.fill('Liste: Pfannkuchen\n250 g Mehl\n4 Eier');
 	await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(dialog).toHaveCount(0);
+	// The preview shows both before anything is added.
+	const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+	await preview.getByRole('button', { name: 'Add 2 items' }).click();
+	await expect(preview).toHaveCount(0);
 	await expect(page.getByRole('heading', { level: 1, name: `Vorrat ${token}` })).toBeVisible();
 	await expect(openRows(page)).toHaveCount(3);
 	await expect(page.getByText('2 items added')).toBeVisible();
@@ -848,6 +861,544 @@ test('text adds to a list, and Undo takes exactly that back', async ({ page }) =
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(openRows(page)).toHaveCount(1);
 	await expect(page.getByRole('button', { name: 'Zucker', exact: true })).toBeVisible();
+});
+
+/** A member of their own with the list `name`, holding "2 Stück Zwiebeln". */
+async function onionList(page: Page, prefix: string) {
+	const token = uniqueToken();
+	const person = `${prefix}${token}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await newList(page, `Woche ${token}`);
+	await addFree(page, '2 Stück Zwiebeln');
+	await expect(openRows(page)).toHaveCount(1);
+	return { name: `Woche ${token}`, id: page.url().split('/').pop() ?? '' };
+}
+
+/** The owner's model: the AI's switch and the sparkle show. */
+const qwen3 = { text: { name: 'qwen3', local: true }, image: null };
+
+/** The preview's AI answer: the model is stubbed, a plain paste goes to the service. */
+async function aiPreview(page: Page, answer: (route: Route) => Promise<void>) {
+	await page.route('**/api/v1/shopping-lists/*/preview', (route) =>
+		route.request().postDataJSON().ai ? answer(route) : route.fallback()
+	);
+}
+
+/** The head's "Add several", with or without the AI's sparkle. */
+const fromText = async (page: Page) => {
+	await page.getByRole('button', { name: /^Add several/ }).click();
+};
+
+const AI_ITEMS = [
+	{
+		name: 'Zwiebeln',
+		nameKey: 'zwiebel',
+		quantity: 2,
+		unit: 'Stück',
+		note: null,
+		department: 'produce'
+	},
+	{ name: 'Mehl', nameKey: 'mehl', quantity: 1, unit: 'kg', note: null, department: 'pantry' },
+	{
+		name: 'Leib Brot',
+		nameKey: 'leib brot',
+		quantity: 2,
+		unit: null,
+		note: null,
+		department: 'pantry'
+	}
+];
+
+test.describe('the list preview', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('previews AI items, untick one, edit one, add', async ({ page }) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pva');
+		await aiPreview(page, (route) => route.fulfill({ json: { items: AI_ITEMS } }));
+		await page.reload();
+		// The sparkle carries what was typed and reads it with the AI.
+		await page.getByLabel('What do you need?').fill('zwiebeln, mehl, brot');
+		await page.getByRole('button', { name: 'Add with AI, from this text' }).click();
+		const dialog = page.getByRole('dialog', { name: `Add to “${list.name}”` });
+		await expect(dialog.getByRole('switch', { name: 'AI writes the items' })).toBeChecked();
+		await expect(dialog.getByRole('textbox', { name: 'Shopping list as text' })).toHaveValue(
+			'zwiebeln, mehl, brot'
+		);
+		await dialog.getByRole('button', { name: 'Get suggestions' }).click();
+
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		// The lead names no number: the count row says it.
+		await expect(preview.getByText('Pick what should go on the list.')).toBeVisible();
+		const count = preview.getByText('3 of 3 selected');
+		await expect(count).toBeVisible();
+		// The onions add up with the row on the list; the rest are new. The
+		// row's caption keeps the sum short, the edit's hint says it all.
+		await expect(preview.getByText('+ 2 Stück · 4 Stück in all')).toBeVisible();
+		// The dialog is too narrow for the tally on every size: the count row never wraps.
+		await expect(preview.getByText(/2 new · 1 added up/)).toBeHidden();
+		const height = (await count.boundingBox())!.height;
+
+		await preview.getByRole('checkbox', { name: 'Take Mehl' }).uncheck();
+		await expect(preview.getByText('2 of 3 selected')).toBeVisible();
+		expect((await preview.getByText('2 of 3 selected').boundingBox())!.height).toBe(height);
+		// The pencil opens the row in place; Escape closes only the edit.
+		await preview.getByRole('button', { name: 'Adjust Leib Brot' }).click();
+		const item = preview.getByRole('textbox', { name: 'Item' });
+		await expect(item).toBeFocused();
+		await item.fill('Brot');
+		await page.keyboard.press('Escape');
+		await expect(item).toHaveCount(0);
+		await expect(preview).toBeVisible();
+		await expect(preview.getByRole('checkbox', { name: 'Take Leib Brot' })).toBeVisible();
+		// Done (Enter) takes the edit, read again as the list will read it.
+		await preview.getByRole('button', { name: 'Adjust Leib Brot' }).click();
+		await preview.getByRole('textbox', { name: 'Item' }).fill('Brot');
+		await preview.getByRole('combobox', { name: 'Unit' }).fill('Stück');
+		await page.keyboard.press('Enter');
+		await expect(preview.getByRole('checkbox', { name: 'Take Brot' })).toBeVisible();
+		await expect(preview.getByText('· adjusted')).toBeVisible();
+
+		await preview.getByRole('button', { name: 'Add 2 items' }).click();
+		await expect(preview).toHaveCount(0);
+		await expect(page.getByText('2 items added')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Brot', exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Mehl', exact: true })).toHaveCount(0);
+		await expect(page.getByText('4 Stück').first()).toBeVisible();
+	});
+
+	test('marks an AI item whose number the text lacks until it is adjusted', async ({ page }) => {
+		await stubAi(page, qwen3);
+		await onionList(page, 'pvc');
+		const items = AI_ITEMS.map((it) => (it.name === 'Mehl' ? { ...it, check: true } : it));
+		await aiPreview(page, (route) => route.fulfill({ json: { items } }));
+		await page.reload();
+		await page.getByLabel('What do you need?').fill('zwiebeln, mehl, brot');
+		await page.getByRole('button', { name: 'Add with AI, from this text' }).click();
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		const mark = preview.locator('[data-check]');
+		await expect(mark).toHaveCount(1);
+		await expect(mark).toHaveText('Please check');
+		// Adjusting Mehl's row is the member's look: its mark goes.
+		await preview.getByRole('button', { name: 'Adjust Mehl' }).click();
+		await preview.getByRole('textbox', { name: 'Amount' }).fill('2');
+		await page.keyboard.press('Enter');
+		await expect(preview.getByText('· adjusted')).toBeVisible();
+		await expect(mark).toHaveCount(0);
+	});
+
+	test('back from the review, the same text goes back to it without asking again', async ({
+		page
+	}) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pvb');
+		let asked = 0;
+		await aiPreview(page, (route) => {
+			asked++;
+			return route.fulfill({ json: { items: AI_ITEMS } });
+		});
+		await page.reload();
+		await fromText(page);
+		const dialog = page.getByRole('dialog', { name: `Add to “${list.name}”` });
+		const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill('zwiebeln, mehl, brot');
+		// The foot's line on where the text goes; the switch's own mark stays.
+		const privacy = dialog.locator('p', { hasText: 'Your text stays in your network.' });
+		await expect(privacy).toBeVisible();
+		await dialog.getByRole('button', { name: 'Get suggestions' }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await preview.getByRole('checkbox', { name: 'Take Mehl' }).uncheck();
+		await preview.getByRole('button', { name: 'Back to your input' }).click();
+		// Back on the text, the keyboard stays down on a touch screen.
+		await expect(test.info().project.name === 'desktop' ? field : dialog).toBeFocused();
+		await expect(dialog.getByRole('button', { name: 'Get suggestions' })).toHaveCount(0);
+		// Nothing goes anywhere: no AI mark, no line on where the text goes.
+		await expect(privacy).toHaveCount(0);
+		await dialog.getByRole('button', { name: 'Review suggestions' }).click();
+		await expect(preview.getByText('2 of 3 selected')).toBeVisible();
+		expect(asked).toBe(1);
+		// A changed text asks the AI again.
+		await preview.getByRole('button', { name: 'Back to your input' }).click();
+		await field.fill('zwiebeln, mehl');
+		await expect(dialog.getByRole('button', { name: 'Review suggestions' })).toHaveCount(0);
+		await dialog.getByRole('button', { name: 'Get suggestions' }).click();
+		await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+		expect(asked).toBe(2);
+	});
+
+	test('the AI switch turned on after Back asks the AI', async ({ page }) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pvs');
+		let asked = 0;
+		await aiPreview(page, (route) => {
+			asked++;
+			return route.fulfill({ json: { items: AI_ITEMS } });
+		});
+		await page.reload();
+		await fromText(page);
+		const dialog = page.getByRole('dialog', { name: `Add to “${list.name}”` });
+		const ai = dialog.getByRole('switch', { name: 'AI writes the items' });
+		await ai.click();
+		await expect(ai).not.toBeChecked();
+		await dialog
+			.getByRole('textbox', { name: 'Shopping list as text' })
+			.fill('2 Zwiebeln\n1 kg Mehl');
+		await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await expect(preview.getByText('2 of 2 selected')).toBeVisible();
+		await preview.getByRole('button', { name: 'Back to your input' }).click();
+		await expect(dialog.getByRole('button', { name: 'Review suggestions' })).toBeVisible();
+		// The switch changes what is sent: the AI reads the text anew.
+		await ai.click();
+		await expect(dialog.getByRole('button', { name: 'Review suggestions' })).toHaveCount(0);
+		await dialog.getByRole('button', { name: 'Get suggestions' }).click();
+		await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+		expect(asked).toBe(1);
+	});
+
+	test("the AI's clock counts on this device and holds what the read took", async ({ page }) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pvc');
+		const held: Route[] = [];
+		await aiPreview(page, async (route) => void held.push(route));
+		// Moved with setSystemTime only, as the scan's clock is.
+		await page.clock.install();
+		await page.reload();
+		await fromText(page);
+		const dialog = page.getByRole('dialog', { name: `Add to “${list.name}”` });
+		await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill('zwiebeln, mehl');
+		await dialog.getByRole('button', { name: 'Get suggestions' }).click();
+		await expect.poll(() => held.length).toBe(1);
+		const clock = page.locator('[data-ai-clock] > [aria-hidden="true"]');
+		await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 12_000);
+		await expect(clock).toHaveText(/^0:1[2-5]$/);
+		await held[0].fulfill({ json: { items: AI_ITEMS } });
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		// The review names the model and what it took, frozen.
+		await expect(preview).toContainText('qwen3');
+		const took = preview.locator('[data-ai-clock="done"] > [aria-hidden="true"]');
+		await expect(took).toHaveText(/^in 0:1[2-5]$/);
+		const shown = await took.textContent();
+		await page.clock.setSystemTime((await page.evaluate(() => Date.now())) + 60_000);
+		await page.waitForTimeout(1500);
+		await expect(took).toHaveText(shown!);
+	});
+
+	test("the head's Add several opens with the AI choice last sent", async ({ page }) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pvh');
+		await aiPreview(page, (route) => route.fulfill({ json: { items: AI_ITEMS } }));
+		await page.reload();
+		const head = page.getByRole('button', { name: 'Add several, with AI' });
+		// The visible label never names the AI.
+		await expect(page.getByRole('main')).not.toContainText(/Add several.*AI/);
+		await head.click();
+		const dialog = page.getByRole('dialog', { name: `Add to “${list.name}”` });
+		const ai = dialog.getByRole('switch', { name: 'AI writes the items' });
+		// On until a choice was sent; the submit says which way the text goes.
+		await expect(ai).toBeChecked();
+		await expect(dialog.getByRole('button', { name: 'Get suggestions' })).toBeVisible();
+		await ai.click();
+		await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+		await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill('1 kg Mehl');
+		await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await preview.getByRole('button', { name: 'Add 1 item' }).click();
+		await expect(preview).toHaveCount(0);
+		// Sent without the AI: the next opening starts without it.
+		await head.click();
+		await expect(ai).not.toBeChecked();
+	});
+
+	test('without a model the head shows the plain button', async ({ page }) => {
+		await stubAi(page, { text: null, image: null });
+		await onionList(page, 'pvn');
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Add several', exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add several, with AI' })).toHaveCount(0);
+		// The menu no longer repeats it.
+		await page.getByRole('button', { name: 'More actions' }).click();
+		await expect(page.getByRole('menuitem', { name: 'Add from text' })).toHaveCount(0);
+	});
+
+	test('the add dialog keeps its place from the text to the review', async ({ page, isMobile }) => {
+		await stubAi(page, qwen3);
+		const list = await onionList(page, 'pvc');
+		await aiPreview(page, (route) => route.fulfill({ json: { items: AI_ITEMS } }));
+		await page.reload();
+		await page.getByLabel('What do you need?').fill('zwiebeln, mehl, brot');
+		await page.getByRole('button', { name: 'Add with AI, from this text' }).click();
+		// Centered on the computer, as every dialog, so it grows from the middle;
+		// a phone's sheet keeps its foot on the screen's.
+		const off = async (name: string) => {
+			const box = (await page.getByRole('dialog', { name }).boundingBox())!;
+			const height = page.viewportSize()!.height;
+			return Math.abs(isMobile ? height - box.y - box.height : box.y + box.height / 2 - height / 2);
+		};
+		await expect.poll(() => off(`Add to “${list.name}”`)).toBeLessThan(3);
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+		await expect(page.getByText('3 of 3 selected')).toBeVisible();
+		await expect.poll(() => off('Review suggestions')).toBeLessThan(3);
+	});
+
+	test('at 360 an untick moves neither the bulk button nor the rows', async ({
+		page,
+		isMobile
+	}) => {
+		test.skip(!isMobile, 'the phone layout');
+		await page.setViewportSize({ width: 360, height: 780 });
+		await stubAi(page, qwen3);
+		await onionList(page, 'pvs');
+		await aiPreview(page, (route) => route.fulfill({ json: { items: AI_ITEMS } }));
+		await page.reload();
+		await page.getByLabel('What do you need?').fill('zwiebeln, mehl, brot');
+		await page.getByRole('button', { name: 'Add with AI, from this text' }).click();
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		const none = preview.getByRole('button', { name: 'Deselect all', exact: true });
+		const mehl = preview.getByRole('checkbox', { name: 'Take Mehl' });
+		await expect(none).toBeVisible();
+		const before = {
+			button: await none.boundingBox(),
+			row: await mehl.boundingBox()
+		};
+		await mehl.uncheck();
+		const all = preview.getByRole('button', { name: 'Select all', exact: true });
+		await expect(all).toBeVisible();
+		const after = {
+			button: await all.boundingBox(),
+			row: await mehl.boundingBox()
+		};
+		// The link ends on the content's edge whatever its label.
+		expect(after.button!.x + after.button!.width).toBe(before.button!.x + before.button!.width);
+		expect(after.button!.y).toBe(before.button!.y);
+		expect(after.row!.y).toBe(before.row!.y);
+		// The footer says "Discard", as the refine's does.
+		await expect(preview.getByRole('button', { name: 'Discard', exact: true })).toBeVisible();
+	});
+
+	test('plain paste shows source lines', async ({ page }) => {
+		await onionList(page, 'pvp');
+		await fromText(page);
+		await page
+			.getByRole('textbox', { name: 'Shopping list as text' })
+			.fill('1 kg Mehl\nzwei Leib Brot');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await expect(preview.getByText('Pick what should go on the list.')).toBeVisible();
+		// The bulk row shows at every count, so the header keeps its shape.
+		await expect(preview.getByText('2 of 2 selected')).toBeVisible();
+		await expect(preview.getByRole('button', { name: 'Deselect all' })).toBeVisible();
+		await preview.getByRole('button', { name: 'Adjust zwei Leib Brot' }).click();
+		await expect(preview.getByText('from “zwei Leib Brot”')).toBeVisible();
+		await preview.getByRole('button', { name: 'Cancel', exact: true }).first().click();
+		await expect(preview.getByText('from “zwei Leib Brot”')).toHaveCount(0);
+	});
+
+	test('the edit shows what adding does; without a name it stays open', async ({ page }) => {
+		await onionList(page, 'pve');
+		await fromText(page);
+		await page.getByRole('textbox', { name: 'Shopping list as text' }).fill('1 kg Mehl\nBrot');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await preview.getByRole('button', { name: 'Adjust Brot' }).click();
+		// The hint follows the fields as they are typed, read by the service.
+		await preview.getByRole('textbox', { name: 'Item' }).fill('Zwiebeln');
+		await preview.getByRole('textbox', { name: 'Amount' }).fill('3');
+		await preview.getByRole('combobox', { name: 'Unit' }).fill('Stück');
+		await expect(preview.getByText('2 Stück already on it, 5 Stück in all')).toBeVisible();
+		// Without a name: the hint says so, "Done" keeps the row open with its bubble.
+		const item = preview.getByRole('textbox', { name: 'Item' });
+		await item.fill('');
+		await expect(preview.getByText('Goes on the list only once it has a name')).toBeVisible();
+		await preview.getByRole('button', { name: 'Done' }).click();
+		await expect(item).toHaveAttribute('aria-invalid', 'true');
+		await expect(preview.getByText('Give it a name, or it does not go on the list.')).toBeVisible();
+		await expect(preview.getByRole('button', { name: 'Add 1 item' })).toBeVisible();
+	});
+
+	test('another pencil and the add take an open edit; one without a name holds the add', async ({
+		page
+	}) => {
+		await onionList(page, 'pvo');
+		await fromText(page);
+		await page.getByRole('textbox', { name: 'Shopping list as text' }).fill('1 kg Mehl\nBrot');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		const item = preview.getByRole('textbox', { name: 'Item' });
+		// The count leaves out a row without a name.
+		const add = preview.getByRole('button', { name: /^Add \d+ items?$/ });
+		// Typed and never confirmed, the next pencil takes it as Done would.
+		await preview.getByRole('button', { name: 'Adjust Brot' }).click();
+		await preview.getByRole('textbox', { name: 'Amount' }).fill('3');
+		await preview.getByRole('combobox', { name: 'Unit' }).fill('Stück');
+		await preview.getByRole('button', { name: 'Adjust Mehl' }).click();
+		await expect(preview.getByText('3 Stück', { exact: false })).toBeVisible();
+		// Without a name the add stays, the edit open with its bubble.
+		await item.fill('');
+		await add.click();
+		await expect(item).toHaveAttribute('aria-invalid', 'true');
+		await expect(preview).toBeVisible();
+		await item.fill('Weizenmehl');
+		await add.click();
+		await expect(preview).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Weizenmehl', exact: true })).toBeVisible();
+		await expect(page.getByText('3 Stück', { exact: true })).toBeVisible();
+	});
+
+	test('a plain paste without items says so and keeps the text', async ({ page }) => {
+		await onionList(page, 'pvx');
+		await fromText(page);
+		const field = page.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill('Obst:');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		await expect(page.locator('#list-import-field-error')).toContainText('No items found');
+		await expect(page.getByRole('dialog', { name: 'Review suggestions' })).toHaveCount(0);
+		await expect(field).toHaveValue('Obst:');
+	});
+
+	test('Escape in the wait goes back to the text', async ({ page }) => {
+		await stubAi(page, qwen3);
+		await onionList(page, 'pvw');
+		await aiPreview(page, () => new Promise(() => {}));
+		await page.reload();
+		await fromText(page);
+		const field = page.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill(RAMBLE);
+		await page.getByRole('switch', { name: 'AI writes the items' }).check();
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+		await expect(page.getByText('Writing the suggestions …')).toBeVisible();
+		// On a computer the quote's halo fades out before the dialog clips it.
+		const quote = page.getByRole('dialog').locator('.ai-glow');
+		if (!phone(page)) expect(await haloRoom(quote)).toBeGreaterThanOrEqual(34);
+		await page.keyboard.press('Escape');
+		await expect(field).toBeVisible();
+		await expect(field).toHaveValue(RAMBLE);
+		await expect(page.getByText('Writing the suggestions …')).toHaveCount(0);
+	});
+
+	test('merge caption sums onto an existing row', async ({ page }) => {
+		await onionList(page, 'pvm');
+		await fromText(page);
+		await page
+			.getByRole('textbox', { name: 'Shopping list as text' })
+			.fill('3 Stück Zwiebeln\n200 g Zwiebeln\nrote Zwiebeln');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		// The sum counts the ticked items of the key together, the list's rules.
+		await expect(preview.getByText('5 Stück + 200 g in all')).toBeVisible();
+		await expect(preview.getByText('already on the list (2 Stück) – stays as it is')).toBeVisible();
+		await expect(preview.getByText('own line, not with “Zwiebeln”')).toBeVisible();
+		// The list dialog has no room for the tally on any size.
+		await expect(preview.getByText(/1 new · 2 added up/)).toBeHidden();
+	});
+
+	test('undo removes only my items while a concurrent add survives', async ({ page }) => {
+		const list = await onionList(page, 'pvu');
+		await fromText(page);
+		await page.getByRole('textbox', { name: 'Shopping list as text' }).fill('2 Zwiebeln\nMehl');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await expect(preview.getByText('4 Stück in all')).toBeVisible();
+		// Onions land on the list while the preview is open: the total follows.
+		const added = await page.request.post(`/api/v1/shopping-lists/${list.id}/items`, {
+			data: { text: '1 Stück Zwiebeln' },
+			headers: { Origin: new URL(page.url()).origin }
+		});
+		expect(added.ok()).toBe(true);
+		await expect(preview.getByText(/just added 1 Stück Zwiebeln/)).toBeVisible();
+		await expect(preview.getByText('5 Stück in all')).toBeVisible();
+
+		await preview.getByRole('button', { name: 'Add 2 items' }).click();
+		await expect(page.getByText('2 items added')).toBeVisible();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(page.getByText('2 items taken back')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Mehl', exact: true })).toHaveCount(0);
+		await expect(page.getByText('3 Stück').first()).toBeVisible();
+	});
+
+	test('closing the preview confirms', async ({ page }) => {
+		await onionList(page, 'pvc');
+		await fromText(page);
+		const field = page.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill('Mehl\nBrot\nMilch');
+		await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+		const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+		await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+		await page.keyboard.press('Escape');
+		const confirm = page.getByRole('dialog', { name: 'Discard the suggestions?' });
+		await confirm.getByRole('button', { name: 'Keep checking' }).click();
+		await expect(confirm).toHaveCount(0);
+		await expect(preview).toBeVisible();
+		// The back chevron returns to the text as it was.
+		await preview.getByRole('button', { name: 'Back to your input' }).click();
+		await expect(field).toHaveValue('Mehl\nBrot\nMilch');
+		// The text as it was read goes back to its review.
+		await page.getByRole('dialog').getByRole('button', { name: 'Review suggestions' }).click();
+		await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await confirm.getByRole('button', { name: 'Discard' }).click();
+		await expect(preview).toHaveCount(0);
+		await expect(openRows(page)).toHaveCount(1);
+		// The text stays for the visit of the list page.
+		await fromText(page);
+		await expect(field).toHaveValue('Mehl\nBrot\nMilch');
+	});
+
+	test('nothing found says so calmly and keeps the text', async ({ page }) => {
+		await stubAi(page, qwen3);
+		await onionList(page, 'pvn');
+		await aiPreview(page, (route) => route.fulfill({ json: { items: [] } }));
+		await page.reload();
+		await fromText(page);
+		const field = page.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill('ach nee, doch nicht');
+		const aiSwitch = page.getByRole('switch', { name: 'AI writes the items' });
+		await aiSwitch.check();
+		// The AI's own switch, as on every AI flow: its gradient once on.
+		await expect(aiSwitch.locator('span').first()).toHaveCSS('background-image', /gradient/);
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+		const box = page.locator('[data-list-nothing]');
+		await expect(box).toHaveRole('status');
+		await expect(box).toContainText('The AI suggests nothing');
+		// The one notice every AI state shares.
+		await expect(box.locator('[data-notice]')).toBeVisible();
+		await expect(page.locator('#list-import-field-error')).toHaveCount(0);
+		await expect(field).toHaveValue('ach nee, doch nicht');
+		// The field takes the focus by mouse; a touch screen reads the notice, its keyboard down.
+		await expect(
+			test.info().project.name === 'desktop' ? field : page.locator('#list-import-notice-title')
+		).toBeFocused();
+	});
+
+	test('busy keeps the text', async ({ page }) => {
+		await stubAi(page, qwen3);
+		await onionList(page, 'pvb');
+		await aiPreview(page, (route) =>
+			route.fulfill({
+				status: 429,
+				json: {
+					status: 429,
+					detail: 'busy',
+					errors: [{ code: 'rate_limited' }] satisfies Partial<Refusal>[]
+				}
+			})
+		);
+		await page.reload();
+		await fromText(page);
+		const field = page.getByRole('textbox', { name: 'Shopping list as text' });
+		await field.fill(RAMBLE);
+		await page.getByRole('switch', { name: 'AI writes the items' }).check();
+		await page.getByRole('button', { name: 'Get suggestions' }).click();
+		const busy = page.locator('[data-list-busy]');
+		await expect(busy).toContainText('The AI is busy right now');
+		await expect(busy).toContainText('Your text stays here');
+		await expect(field).toHaveValue(RAMBLE);
+	});
 });
 
 test("the AI writes a list from a member's own words; without a model the instruction stays", async ({
@@ -870,20 +1421,12 @@ test("the AI writes a list from a member's own words; without a model the instru
 
 	// With one, the service judges the text, and the model is stubbed: its
 	// answer goes to the real import, so the list lands as the parser reads it.
-	await page.route('**/api/v1/settings', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({
-			response,
-			json: {
-				...(await response.json()),
-				ai: { text: { name: 'qwen3', local: true }, image: null }
-			}
-		});
-	});
+	await stubAi(page, qwen3);
 	const sent: string[] = [];
-	// The model first has no slot free, then does not answer, then writes.
-	await page.route('**/api/v1/shopping-lists/write', async (route) => {
+	// The model first has no slot free, then does not answer, then times out, then writes.
+	await page.route('**/api/v1/shopping-lists/preview', async (route) => {
 		const body = route.request().postDataJSON();
+		if (!body.ai) return route.fallback();
 		sent.push(body.text);
 		if (sent.length === 1)
 			return route.fulfill({
@@ -904,16 +1447,17 @@ test("the AI writes a list from a member's own words; without a model the instru
 				}
 			});
 		}
-		const answered = route
-			.request()
-			.url()
-			.replace(/\/write$/, '/import');
-		await route.fulfill({
-			response: await route.fetch({
-				url: answered,
-				postData: JSON.stringify({ ...body, text: AI_ANSWER })
-			})
-		});
+		// The service's own timeout is a 504 too, with its code: not a proxy's.
+		if (sent.length === 3)
+			return route.fulfill({
+				status: 504,
+				json: {
+					status: 504,
+					detail: 'the AI model stopped answering',
+					errors: [{ code: 'ai_timeout' }] satisfies Partial<Refusal>[]
+				}
+			});
+		await answerWith(route, AI_ANSWER);
 	});
 	await page.reload();
 	await startFromLists(page, 'import');
@@ -921,7 +1465,10 @@ test("the AI writes a list from a member's own words; without a model the instru
 	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
 	const ai = dialog.getByRole('switch', { name: 'AI writes the list' });
 	await expect(ai).not.toBeChecked();
-	await expect(dialog.getByTitle('Your text stays in your network.')).toBeVisible();
+	// Off, the text stays home: no local mark, no line.
+	const home = dialog.locator('p', { hasText: 'Your text stays in your network.' });
+	await expect(dialog.getByTitle('Your text stays in your network.')).toHaveCount(0);
+	await expect(home).toHaveCount(0);
 
 	// A laid-out list imports as it is, the instruction for another AI under it.
 	await field.fill(PASTED_LIST);
@@ -932,57 +1479,255 @@ test("the AI writes a list from a member's own words; without a model the instru
 	// Rambling goes to the AI: the switch turns on, the button and the tip follow.
 	await field.fill(RAMBLE);
 	await expect(ai).toBeChecked();
-	await expect(dialog.getByText('Just start writing')).toBeVisible();
+	await expect(dialog.getByText('Rather talk?')).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Copy AI instruction' })).toBeHidden();
-	const write = dialog.getByRole('button', { name: 'List with AI' });
+	// On, the mark and the line say where the text goes, on phone and computer.
+	await expect(dialog.getByTitle('Your text stays in your network.')).toBeVisible();
+	await expect(home.filter({ visible: true })).toBeVisible();
+	const write = dialog.getByRole('button', { name: 'Write list' });
 	await write.click();
 	// A model with no slot free says so calmly, the text kept.
 	const busy = dialog.locator('[data-list-busy]');
 	await expect(busy).toHaveRole('status');
-	await expect(busy).toContainText('as many tasks as it can at once');
+	await expect(busy).toContainText('The AI is busy right now');
+	await expect(busy).toContainText('Your text stays here');
+	await expect(busy.locator('[data-notice] .text-destructive')).toHaveCount(0);
 	await expect(field).toHaveValue(RAMBLE);
 	await write.click();
 	await expect(busy).toBeHidden();
-	// A model that does not answer leaves the text in the field with a way on.
-	await expect(dialog.locator('#list-import-field-error')).toContainText('The AI did not answer');
+	// A model that does not answer leaves the text in the field with a way on,
+	// in the same quiet box: the text is not at fault.
+	const failed = dialog.locator('[data-list-failed]');
+	await expect(failed).toContainText('The AI isn’t answering right now');
+	// The same notice; a real failure turns only its icon red.
+	await expect(failed.locator('[data-notice] svg.text-destructive')).toBeVisible();
+	await expect(dialog.locator('#list-import-field-error')).toHaveCount(0);
 	await expect(field).toHaveValue(RAMBLE);
 	await write.click();
+	await expect(failed).toContainText('The AI took too long');
+	await write.click();
+	await page
+		.getByRole('dialog', { name: 'Review suggestions' })
+		.getByRole('button', { name: 'Create list with 3 items' })
+		.click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Wocheneinkauf' })).toBeVisible();
 	await expect(openRows(page)).toHaveCount(3);
 	await expect(page.getByRole('button', { name: 'Butter', exact: true })).toBeVisible();
-	expect(sent).toEqual([RAMBLE, RAMBLE, RAMBLE]);
+	expect(sent).toEqual([RAMBLE, RAMBLE, RAMBLE, RAMBLE]);
 });
 
-test('canceling while the AI writes a list sends nothing on', async ({ page }) => {
+test('a new list waits on the AI; leaving the wait sends nothing on', async ({ page }) => {
 	const person = `aic${uniqueToken()}`.slice(0, 20);
 	await login(page);
 	await createUser(page, { username: person, role: 'user' });
 	await login(page, person);
-	await page.route('**/api/v1/settings', async (route) => {
-		const response = await route.fetch();
-		await route.fulfill({
-			response,
-			json: {
-				...(await response.json()),
-				ai: { text: { name: 'qwen3', local: true }, image: null }
-			}
-		});
-	});
+	await stubAi(page, qwen3);
 	// The model is slow: its answer never comes while the dialog is open.
-	await page.route('**/api/v1/shopping-lists/write', () => {});
+	await page.route('**/api/v1/shopping-lists/preview', () => {});
 	await page.goto('/lists');
 	await startFromLists(page, 'import');
 	const dialog = page.getByRole('dialog', { name: 'Import list' });
 	await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill(RAMBLE);
 	await expect(dialog.getByRole('switch', { name: 'AI writes the list' })).toBeChecked();
-	const writing = page.waitForRequest('**/api/v1/shopping-lists/write');
-	await dialog.getByRole('button', { name: 'List with AI' }).click();
+	const writing = page.waitForRequest('**/api/v1/shopping-lists/preview');
+	await dialog.getByRole('button', { name: 'Write list' }).click();
 	const request = await writing;
-	// Closing ends the request, so the service stops writing and makes no list.
+	// The add path's wait: the text quoted, the clock, the local line.
+	await expect(dialog.getByText('In a moment you see what the AI would add.')).toBeVisible();
+	await expect(dialog.getByText('Writing the list …')).toBeVisible();
+	await expect(dialog.getByText(`“${RAMBLE}”`)).toBeVisible();
+	await expect(dialog.getByText('A local model can take longer', { exact: false })).toBeVisible();
+	// Where the text goes is the quote's chip alone, on phone and computer: no line.
+	await expect(dialog.getByText('local', { exact: true })).toBeVisible();
+	await expect(dialog.getByText('Your text stays in your network.')).toHaveCount(0);
+	// The refine's wait foot without "Let it run": Cancel alone, no faded submit.
+	await expect(dialog.getByRole('button', { name: 'Write list' })).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	// Escape goes back to the text and ends the request, so the model stops.
 	const failed = page.waitForEvent('requestfailed', (r) => r === request);
 	await page.keyboard.press('Escape');
 	await failed;
+	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
+	await expect(field).toHaveValue(RAMBLE);
+	await expect(dialog.getByText('Writing the list …')).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
+});
+
+test('a submit before the verdict waits for it: prose goes to the AI', async ({ page }) => {
+	const person = `aiv${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await stubAi(page, qwen3);
+	// The service's verdict is slow; the model's answer never comes.
+	let release = () => {};
+	const verdict = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/v1/shopping-lists/check', async (route) => {
+		await verdict;
+		await route.fulfill({ json: { structured: false } }).catch(() => {});
+	});
+	const written: boolean[] = [];
+	await page.route('**/api/v1/shopping-lists/preview', (route) => {
+		written.push(route.request().postDataJSON().ai);
+	});
+	const imported: string[] = [];
+	await page.route('**/api/v1/shopping-lists/import', (route) => {
+		imported.push(route.request().url());
+		return route.fallback();
+	});
+	await page.goto('/lists');
+	await startFromLists(page, 'import');
+	const dialog = page.getByRole('dialog', { name: 'Import list' });
+	const checking = page.waitForRequest('**/api/v1/shopping-lists/check');
+	await dialog.getByRole('textbox', { name: 'Shopping list as text' }).fill(RAMBLE);
+	await checking;
+	// Before the verdict the submit still reads Import: pressed, it waits.
+	await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+	release();
+	await expect(dialog.getByText('Writing the list …')).toBeVisible();
+	expect(written).toEqual([true]);
+	expect(imported).toEqual([]);
+});
+
+test('an unreadable AI answer for a new list says so and tries again', async ({ page }) => {
+	const person = `aiu${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await stubAi(page, { text: { name: 'qwen3', local: false }, image: null });
+	// The model first answers prose (no_items), then the list.
+	let calls = 0;
+	await page.route('**/api/v1/shopping-lists/preview', async (route) => {
+		if (!route.request().postDataJSON().ai) return route.fallback();
+		if (++calls === 1)
+			return route.fulfill({
+				status: 422,
+				json: {
+					status: 422,
+					detail: 'refused',
+					errors: [{ code: 'no_items', location: 'body.text' }] satisfies Partial<Refusal>[]
+				}
+			});
+		await answerWith(route, AI_ANSWER);
+	});
+	await page.goto('/lists');
+	await startFromLists(page, 'import');
+	const dialog = page.getByRole('dialog', { name: 'Import list' });
+	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
+	await field.fill(RAMBLE);
+	await expect(dialog.getByRole('switch', { name: 'AI writes the list' })).toBeChecked();
+	const write = dialog.getByRole('button', { name: 'Write list' });
+	await write.click();
+	// The AI's failure in the dialog's quiet box, never "no items" for the
+	// member's own words, nor a field error with its bubble and problem bar.
+	const notice = dialog.locator('[data-list-failed]');
+	await expect(notice).toHaveRole('status');
+	await expect(notice).toContainText('The AI’s answer could not be read');
+	await expect(notice).toContainText('A second try often helps');
+	await expect(dialog).not.toContainText('No items found');
+	await expect(field).not.toHaveAttribute('aria-invalid');
+	await expect(dialog.locator('#list-import-field-error')).toHaveCount(0);
+	await expect(page.locator('[data-problem-bar]')).toHaveCount(0);
+	await expect(field).toHaveValue(RAMBLE);
+	await write.click();
+	await expect(page.getByRole('dialog', { name: 'Review suggestions' })).toBeVisible();
+});
+
+/** The model stubbed: the service reads `answer` as a paste, as it reads a model's answer. */
+const answerWith = async (route: Route, answer: string) =>
+	route.fulfill({
+		response: await route.fetch({ postData: JSON.stringify({ text: answer, ai: false }) })
+	});
+
+/** A member of their own on the lists, with a model, whose answer for a new list is `answer`; counts the AI's requests. */
+async function aiNewList(page: Page, prefix: string, answer: (route: Route) => Promise<void>) {
+	const person = `${prefix}${uniqueToken()}`.slice(0, 20);
+	await login(page);
+	await createUser(page, { username: person, role: 'user' });
+	await login(page, person);
+	await stubAi(page, qwen3);
+	const asked = { count: 0 };
+	await page.route('**/api/v1/shopping-lists/preview', (route) => {
+		if (!route.request().postDataJSON().ai) return route.fallback();
+		asked.count++;
+		return answer(route);
+	});
+	const created: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && /\/shopping-lists\/(import|write)$/.test(r.url()))
+			created.push(r.url());
+	});
+	await page.goto('/lists');
+	await startFromLists(page, 'import');
+	const dialog = page.getByRole('dialog', { name: 'Import list' });
+	const field = dialog.getByRole('textbox', { name: 'Shopping list as text' });
+	await field.fill(RAMBLE);
+	await expect(dialog.getByRole('switch', { name: 'AI writes the list' })).toBeChecked();
+	return {
+		dialog,
+		field,
+		asked,
+		created,
+		write: dialog.getByRole('button', { name: 'Write list' })
+	};
+}
+
+test('a new list the AI writes is checked first and holds only what was picked', async ({
+	page
+}) => {
+	const { write, created } = await aiNewList(page, 'ain', (route) => answerWith(route, AI_ANSWER));
+	await write.click();
+	const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+	await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+	// Nothing exists before the confirm.
+	expect(created).toEqual([]);
+	await expect(page).toHaveURL(/\/lists$/);
+	await preview.getByRole('checkbox', { name: 'Take Milch' }).uncheck();
+	await preview.getByRole('button', { name: 'Create list with 2 items' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Wocheneinkauf' })).toBeVisible();
+	expect(created).toHaveLength(1);
+	await expect(openRows(page)).toHaveCount(2);
+	await expect(page.getByRole('button', { name: 'Butter', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Milch', exact: true })).toHaveCount(0);
+});
+
+test('back from the preview keeps the picks; the same text asks no second time', async ({
+	page
+}) => {
+	const { dialog, field, write, asked } = await aiNewList(page, 'aib', (route) =>
+		answerWith(route, AI_ANSWER)
+	);
+	await write.click();
+	const preview = page.getByRole('dialog', { name: 'Review suggestions' });
+	await preview.getByRole('checkbox', { name: 'Take Milch' }).uncheck();
+	await expect(preview.getByText('2 of 3 selected')).toBeVisible();
+	await preview.getByRole('button', { name: 'Back to your input' }).click();
+	await expect(field).toHaveValue(RAMBLE);
+	// The kept answer is the way on: the submit says it goes back to the review.
+	await expect(write).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Review suggestions' }).click();
+	await expect(preview.getByText('2 of 3 selected')).toBeVisible();
+	await expect(preview.getByRole('checkbox', { name: 'Take Milch' })).not.toBeChecked();
+	expect(asked.count).toBe(1);
+	// A changed text is read again.
+	await preview.getByRole('button', { name: 'Back to your input' }).click();
+	await field.fill(`${RAMBLE} und Eier`);
+	await write.click();
+	await expect(preview.getByText('3 of 3 selected')).toBeVisible();
+	expect(asked.count).toBe(2);
+});
+
+test('an empty AI answer for a new list says so calmly, the text kept', async ({ page }) => {
+	const { dialog, field, write } = await aiNewList(page, 'aie', (route) =>
+		route.fulfill({ json: { name: '', items: [] } })
+	);
+	await write.click();
+	const box = dialog.locator('[data-list-nothing]');
+	await expect(box).toHaveRole('status');
+	await expect(box).toContainText('The AI suggests nothing');
+	await expect(dialog.locator('#list-import-field-error')).toHaveCount(0);
+	await expect(field).toHaveValue(RAMBLE);
 });
 
 const RAMBLE = 'Wir brauchen Milch, zwei Packungen Butter und irgendwas für Pasta heute Abend';

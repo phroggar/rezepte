@@ -1,0 +1,49 @@
+---
+title: List preview
+description: Text added to a shopping list, or a new list the AI writes, is shown as ticked rows the member reviews and edits before anything is written
+---
+
+Text added to an open shopping list, pasted or written by the AI, is first shown as a preview, and so is a new list the AI writes. Each item is a ticked row, which the member edits, unticks and then adds or creates. `ListPreview` sits in `frontend/src/lib/components/shopping/`, its rules in `frontend/src/lib/shopping/preview.ts`; the service side is `preview-shopping-items` and `preview-shopping-list` in `service/internal/ai/listwrite.go`. The dialog that leads there is [Importing a list from text](/features/shopping-list-import#the-dialog).
+
+<Callout type="warn" title="Traps">
+
+- A row holds the service's reading of its line; the browser never guesses a key, a department or an amount ([Every row is the service's reading](#every-row-is-the-services-reading)).
+- An answer for fields typed on since it was asked is dropped ([Every row is the service's reading](#every-row-is-the-services-reading)).
+
+</Callout>
+
+## How it works
+
+### The preview request
+
+**`preview-shopping-items` (`POST /shopping-lists/{id}/preview`) reads the text without writing; `preview-shopping-list` (`POST /shopping-lists/preview`) does the same for a new list.** With `ai` the AI writes the list text first ([The AI write](/features/shopping-list-import#the-ai-write)); without it the text is read as pasted. Each item comes with its `nameKey`, its department (`Service.Departments`, the lookup `Get` sorts with) and, for a plain paste, the line it came from.
+
+**An AI item holding a number the member's text lacks carries `check`** (`InventedItems`, [Invented numbers](/features/ai-invented-numbers)); its row shows "Please check" under the caption until the member adjusts it. An empty AI answer is "nothing found"; an answer with text but no item is `422` `no_items`, worded as unreadable, unlike a plain paste's "no items found".
+
+### Every row is the service's reading
+
+**Every row is the service's reading of a line, so the commit's text reads back the same.** The edit row asks the preview (plain, debounced) for the line its fields make as they are typed. "Done" takes that reading, so key, department and parsed amount are the service's. A line that cannot be read keeps the edit open, and a row whose name is cleared drops out of the count. The add, another pencil and Back run the open edit's "Done" first (`commitEdit`), and stop while it keeps the edit open. `commitText`'s `itemLine` therefore round-trips even a name the parser reads otherwise ("7up", "Salz + Pfeffer").
+
+### Captions
+
+**A caption says what the item does to the list by the list's own rules.** `mergeCaption` runs the list's items of the row's key, plus the ticked preview rows of that key, through `rowsOf` and `sumByUnit` (`rows.ts`). Without a list (`null`) every row is new. It names a sum onto the open row with its total, a row that opens again, an amount in another unit, or a new row under its department. The edit's hint says it whole; the footer counts a merging row as "added up". The captions follow the live list, and a change under the preview shows a notice and flashes the rows it touched.
+
+### Adding and closing
+
+**The ticked rows go through the list import.** `commitText` writes each ticked, named row with `itemLine`, `listText`'s line writer, and `importIntoShoppingList` adds them, or `importShoppingList` creates the new list, so no new format or write endpoint exists. Undo works as for any import ([The dialog](/features/shopping-list-import#the-dialog)).
+
+**Closing the preview asks first,** since no job keeps it. Escape or Back inside an edit row closes only the edit.
+
+**The review parts are the refine's.** `ProposalAdd`, `BulkRow`, `ReviewFooter` and `ProposalEdit` serve both, so the list preview and the [refine review](/features/recipe-refine-review) look and act alike. `e2e/shopping-lists.test.ts`'s "the list preview" is the gate.
+
+## Why it is this way
+
+**Adding to a list and the AI's words are at stake; a paste is not.** An added item merges into rows the member already has, and an AI may read what nobody asked for, so the member sees each first. A pasted new list is its own preview.
+
+## Rejected
+
+- **A preview built in the browser:** it would guess keys and departments the service decides, and a commit could read differently.
+
+## Limits
+
+- The preview is not kept: a closed preview is gone.

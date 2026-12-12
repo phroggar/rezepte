@@ -1,0 +1,7 @@
+```
+List: Groceries
+12 eggs
+2 cans chopped tomatoes
+pasta
+1 bottle olive oil
+```

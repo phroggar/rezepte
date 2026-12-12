@@ -2,7 +2,6 @@
 	import { iconCircle } from '#lib/components/ui/IconButton.svelte';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import ListPlus from '@lucide/svelte/icons/list-plus';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Share2 from '@lucide/svelte/icons/share-2';
@@ -29,7 +28,6 @@
 		owner,
 		onrename,
 		onshare,
-		onaddtext,
 		oncopy,
 		ondelete,
 		onleave
@@ -43,8 +41,6 @@
 		 * a refusal on the name goes to `refuse`, which shows it on the field.
 		 */
 		onrename: (name: string, refuse: Refuse) => Promise<boolean>;
-		/** Opens the dialog that adds pasted text to the list. */
-		onaddtext: () => void;
 		oncopy: () => void;
 		ondelete: () => void;
 		onleave: () => void;
@@ -105,10 +101,6 @@
 				{m.list_share()}
 			</MenuItem>
 		{/if}
-		<MenuItem onSelect={onaddtext}>
-			<ListPlus class="size-4" aria-hidden="true" />
-			{m.list_add_text()}
-		</MenuItem>
 		<MenuItem onSelect={oncopy}>
 			<Copy class="size-4" aria-hidden="true" />
 			{m.list_copy_text()}

@@ -5,6 +5,7 @@ import {
 	checkedRows,
 	groupByDepartment,
 	groupByRecipe,
+	itemLine,
 	listText,
 	stapleOrigins,
 	tickedItemRows
@@ -66,7 +67,22 @@ const list = (items: ShoppingItem[]): ShoppingList => ({
 	pending: []
 });
 
-export const LIST_TEXT_CASES: { name: string; items: Partial<ShoppingItem>[]; text: string }[] = [
+/** `itemLine`'s lines, which `TestListTextRoundTrip` reads back as these items. */
+const ITEM_LINE_CASES: {
+	item: { quantity: number | null; unit: string | null; name: string; note: string | null };
+	text: string;
+}[] = [
+	{ item: { quantity: 2, unit: 'Stück', name: 'Zwiebeln', note: null }, text: '2 Stück Zwiebeln' },
+	{ item: { quantity: 1.5, unit: 'kg', name: 'Mehl', note: null }, text: '1 ½ kg Mehl' },
+	{ item: { quantity: 0.5, unit: 'l', name: 'Milch', note: '1,5 %' }, text: '½ l Milch, 1,5 %' },
+	{ item: { quantity: 2, unit: null, name: 'Leib Brot', note: null }, text: '2 Leib Brot' },
+	{
+		item: { quantity: null, unit: null, name: 'Klopapier', note: 'weich' },
+		text: 'Klopapier, weich'
+	}
+];
+
+const LIST_TEXT_CASES: { name: string; items: Partial<ShoppingItem>[]; text: string }[] = [
 	{
 		name: 'keeps the amount of a row that also holds an item without one',
 		items: [
@@ -255,6 +271,12 @@ describe('listText', () => {
 	// Plain data: the Go round-trip test of the list import copies these strings.
 	it.each(LIST_TEXT_CASES)('$name', ({ items, text }) => {
 		expect(listText(list(items.map((over, i) => item({ id: `i${i}`, ...over }))))).toBe(text);
+	});
+});
+
+describe('itemLine', () => {
+	it.each(ITEM_LINE_CASES)('$text', ({ item, text }) => {
+		expect(itemLine(item)).toBe(text);
 	});
 });
 

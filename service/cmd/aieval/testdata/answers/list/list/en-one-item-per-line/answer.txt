@@ -1,0 +1,8 @@
+```
+List: Groceries
+milk
+2 loaves bread
+apples
+500 g coffee
+dish soap
+```

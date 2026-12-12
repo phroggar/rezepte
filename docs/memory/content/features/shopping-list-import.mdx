@@ -1,15 +1,17 @@
 ---
 title: Importing a list from text
-description: A pasted or AI-written shopping list becomes a new list or adds to one, parsed by the service in one call, refused rather than cut
+description: A pasted shopping list becomes a new list, an AI-written one or more items after a preview, parsed by the service, refused rather than cut
 ---
 
-A member pastes a list (from a chat, a note, another app) into a new list or an open one, or lets the owner's AI turn their own words into one. Parsing is `ParseListText` in `service/internal/shopping/listtext.go`; the AI write is `service/internal/ai/listwrite.go`; the dialog is `ListImportDialog` in `frontend/src/lib/components/shopping/`.
+A member pastes a list (from a chat, a note, another app) into a new list or an open one, or lets the owner's AI turn their own words into one. Parsing is `ParseListText` in `service/internal/shopping/listtext.go`; the AI path is `service/internal/ai/listwrite.go`; the dialog is `ListImportDialog` in `frontend/src/lib/components/shopping/`.
 
 <Callout type="warn" title="Traps">
 
 - `TestListTextRoundTrip` holds a copy of `LIST_TEXT_CASES` from `rows.test.ts`; a change to `listText` changes both by hand ([Reading the text](#reading-the-text)).
 - An import refuses a too-long line instead of cutting it ([Refusals](#refusals)).
-- An AI list write takes a slot of the model's scan limit and answers its `429` ([The AI write](#the-ai-write)).
+- An AI list answer without a closed code block is refused before `ParseListText` reads it, so a fake answer in a test is fenced ([The AI write](#the-ai-write)).
+- An AI list request takes a slot of the model's scan limit and answers its `429` ([The AI write](#the-ai-write)).
+- An AI list request ends after `listTimeout`, not the scan's first-byte timeout ([The AI write](#the-ai-write)).
 
 </Callout>
 
@@ -19,7 +21,9 @@ A member pastes a list (from a chat, a note, another app) into a new list or an 
 
 **`ParseListText` reads every line with `ParseFree`, the parser typed items use.** It readies the text with `recipeimport.PrepLines`, so a ticked checkbox imports open. It skips empty lines, takes the list name from the first `List:` line (`listNameWords`, every import table's `listWord`) and skips the rest, and skips a line ending in ":" without a leading amount as a heading. One parser for typed and imported items keeps one thing on one row ([Shopping lists](/features/shopping-lists#adding-and-scaling)).
 
-**A merged row reads back as the same merged row.** "Copy as text" writes `<amount>[ <unit>] + <amount>[ <unit>] … <name>`. The import makes one item per amount with the last part's name and note; if an earlier part is no amount for that name, the line is one item. `TestListTextRoundTrip` pins it against the client's `listText`. `testdata/ai/` holds real model answers (`TestParseListTextAIAnswers`).
+**A merged row reads back as the same merged row.** "Copy as text" writes `<amount>[ <unit>] + <amount>[ <unit>] … <name>`. The import makes one item per amount with the last part's name and note; if an earlier part is no amount for that name, the line is one item. `TestListTextRoundTrip` pins it against the client's `listText` and `itemLine` (`LIST_TEXT_CASES`, `ITEM_LINE_CASES`). `testdata/ai/` holds real model answers (`TestParseListTextAIAnswers`).
+
+**`listLine` mends the shapes the recipe split misreads.** A list number goes ("1. Milch"), and so does a times sign after a count ("6x Eier"). The whole line is the name where the split cannot be right: a number glued to a word that is no unit ("7up"), or a comma note that reads as another item ("Milch, 2 Packungen Butter").
 
 ### Refusals
 
@@ -31,31 +35,42 @@ A member pastes a list (from a chat, a note, another app) into a new list or an 
 
 ### The AI write
 
-**The AI writes list text and the import reads it.** `write-shopping-list` (`POST /shopping-lists/write`) and `write-into-shopping-list` (`POST /shopping-lists/{id}/write`) send the member's words with the list prompt ([AI prompts](/features/ai-prompts#the-instruction)) to the text model, else the image model. They hand the answer to `ImportList` or `ImportItems`. They need a session; `write-into` checks list access before asking the model. Without a model they answer `422` `ai_off`; an answer without usable items is `no_items`; A provider failure carries one of the scan's reasons as its code: `unreachable`, `ai_refused` and `ai_cut` are each a `502`, and `ai_timeout` is a `504`.
+**The AI writes list text, the preview reads it, and only the import writes.** With `ai`, `preview-shopping-list` (`POST /shopping-lists/preview`, a new list, answering its `List:` name too) and `preview-shopping-items` (`POST /shopping-lists/{id}/preview`) send the member's words to the text model, else the image model, with the list prompt ([AI prompt rules](/features/ai-prompt-rules)). Both read the answer with `ParseListText` and write nothing ([List preview](/features/shopping-list-preview)). They need a session; the list's preview checks access before asking the model.
 
-**A list write counts on the model's scan limit.** It holds a slot through `Jobs.Hold` ([Running limits](/features/scan-limits)), so a one-at-a-time local model runs one list or scan for the whole instance. A full model answers the scan's `429`, which the dialog shows as a calm status box with the text kept.
+**An AI preview fails with a code, never a shortened list.** Without a model it is `422` `ai_off`. An answer with text but no usable item, past the length limit (`ErrTooLong`), or with a line too long or too many items is `no_items`, since a limit would ask the member to shorten what they never wrote. An empty answer is an empty `items`. A provider failure carries the scan's reasons: `unreachable`, `ai_refused` and `ai_cut` (an answer cut or broken off) are each a `502`, and `ai_timeout` is a `504`. `listTimeout` bounds the whole request ([Limits](#limits)), so its end is an `ai_timeout` too.
+
+**An AI list answer is held to the format's one code block before the import reads it.** `write` checks it with `recipeimport.Fenced` and `OpenFence`: a block that never closes is `ai_cut`, an answer without a closed block (prose, a table, JSON) is `no_items`, so prose never becomes an item. Chatter after a good block is dropped (`PrepLines`). `TestListAnswers` pins each shape for both previews.
+
+**An AI list request counts on the model's scan limit.** It holds a slot through `Jobs.Hold` ([Running limits](/features/scan-limits)), so a one-at-a-time local model runs one list or scan for the whole instance. A full model answers the scan's `429`, which the dialog shows in the shared [`Notice`](/architecture/design-components#states) with the text kept. The box is a live region that is always in the page, so its words are announced. After a failure or an empty answer the focus returns to the field, on a touch screen to the notice's title; Back and a canceled wait give it the dialog there (`focusText`).
 
 **`check-shopping-list-text` decides whether the AI switch starts on.** `POST /shopping-lists/check` answers `ListShape`: laid out when `ParseListText` takes the text and every name stays within four words and every note within five; prose goes to the AI.
 
 ### The dialog
 
-**One dialog serves a new list and "Add from text".** `ListImportDialog` (`mode` `new` or `add`) holds the shared `PasteForm` with an `AiText` of `kind` `list` ([Text through the AI](/features/ai-text)). The `new` dialog is mounted once in the root layout and opened through `listImport` (`#lib/shopping/new-list.svelte.ts`); a navigation closes it. Closing aborts a request on its way, and the service stops writing once the request ends, so a canceled AI list is never created. An answer after closing belongs to no opening and is ignored.
+**One dialog serves every way text reaches a list.** A new list's import, "Add several" in the list's head and, with a model, the sparkle in the add field (`AddItemCard`'s `onai`, carrying what was typed) all open `ListImportDialog` (`mode` `new` or `add`). The sparkle switches the AI on. "Add several" opens an empty field with the AI choice this device last sent (`rezepte:list-add-ai`, on by default); with a model the button carries `Button`'s `ai` sparkle and says so in its name, never in its label. The submit reads "Add" off and "Get suggestions" on. `ListImportDialog` holds the shared `PasteForm` with an `AiText`, its `kind` `list` for a new list and `list-add` for adding ([Text through the AI](/features/ai-text)).
 
-**There is no preview, and Undo takes back only the caller's imported items.** A new import opens the list, which is the preview. After adding, `addedIds` (`#lib/shopping/added.ts`) names the items the answer has that the page did not and the caller added; Undo sends `removeItems` for exactly those through `ListState.apply`.
+**The `new` dialog is mounted once in the root layout** and opened through `listImport` (`#lib/shopping/new-list.svelte.ts`); a navigation closes it. Closing aborts a request on its way, and the model stops with it. An answer after closing belongs to no opening and is ignored.
+
+**A pasted new list opens at once; the AI's list and adding preview first.** A paste is the member's own lines: the list page previews it. The AI's new list and adding, with the AI or pasted, show the [List preview](/features/shopping-list-preview). Its confirm creates a new list through `import-shopping-list` from `commitText`, named by the name field, else the answer's `List:` name, else the default. An empty AI answer, a full model and every AI failure show the shared `Notice` in a status region, never the field's bubble; only the member's own text is a field error.
+
+**Back on the text, the same text and switch return to the kept rows without a request** (`read`, `kept`): the submit says "Review suggestions" until either changes.
+
+**The AI's wait is `NoteWait`** (`components/scan/`): the text quoted in the glow, then what to expect over an ingredients placeholder, each card as tall as its content. Closing it aborts back to the text; its foot is Cancel alone, without "Let it run" or a faded submit, since the write is one request the service drops with the connection. Where the text goes is the quote's chip alone, as on every wait ([Photo scan](/features/photo-scan#choosing-the-mode)).
+
+**Undo takes back only the caller's imported items.** After adding, `addedIds` (`#lib/shopping/added.ts`) names the items the answer has that the page did not and the caller added; Undo sends `removeItems` for exactly those through `ListState.apply`.
 
 ## Why it is this way
 
-**One request, not a scan job.** A list answer is a few short lines; a job with a stream, a capsule and a push would carry the scan's weight for seconds of work.
+**One request, not a scan job.** A list answer is a few short lines; a job with a stream, a capsule and a push would carry the scan's weight for one short answer.
 
 **The service parses and the browser renders the service's list**, so a paste and an AI answer can never read differently.
 
 ## Rejected
 
-- **A preview step before the list exists.** The list page shows the result and Undo takes it back.
+- **Writing the AI's new list at once.** Nothing undid it, and prose the AI added became an item nobody had asked for.
 - **Cutting an overlong line or list.** A silently shortened list loses items nobody notices missing.
 
 ## Limits
 
-- An AI list request stays open until the model answers; a slow local model can outlast a reverse proxy's read timeout.
+- An AI list request stays open until the model answers, up to `listTimeout`, ten minutes: a margin over the 6½ a list took on the owner docs' reference machine (`TestListTimeoutOutlastsTheReferenceMachine`). A proxy's shorter read timeout cuts it first, so the owner docs' nginx block sets 11 minutes.
 - Numbers are read with every language's rules at once, so a stray English "1.250 kg" is 1250 kg. "Copy as text" writes at most two decimals (`formatQuantity`), so its own output never meets that rule.
-- Prose an AI adds anyway becomes an item, which Undo covers.

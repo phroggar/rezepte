@@ -137,17 +137,15 @@ export const createShoppingList = (name: string) =>
 /**
  * A new list from pasted text, trimmed as every form trims what it sends;
  * `name` wins over the text's name line, `defaultName` is the fallback.
- * With `ai` the owner's model writes the text as a list first (`write-shopping-list`).
- * `signal` cancels it: the service stops writing, and creates nothing, once the request ends.
+ * `signal` cancels it.
  */
 export const importShoppingList = (
 	text: string,
 	name: string | undefined,
 	defaultName: string,
-	ai = false,
 	signal?: AbortSignal
 ) =>
-	api<ShoppingList>(`/shopping-lists/${ai ? 'write' : 'import'}`, {
+	api<ShoppingList>('/shopping-lists/import', {
 		method: 'POST',
 		body: JSON.stringify({ text: text.trim(), name, defaultName }),
 		signal
@@ -171,17 +169,62 @@ export async function checkListText(text: string, signal?: AbortSignal): Promise
 export const pastedLine = (line: number, text: string): number =>
 	line + (text.match(/^\s*/)?.[0].split('\n').length ?? 1) - 1;
 
+/** One item a text would add (`preview-shopping-items`), as the list import reads it. */
+export type PreviewItem = {
+	name: string;
+	nameKey: string;
+	quantity: number | null;
+	unit: string | null;
+	note: string | null;
+	/** Where the list sorts it: the household's assignment, else the built-in one. */
+	department: Department;
+	/** Plain paste only: the 1-based line of the text it came from. */
+	line?: number;
+	/** AI only: the item holds a number the member's text does not. */
+	check?: boolean;
+};
+
 /**
- * Appends the pasted text's items, with `ai` written by the owner's model first; the list keeps its name.
- * `signal` cancels it, as `importShoppingList`'s does.
+ * A new list as the text reads, its `List:` line as `name`, read as
+ * `importShoppingList` reads it, or with `ai` written by the owner's model
+ * first; creates nothing. The AI finding nothing answers no items.
+ * `signal` cancels it.
  */
-export const importIntoShoppingList = (
-	id: string,
+export const previewShoppingList = (text: string, ai: boolean, signal?: AbortSignal) =>
+	api<{ name: string; items: PreviewItem[] }>('/shopping-lists/preview', {
+		method: 'POST',
+		body: JSON.stringify({ text, ai }),
+		signal
+	});
+
+/**
+ * The items the text would add to the list, read as `importIntoShoppingList`
+ * reads it, or with `ai` written by the owner's model first; adds nothing.
+ * Without a list (`id` null) as a new list's (`previewShoppingList`). The AI
+ * finding nothing answers no items. `signal` cancels it.
+ */
+export const previewShoppingItems = async (
+	id: string | null,
 	text: string,
-	ai = false,
+	ai: boolean,
 	signal?: AbortSignal
-) =>
-	api<ShoppingList>(`${base(id)}/${ai ? 'write' : 'import'}`, {
+): Promise<PreviewItem[]> => {
+	if (id === null) return (await previewShoppingList(text, ai, signal)).items;
+	const { items } = await api<{ items: PreviewItem[] }>(`${base(id)}/preview`, {
+		method: 'POST',
+		body: JSON.stringify({ text, ai }),
+		signal
+	});
+	return items;
+};
+
+/**
+ * Appends the pasted text's items; the list keeps its name. The list
+ * preview adds what was checked through it (`commitText`). `signal`
+ * cancels it, as `importShoppingList`'s does.
+ */
+export const importIntoShoppingList = (id: string, text: string, signal?: AbortSignal) =>
+	api<ShoppingList>(`${base(id)}/import`, {
 		method: 'POST',
 		body: JSON.stringify({ text: text.trim() }),
 		signal

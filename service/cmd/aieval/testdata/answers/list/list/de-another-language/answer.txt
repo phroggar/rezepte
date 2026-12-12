@@ -1,0 +1,7 @@
+```
+Liste: Einkaufsliste
+Eier
+1 l Milch
+Brot
+3 Bananen
+```

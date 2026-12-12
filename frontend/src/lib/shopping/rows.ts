@@ -79,8 +79,33 @@ export function entryTitle(entry: ShoppingEntry, at: Now = now()): string {
 	return day ? `${day} · ${entry.title}` : entry.title;
 }
 
-const amountText = (quantity: number | null, unit: string) =>
+/** "2 Stück", "500 g", "2"; '' without an amount or unit. */
+export const amountText = (quantity: number | null, unit: string) =>
 	[formatQuantity(quantity), unit].filter(Boolean).join(' ');
+
+/** The amounts of `items` summed by unit ("2 Stück + 200 g"); those without one left out. */
+export const amountsText = (items: { quantity: number | null; unit: string | null }[]) =>
+	sumByUnit(items.filter((i) => i.quantity !== null))
+		.map((sum) => amountText(sum.quantity, sum.unit))
+		.filter(Boolean)
+		.join(' + ');
+
+/** One line of list text: the amount, the name, then the notes after a comma. */
+const textLine = (amount: string, name: string, notes: string) => {
+	const line = [amount, name].filter(Boolean).join(' ');
+	return notes ? `${line}, ${notes}` : line;
+};
+
+/**
+ * One item as a line of list text ("1 Bund Petersilie, glatt"), the line
+ * `listText` writes for a row, which the list import reads back as this item.
+ */
+export const itemLine = (item: {
+	quantity: number | null;
+	unit: string | null;
+	name: string;
+	note: string | null;
+}): string => textLine(amountText(item.quantity, item.unit ?? ''), item.name, item.note ?? '');
 
 /**
  * The key amounts add up under: a weight with a weight and a volume with a
@@ -98,7 +123,7 @@ function unitKey(item: { quantity: number | null; unit: string | null }) {
  * read in the unit that suits the sum ("100 ml" + "2 l" is "2.1 l"); pieces
  * round up, since nobody buys a quarter egg; other units stay as written.
  */
-function sumByUnit(parts: { quantity: number | null; unit: string | null }[]) {
+export function sumByUnit(parts: { quantity: number | null; unit: string | null }[]) {
 	const sums = new Map<string, { quantity: number | null; unit: string }>();
 	for (const p of parts) {
 		const unit = (p.unit ?? '').trim();
@@ -129,7 +154,8 @@ function namesOf(list: ShoppingList): Map<string, string> {
 	return new Map(all.map((p, i) => [p.id, names[i]]));
 }
 
-function rowsOf(list: ShoppingList, items: ShoppingItem[], at: Now): Row[] {
+/** The list's rows for `items`, merged by `nameKey` as every view merges them. */
+export function rowsOf(list: ShoppingList, items: ShoppingItem[], at: Now = now()): Row[] {
 	const names = namesOf(list);
 	const titles = new Map(list.entries.map((e) => [e.id, entryTitle(e, at)]));
 	const plans = new Map(list.entries.filter((e) => e.planId).map((e) => [e.id, e]));
@@ -188,12 +214,7 @@ function rowsOf(list: ShoppingList, items: ShoppingItem[], at: Now): Row[] {
 		});
 		// An open row adds up what is still open; a done row, what was bought.
 		const counted = row.checked ? items : items.filter((i) => !i.checked);
-		row.total = counted.some((i) => i.quantity === null)
-			? ''
-			: sumByUnit(counted)
-					.map((sum) => amountText(sum.quantity, sum.unit))
-					.filter(Boolean)
-					.join(' + ');
+		row.total = counted.some((i) => i.quantity === null) ? '' : amountsText(counted);
 		row.lingering = items.some((i) => i.lingering) && items.every((i) => i.checked || i.lingering);
 		return row;
 	});
@@ -290,15 +311,9 @@ export function listText(list: ShoppingList): string {
 		.flatMap((g) => g.rows)
 		.map((row) => {
 			const open = list.items.filter((i) => row.itemIds.includes(i.id) && !i.checked);
-			const amount =
-				row.total ||
-				sumByUnit(open.filter((i) => i.quantity !== null))
-					.map((sum) => amountText(sum.quantity, sum.unit))
-					.filter(Boolean)
-					.join(' + ');
+			const amount = row.total || amountsText(open);
 			const notes = [...new Set(open.map((i) => i.note).filter(Boolean))].join(', ');
-			const line = [amount, row.name].filter(Boolean).join(' ');
-			return notes ? `${line}, ${notes}` : line;
+			return textLine(amount, row.name, notes);
 		})
 		.join('\n');
 }

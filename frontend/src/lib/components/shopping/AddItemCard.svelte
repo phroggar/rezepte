@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
+	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
 	import { onMount } from 'svelte';
 	import UnitInput from '#lib/components/editor/UnitInput.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
@@ -17,6 +18,7 @@
 
 	let {
 		onadd,
+		onai,
 		focus = false
 	}: {
 		/**
@@ -28,6 +30,11 @@
 			fields: { quantity?: number; unit?: string },
 			refuse: Refuse
 		) => Promise<boolean>;
+		/**
+		 * Given (an AI model is set up), a quiet sparkle in the name field
+		 * opens the list's text dialog with the AI on, carrying what was typed.
+		 */
+		onai?: (text: string) => void;
 		/** The name field takes the focus (and a held keyboard) once mounted: a list just created. */
 		focus?: boolean;
 	} = $props();
@@ -201,8 +208,23 @@
 				placeholder={m.list_add_name()}
 				autocomplete="off"
 				enterkeyhint="done"
-				class={fieldClass('text')}
+				class="{fieldClass('text')} {onai ? 'pr-11' : ''}"
 			/>
+			{#if onai}
+				<button
+					type="button"
+					onclick={() => {
+						onai(name);
+						name = '';
+						v.reset();
+					}}
+					aria-label={m.list_add_ai_from_text()}
+					title={m.list_add_ai_from_text()}
+					class="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md hover-tint transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+				>
+					<AiSparkle class="size-4.5" />
+				</button>
+			{/if}
 			<LimitEdge value={name} rule={rules.shopping.text} id={ids.text} />
 		</div>
 		<button

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/s-frei/rezepte/service/internal/recipe"
 
@@ -31,10 +32,12 @@ var listNameWords = recipeimport.ListWords()
 var listNameRe = regexp.MustCompile(`(?i)^(` + strings.Join(listNameWords, "|") + `)\s*:\s*(.+)$`)
 
 // ListText is a shopping list read from text: the name its first name line
-// gives, if any, and its items in order.
+// gives, if any, its items in order and, per item, the 1-based line of the
+// text it came from.
 type ListText struct {
 	Name  string
 	Items []recipe.Ingredient
+	Lines []int
 }
 
 // ParseListText reads a pasted shopping list: the text is readied like a
@@ -61,6 +64,9 @@ func ParseListText(text string) (ListText, error) {
 		if cut {
 			return ListText{}, &LineError{Line: p.Line}
 		}
+		for range items {
+			lt.Lines = append(lt.Lines, p.Line)
+		}
 		if lt.Items = append(lt.Items, items...); len(lt.Items) > maxImportItems {
 			return ListText{}, ErrTooManyItems
 		}
@@ -71,10 +77,26 @@ func ParseListText(text string) (ListText, error) {
 	return lt, nil
 }
 
+// Line shapes the recipe split misreads: a list number ("1. Milch",
+// "2) Butter"), a count with a times sign ("6x Eier"), and a number glued to
+// a word that is no unit ("7up").
+var (
+	listNumberRe = regexp.MustCompile(`^\d+[.)]\s+`)
+	timesRe      = regexp.MustCompile(`^(\d+)\s*[x×]\s+(\D)`)
+	gluedRe      = regexp.MustCompile(`^\d+(?:[.,]\d+)?\pL`)
+)
+
 // listLine reads one line: none for a heading, one item per part of a merged
 // row, else one item. The bool reports a name or note over its limit.
 func listLine(line string) ([]recipe.Ingredient, bool) {
+	line = timesRe.ReplaceAllString(listNumberRe.ReplaceAllString(line, ""), "$1 $2")
 	whole, cut := splitFree(line)
+	// The whole line is the name when the split cannot be right: "7up" is
+	// no 7 × "up", and "Milch, 2 Packungen Butter, Klopapier" is a comma
+	// list, not Milch with a note that reads as an item of its own.
+	if (whole.Quantity != nil && whole.Unit == nil && gluedRe.MatchString(line)) || (whole.Quantity == nil && whole.Note != nil && noteIsItem(*whole.Note)) {
+		whole, cut = recipe.Ingredient{Name: line}, utf8.RuneCountInString(line) > recipeimport.MaxName
+	}
 	if whole.Quantity == nil && strings.HasSuffix(line, ":") {
 		return nil, false
 	}
@@ -97,6 +119,13 @@ func listLine(line string) ([]recipe.Ingredient, bool) {
 		items = append(items, p)
 	}
 	return append(items, last), lastCut
+}
+
+// noteIsItem reports a note that reads as an item with an amount and a
+// plausible name: "2 Packungen Butter", but not "1,5 %" or "6 Stück".
+func noteIsItem(note string) bool {
+	it, _ := recipeimport.SplitItem(note)
+	return it.Quantity != nil && recipeimport.PlausibleName(it.Name)
 }
 
 // Words a list line's name and note stay within: "1 Glas Kapern", "Zahnpasta",

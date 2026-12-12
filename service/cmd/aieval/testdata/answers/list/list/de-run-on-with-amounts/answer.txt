@@ -1,0 +1,9 @@
+```
+Liste: Einkauf
+6 Eier
+Milch
+Butter
+500 g Mehl
+Zucker
+Klopapier
+```

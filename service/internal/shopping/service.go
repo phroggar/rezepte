@@ -162,7 +162,7 @@ func (s *Service) Lists(ctx context.Context, userID string) ([]Summary, error) {
 			Members: members[r.ID],
 		}
 		if r.UpdatedBy != nil && r.UpdaterName != nil {
-			sum.UpdatedBy.V = &ListPerson{ID: *r.UpdatedBy, DisplayName: *r.UpdaterName, Color: deref(r.UpdaterColor), AvatarID: r.UpdaterAvatarID}
+			sum.UpdatedBy.V = &ListPerson{ID: *r.UpdatedBy, DisplayName: *r.UpdaterName, Color: recipe.Deref(r.UpdaterColor), AvatarID: r.UpdaterAvatarID}
 		}
 		out = append(out, sum)
 	}
@@ -230,13 +230,9 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id string) (List, error) 
 	if err != nil {
 		return List{}, fmt.Errorf("list shopping items: %w", err)
 	}
-	overrides, err := q.ListDepartmentOverrides(ctx)
+	department, err := departments(ctx, q)
 	if err != nil {
-		return List{}, fmt.Errorf("list department overrides: %w", err)
-	}
-	override := make(map[string]Department, len(overrides))
-	for _, o := range overrides {
-		override[o.NameKey] = Department(o.Department)
+		return List{}, err
 	}
 	// Counts are rows of the department view, one per name key: open while
 	// any item behind it is, done once all are (ListShoppingLists agrees).
@@ -247,20 +243,16 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id string) (List, error) 
 			Quantity: r.Quantity, Unit: r.Unit, Note: r.Note, Group: r.GroupName,
 			Checked: r.CheckedAt != nil,
 		}
-		if sp, ok := spans[deref(r.EntryID)]; ok && r.Quantity != nil {
+		if sp, ok := spans[recipe.Deref(r.EntryID)]; ok && r.Quantity != nil {
 			v := Scaled(*r.Quantity, sp.base, sp.servings)
 			it.Quantity = &v
 		}
-		if d, ok := override[r.NameKey]; ok {
-			it.Department = d
-		} else {
-			it.Department = DefaultDepartment(r.NameKey)
-		}
+		it.Department = department(r.NameKey)
 		if r.EntryID == nil && r.AddedBy != nil && r.AdderName != nil {
-			it.AddedBy.V = &ListPerson{ID: *r.AddedBy, DisplayName: *r.AdderName, Color: deref(r.AdderColor), AvatarID: r.AdderAvatarID}
+			it.AddedBy.V = &ListPerson{ID: *r.AddedBy, DisplayName: *r.AdderName, Color: recipe.Deref(r.AdderColor), AvatarID: r.AdderAvatarID}
 		}
 		if it.Checked && r.CheckedBy != nil && r.CheckerName != nil {
-			it.CheckedBy.V = &ListPerson{ID: *r.CheckedBy, DisplayName: *r.CheckerName, Color: deref(r.CheckerColor), AvatarID: r.CheckerAvatarID}
+			it.CheckedBy.V = &ListPerson{ID: *r.CheckedBy, DisplayName: *r.CheckerName, Color: recipe.Deref(r.CheckerColor), AvatarID: r.CheckerAvatarID}
 		}
 		open[r.NameKey] = open[r.NameKey] || !it.Checked
 		l.Items = append(l.Items, it)
@@ -273,6 +265,30 @@ func get(ctx context.Context, q *sqlc.Queries, userID, id string) (List, error) 
 		}
 	}
 	return l, nil
+}
+
+// Departments returns the department an item sorts under by its NameKey,
+// as Get sorts it: the household's own assignment (SetDepartment), else
+// DefaultDepartment.
+func (s *Service) Departments(ctx context.Context) (func(key string) Department, error) {
+	return departments(ctx, s.q)
+}
+
+func departments(ctx context.Context, q *sqlc.Queries) (func(key string) Department, error) {
+	overrides, err := q.ListDepartmentOverrides(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list department overrides: %w", err)
+	}
+	override := make(map[string]Department, len(overrides))
+	for _, o := range overrides {
+		override[o.NameKey] = Department(o.Department)
+	}
+	return func(key string) Department {
+		if d, ok := override[key]; ok {
+			return d
+		}
+		return DefaultDepartment(key)
+	}, nil
 }
 
 // listMembers returns the accepted members of the lists by list ID, and the
@@ -298,13 +314,6 @@ func listMembers(ctx context.Context, q *sqlc.Queries, listIDs []string, withPen
 		}
 	}
 	return members, pending, nil
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 // Rename changes a list's name.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,22 @@ func TestParseListText(t *testing.T) {
 		if lt.Name != r.list || len(lt.Items) != r.items {
 			t.Errorf("%s: name %q, %d items %+v", r.name, lt.Name, len(lt.Items), lt.Items)
 		}
+	}
+	// Line shapes a model or a member writes that the recipe split misreads.
+	for line, want := range map[string]recipe.Ingredient{
+		"7up":                                  {Name: "7up"}, // a number glued to no unit is no amount
+		"1. Milch":                             {Name: "Milch"},
+		"6x Eier":                              {Quantity: new(float64(6)), Name: "Eier"},
+		"Milch, 2 Packungen Butter, Klopapier": {Name: "Milch, 2 Packungen Butter, Klopapier"},
+		"2) Butter":                            {Name: "Butter"},
+		"Milch, 1,5 %":                         {Name: "Milch", Note: new("1,5 %")}, // a note, no item
+	} {
+		lt, err := shopping.ParseListText(line)
+		if err != nil || len(lt.Items) != 1 {
+			t.Errorf("%q: %v %+v", line, err, lt.Items)
+			continue
+		}
+		wantItem(t, lt.Items[0], want)
 	}
 	lt, _ := shopping.ParseListText("Liste: Wocheneinkauf\n2 l Milch, 1,5 %")
 	wantItem(t, lt.Items[0], recipe.Ingredient{Quantity: new(float64(2)), Unit: new("l"), Name: "Milch", Note: new("1,5 %")})
@@ -111,8 +128,8 @@ func TestParseFreeKeepsListShapes(t *testing.T) {
 }
 
 func TestListTextRoundTrip(t *testing.T) {
-	// The text of LIST_TEXT_CASES in frontend/src/lib/shopping/rows.test.ts,
-	// with the items an import of it makes.
+	// The text of LIST_TEXT_CASES and ITEM_LINE_CASES in
+	// frontend/src/lib/shopping/rows.test.ts, with the items an import of it makes.
 	rows := []struct {
 		text  string
 		items []recipe.Ingredient
@@ -124,6 +141,12 @@ func TestListTextRoundTrip(t *testing.T) {
 			{Quantity: new(float64(2)), Unit: new("Stück"), Name: "Zwiebeln"},
 			{Quantity: new(float64(200)), Unit: new("g"), Name: "Zwiebeln"},
 		}},
+		// ITEM_LINE_CASES in rows.test.ts: itemLine's lines for the list preview.
+		{"2 Stück Zwiebeln", []recipe.Ingredient{{Quantity: new(float64(2)), Unit: new("Stück"), Name: "Zwiebeln"}}},
+		{"1 ½ kg Mehl", []recipe.Ingredient{{Quantity: new(1.5), Unit: new("kg"), Name: "Mehl"}}},
+		{"½ l Milch, 1,5 %", []recipe.Ingredient{{Quantity: new(0.5), Unit: new("l"), Name: "Milch", Note: new("1,5 %")}}},
+		{"2 Leib Brot", []recipe.Ingredient{{Quantity: new(float64(2)), Name: "Leib Brot"}}},
+		{"Klopapier, weich", []recipe.Ingredient{{Name: "Klopapier", Note: new("weich")}}},
 		// rows.test.ts's English listText test.
 		{"5 pc + 200 g Onion", []recipe.Ingredient{
 			{Quantity: new(float64(5)), Unit: new("pc"), Name: "Onion"},
@@ -248,5 +271,35 @@ func TestListShape(t *testing.T) {
 		if got := shopping.ListShape(text); got != want {
 			t.Errorf("ListShape(%q) = %v, want %v", text, got, want)
 		}
+	}
+}
+
+func TestListTextLines(t *testing.T) {
+	// Each item names the line of the pasted text it came from; a merged row's items share it.
+	lt, err := shopping.ParseListText("\n2 l Milch\n\nBrot\n2 Stück + 200 g Zwiebeln")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := lt.Lines, []int{2, 4, 5, 5}; !slices.Equal(got, want) {
+		t.Errorf("lines %v, want %v", got, want)
+	}
+}
+
+func TestDepartments(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.svc.SetDepartment(ctx, e.b.ID, "Milch", shopping.Pantry); err != nil {
+		t.Fatal(err)
+	}
+	dept, err := e.svc.Departments(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The member's assignment wins, else the built-in department.
+	if d := dept("milch"); d != shopping.Pantry {
+		t.Errorf("milch: %s", d)
+	}
+	if d := dept("brot"); d != shopping.DefaultDepartment("brot") {
+		t.Errorf("brot: %s", d)
 	}
 }

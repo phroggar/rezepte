@@ -8,7 +8,7 @@
 {{define "list_format"}}This is the format of a shopping list for my recipe app, written in a code block:
 - First line: “{{.List}}:” and a short name.
 - Then one item per line: amount, unit, item, the note after a comma. Without an amount just the item.
-- Amounts as you buy them, as a number in front: “6 eggs”, “1 pack cumin”, not “eggs: 6”, “6x eggs” or “2 tbsp oil”. Units only: {{units .ListUnits}}. If none fits, just the number.
+- {{if .Chat}}Amounts as you buy them, as a number in front: “6 eggs”, “1 pack cumin”, not “eggs: 6”, “6x eggs” or “2 tbsp oil”. Units only: {{units .ListUnits}}. If none fits, just the number.{{else}}The amount as a number in front, as in “3 lemons”. A unit the text states stays as it is; otherwise units only: {{units .ListUnits}}.{{end}}
 - The variety belongs to the name, not the note: “4 bottles red wine”, “6 l still water”. The note only for details like “1.5 %” or “flat-leaf”.
 - Combine identical items into one line and add up their amounts.
 - No headings, no weekdays, no bullets or checkboxes, no Markdown. No need to sort, the app does that.

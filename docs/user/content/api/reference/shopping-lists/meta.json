@@ -8,7 +8,7 @@
     "create-shopping-list",
     "check-shopping-list-text",
     "import-shopping-list",
-    "write-shopping-list",
+    "preview-shopping-list",
     "get-shopping-list",
     "rename-shopping-list",
     "delete-shopping-list",
@@ -22,9 +22,9 @@
     "remove-shopping-list-member",
     "accept-shopping-list-invitation",
     "leave-shopping-list",
+    "preview-shopping-items",
     "add-recipe-to-shopping-list",
     "set-shopping-entry-servings",
-    "remove-shopping-entry",
-    "write-into-shopping-list"
+    "remove-shopping-entry"
   ]
 }

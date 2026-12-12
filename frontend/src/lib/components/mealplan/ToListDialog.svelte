@@ -710,7 +710,7 @@
 <ResponsiveDialog
 	bind:open
 	onsubmit={submit}
-	footerClass="flex gap-2 px-4 pt-3.5 min-[340px]:px-5 {only
+	footerClass="flex gap-2 px-4 pt-5 min-[340px]:px-5 {only
 		? 'max-md:flex-col-reverse max-md:*:w-full'
 		: ''}"
 	{body}

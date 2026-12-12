@@ -1,0 +1,7 @@
+```
+Liste: Einkauf
+3 Zwiebel
+2 l Milch
+1 Brot
+Käse
+```

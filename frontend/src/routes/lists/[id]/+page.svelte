@@ -3,9 +3,12 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ShoppingBasket from '@lucide/svelte/icons/shopping-basket';
 	import Share2 from '@lucide/svelte/icons/share-2';
+	import ListPlus from '@lucide/svelte/icons/list-plus';
 	import { getLocalTimeZone, today } from '@internationalized/date';
 	import { toast } from 'svelte-sonner';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
+	import { AiModels } from '#lib/scan/models.svelte.js';
+	import { modelFor } from '#lib/scan/pages.svelte.js';
 	import { afterNavigate, beforeNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -273,6 +276,17 @@
 	}
 
 	let importOpen = $state(false);
+	/** The add field's sparkle: its text for the dialog, which reads it with the AI. */
+	let importWithAi = $state<string | null>(null);
+	// The sparkle shows only with a model to read the text.
+	const models = new AiModels();
+	onMount(() => models.want());
+	const canRead = $derived(!!(models.ai && modelFor(models.ai, 'text')));
+	/** Opens "Add from text" with the AI on, holding what was typed. */
+	function aiAdd(typed: string) {
+		importWithAi = typed;
+		importOpen = true;
+	}
 
 	/**
 	 * Pasted text added items: the answer goes through `apply` like any change,
@@ -285,7 +299,12 @@
 		toast.success(count === 1 ? m.list_import_added_one() : m.list_import_added({ count }), {
 			action: {
 				label: m.common_undo(),
-				onClick: () => void lst.apply(removeItems(answer.id, addedIds))
+				onClick: async () => {
+					if (await lst.apply(removeItems(answer.id, addedIds)))
+						toast.success(
+							count === 1 ? m.list_import_undone_one() : m.list_import_undone({ count })
+						);
+				}
 			}
 		});
 	}
@@ -381,7 +400,9 @@
 				>{m.list_counts({ open: openRows, done: doneRows })}</span
 			>
 		</div>
-		<div class="col-start-2 row-start-1 flex items-center gap-2 lg:mb-1 {arrive}">
+		<div
+			class="col-start-2 row-start-1 flex items-center gap-2 max-[359px]:gap-1.5 lg:mb-1 {arrive}"
+		>
 			<Button href={shopHref(list.id)} class="shrink-0 max-md:hidden">
 				<ShoppingBasket class="size-4" aria-hidden="true" />
 				{m.list_shop()}
@@ -398,6 +419,32 @@
 					<PeopleStack {people} />
 				</button>
 			{/if}
+			<!-- "Add several" opens the text dialog with the last AI choice. With
+			     a model its sparkle says the AI can read; the add field's sparkle
+			     is its twin. Without one a phone shows the icon in a circle. -->
+			{#if canRead}
+				<Button
+					variant="secondary"
+					ai
+					onclick={() => (importOpen = true)}
+					label={m.list_add_several_ai()}
+				>
+					<ListPlus class="size-4 max-md:size-5" aria-hidden="true" />
+					<span class="max-md:hidden">{m.list_add_several()}</span>
+				</Button>
+			{:else}
+				<IconButton
+					label={m.list_add_several()}
+					onclick={() => (importOpen = true)}
+					class="md:hidden"
+				>
+					<ListPlus class="size-5" aria-hidden="true" />
+				</IconButton>
+				<Button variant="secondary" onclick={() => (importOpen = true)} class="max-md:hidden">
+					<ListPlus class="size-4" aria-hidden="true" />
+					{m.list_add_several()}
+				</Button>
+			{/if}
 			{#if owner}
 				<ShareButton
 					label={m.list_share()}
@@ -413,7 +460,6 @@
 				name={list.name}
 				{owner}
 				onshare={() => (shareOpen = true)}
-				onaddtext={() => (importOpen = true)}
 				onleave={leave}
 				onrename={(name, refuse) =>
 					lst.apply(renameShoppingList(list.id, name), undefined, (error) =>
@@ -427,7 +473,7 @@
 
 	<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
 		<div class="min-w-0 {arrive}" style:--fade-from={created ? 0.4 : undefined}>
-			<AddItemCard onadd={add} focus={created} />
+			<AddItemCard onadd={add} onai={canRead ? aiAdd : undefined} focus={created} />
 			<ListPanel open={openRows} done={doneRows} {empty}>
 				<ListGroups
 					{departments}
@@ -506,7 +552,12 @@
 	ongone={failList}
 />
 
-<ListImportDialog bind:open={importOpen} mode={{ kind: 'add', list }} ondone={imported} />
+<ListImportDialog
+	bind:open={importOpen}
+	bind:withAi={importWithAi}
+	mode={{ kind: 'add', list }}
+	ondone={imported}
+/>
 
 <ItemSheet
 	bind:open={sheetOpen}
