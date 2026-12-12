@@ -5570,7 +5570,8 @@ test.describe('ingredient search', () => {
 					input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 				return context.measureText(input.placeholder).width <= room;
 			});
-		// 25 page loads, over a second each on CI's four shared cores.
+		// Five page loads, each measured at every width: a resize lays the
+		// chips out again without a load, which took over two seconds on CI.
 		test.setTimeout(60_000);
 		// German runs longest, and some chip runs leave the input a pixel short.
 		await kitchen(page, 1);
@@ -5583,10 +5584,10 @@ test.describe('ingredient search', () => {
 					.map((name) => `ingredients=${name}`)
 					.join('&')
 		);
-		for (const width of [320, 768, 1024, 1180, 1280]) {
-			await page.setViewportSize({ width, height: 800 });
-			for (const url of ['/', ...urls]) {
-				await page.goto(url);
+		for (const url of ['/', ...urls]) {
+			await page.goto(url);
+			for (const width of [320, 768, 1024, 1180, 1280]) {
+				await page.setViewportSize({ width, height: 800 });
 				await expect.poll(placeholderFits, { message: `${width} ${url}` }).toBe(true);
 			}
 		}
