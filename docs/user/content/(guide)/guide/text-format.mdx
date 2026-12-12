@@ -13,9 +13,11 @@ Write a recipe or a shopping list as plain text, or let an AI chat write it for 
 3. Paste the instruction into a new chat with ChatGPT, Claude or any other AI, and say what you want.
 4. Copy the AI's answer, paste it into the field and choose **Import**.
 
-You can paste the whole answer. When the text holds a code block, Rezepte reads only the first one and ignores the rest. Stay in the same chat for changes: the AI writes the whole recipe or list again.
+You can paste the whole answer. When the text holds code blocks, Rezepte reads only the last one and ignores the rest. Stay in the same chat for changes: the AI writes the whole recipe or list again.
 
 The instruction is in English, with the keywords of the language you use Rezepte in. The AI writes in your app language, translating if needed. The [full instructions](#the-ai-instructions) are at the end of this page.
+
+When your Rezepte has an AI connected, you need no chat: switch on **AI writes the recipe** and type what you want ([Importing a recipe](/guide/importing#let-your-ai-write-it)). **Copy AI instruction** shows while that switch is off.
 
 ## The recipe format
 
@@ -134,10 +136,10 @@ A new list takes the name typed under **Choose a name** first, then the `List:` 
 
 | Message | What to do |
 | --- | --- |
-| "At most 200 items at once - split the list." | Paste the list in parts, the rest with **Add several** |
-| "The text is too long - split the list." | Over 20,000 characters: paste the list in parts, the rest with **Add several** |
-| "No items found." | Paste one item per line |
-| "Line … is too long for one item." | Shorten that line: a name up to 120 characters, a note up to 200 |
+| **No more than 200 items** | Paste the list in parts, the rest with **Add several** |
+| The text is marked as too long | It is over 20,000 characters: paste the list in parts, the rest with **Add several** |
+| **No items found** | Paste one item per line |
+| **Line 3 is too long for one item** | Shorten that line: a name up to 120 characters, a note up to 200 |
 
 Nothing is imported when one of these appears.
 

@@ -49,13 +49,13 @@ The models not recommended invent amounts, keep the wrong language, or read a si
 | **API key** | Optional: only if the service needs one |
 | **AI tasks at once** | Auto or 1 to 5, counted across all members. Auto is 1 on your own network and 3 in the cloud |
 
-**AI tasks at once** counts every request to the model: photo and text scans, refines, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "Is reading another recipe" until one ends.
+**AI tasks at once** counts every request to the model: photo and text scans, refines, recipes written from text, and shopping lists. A member gets as many at once as the limit allows, so a busy model answers "The AI is busy right now" until one ends.
 
-One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL, the key and **AI tasks at once**. The key is copied on the server.
+One service for both models, such as OpenAI, needs only the image model. For a different model on the same service as the text model, **From the image model** on the text card fills in the base URL, the key and **AI tasks at once**.
 
 ## Test the connection
 
-The text model's test asks for a cooking joke; without a text model, the text card asks the image model. The image model's test asks it to read a word from a small picture. A working test says **Connected**, how long it took, and whether the address is local or in the cloud.
+A working test says **Connected**, how long it took, and whether the address is local or in the cloud. Without a text model, the text card tests the image model.
 
 | Test result | What to do |
 | --- | --- |
@@ -97,7 +97,7 @@ Rezepte posts to the base URL with `/chat/completions` added, and sends the key 
 
     Some services refuse one of these settings. Rezepte then asks again
     without it, or without all of them when the service names none, and leaves
-    them out for that model until Rezepte restarts or you save a model. A model
+    them out for that model for six hours, or until you save a model. A model
     that cannot stop thinking then thinks, which costs time and, in the cloud,
     money. When the refused setting is the answer format, the model's card
     says so.
@@ -136,7 +136,7 @@ Slower machines and larger models take longer still. Members can leave the page 
 3. Press **Test connection**, then **Save**.
 4. Repeat a scan or refine you know, and compare the result.
 
-A scan may say what to check, such as an unreadable part of a photo or an estimated amount. In text mode, Rezepte itself flags a page its text recognition finds cut off or smudged, for scans and refines alike. Rezepte also notes an amount, time or temperature missing from the text it sent. Otherwise only the model writes these notes, and a model that sends none shows none. When a model keeps reading wrong, [report the answer](#report-a-bad-ai-answer).
+A draft may say what to check: an unreadable part of a page, or an estimated amount. From recognized or typed text, Rezepte itself flags a cut-off or smudged page and a number the text did not hold. From a photo only the model does, and a model that sends no such note shows none. When a model keeps reading wrong, [report the answer](#report-a-bad-ai-answer).
 
 A model's card names its last failed scan, refine or shopping list, with the service's status code, until Rezepte restarts or you save a model. A model that keeps repeating itself fails each time: try a larger model, or ask members to send shorter text.
 

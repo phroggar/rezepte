@@ -17,7 +17,7 @@ Back up the data directory (`REZEPTE_DATA_DIR`, `/data` in the Docker image) and
 
 | Path | Holds |
 | --- | --- |
-| `rezepte.db` | The database: recipes, comments, accounts, sessions, API tokens, shopping lists, meal plans, public links and all settings |
+| `rezepte.db` | The database: recipes, comments, accounts, sessions, API tokens, shopping lists, meal plans, public links, finished AI scans with their photos and all settings |
 | `rezepte.db-wal`, `rezepte.db-shm` | The newest writes, not yet folded into `rezepte.db` |
 | `images/` | Recipe and comment photos |
 | `avatars/` | Profile photos |
@@ -34,7 +34,7 @@ Three things live outside the data directory. Keep a copy of each:
 | Your reverse proxy's configuration | The instance is not reachable at its address |
 
 <Callout type="warn" title="Backups contain secrets">
-  A mail password set under [Settings → Email](/guide/mail#set-up-mail) and a client secret set under [Settings → Sign-in](/operations/single-sign-on) are stored in the database unencrypted, like the keys that sign links and notifications. Keep backups as private as those secrets. Values set with `REZEPTE_SMTP_PASSWORD` or `REZEPTE_OIDC_CLIENT_SECRET` stay out of the database.
+  The database holds three secrets unencrypted: a mail password set under [Settings → Email](/guide/mail#set-up-mail), a client secret set under [Settings → Sign-in](/operations/single-sign-on) and the API keys of the [AI models](/operations/ai). The keys that sign links and notifications are in it too. Keep backups as private as those secrets. Values set with `REZEPTE_SMTP_PASSWORD` or `REZEPTE_OIDC_CLIENT_SECRET` stay out of the database.
 </Callout>
 
 To pass recipes to another instance instead, see [Import and export](/guide/import-export).

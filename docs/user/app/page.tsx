@@ -60,7 +60,7 @@ const SPAN = { 2: 'lg:col-span-2', 4: 'lg:col-span-4' } as const;
 // The weekly loop, plus the way recipes get in. Spans 4+2 | 2+4 fill the six-column grid without gaps.
 const BIG: Tile[] = [
 	{ title: 'An editor that links it all', text: 'As you type, Rezepte suggests the ingredients and times in a step; link a photo to any step.', href: '/guide/recipes', shot: 'editor-step-photo', span: 4, focus: '72% 80%', zoom: 1.3 },
-	{ title: 'Import from anywhere', text: 'Paste a link or copied text, or let an AI chat write the recipe; check the draft, save.', href: '/guide/importing', shot: 'import-dialog', span: 2, phone: true, focusMobile: 'center bottom' },
+	{ title: 'Import from anywhere', text: 'Paste a link or text, or let an AI you connect read a photo of a cookbook page; check the draft, save.', href: '/guide/importing', shot: 'import-dialog', span: 2, phone: true, focusMobile: 'center bottom' },
 	{ title: 'Shop from one list', text: 'Put the week on a list in one go, sorted by department and ticked off live for everyone who shares it.', href: '/guide/shopping-lists', shot: 'list-shop', span: 2, phone: true },
 	{ title: 'Plan the week', text: 'Put recipes and notes on the days of a week, alone or with the people you eat with, and see them in your calendar app.', href: '/guide/meal-plan', shot: 'plan-week', span: 4, focus: '0% 100%' }
 ];

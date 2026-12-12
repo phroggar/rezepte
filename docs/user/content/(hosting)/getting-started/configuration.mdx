@@ -3,7 +3,7 @@ title: Configuration
 description: Every REZEPTE_* environment variable and command-line flag
 ---
 
-Rezepte reads its settings from environment variables, set under `environment:` in the compose file or as `Environment=` lines in the [systemd unit](/getting-started/binary#run-as-a-systemd-service); there is no config file. A variable set to an empty value counts as unset. Change one and restart Rezepte.
+Rezepte reads its settings from environment variables, set under `environment:` in `docker-compose.yaml` or as `Environment=` lines in the [systemd unit](/getting-started/binary#run-as-a-systemd-service); there is no config file. A variable set to an empty value counts as unset. Change one and restart Rezepte.
 
 ## Environment variables
 
@@ -21,7 +21,7 @@ Rezepte reads its settings from environment variables, set under `environment:` 
 
 Set `REZEPTE_FRAME_ANCESTORS` to `'self'` if you do not embed Rezepte in another page, such as a Home Assistant panel: it stops other sites from framing it to trick a click (clickjacking). The single quotes belong to the value, so wrap it in double quotes; Rezepte refuses to start on a bare `self` or `none`.
 
-```yaml title="compose.yaml"
+```yaml title="docker-compose.yaml"
 REZEPTE_FRAME_ANCESTORS: "'self' https://ha.example.org"
 ```
 

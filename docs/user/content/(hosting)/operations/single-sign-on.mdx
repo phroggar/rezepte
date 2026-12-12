@@ -64,7 +64,7 @@ With this switch on, someone who signs in at your provider without a connected a
   - Allow the `profile` scope for the client at your provider. Without it some providers reject every sign-in.
 </Callout>
 
-Rezepte reads name, username and email from your provider's userinfo endpoint. The username is the provider's preferred username up to an `@`, else the start of the email address, and gets `-2` and so on when taken. Rezepte never matches an account by email.
+Rezepte reads name, username and email from your provider's userinfo endpoint, or from the ID token when it has none. The username is the provider's preferred username up to an `@`, else the start of the email address, and gets `-2` and so on when taken. Rezepte never matches an account by email.
 
 An account is created only when the provider reports a verified email address. Microsoft reports no verification, so turn on **Also without a verified email** for it. With that switch on, a sign-in without a usable address also gets an account, just without an email.
 

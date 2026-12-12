@@ -33,7 +33,7 @@ Get an instance running in a few minutes with Docker Compose. For other ways to 
 
     ### Create the first recipe
 
-    Click "New recipe" and save it. See [Recipes](/guide/recipes) for the editor.
+    Click **New recipe**, give it a title and choose **Save**. See [Recipes](/guide/recipes) for the editor.
 
   </Step>
 </Steps>
@@ -55,7 +55,8 @@ flowchart TB
   rezepte --> data[(Data directory:<br/>SQLite and photos)]
   rezepte -. optional .-> mail[Mail server]
   rezepte -. optional .-> sso[Sign-in provider]
+  rezepte -. optional .-> ai[AI model]
   assistants[AI assistants and scripts] -- API and MCP --> proxy
 ```
 
-Before you invite anyone, add a [reverse proxy](/operations/reverse-proxy) for HTTPS. Everything Rezepte keeps is in one [data directory](/operations/data-and-backup). [Mail](/guide/mail) and a [sign-in provider](/operations/single-sign-on) are optional.
+Before you invite anyone, add a [reverse proxy](/operations/reverse-proxy) for HTTPS. Everything Rezepte keeps is in one [data directory](/operations/data-and-backup). [Mail](/guide/mail), a [sign-in provider](/operations/single-sign-on) and an [AI model](/operations/ai) are optional.

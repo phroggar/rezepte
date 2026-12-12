@@ -24,7 +24,7 @@ Choose what Rezepte tells you, and how: by mail, as a push notification, or both
 
 Apart from **Recipe or suggestions written**, you never get a notification for something you did yourself. Tap a push to open the page it is about. While Rezepte is open, the notification also shows inside the app. What each mail looks like is in [Mail](/guide/mail#notification-mails).
 
-**Mail delivery failing**<Audience role="owner" /> names what went wrong. It comes at the first failed mail, then at most once a day until mail goes out again.
+**Mail delivery failing**<Audience role="owner" /> names what went wrong. It comes when a mail fails for good because of the mail setup: sign-in, connection, encryption or sender. After that it comes at most once a day until mail goes out again.
 
 **Recipe or suggestions written** comes only when you left the screen before the AI finished. Its push opens the scan, or the recipe with its suggestions.
 
@@ -32,16 +32,16 @@ Notices that your password, address or sign-in methods changed always come by ma
 
 ## Choose what comes
 
-**Settings → Notifications** has two sections, **By mail** and **Push**. Each change saves at once, and applies to your account on every device.
+**Settings → Notifications** has two sections, **By mail** and **Push**; the owner has a third, **For everyone**. Each change saves at once, and applies to your account on every device.
 
 <Screenshot name="notifications" caption="By mail: your address, a switch for each group and Off | On for each notification" />
 
 | Setting | What it does |
 | --- | --- |
-| Group switch (**Everyone else**, **For you**, **Administration**) | Turns all notifications of the group on or off for that channel. Your choices inside the group are kept. |
+| Group switch | Turns all notifications of the group on or off for that channel. Your choices inside the group are kept. **For you** is under **Push** only, **Administration** shows for admins and the owner. |
 | **Off** \| **On** | Turns one notification on or off for that channel. For example, comments by push only. |
 | Your address | Mail goes only to a confirmed address. Until yours is, the box links to your profile. |
-| **Daily new recipes at**<Audience role="owner" /> | The hour new recipes go out, for everyone, 17:00 by default. It uses the server's time zone (see [Configuration](/getting-started/configuration#time-zone)). |
+| **Daily new recipes at**<Audience role="owner" /> | Under **For everyone**: the hour new recipes go out, by mail and push, 17:00 by default. It uses the server's time zone (see [Configuration](/getting-started/configuration#time-zone)). |
 
 ## Push on this device<NewIn release="v1.3.1" />
 
@@ -65,7 +65,7 @@ Push reaches a device only after you enable it there, once per device and browse
 
     ### Send a test
 
-    Click **Send test**. A notification "Rezepte · Test" arrives on this device within a few seconds.
+    Click **Send test**. A notification **Rezepte · Test** arrives on this device within a few seconds.
 
   </Step>
 </Steps>

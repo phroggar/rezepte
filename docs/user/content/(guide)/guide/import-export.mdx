@@ -16,14 +16,14 @@ Move recipes with their photos from one Rezepte to another, in **Settings → Im
 
 ## Export
 
-1. Tick the recipes to pass on. Search, sort and "Tick all", which ticks what the search shows, help with long lists.
+1. Tick the recipes to pass on. Search, sort and **Tick all**, which ticks what the search shows, help with long lists.
 2. Choose **Export .zip**.
 
 The file holds one folder per recipe, with its text and photos.
 
 ## As PDF<NewIn release="v1.7.0" />
 
-Choose **As PDF** beside **Export .zip** to print the ticked recipes or keep them as files.
+Choose **As PDF** beside **Export .zip** to print the ticked recipes or keep them as files. The button is missing when [PDFs are off](/guide/printing#save-or-share-a-pdf).
 
 1. Tick the recipes.
 2. Choose **As PDF**.
@@ -51,12 +51,14 @@ You become the author of every recipe you import.
 | **This file is not a zip**, **No Rezepte recipes in this file**, **Not a Rezepte export** | The file, or that recipe in it, is not an export from Rezepte. |
 | **Made by a newer Rezepte; update this one first** | Update this instance, then import again. |
 | **Unsupported format version**, **recipe.json cannot be read** | The file was changed or damaged after the export. |
+| **This recipe is larger than 1 GB.** | The recipe is over the limit, or a [reverse proxy](/operations/reverse-proxy) in front of Rezepte allows less. |
 
 A photo that cannot be read fails its recipe, and nothing of that recipe is kept.
 
 ## Limits
 
-- An export holds at most 500 recipes. An import file may be at most 1 GiB.
+- An export holds at most 500 recipes, as a zip or as PDF.
+- On this page, each recipe in an import file may be at most 1 GiB; through the API, the limit is for the whole file.
 - Photos follow the [photo limits](/guide/images#formats-and-limits).
 - Photos travel at 2400 px on the long side and are prepared again on import, so they lose a little quality each round trip.
 - A file with a [photo focus](/guide/images#choose-what-a-photo-shows) away from the center imports only into a Rezepte that knows the photo focus; update an older one first.

@@ -27,7 +27,7 @@ A self-hosted recipe manager that keeps everyone's recipes in one app, cooks alo
 
 </div>
 
-*Rezepte* is German for "recipes". It runs as **one binary** with the web app built in, an SQLite database and your photos in a single data directory: no Node runtime, no database server, no external services.
+*Rezepte* is German for "recipes". It runs as **one binary** with the web app built in, an SQLite database and your photos in a single data directory: no Node runtime, no database server, no external services. AI is optional: connect a model of your own, or leave it out.
 
 ## Try it
 
@@ -77,11 +77,12 @@ Before you invite anyone, put Rezepte behind a [reverse proxy with HTTPS](https:
 
 - 🍳 **[Cook mode](https://getrezepte.app/guide/cook-mode/):** one step at a time in large type, with the amounts it uses, [times that start a timer](https://getrezepte.app/guide/cook-mode/#run-timers) with a tap and notify you on a locked phone, and quantities [scaled to your servings](https://getrezepte.app/guide/servings/).
 - 📝 **[Recipes](https://getrezepte.app/guide/recipes/):** ingredient groups, notes, times, [several photos](https://getrezepte.app/guide/images/) and [comments](https://getrezepte.app/guide/comments/), found again [by text, tag, time or what you have at home](https://getrezepte.app/guide/tags-and-search/).
-- 📥 **[Import](https://getrezepte.app/guide/importing/):** paste a link or the recipe text and check the draft, or let any AI chat [write the recipe](https://getrezepte.app/guide/text-format/) and paste the answer back. [Connect an AI](https://getrezepte.app/operations/ai/), in the cloud or on your own network, and it [reads photos of cookbook pages and handwritten cards](https://getrezepte.app/guide/scanning/) and writes recipes and shopping lists from your own words.
+- 📥 **[Import](https://getrezepte.app/guide/importing/):** paste a link or the recipe text and check the draft, or let any AI chat [write the recipe](https://getrezepte.app/guide/text-format/) and paste the answer back.
+- ✨ **[Your own AI](https://getrezepte.app/operations/ai/), if you want one:** the owner connects any model with an OpenAI-compatible endpoint, in the cloud or on your own network with Ollama. It [reads photos of cookbook pages and handwritten cards](https://getrezepte.app/guide/scanning/) into a draft, writes [a recipe](https://getrezepte.app/guide/importing/#let-your-ai-write-it) or [a shopping list](https://getrezepte.app/guide/shopping-lists/#let-your-ai-write-it) from your own words, and [suggests changes to a recipe](https://getrezepte.app/guide/refining/) that you accept one by one.
 - 🛒 **[Shopping lists](https://getrezepte.app/guide/shopping-lists/):** filled from recipes, sorted by store department, the same ingredient added up into one row, [shared](https://getrezepte.app/guide/shopping-lists/#share-a-list) and [ticked off live](https://getrezepte.app/guide/shopping-lists/#live) on every screen.
 - 🗓️ **[Meal plan](https://getrezepte.app/guide/meal-plan/):** recipes and notes on the days of a week, alone or [shared](https://getrezepte.app/guide/meal-plan/#share-a-plan). [The week goes on a list](https://getrezepte.app/guide/meal-plan/#put-it-on-a-shopping-list) in one go and keeps following the plan, and [your calendar app shows it](https://getrezepte.app/guide/meal-plan/#show-the-plan-in-your-calendar).
 - 📱 **[An app on your phone](https://getrezepte.app/guide/install-app/):** install it on the home screen or desktop, no app store.
-- 👥 **[People](https://getrezepte.app/guide/users/):** invitation by setup link, [sent by mail](https://getrezepte.app/guide/mail/) if you like, [one shared kitchen tablet](https://getrezepte.app/guide/settings/#share-a-device), [who may edit](https://getrezepte.app/guide/editing-rights/), [sign-in with Google or your own OIDC provider](https://getrezepte.app/operations/single-sign-on/), and [notifications](https://getrezepte.app/guide/notifications/) by mail or push.
+- 👥 **[People](https://getrezepte.app/guide/users/):** invitation by setup link, [sent by mail](https://getrezepte.app/guide/mail/) if you like, [one shared kitchen tablet](https://getrezepte.app/guide/settings/#share-a-device), [who may edit](https://getrezepte.app/guide/editing-rights/), [sign-in with Google or your own OIDC provider](https://getrezepte.app/operations/single-sign-on/), which can [create accounts on first sign-in](https://getrezepte.app/operations/single-sign-on/#create-accounts-on-first-sign-in), and [notifications](https://getrezepte.app/guide/notifications/) by mail or push.
 - 🔗 **[Sharing](https://getrezepte.app/guide/sharing/):** a link for people with an account, a [public link](https://getrezepte.app/guide/sharing/#public-links) that expires when you say, or [an image for any messenger](https://getrezepte.app/guide/sharing/#pass-on-as-an-image), and [printed as a cookbook page or card or saved as a PDF](https://getrezepte.app/guide/printing/).
 - 🔌 **Your data:** [zip export and import](https://getrezepte.app/guide/import-export/), an [HTTP API](https://getrezepte.app/api/) with [scoped tokens](https://getrezepte.app/api/tokens/), and an [MCP server](https://getrezepte.app/api/mcp/) through which AI assistants read and edit recipes, plans and lists.
 
@@ -92,7 +93,7 @@ English and German are built in, and every member picks their own. Missing your 
 They are mature apps, and Rezepte is younger and smaller. Here is what it does well:
 
 - **A modern interface made for the phone.** Cook mode, a bottom bar and the command palette are part of the design from the start, not added later.
-- **AI assistants built in.** Any AI chat writes recipes that paste in complete, an MCP server lets assistants work on them directly, and API tokens are scoped per area, read or write, with a separate level for deleting recipes.
+- **AI on your terms.** A model you connect yourself, local or in the cloud, scans, writes and refines recipes; everything else works without one. Any AI chat writes recipes that paste in complete, an MCP server lets assistants work on recipes, plans and lists, and API tokens are scoped per area, read or write, with a separate level for deleting recipes.
 - **Little to run.** No database server or runtime to look after, and an Apache 2.0 license.
 
 What it does not do yet: import from other apps, convert units, or show nutrition. If you need those today, Mealie and Tandoor do them well.
@@ -115,7 +116,7 @@ Everything lives at **[getrezepte.app](https://getrezepte.app/)**:
 | --- | --- |
 | [Getting started](https://getrezepte.app/getting-started/) | Run Rezepte with Docker or as a binary, and log in for the first time. |
 | [Tour of the app](https://getrezepte.app/guide/) | Every feature, with screenshots. |
-| [Operations](https://getrezepte.app/operations/data-and-backup/) | Where the data lives, backups, updates, reverse proxies and [single sign-on](https://getrezepte.app/operations/single-sign-on/). |
+| [Operations](https://getrezepte.app/operations/data-and-backup/) | Where the data lives, backups, updates, reverse proxies, [single sign-on](https://getrezepte.app/operations/single-sign-on/) and [connecting an AI](https://getrezepte.app/operations/ai/). |
 | [API](https://getrezepte.app/api/) | The HTTP API behind the app, with a generated reference, and the MCP server for AI assistants. |
 | [Changelog](https://getrezepte.app/changelog/) | What changed in each release, and what to do before you update. |
 | [Roadmap](https://getrezepte.app/roadmap/) | Where Rezepte could go next. |

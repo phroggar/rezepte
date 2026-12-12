@@ -83,7 +83,7 @@ The assistant acts as the admin who issued the token, so [editing rights](/guide
 - **Read [comments](/guide/comments)** and see which are new for you, and **write a comment**.
 - **Add a photo from a link**, or **upload photos from your computer** in an assistant that can run commands, such as Claude Code. Uploading needs the instance's [public address](/getting-started/configuration#public-address) (`REZEPTE_PUBLIC_URL`). Each upload link works for 15 minutes and never contains your token.
 - **Look at a recipe's photos**, to check an upload or describe a dish.
-- **Work with your [shopping lists](/guide/shopping-lists)**: read them, create a list, add free items such as "2 l Milch", tick or remove items, clear everything ticked, take a recipe off, or delete a list you created. Up to 50 items go in at once; if one fails, the ones before it stay on the list.
+- **Work with your [shopping lists](/guide/shopping-lists)**: read them, create a list, add free items such as "2 l Milch", tick or remove items, clear everything ticked, take a recipe off, or delete a list you created. Up to 50 items go in at once; if one line fails, none is added.
 - **Put a recipe on a list**, at the servings you name, with all or some of its ingredients. For example: "Put Königsberger Klopse for 6 on Wocheneinkauf".
 - **Plan meals** in your [meal plans](/guide/meal-plan): read a week, plan a recipe or a note on a day or for **Someday**, move a meal, change its servings or remove it. It can also delete a shared plan you created. Reading or adding without a plan named uses your own plan.
 - **Put planned days on a list**, without the plan's staples, [as in the app](/guide/meal-plan#put-it-on-a-shopping-list). For example: "Put next week's meals on Wocheneinkauf".
@@ -94,7 +94,7 @@ The assistant acts as the admin who issued the token, so [editing rights](/guide
 
 ## What it cannot do
 
-- Share or rename a shopping list, accept an invitation or leave one, change or remove a recipe on it, clear done items, or move an item to another department. Use the app, or the HTTP API with **Shopping lists: Write**.
+- Share or rename a shopping list, accept an invitation or leave one, change the servings of a recipe on it, or move an item to another department. Use the app, or the HTTP API with **Shopping lists: Write**.
 - Create, share or rename a meal plan, accept a plan invitation, or change its staples. Use the app, or the HTTP API with **Meal plans: Write**.
 - Change the cover, reorder or delete photos. Use the app, or the HTTP API with **Recipes: Write**.
 - Edit or delete comments, or see or add photos on them. Use the app, or the HTTP API with **Recipes: Write**.

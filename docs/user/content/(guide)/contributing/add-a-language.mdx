@@ -3,7 +3,7 @@ title: Add a language
 description: Translate the interface into another language and contribute it
 ---
 
-Translate Rezepte's interface into your language and contribute it. It takes no programming: you edit four files and run a few commands. Recipes themselves are never translated.
+Translate Rezepte's interface into your language and contribute it. It takes no programming: you edit a handful of files and run a few commands. Recipes themselves are never translated.
 
 ## What you need
 
@@ -18,12 +18,13 @@ The examples use French, `fr`. Use your language's code instead.
   <Step>
 
     ### Name the language
-    Add its [language code](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes) to `locales` in `service/internal/i18n/locales.json`:
+    Add its [language code](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes) to `locales` and its English name to `names` in `service/internal/i18n/locales.json`:
 
     ```json title="service/internal/i18n/locales.json"
     {
         "baseLocale": "en",
-        "locales": ["en", "de", "fr"]
+        "locales": ["en", "de", "fr"],
+        "names": { "en": "English", "de": "German", "fr": "French" }
     }
     ```
 
@@ -39,6 +40,7 @@ The examples use French, `fr`. Use your language's code instead.
     2. In the copy, rename `english` to `french` and set `tag` to your code, `"fr"`. Replace the English words with yours, as the comments in `lang.go` explain: units ("c. à s.", "pincée"), the headings above ingredients and steps ("Ingrédients", "Préparation"), and words like "à volonté".
     3. Add `french` to `var languages` in `lang.go`.
     4. In `lang_test.go`, add a `TestParseLineFrench` with real ingredient lines and what each must give, and rows for `fr` to `TestDetectLanguage`.
+    5. Copy `service/internal/ai/prompts/examples/en.tmpl` to `fr.tmpl` and translate the example recipe and list. Keep every `{{…}}` slot, and use only units from your `lang_fr.go`.
 
     If you have never written Go tests, say so in the pull request, and a maintainer adds them.
 
@@ -77,12 +79,14 @@ The examples use French, `fr`. Use your language's code instead.
     RZP_DEMO_LOCALE=fr mise run demo
     ```
 
-    1. `generate` copies your mail texts to `service/internal/mail/messages/fr.json`. Without it, `check` fails.
+    1. `generate` copies your mail and AI texts to `service/internal/mail/messages/fr.json` and `service/internal/ai/messages/fr.json`. Without it, `check` fails.
     2. `check` finds missing texts and placeholders.
     3. `openapi` adds your language to the API reference.
     4. `demo` starts a demo instance. Open the address it prints and log in as `demo` / `demo1234`.
 
     The demo recipes stay in English unless you add sample recipes in your language. That is optional.
+
+    `check` also fails until [Recipes and lists as text](/guide/text-format#the-ai-instructions) shows your language's AI instructions. In the demo, choose **Copy AI instruction** in the recipe import and in the list import; it shows while the AI switch under the field is off. Paste each text into a new tab of its accordion in `docs/user/content/(guide)/guide/text-format.mdx`, in a block like the ones beside it.
 
   </Step>
   <Step>
@@ -90,9 +94,9 @@ The examples use French, `fr`. Use your language's code instead.
     ### Contribute it
     Open a pull request with:
 
-    - the new `fr.json` and `lang_fr.go`
-    - the changed `locales.json` and `lang.go`
-    - the generated `service/internal/mail/messages/fr.json` and the updated API reference
+    - the new `fr.json`, `lang_fr.go` and `fr.tmpl`
+    - the changed `locales.json`, `lang.go`, `lang_test.go` and `text-format.mdx`
+    - the generated `fr.json` under `service/internal/mail/messages/` and `service/internal/ai/messages/`, and the updated API reference
 
   </Step>
 </Steps>

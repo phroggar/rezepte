@@ -6,7 +6,7 @@ new: v1.4.0
 
 import { Audience } from '@/components/audience';
 
-"Settings" → "People" lists every account on this Rezepte, with its display name, login name, color and role. Everyone can read the list. Admins open a person's page to manage their account. Actions you may not take are not shown.
+**Settings → People** lists every account on this Rezepte, with its display name, login name, color and role. Everyone can read the list. Admins open a person's page to manage their account. Actions you may not take are not shown.
 
 | | Member | Admin | Owner |
 | --- | :-: | :-: | :-: |
@@ -17,7 +17,7 @@ import { Audience } from '@/components/audience';
 | Issue [API tokens](/api/tokens) | – | ✓ | ✓ |
 | Manage a member's account | – | ✓ | ✓ |
 | Manage an admin's account | – | – | ✓ |
-| Give or take back "Admin" | – | – | ✓ |
+| Give or take back **Admin** | – | – | ✓ |
 | Change someone else's name, color or photo | – | – | ✓ |
 | Set the switches for everyone | – | – | ✓ |
 | Manage the owner's account | – | – | – |
@@ -37,7 +37,7 @@ import { Audience } from '@/components/audience';
 
 ## Read the list
 
-People are grouped under "Owner", "Admins" and "Members". Each card shows the person's latest recipes and how many shopping lists and meal plans they made; "My plan", which everyone has, is not counted. Only the people a list or plan is shared with can see what is on it.
+People are grouped under **Owner**, **Admins** and **Members**. Each card shows the person's latest recipes and how many shopping lists and meal plans they made; **My plan**, which everyone has, is not counted. Only the people a list or plan is shared with can see what is on it.
 
 Admins see two more things on every card:
 
@@ -52,22 +52,22 @@ Your own card opens your [profile](/guide/settings#profile). As an admin, the ca
 
 ## A person's page
 
-Everything you may do with one account is on its page: the "Account" group (email, password, setup link, single sign-on) and the "Rights" group (role, public sharing). "Delete account" sits at the end.
+Everything you may do with one account is on its page: the **Account** group (email, password, setup link, single sign-on) and the **Rights** group (role, public sharing). **Delete account** sits at the end.
 
 <Screenshot name="person" caption="The owner on a member's page" />
 
 ## Add an account
 
-1. In "Settings" → "People", choose "Add account".
-2. Type a username and pick a role. Only the owner can pick "Admin"; other admins create members.
+1. In **Settings → People**, choose **Add account**.
+2. Type a username and pick a role. Only the owner can pick **Admin**; other admins create members.
 3. Choose how the person gets in, then create the account.
 
 <Screenshot name="user-create" caption="Creating a new account" />
 
 | Option | What happens |
 | --- | --- |
-| "Send a setup link" (default) | The account has no password. You get a one-time link, valid for 7 days, and the person picks their own password. With an email address and [mail](/guide/mail) set up, Rezepte mails the link ("Create and send link"). |
-| "Set a password now" | You type a password (8–128 characters) twice. Use it when you set up the account together. With an email address and mail set up, a confirmation mail goes out ("Create and send mail"). |
+| **Send a setup link** (default) | The account has no password. You get a one-time link, valid for 7 days, and the person picks their own password. With an email address and [mail](/guide/mail) set up, Rezepte mails the link (**Create and send link**). |
+| **Set a password now** | You type a password (8–128 characters) twice. Use it when you set up the account together. With an email address and mail set up, a confirmation mail goes out (**Create and send mail**). |
 
 If mail is not set up, or sending fails, the link shows on screen and you pass it on yourself. The account exists either way.
 
@@ -80,30 +80,32 @@ The optional fields:
 - **Display name**: the name on their recipes. Left empty, the login name is used.
 - **Color**: any of the eight. Several people can share one.
 
+With [single sign-on](/operations/single-sign-on#create-accounts-on-first-sign-in), the owner can also let a first sign-in at the provider create a member account.
+
 ## Change a role
 
-Use the "Role" select on a person's page. It applies at once, and the message offers "Undo". Only the owner has this control.
+Use the **Role** select on a person's page. It applies at once, and the message offers **Undo**. Only the owner has this control.
 
 ## Change someone's name, color, photo or email address
 
 Only the owner changes name, color and photo; the email address follows the account rule in the table above. On the person's page:
 
-- **Photo**: click the camera, then "Add photo", "Change photo" or "Remove photo".
+- **Photo**: click the camera, then **Add photo**, **Change photo** or **Remove photo**.
 - **Name**: click the pencil beside the name.
-- **Color**: pick one of the eight. It saves at once, and the message offers "Undo".
-- **Email**: choose "Change" in the "Email" row, type the address and save. Clear the field to remove it.
+- **Color**: pick one of the eight. It saves at once, and the message offers **Undo**.
+- **Email**: choose **Change** in the **Email** row, type the address and save. Clear the field to remove it.
 
 When mail is set up, saving a new address sends a confirmation mail that names you. The box under the address shows what was sent and lets you send it again ([what each state means](/guide/settings#confirm-your-email-address)).
 
 ## Allow or withdraw public sharing
 
-Switch "May share publicly" in the "Rights" group. Turning it off pauses the person's public links until you turn it back on. Their links stay in their **Pass on** sheet, marked paused, and they cannot create new ones. The switch for everyone is [below](#public-sharing).
+Switch **May share publicly** in the **Rights** group. Turning it off pauses the person's public links until you turn it back on. Their links stay in their **Pass on** sheet, marked paused, and they cannot create new ones. The switch for everyone is [below](#public-sharing).
 
 ## Reset a password
 
 Choose **Reset** in the **Password** row and type the new password twice. To change your own password, choose **Change** in the **Password** row of your [profile](/guide/settings#change-your-password) instead.
 
-To let the person pick their own password, use the "Setup link" row: "Create link" works like the link from "Add account". With mail set up, choose "Send by mail" or "Pass it on myself". An address you change there becomes the account's new address. A new link replaces the open one.
+To let the person pick their own password, use the **Setup link** row: **Create link** works like the link from **Add account**. With mail set up, choose **Send by mail** or **Pass it on myself**. An address you change there becomes the account's new address. A new link replaces the open one.
 
 <Callout type="warn" title="Signs the person out everywhere">
   A reset signs the person out on every device and closes an open setup link. Using a setup link signs them out too.
@@ -113,21 +115,21 @@ To let the person pick their own password, use the "Setup link" row: "Create lin
 
 ## Revoke a setup link
 
-While a link is unused, the card and the "Setup link" row say until when it is open. Choose "Manage", then "Revoke" to end it at once, without a confirmation, or "Create a new link" to replace it.
+While a link is unused, the card and the **Setup link** row say until when it is open. Choose **Manage**, then **Revoke** to end it at once, without a confirmation, or **Create a new link** to replace it.
 
 ## Disconnect single sign-on
 
-When a person signs in through [single sign-on](/operations/single-sign-on), their page has a "Disconnect" row. Disconnecting asks first and signs them out on every device. Without a password, they need a setup link to get back in.
+When a person signs in through [single sign-on](/operations/single-sign-on), their page has a **Disconnect** row. Disconnecting asks first and signs them out on every device. Without a password, they need a setup link to get back in.
 
 ## Delete an account
 
-Choose "Delete account" at the end of the person's page and confirm. You cannot delete your own account or the owner's.
+Choose **Delete account** at the end of the person's page and confirm. You cannot delete your own account or the owner's.
 
 A [shopping list](/guide/shopping-lists) or [meal plan](/guide/meal-plan) the person shared goes to the member who has been on it longest, who becomes its owner; someone only invited does not count. Their other lists and plans are deleted with the account, and their public links stop working. Setup links they sent to others keep working. **What happens on delete?** in the confirm dialog lists it all.
 
 <Accordions type="single">
   <Accordion title="What happens to a deleted member's recipes">
-    They are kept and pass to the admin who deleted the account, who becomes their author. Where the member was the last to edit someone else's recipe, that admin becomes "Last edited by". Each recipe keeps its editing setting. Their [comments](/guide/comments) stay, under "Former member".
+    They are kept and pass to the admin who deleted the account, who becomes their author. Where the member was the last to edit someone else's recipe, that admin becomes "Last edited by". Each recipe keeps its editing setting. Their [comments](/guide/comments) stay, under **Former member**.
   </Accordion>
 </Accordions>
 

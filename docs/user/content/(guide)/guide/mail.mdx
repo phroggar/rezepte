@@ -16,7 +16,7 @@ With mail set up, Rezepte sends:
 
 You need an SMTP server (your mail provider lists it under "SMTP") and `REZEPTE_PUBLIC_URL` set, so links point back to your Rezepte. See [Configuration](/getting-started/configuration#mail).
 
-Rezepte works without mail too. You pass setup links on yourself, the login page has no **Forgot password?**, and email addresses stay unconfirmed.
+Rezepte works without mail too. You pass setup links on yourself, the login page has no **Forgot password?**, and an email address stays unconfirmed unless your identity provider vouched for it.
 
 ## Set up mail<Audience role="owner" />
 
@@ -77,7 +77,7 @@ To see only the problems, tap **N not delivered** or **N on the way**. Tap it ag
 | --- | --- | --- |
 | **Invitation** | An admin creates an account with a setup link and an address. It comes in the invited account's language. | 7 days, once |
 | **Setup link** | An admin sends a new setup link, for example after a lost password or sign-in provider. | 7 days, once |
-| **A link for a new password** | Someone uses **Forgot password?** on the login page. | 1 hour, once |
+| **A link for a new password** | Someone uses **Forgot password?** on the login page. The owner gets none ([First login](/getting-started/first-login#forgot-your-password)). | 1 hour, once |
 | **A sign-in hint** | The same, for an account without a password. It names the provider and says to ask an admin for a setup link. | – |
 | **A confirmation** | An address is entered or changed, in a profile or by an admin. | 7 days |
 
@@ -110,9 +110,9 @@ The link opens a page that works without signing in. It switches off that kind o
 
 These mails cannot be switched off and have no unsubscribe link. They go only to a confirmed address. Times are in the server's [time zone](/getting-started/configuration#time-zone).
 
-- **Password changed** or set: it says how, by you, an admin (named), a reset or setup link, or the server's command line.
+- **Password changed** or set: it says how, by you, an admin (named), a reset or setup link, or the server's command line. An admin whose account is gone reads "a former admin".
 - **Email address changed or removed**: it goes to the old address and shows the new one only in part.
-- **Sign-in method added**: an identity provider was linked to your account. It names the provider and the admin whose setup link was used.
+- **Sign-in method added**: an identity provider was linked to your account. It names the provider and how it was added: in your profile, or through a setup link, with the admin who sent it.
 
 <Callout type="warn" title="A change you did not make">
   Sign in, remove any sign-in method you do not know in your [profile](/guide/settings#profile) and change your password. If you cannot sign in, tell an admin. The owner's password notice points to the server's command line instead (`rezepte --reset-superadmin-password`, see [First login](/getting-started/first-login#forgot-your-password)).
