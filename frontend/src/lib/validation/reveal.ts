@@ -65,11 +65,14 @@ function extent(field: HTMLElement): { top: number; bottom: number } {
 function offset(field: HTMLElement, scroller: HTMLElement | null): number {
 	const band = visibleBand(scroller);
 	const it = extent(field);
-	if (it.bottom - it.top <= band.bottom - band.top) {
-		return (it.top + it.bottom) / 2 - (band.top + band.bottom) / 2;
-	}
-	// Taller than the band: its end, where the count and bubble are.
-	return it.bottom - band.bottom;
+	const by =
+		it.bottom - it.top <= band.bottom - band.top
+			? (it.top + it.bottom) / 2 - (band.top + band.bottom) / 2
+			: // Taller than the band: its end, where the count and bubble are.
+				it.bottom - band.bottom;
+	// Only as far as the scroller goes: what is out of reach is nothing to correct.
+	const el = scroller ?? document.documentElement;
+	return Math.max(-el.scrollTop, Math.min(by, el.scrollHeight - el.clientHeight - el.scrollTop));
 }
 
 /**
@@ -125,7 +128,10 @@ export function reveal(field: HTMLElement, onsettle?: () => void): void {
 		clearTimeout(timer);
 		timer = setTimeout(settle, ms);
 	};
-	target.addEventListener(rest, () => (rest === 'scrollend' ? settle() : wait(120)), {
+	// A `scrollend` still on its way from an earlier scroll is not this one's rest.
+	let moved = false;
+	target.addEventListener('scroll', () => (moved = true), { passive: true, signal: done.signal });
+	target.addEventListener(rest, () => (rest === 'scrollend' ? moved && settle() : wait(120)), {
 		passive: true,
 		signal: done.signal
 	});
