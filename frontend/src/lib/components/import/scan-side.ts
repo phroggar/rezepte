@@ -5,8 +5,7 @@
  * static import of any of these from under the root layout puts it all
  * back into every page's first load.
  */
-export { default as PageTray } from './PageTray.svelte';
-export { default as ScanModeChoice } from './ScanModeChoice.svelte';
+export { default as PhotoSide } from './PhotoSide.svelte';
 export { default as ScanNoAi } from './ScanNoAi.svelte';
 export { default as ScanScreen } from './ScanScreen.svelte';
 export { ScanRun } from '#lib/scan/run.svelte.js';

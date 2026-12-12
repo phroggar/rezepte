@@ -2,9 +2,9 @@ import type { RecipeInput } from '#lib/api/recipes.js';
 import type { ScanFailure } from '#lib/api/scan.js';
 import type { ScanMode } from '#lib/api/scan.js';
 
-/** A model that is only slow, busy or still loading: worth another try, whatever was recognized. */
+/** A model that is only slow, busy, still loading, broke off or sent nothing, or Rezepte's own fault: worth another try, whatever was recognized. */
 export const worthRetry = (reason: ScanFailure): boolean =>
-	reason === 'timeout' || reason === 'unreachable' || reason === 'busy';
+	['timeout', 'unreachable', 'busy', 'cut', 'empty', 'internal'].includes(reason);
 
 /**
  * Where a failed scan goes on. With text recognized on the device the text
@@ -47,6 +47,55 @@ export function plausibleWords<W extends ReadWord>(words: W[]): W[] {
 	const text = lineText(kept);
 	const letters = text.match(/\p{L}/gu)?.length ?? 0;
 	return letters >= 3 && letters * 2 >= text.replace(/\s/g, '').length ? kept : [];
+}
+
+/** A recognized word with its box, in the page's pixels. */
+type BoxWord = ReadWord & { y0: number; y1: number };
+
+/** How near a page's edge, as a share of its size, a word counts as cut off. */
+const EDGE = 0.02;
+
+/**
+ * Whether part of the page could not be read, from text recognition alone,
+ * never from the AI: a word of a line worth showing (`plausibleWords`)
+ * touching an edge of `bounds` (the page or its region) that lies on the
+ * page's edge, so the text runs on past the photo; a region's edge inside
+ * the page is where the member drew it, tight around the text, and cuts
+ * nothing off. Or two or more lines in a row that read as nothing
+ * between lines that read well, a smudge. A page where under 60 % of the
+ * lines read well (handwriting, a photo of a dish) is the AI's to read and
+ * says nothing. Calibrated on the eval pages: the cut-off page's last line
+ * sits at 1.1 % of the edge, every whole page at 5.9 % or more.
+ */
+export function unreadablePage(
+	lines: BoxWord[][],
+	bounds: { left: number; top: number; width: number; height: number },
+	page: { width: number; height: number }
+): boolean {
+	const good = lines.map((line) => plausibleWords(line).length > 0);
+	const { left, top, width, height } = bounds;
+	// Each edge of bounds counts only where it lies on the page's.
+	const near = (gap: number, size: number) => gap <= EDGE * size;
+	const atEdge = (w: BoxWord) =>
+		(near(left, page.width) && near(w.x0 - left, width)) ||
+		(near(page.width - left - width, page.width) && near(left + width - w.x1, width)) ||
+		(near(top, page.height) && near(w.y0 - top, height)) ||
+		(near(page.height - top - height, page.height) && near(top + height - w.y1, height));
+	const letters = (text: string) => text.match(/\p{L}/gu)?.length ?? 0;
+	if (
+		lines.some(
+			(line, n) =>
+				good[n] && line.some((w) => w.confidence >= 60 && letters(w.text) >= 3 && atEdge(w))
+		)
+	)
+		return true;
+	if (good.filter(Boolean).length < 0.6 * lines.length) return false;
+	let run = 0;
+	for (let n = good.indexOf(true) + 1; n < good.lastIndexOf(true); n++) {
+		run = good[n] ? 0 : run + 1;
+		if (run >= 2) return true;
+	}
+	return false;
 }
 
 /** The words of a line as one line of text, a colon kept at its word. */

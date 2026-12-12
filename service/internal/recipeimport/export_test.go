@@ -13,6 +13,8 @@ var (
 	StripAuthorFromTitle = stripAuthorFromTitle
 	RemovePromo          = removePromo
 	SplitTrailingNote    = splitTrailingNote
+	SameName             = sameName
+	RelatedName          = relatedName
 )
 
 // Tag returns a table's language tag.
@@ -21,9 +23,11 @@ func (l *language) Tag() string { return l.tag }
 // ReadDuration reads a time value; see readDuration.
 var ReadDuration = readDuration
 
-// StructureWords returns the table's headings and detail keys by field.
+// StructureWords returns the table's headings, detail keys and hint keys by field.
 func (l *language) StructureWords() map[string][]string {
-	words := map[string][]string{"ingredientHeadings": l.ingredientHeadings, "stepHeadings": l.stepHeadings}
+	words := map[string][]string{
+		"ingredientHeadings": l.ingredientHeadings, "stepHeadings": l.stepHeadings, "hintKeys": l.hintKeys,
+	}
 	for f, keys := range l.detailKeys {
 		words[f+"Keys"] = keys
 	}

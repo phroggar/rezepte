@@ -39,6 +39,7 @@
 		ratio,
 		region,
 		number,
+		help,
 		onapply
 	}: {
 		open?: boolean;
@@ -50,6 +51,8 @@
 		region: Region | null;
 		/** The page's number, for its name. */
 		number: number;
+		/** The line under the title; the scan's by default. */
+		help?: string;
 		/** Apply: the framed region, null for the whole page. */
 		onapply: (region: Region | null) => void;
 	} = $props();
@@ -382,7 +385,7 @@
 		{m.scan_region_title({ number })}
 	</Dialog.Title>
 	<Dialog.Description id="{uid}-help" class="mt-1 text-caption text-text-muted">
-		{m.scan_region_help()}
+		{help ?? m.scan_region_help()}
 	</Dialog.Description>
 {/snippet}
 
@@ -526,7 +529,7 @@
 				sw ? (sw - 2 * pad) / ratio + 2 * pad : 320
 			)}
 		</div>
-		<div class="flex gap-3 border-t border-border px-5 pt-3.5 pb-5">
+		<div class="flex gap-3 border-t border-border px-5 pt-5 pb-5">
 			{@render wholePage('shrink-0')}
 			<Button class="min-w-0 flex-1" onclick={apply}>{m.scan_region_apply()}</Button>
 		</div>
@@ -542,7 +545,7 @@
 	>
 		{@render head()}
 		{@render stageBox('mt-5 h-[clamp(18rem,calc(100dvh-16rem),38rem)] rounded-2xl')}
-		<div class="mt-5 flex items-center gap-3 border-t border-border pt-4">
+		<div class="-mx-7 mt-5 -mb-2 flex items-center gap-3 border-t border-border px-7 pt-5">
 			{@render wholePage('-ml-3')}
 			<DialogActions class="ml-auto">
 				<Button variant="cancel" onclick={() => (open = false)}>{m.common_cancel()}</Button>

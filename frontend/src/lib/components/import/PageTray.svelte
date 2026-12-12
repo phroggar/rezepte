@@ -4,9 +4,9 @@
 	import Crop from '@lucide/svelte/icons/crop';
 	import X from '@lucide/svelte/icons/x';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MAX_PAGES, takeFiles, type ScanPage } from '#lib/scan/pages.svelte.js';
+	import { MAX_PAGES, takeFiles, type ScanPage, type ScanPages } from '#lib/scan/pages.svelte.js';
 	import { objectFocus } from '#lib/images/focus.js';
-	import { regionCenter, type Region } from '#lib/scan/region.js';
+	import { regionCenter } from '#lib/scan/region.js';
 	import RegionDialog from './RegionDialog.svelte';
 	import RegionVeil from './RegionVeil.svelte';
 	import PageMat from './PageMat.svelte';
@@ -16,28 +16,22 @@
 	// The pages of a scan in their reading order, every one alike, so each
 	// book page can be told from the others: one under the other on a phone,
 	// in a grid of two columns beside the choice. The first is the recipe's
-	// cover and says so. A dashed tile or bar for the next page follows while
+	// cover and says so, where the pages make one (`cover`). A dashed tile or bar for the next page follows while
 	// there is room. A tile
 	// opens the region dialog; dragged, or moved with Alt and the arrows, it
 	// sorts the pages, the region going with its page (`#lib/sortable`, as the
 	// editor's photos).
 	let {
-		pages,
-		pending,
-		onremove,
-		onfiles,
-		onregion,
-		onmove
+		scan,
+		cover = true,
+		regionHelp
 	}: {
-		pages: ScanPage[];
-		/** Photos still being prepared, shown as waiting tiles. */
-		pending: number;
-		onremove: (id: string) => void;
-		onfiles: (files: File[]) => void;
-		/** A page's region was chosen; null for the whole page. */
-		onregion: (id: string, region: Region | null) => void;
-		/** The page at `from` was dragged or keyed to `to`. */
-		onmove: (from: number, to: number) => void;
+		/** The pages, and the photos still being prepared, shown as waiting tiles. */
+		scan: ScanPages;
+		/** The first page says it is the recipe's cover. */
+		cover?: boolean;
+		/** The region dialog's help line; its own by default. */
+		regionHelp?: string;
 	} = $props();
 
 	// The page whose region is being chosen; it stays while the dialog fades.
@@ -50,12 +44,15 @@
 	const pageName = (page: ScanPage, index: number) =>
 		page.region ? m.scan_page_region({ number: index + 1 }) : m.scan_page({ number: index + 1 });
 
-	const room = $derived(pages.length + pending < MAX_PAGES);
-	const count = $derived(pages.length + pending);
+	const count = $derived(scan.pages.length + scan.pending);
+	const room = $derived(count < MAX_PAGES);
 	// In the wide dialog one page takes the whole row, two share it, and
 	// either leaves a slim add bar under them; three and four fill two rows,
-	// the add tile taking the fourth cell. The rows share the column the
-	// choice beside sets, so the dialog keeps its size as pages come and go.
+	// the add tile taking the fourth cell. The rows share at least 35rem, less
+	// in a short window, and stretch to the column beside them, so the tray
+	// ends on its buttons and the dialog keeps its size as pages come and go.
+	// A short window leaves room for a refusal, taller than the lead it
+	// replaces, so the sheet never scrolls the tray under its row.
 	const tile = 'relative @container max-md:h-[clamp(8rem,28svh,15rem)]';
 	const bar = $derived(room && count <= 2);
 	const rows = $derived(`repeat(${count > 2 ? 2 : 1}, minmax(10rem, 1fr))${bar ? ' auto' : ''}`);
@@ -81,7 +78,7 @@
 		type="button"
 		data-sortable-ignore
 		aria-label={m.scan_page_remove({ number: index + 1 })}
-		onclick={() => onremove(page.id)}
+		onclick={() => scan.remove(page.id)}
 		class="group/x absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-surface/90 text-text shadow-card transition-colors outline-none group-data-resizing:opacity-0 before:absolute before:-inset-2 before:content-[''] hover:bg-destructive-soft hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary focus-visible:outline-solid"
 	>
 		<X class="size-4" aria-hidden="true" />
@@ -98,16 +95,17 @@
 	</p>
 	<ol
 		use:sortable={{
-			keys: pages.map((page) => page.id),
-			onmove,
+			keys: scan.pages.map((page) => page.id),
+			onmove: (from, to) => scan.move(from, to),
 			label: (_key, position) => m.scan_page_moved({ position })
 		}}
 		style:--rows={rows}
-		class="grid grid-cols-1 gap-2 md:flex-1 md:grid-cols-2 md:grid-rows-(--rows) {count === 1
+		class="grid grid-cols-1 gap-2 md:min-h-[min(35rem,calc(100dvh-15rem))] md:flex-1 md:grid-cols-2 md:grid-rows-(--rows) {count ===
+		1
 			? 'md:*:first:col-span-2'
 			: ''}"
 	>
-		{#each pages as page, index (page.id)}
+		{#each scan.pages as page, index (page.id)}
 			<!-- The item is the landing slot while its face follows the pointer,
 			     so rounding and clipping sit on the face. -->
 			<li
@@ -144,7 +142,7 @@
 						>{index + 1}</span
 					>
 					{@render remove(page, index)}
-					{#if index === 0}
+					{#if cover && index === 0}
 						<span
 							class="pointer-events-none absolute bottom-2 left-2 rounded-pill bg-accent px-2.5 py-0.5 text-label font-bold text-accent-foreground"
 							>{m.images_cover_badge()}</span
@@ -165,7 +163,7 @@
 				</div>
 			</li>
 		{/each}
-		{#each { length: pending }, i (i)}
+		{#each { length: scan.pending }, i (i)}
 			<li class="{tile} grid place-items-center rounded-lg bg-skeleton text-text-muted">
 				<LoaderCircle class="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
 				<span class="sr-only">{m.scan_page_preparing()}</span>
@@ -198,7 +196,7 @@
 						accept="image/*"
 						multiple
 						class="sr-only"
-						onchange={takeFiles(onfiles)}
+						onchange={takeFiles((files) => void scan.add(files))}
 					/>
 				</label>
 			</li>
@@ -212,7 +210,8 @@
 		src={editing.preview}
 		ratio={editing.ratio}
 		region={editing.region}
-		number={Math.max(0, pages.indexOf(editing)) + 1}
-		onapply={(region) => editing && onregion(editing.id, region)}
+		number={Math.max(0, scan.pages.indexOf(editing)) + 1}
+		help={regionHelp}
+		onapply={(region) => editing && scan.frame(editing.id, region)}
 	/>
 {/if}

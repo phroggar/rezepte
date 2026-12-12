@@ -1,7 +1,6 @@
 package recipeimport
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/s-frei/rezepte/service/internal/recipe"
@@ -17,21 +16,22 @@ type PrepLine struct {
 }
 
 // PrepLines readies pasted text for the recipe and shopping-list readers.
-// When the text holds a fenced block, only the first block counts (an AI
-// chat wraps its answer in talk); its info string ("```text") goes. Each
+// Every <think>…</think> goes, its line breaks kept. When the text holds a
+// fenced block, only the last block counts (an AI chat wraps its answer in
+// talk, and may draft a block before its final one); its info string
+// ("```text") goes. Each
 // line has its whitespace collapsed and loses, in order, a bullet with its
 // space, a checkbox ("[ ]", "[x]"), a "#" heading run with its space and
 // "**…**" or "__…__" around the whole line. Empty lines stay as "", so
 // paragraphs still split; "-5 °C" and "*optional" keep their marks.
 // PrepLines("- [x] 2 l Milch") = [{"2 l Milch", true, 1}].
 func PrepLines(text string) []PrepLine {
-	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	lines := split(text)
 	first := 1
-	if open := fenceAt(lines); open >= 0 {
+	if open, end := lastBlock(lines); end >= 0 {
+		lines, first = lines[open+1:end], open+2
+	} else if open >= 0 {
 		lines, first = lines[open+1:], open+2
-		if end := fenceAt(lines); end >= 0 {
-			lines = lines[:end]
-		}
 	}
 	out := make([]PrepLine, 0, len(lines))
 	for i, l := range lines {
@@ -60,18 +60,44 @@ func PrepLines(text string) []PrepLine {
 	return out
 }
 
-// openFence reports a fenced block that opens and never closes.
-// openFence("```\nCake\n1. Bake the") = true.
-func openFence(text string) bool {
-	lines := strings.Split(text, "\n")
-	open := fenceAt(lines)
-	return open >= 0 && fenceAt(lines[open+1:]) < 0
+// OpenFence reports a last fenced block that opens and never closes.
+// OpenFence("```\nCake\n1. Bake the") = true.
+func OpenFence(text string) bool {
+	open, end := lastBlock(split(text))
+	return open >= 0 && end < 0
 }
 
-// fenceAt returns the index of the first line that opens or closes a
-// fenced block, -1 when there is none.
-func fenceAt(lines []string) int {
-	return slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "```") })
+// Fenced reports a last fenced block that opens and closes.
+// Fenced("Here:\n```\nMilk\n```") = true, Fenced("Milk") = false.
+func Fenced(text string) bool {
+	_, end := lastBlock(split(text))
+	return end >= 0
+}
+
+// split is text's lines with every <think>…</think> blanked, so a draft
+// a model thinks never counts and line numbers still hold.
+func split(text string) []string {
+	text = thinkBlock.ReplaceAllStringFunc(strings.ReplaceAll(text, "\r\n", "\n"), func(t string) string {
+		return strings.Repeat("\n", strings.Count(t, "\n"))
+	})
+	return strings.Split(text, "\n")
+}
+
+// lastBlock returns the indexes of the lines that open and close the last
+// fenced block, fences pairing up in order; -1 for none, end -1 for a
+// block that never closes.
+func lastBlock(lines []string) (open, end int) {
+	open, end = -1, -1
+	for i, l := range lines {
+		switch {
+		case !strings.HasPrefix(strings.TrimSpace(l), "```"):
+		case open < 0 || end >= 0:
+			open, end = i, -1
+		default:
+			end = i
+		}
+	}
+	return open, end
 }
 
 // SplitItem splits a shopping-list line into quantity, unit, name and note

@@ -6,7 +6,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import Sun from '@lucide/svelte/icons/sun';
-	import { Dialog, Popover } from 'bits-ui';
+	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { untrack, type Snippet } from 'svelte';
 	import { Tween, prefersReducedMotion } from 'svelte/motion';
@@ -15,17 +15,17 @@
 	import ScanCard from '#lib/components/import/ScanCard.svelte';
 	import ScanFailure from '#lib/components/import/ScanFailure.svelte';
 	import ScanStage from '#lib/components/import/ScanStage.svelte';
-	import RegionVeil from '#lib/components/import/RegionVeil.svelte';
-	import { objectFocus } from '#lib/images/focus.js';
-	import { regionCenter } from '#lib/scan/region.js';
-	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
+	import PageStrip from '#lib/components/import/PageStrip.svelte';
+	import GlowBox from '#lib/components/scan/GlowBox.svelte';
+	import StageChip from '#lib/components/scan/StageChip.svelte';
 	import PrivacyNote from '#lib/components/scan/PrivacyNote.svelte';
 	import ScanTally from '#lib/components/scan/ScanTally.svelte';
+	import AiHints from '#lib/components/scan/AiHints.svelte';
 	import SavedCheck from '#lib/components/icons/SavedCheck.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { deviceState } from '#lib/push.svelte.js';
-	import { SWEEP_MS, type ScanRun } from '#lib/scan/run.svelte.js';
+	import { SWEEP_MS, ScanRun, type ScanView } from '#lib/scan/run.svelte.js';
 	import { lateAfter, writingPart } from '#lib/scan/run.js';
 	import {
 		BODY,
@@ -36,12 +36,13 @@
 		restingHeight,
 		scanSteps,
 		SIDE,
+		WIDE_SIDE,
 		sideWidth,
 		type StepState
 	} from '#lib/scan/layout.js';
 	import { importDialog } from '#lib/import.svelte.js';
-	import { formatClock } from '#lib/recipe/timers.js';
 	import { narrow } from '#lib/ui/narrow.js';
+	import AiClock from '#lib/components/scan/AiClock.svelte';
 
 	// The scan screen as a relay: the stage watches what works right now.
 	// First the photo, with the words text recognition finds or the AI's
@@ -50,14 +51,17 @@
 	// The connected steps run along it, and what has been found is counted
 	// live in one tally: the words, then the ingredients and the steps the AI
 	// writes. On a phone the photo keeps the stage and the recipe card slides
-	// over it; the rows around the stage keep one height.
+	// over it; the rows around the stage keep one height. A refine (`run.refine`)
+	// runs on the same screen: the card is the recipe being refined with its
+	// changes marked, the tally counts its input's words as the scan does,
+	// then its changes by kind, and done it stays here, on to its review or back.
 	let {
 		run,
 		ai,
 		oncancel,
 		onnewphoto
 	}: {
-		run: ScanRun;
+		run: ScanView;
 		ai: Settings['ai'];
 		/** Back to the pages; the run is canceled by then. */
 		oncancel: () => void;
@@ -74,13 +78,20 @@
 	const typed = $derived(run.typed !== null);
 	// A run of the member's own text keeps the action's name and is never
 	// called a scan, nor promises photos that are not there.
-	const title = $derived(typed ? m.import_ai() : m.scan_title());
-	const doneLabel = $derived(typed ? m.import_ai_done() : m.scan_recognized());
+	const refine = $derived(run.refine);
+	const title = $derived(refine ? m.refine_input_title() : typed ? m.import_ai() : m.scan_title());
+	const doneLabel = $derived(refine ? m.scan_capsule_refine_done() : m.import_ai_done());
+	/** What the AI noticed about its answer, once done. */
+	const hints = $derived(done ? ((refine ? refine.hints : run.written?.hints) ?? []) : []);
 	const failedLabel = $derived(typed ? m.import_ai_failed() : m.scan_capsule_failed());
-	const cancelLabel = $derived(typed ? m.import_cancel() : m.scan_cancel());
 	/** The recipe as the service reads the answer so far: the card renders it, never parses. */
 	const recipe = $derived(run.written?.recipe);
-	const part = $derived(writingPart(recipe));
+	/** A refine has written once its answer has a word or a change. */
+	const refineWrote = $derived(
+		!!refine &&
+			refine.wrote + refine.changes.added + refine.changes.changed + refine.changes.removed > 0
+	);
+	const part = $derived(refine ? (refineWrote ? 'steps' : 'none') : writingPart(recipe));
 	/** The AI has begun to write what it read. */
 	const writes = $derived(part !== 'none');
 	const ingredientCount = $derived(
@@ -124,12 +135,12 @@
 	const toggle = () => (chosen = focus === 'photo' ? 'result' : 'photo');
 
 	type Step = { label: string; state: StepState; ai: boolean };
-	const LABEL = {
+	const LABEL = $derived({
 		look: m.scan_step_look,
 		read: m.scan_step_read,
-		write: m.scan_step_write,
+		write: refine ? m.refine_step_write : m.scan_step_write,
 		done: m.scan_step_done
-	};
+	});
 	const steps = $derived(
 		scanSteps({
 			mode: run.mode,
@@ -167,8 +178,8 @@
 			? m.scan_page_of({ number: run.page + 1, count })
 			: ''
 	);
-	/** One clock: the job's time since it started, as the capsule shows it. */
-	const clock = $derived(run.phase === 'writing' ? formatClock(run.elapsed * 1000) : '');
+	/** The model's time from the job's start, counting, then what it took: null before it works. */
+	const seconds = $derived(run.model && (run.phase === 'writing' || done) ? run.elapsed : null);
 	// What to expect, never a made-up progress. Past the usual wait the
 	// line says it runs on without the member watching.
 	const late = $derived(!!run.model && run.elapsed >= lateAfter(run.model.local));
@@ -186,7 +197,9 @@
 	// Leaving is not canceling: the job runs on behind a closed dialog and
 	// the capsule takes it. A cancel after half a minute asks first, in place.
 	// The phone keeps no line for the promise on screen: it says it on the way out.
+	// A refine's way back is the editor's own, so it leaves without the toast.
 	const leave = () => {
+		if (refine) return refine.onleave();
 		if (phone) toast(leaveNote);
 		importDialog.open = false;
 	};
@@ -219,7 +232,10 @@
 		focused = null;
 		if (!toOpen && !gone) return;
 		toOpen = false;
-		document.querySelector<HTMLElement>('[data-scan-actions] button')?.focus();
+		(
+			document.querySelector<HTMLElement>('[data-scan-open]') ??
+			document.querySelector<HTMLElement>('[data-scan-actions] button')
+		)?.focus();
 	});
 	// A run that tries again starts over: no question left open, no choice
 	// of the member's, and the lines come in again with their sweep.
@@ -251,22 +267,34 @@
 	);
 	/** What the AI has written so far, counted from the start of its part. */
 	const aiCounting = $derived(
-		!!run.mode && (photoMode || run.phase === 'writing' || done || (failed && writes))
+		!!run.mode && !failed && (photoMode || run.phase === 'writing' || done)
 	);
 	const tallyActive = $derived(
 		done || failed
 			? null
 			: !photoMode && !run.read
 				? 'words'
-				: !aiCounting
-					? null
-					: part === 'steps'
-						? 'steps'
-						: 'ingredients'
+				: refine
+					? refine.active
+					: !aiCounting
+						? null
+						: part === 'steps'
+							? 'steps'
+							: 'ingredients'
 	);
-	// A failure keeps what was found, never a row of zeros; photo mode
-	// counts no words, so only what the AI wrote can keep it.
-	const showTally = $derived(!(failed && !writes && (photoMode || !wordsTotal)));
+	// A failure keeps only the words text recognition found: the AI's
+	// counts went with its answer, and a row of zeros says nothing. A photo
+	// refine's tally has nothing to count until its first change.
+	const showTally = $derived(
+		!(failed && (photoMode || !wordsTotal)) &&
+			!(
+				refine &&
+				photoMode &&
+				!refine.changes.added &&
+				!refine.changes.changed &&
+				!refine.changes.removed
+			)
+	);
 
 	// The text read so far comes into the card line by line, each page's
 	// lines over one sweep, as if read aloud; it is what goes to the AI.
@@ -312,14 +340,26 @@
 	let room = $state(0);
 	let stageHeight = $state(0);
 	let footHeight = $state(0);
-	const hasFoot = $derived(count > 1 || showTally);
+	const hasFoot = $derived(count > 1 || showTally || !!refine?.note);
+	/** A photo refine's note line and its gap: the column keeps the import's width without it. */
+	let noteHeight = $state(0);
+	const noteRoom = $derived(refine?.note ? noteHeight + 12 : 0);
 	const hugging = $derived(
-		huggingWidth({ stageHeight, foot: hasFoot ? footHeight + 12 : 0, ratio, room })
+		huggingWidth({ stageHeight, foot: hasFoot ? footHeight + 12 - noteRoom : 0, ratio, room })
 	);
 	const side = $derived(sideWidth(hugging, room));
 	// Done, the recipe is what the member checks: the column gives way to
-	// SIDE, the tally's room, and the card takes the rest, calmly.
-	const rest = $derived(done ? SIDE : side);
+	// SIDE, the tally's room, and the card takes the rest, calmly. A
+	// refine's tally of four cells keeps WIDE_SIDE at least, done or not.
+	const wideTally = $derived(
+		!!refine &&
+			!photoMode &&
+			!!refine.changes.added &&
+			!!refine.changes.changed &&
+			!!refine.changes.removed
+	);
+	const floor = $derived(wideTally ? WIDE_SIDE : SIDE);
+	const rest = $derived(done ? floor : Math.max(side, floor));
 	const photoColumn = $derived(focus === 'photo' || !run.mode ? hugging : rest);
 	/** A switch only where the photo would grow by more than a nudge. */
 	const switchable = $derived(hugging - rest >= 64);
@@ -360,16 +400,11 @@
 	const headTally = $derived(!!cardHeight && (writes || done || cardHeight < BODY));
 	// A failure too long for a photo of some height above it takes the
 	// whole stage, its reason scrolling between the fades.
-	let failText = $state(0);
-	let failActions = $state(0);
-	const failRoom = $derived(
-		phoneHeight - Math.min(failText + failActions + 28, phoneHeight * 0.7) - 12
-	);
+	// The failure's height as laid out: its content's, or the 70% cap's once
+	// it scrolls, or the whole stage's once alone (which keeps it alone).
+	let failHeight = $state(0);
+	const failRoom = $derived(phoneHeight - Math.min(failHeight, phoneHeight * 0.7) - 12);
 	const failAlone = $derived(failed && failRoom < 120);
-	// The chip says where the model runs in a word, as on a computer; an
-	// icon takes the word's place only where the name would be cut.
-	let chipWidth = $state(0);
-	const chipIcon = $derived(chipWidth > phoneWidth - 20);
 	/** What to expect, in the card's head until the AI writes. */
 	const hint = $derived(
 		run.phase === 'reading' && run.lockMissing ? m.scan_keep_screen_on() : wait
@@ -434,7 +469,9 @@
 		const id = setTimeout(() => {
 			if (document.activeElement?.closest('[role=dialog]'))
 				document
-					.querySelector<HTMLElement>(done ? '[data-scan-actions] button' : '[data-scan-title]')
+					.querySelector<HTMLElement>(
+						done ? '[data-scan-open], [data-scan-actions] button' : '[data-scan-title]'
+					)
 					?.focus();
 		});
 		return () => clearTimeout(id);
@@ -512,12 +549,10 @@
 	</ol>
 {/snippet}
 
-<!-- Never the model's name: the card's or the photo's chip is in view. -->
+<!-- The chip's popover only: never the model's name, the chip says it. -->
 {#snippet privacy()}
-	{#if run.mode && run.model && run.outcome !== 'no-text'}
+	{#if run.mode && run.model}
 		<PrivacyNote mode={run.mode} model={run.model} alone={typed} />
-	{:else if offer}
-		<PrivacyNote mode="photo" model={offer} />
 	{/if}
 {/snippet}
 
@@ -533,6 +568,26 @@
      stays until "Open recipe". -->
 {#snippet buttons(compact: boolean)}
 	{@const size = compact ? 'min-w-0 flex-1 whitespace-nowrap' : 'shrink-0'}
+	{#if done && refine}
+		<!-- A bad answer shows already: it can go from here, first and set apart,
+		     the review's discard. Back to the input stands before the way on, as Cancel does.
+		     On a phone the row is the review's footer, Discard at its own width beside the
+		     way on, and the way back a text action over it, as the review's chevron is. -->
+		{#if compact}
+			<Button variant="text" onclick={refine.onback} class="basis-full justify-center"
+				>{m.refine_review_back()}</Button
+			>
+		{/if}
+		<Button
+			variant="destructive-quiet"
+			onclick={refine.ondiscard}
+			class={compact ? 'shrink-0' : 'me-4 shrink-0'}>{m.refine_review_discard()}</Button
+		>
+		{#if !compact}
+			<Button variant="cancel" onclick={refine.onback} class={size}>{m.refine_review_back()}</Button
+			>
+		{/if}
+	{/if}
 	{#if done}
 		<!-- Done is success: green with its check, like a saved recipe, and
 		     still the button to press. The check's room is always there;
@@ -555,28 +610,20 @@
 				class={arriving ? 'motion-safe:animate-make-room' : ''}
 				style:--room="calc(1.15em + var(--spacing) * 2)"
 				style:animation-delay={arriving ? `${HANDOFF_MS - 40}ms` : undefined}
-				>{m.scan_open_recipe()}</span
+				>{refine ? m.refine_review_title() : m.scan_open_recipe()}</span
 			>
 		</Button>
 	{:else if asking}
 		<Button variant="cancel" onclick={() => (confirming = false)} class={size}
-			>{m.scan_keep_running()}</Button
+			>{m.scan_keep_writing()}</Button
 		>
-		<Button variant="destructive" onclick={oncancel} class={size}
-			>{compact ? m.import_cancel() : cancelLabel}</Button
-		>
+		<Button variant="destructive" onclick={oncancel} class={size}>{m.import_cancel()}</Button>
 	{:else if run.phase === 'writing'}
-		<Button variant="cancel" onclick={cancel} class="shrink-0"
-			>{compact ? m.import_cancel() : cancelLabel}</Button
-		>
-		<Button variant="secondary" onclick={leave} class={size}
-			>{compact ? m.scan_leave_short() : m.scan_leave_button()}</Button
-		>
+		<Button variant="cancel" onclick={cancel} class="shrink-0">{m.import_cancel()}</Button>
+		<Button variant="secondary" onclick={leave} class={size}>{m.wait_leave()}</Button>
 	{:else}
 		<!-- Text recognition runs in this browser: it cannot go on in the background. -->
-		<Button variant="cancel" onclick={oncancel} class={size}
-			>{compact || failed ? m.import_cancel() : cancelLabel}</Button
-		>
+		<Button variant="cancel" onclick={oncancel} class={size}>{m.import_cancel()}</Button>
 	{/if}
 {/snippet}
 
@@ -593,35 +640,28 @@
 		pages={count}
 		{compact}
 		{wait}
-		{clock}
+		{seconds}
 		{lines}
 		{doneLabel}
+		marked={refine?.marked}
+		{hints}
+		status={refine
+			? refineWrote
+				? m.refine_wait_writing()
+				: typed
+					? m.refine_wait_status_text()
+					: m.refine_wait_status_photo()
+			: undefined}
 	/>
-{/snippet}
-
-<!-- The recipe's box: the glow's rim around a clipping card, its content
-     scrolling inside; without the glow the border takes the rim's place,
-     so the box's edge stays level with the photo's frame. -->
-{#snippet glowBox(className: string, inner: Snippet)}
-	<div
-		data-scan-box
-		class="flex rounded-2xl {glow
-			? 'ai-glow p-[2.5px]'
-			: 'border border-border bg-surface-elevated p-[1.5px]'} {className}"
-	>
-		<div
-			class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius-2xl)-2.5px)] bg-surface-elevated"
-		>
-			{@render inner()}
-		</div>
-	</div>
 {/snippet}
 
 <!-- The computer's box: the failure, or the recipe as it is written. -->
 {#snippet result()}
 	{#if failed}
 		<div class="flex min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5">
-			<div class="w-full max-w-md"><ScanFailure {run} {ai} {offer} {onnewphoto} /></div>
+			<div class="w-full max-w-md">
+				{#if run instanceof ScanRun}<ScanFailure {run} {ai} {offer} {onnewphoto} />{/if}
+			</div>
 		</div>
 	{:else}
 		{@render card(false)}
@@ -647,47 +687,31 @@
 	{/if}
 {/snippet}
 
-{#snippet strip()}
-	<ul class="flex flex-wrap gap-2" aria-label={m.scan_pages_label()}>
-		{#each run.pages as { preview, region, ratio: shape }, n (preview)}
-			<li>
-				<button
-					type="button"
-					disabled={!photoMode && !run.read}
-					onclick={() => (run.page = n)}
-					aria-label={m.scan_page({ number: n + 1 })}
-					aria-current={n === run.page || undefined}
-					class="relative block h-14 w-11 overflow-hidden rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary {n ===
-					run.page
-						? 'ring-2 ring-primary ring-offset-2 ring-offset-surface'
-						: 'opacity-70 enabled:hover:opacity-100'}"
-				>
-					<img
-						src={preview}
-						alt=""
-						class="size-full object-cover"
-						{@attach objectFocus(() =>
-							region ? { focus: regionCenter(region), width: shape, height: 1 } : {}
-						)}
-					/>
-					{#if region}
-						<RegionVeil {region} ratio={shape} />
-					{/if}
-				</button>
-			</li>
-		{/each}
-	</ul>
-{/snippet}
-
 {#snippet tally(compact = false)}
 	<ScanTally
 		{compact}
 		mode={run.mode}
 		{words}
-		ingredients={aiCounting ? ingredientCount : null}
-		steps={aiCounting ? (recipe?.steps.length ?? 0) : null}
+		ingredients={aiCounting && !refine ? ingredientCount : null}
+		steps={aiCounting && !refine ? (recipe?.steps.length ?? 0) : null}
+		changes={refine?.changes}
 		active={tallyActive}
 	/>
+{/snippet}
+
+<!-- A photo refine's note, one line under the photo; a tap opens it whole. -->
+{#snippet noteLine(className: string)}
+	{#if refine?.note}
+		<details class="group w-full min-w-0 text-caption text-text-muted {className}">
+			<summary
+				title={refine.note}
+				class="block cursor-pointer list-none truncate rounded-sm group-open:whitespace-normal focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+			>
+				<span class="font-semibold text-text">{m.refine_wait_note()}</span>
+				{refine.note}
+			</summary>
+		</details>
+	{/if}
 {/snippet}
 
 {#snippet sizeSwitch()}
@@ -727,44 +751,21 @@
 	</ol>
 {/snippet}
 
-<!-- The model on the photo's corner, saying where it runs; a tap says
-         where the photos or the text go and what leaving does. On a phone the
-         popover spans the content's edges, like the photo and the card. -->
+<!-- The model on the photo's corner; its popover says where it goes and what leaving does. -->
 {#snippet modelChip()}
 	{#if run.model && !failed && !done}
-		<Popover.Root>
-			<!-- The chip itself is the trigger, its hit area grown to a fingertip. -->
-			<Popover.Trigger
-				class="absolute top-2.5 left-2.5 z-10 flex max-w-[calc(100%-1.25rem)] min-w-0 rounded-pill shadow-lift before:absolute before:-inset-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-			>
-				<span class="sr-only">{typed ? m.import_ai_where_it_goes() : m.scan_where_it_goes()}:</span>
-				<AiModelChip name={run.model.name} local={run.model.local} icon={chipIcon} />
-			</Popover.Trigger>
-			<!-- The chip with its word, unseen: whether the name would be cut. -->
-			<span class="invisible absolute top-0 left-0 w-0 overflow-hidden" aria-hidden="true">
-				<span class="flex w-max" bind:clientWidth={chipWidth}>
-					<AiModelChip name={run.model.name} local={run.model.local} />
-				</span>
-			</span>
-			<Popover.Portal>
-				<Popover.Content
-					side="bottom"
-					align="start"
-					sideOffset={6}
-					collisionPadding={20}
-					class="z-50 grid {phone
-						? 'w-[calc(100vw-2.5rem)]'
-						: 'max-w-[min(20rem,calc(100vw-2rem))]'} gap-2.5 rounded-2xl border border-popover-border bg-popover p-4 shadow-dialog"
-				>
-					{@render privacy()}
-					{#if run.phase === 'writing'}
-						{@render note(Bell, leaveNote)}
-					{:else if run.lockMissing}
-						{@render note(Sun, m.scan_keep_screen_on())}
-					{/if}
-				</Popover.Content>
-			</Popover.Portal>
-		</Popover.Root>
+		<StageChip
+			model={run.model}
+			label={typed ? m.import_ai_where_it_goes() : m.scan_where_it_goes()}
+			room={phoneWidth}
+		>
+			{@render privacy()}
+			{#if run.phase === 'writing'}
+				{@render note(Bell, leaveNote)}
+			{:else if run.lockMissing}
+				{@render note(Sun, m.scan_keep_screen_on())}
+			{/if}
+		</StageChip>
 	{/if}
 {/snippet}
 
@@ -843,11 +844,12 @@
 				{/if}
 			</p>
 			{#if !asking}
-				{#if pageOf || clock}<span class="shrink-0 text-body-sm text-text-muted tabular-nums"
-						>{pageOf || clock}</span
-					>{/if}
+				{#if pageOf}<span class="shrink-0 text-body-sm text-text-muted tabular-nums">{pageOf}</span
+					>{:else if seconds !== null}<AiClock {seconds} {done} />{/if}
 			{/if}
 		</div>
+		<AiHints {hints} class="-mt-1.5 px-5 pb-3" />
+		{@render noteLine('-mt-3 px-5 [&>summary]:py-3')}
 		<!-- The stage: the only room that gives, the photo at its top. -->
 		<div
 			class="relative mx-5 flex min-h-0 flex-1 flex-col transition-[padding] duration-300 ease-glide motion-reduce:transition-none"
@@ -894,30 +896,28 @@
 					style:height="{cardHeight}px"
 					inert={!cardHeight}
 				>
-					{@render glowBox('min-h-0 flex-1', phoneCard)}
+					<GlowBox {glow} data-scan-box class="min-h-0 flex-1">{@render phoneCard()}</GlowBox>
 				</div>
 			{/if}
 			{#if failed}
 				<div
 					class="flex min-h-0 {failAlone ? 'flex-1' : 'mt-3 max-h-[70%] shrink-0'}"
+					bind:clientHeight={failHeight}
 					in:fly={{ y: 40, duration: prefersReducedMotion.current ? 0 : 300 }}
 				>
-					<ScanFailure
-						{run}
-						{ai}
-						{offer}
-						{onnewphoto}
-						compact
-						bind:textHeight={failText}
-						bind:actionsHeight={failActions}
-					/>
+					{#if run instanceof ScanRun}
+						<ScanFailure {run} {ai} {offer} {onnewphoto} compact />
+					{/if}
 				</div>
 			{/if}
 		</div>
 		<!-- The buttons in the thumb's reach; the question before a cancel
 		     swaps them in place. -->
+		<!-- A finished refine's way back takes a line of its own over the row. -->
 		<div
-			class="flex shrink-0 items-center gap-2.5 px-5 pt-3 pb-5"
+			class="flex shrink-0 gap-2.5 px-5 pt-3 pb-5 {done && refine
+				? 'flex-wrap items-center gap-y-3'
+				: 'items-center'}"
 			data-row="actions"
 			data-scan-actions
 		>
@@ -958,15 +958,24 @@
 						class="absolute inset-x-0 bottom-0 grid justify-items-start gap-3"
 						bind:clientHeight={footHeight}
 					>
-						{#if count > 1}{@render strip()}{/if}
+						{#if refine?.note}<div class="w-full min-w-0" bind:clientHeight={noteHeight}>
+								{@render noteLine('')}
+							</div>{/if}
+						{#if count > 1}<PageStrip
+								pages={run.pages}
+								bind:current={run.page}
+								disabled={!photoMode && !run.read}
+							/>{/if}
 						{#if showTally}{@render tally()}{/if}
 					</div>
 				{/if}
 			</div>
-			{@render glowBox('min-h-0 min-w-0', result)}
+			<GlowBox {glow} data-scan-box class="min-h-0 min-w-0">{@render result()}</GlowBox>
 		</div>
 	</div>
-	<!-- The notes keep the room of their two lines in every state, and the
+	<!-- Where the scan goes is the photo's chip, as on every wait, its
+	     popover saying it in words: no line here, as on a phone. The notes
+	     keep the room of their two lines in every state, and the
 	     buttons stand beside them only where the widest pair fits, else always
 	     under them: a row that wrapped for some buttons and not for others
 	     would move the dialog between states. -->
@@ -976,22 +985,26 @@
 		>
 			<div class="grid min-w-0 flex-1">
 				<div class="invisible grid gap-2 [grid-area:1/1]" aria-hidden="true">
-					{@render privacy()}
 					{@render note(Bell, leaveNote)}
 				</div>
 				<div class="grid content-center gap-2 [grid-area:1/1]">
 					<!-- Always there, so the question is announced; out of the flow while empty. -->
 					<p class="text-body-sm font-semibold text-pretty {asking ? '' : 'sr-only'}" role="status">
-						{#if asking}{typed
+						{#if asking}{refine
 								? writes
-									? m.import_ai_cancel_ask()
-									: m.import_ai_cancel_ask_fresh()
-								: writes
-									? m.scan_cancel_ask()
-									: m.scan_cancel_ask_fresh()}{/if}
+									? m.scan_cancel_ask_short_written()
+									: typed
+										? m.import_ai_cancel_ask_short()
+										: m.scan_cancel_ask_short()
+								: typed
+									? writes
+										? m.import_ai_cancel_ask()
+										: m.import_ai_cancel_ask_fresh()
+									: writes
+										? m.scan_cancel_ask()
+										: m.scan_cancel_ask_fresh()}{/if}
 					</p>
 					{#if !asking}
-						{@render privacy()}
 						{#if run.phase === 'writing'}
 							{@render note(Bell, leaveNote)}
 						{:else if run.phase === 'reading' && run.lockMissing}

@@ -15,15 +15,17 @@ A member can paste or dictate loose text and let the owner's model write it up, 
 
 ### One shared piece
 
-**`PasteForm` holds the AI's part of a text import for recipes and lists alike.** Its `kind` (`recipe` or `list`) picks the copy and the instruction, and its `ai` is an `AiText`. Where `modelFor(ai, 'text')` finds a model, the field's foot shows the switch "AI writes the recipe". With the switch on, the one submit turns into "Recipe with AI" or "List with AI"; off, or for a link, it stays "Import", the instant parse.
+**`PasteForm` holds the AI's part of a text import for recipes and lists alike.** Its `kind` (`recipe`, `list`, `list-add` or `refine`) picks the copy and the instruction, and its `ai` is an `AiText`. Where `modelFor(ai, 'text')` finds a model, the field's foot shows the AI's gradient `Switch` "AI writes the recipe" for every kind. The field's edge is solid on a phone and dashed from `md`, where a link can be dropped. With the switch on, the one submit turns into "Write recipe" or "Write list"; off, or for a link, it stays "Import", the instant parse. The submit stays flat, never in the AI's glow, even while its request is out: the glow marks the work itself.
 
-**The `help` snippet shows the `AiInstruction` card, or the dictation tip while the switch is on.** Both share one grid cell, so flipping the switch moves nothing below. Without a model only the card shows ([The instruction](/features/ai-prompts#the-instruction)).
+**The AI's copy keeps one vocabulary in both catalogs.** The AI *writes* a recipe, a list or items, and *suggests* in a refine and when adding to a list; *recognize* is text recognition alone. Only the member *applies*. *Refine* names only the recipe feature, and the member's words for the AI are a *note* everywhere. A state says one sentence wherever it shows: the `ai_*` keys (unreachable, timeout, refused, busy) are the titles of the scan, the refine card, the list box and the import's banner, through `REASONS` (`frontend/src/lib/scan/reasons.ts`) and `aiReadings`. Every done recipe run says "Recipe written".
+
+**The `help` snippet shows the `AiInstruction` card, or the dictation tip while the switch is on.** Both share one grid cell, as tall as the taller, so the switch swaps them without a jump; the tip sits at the cell's top (`self-start`). The list's add and a refine, on by default, hide the card instead and take the tip's height. Without a model only the card shows ([The instruction](/features/ai-prompts#the-instruction)).
 
 **The form's owner makes the `AiText`**, so the choice outlasts the scan screen that unmounts the form, and the owner decides from `ai.on` what the submit does.
 
 ### The service sets the switch
 
-**The service sets the switch, never the browser.** `AiText` asks its `check`, for a recipe `check-recipe-text` (`POST /api/v1/recipe-drafts/check`), whether the text is laid out as a recipe ([`structured`](/features/recipe-text-format#reading-text)). A structured text turns the switch off, and any other text turns it on. An empty field, and a text not judged yet, import plainly.
+**The service sets the switch, never the browser.** `AiText` asks its `check`, for a recipe `check-recipe-text` (`POST /api/v1/recipe-drafts/check`), whether the text is laid out as a recipe ([`structured`](/features/recipe-text-format#reading-text)). A structured text turns the switch off, and any other text turns it on. An empty field imports plainly. A submit while the verdict is on its way waits for it (`pending`), busy meanwhile, or prose pressed fast would import as one line.
 
 **A paste or dictation is judged at once, typing after a pause**, and the switch moves only when the answer changes. A flip by hand (`hand`) wins until the field is emptied. A scan's fallback text turns the switch off, since the AI just failed on it.
 
@@ -33,7 +35,7 @@ A member can paste or dictate loose text and let the owner's model write it up, 
 
 **The job's list entry carries `text`, and only a job without photos has one.** The capsule therefore reopens such a job on the text side, and a failed one puts the text back into the field.
 
-**A run of the member's own text is never called a scan.** The dialog title, the done and failure lines, the cancel question, the chip's label, the capsule and the push (`mail_push_write_*` in `notify/scan.go`) each have own-text copy.
+**A run of the member's own text is never called a scan.** The dialog title, the failure line, the cancel question, the chip's label, the capsule's failure and the push (`mail_push_write_*` in `notify/scan.go`) each have own-text copy.
 
 ## Why it is this way
 

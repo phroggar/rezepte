@@ -1,9 +1,9 @@
 ---
 title: Scan jobs
-description: The background job a photo scan or a member's own text runs as on the owner's AI model, its limits, its event stream and how finished jobs survive a restart
+description: The background job a photo scan, a member's own text or a recipe refine runs as on the owner's AI model, its limits, its event stream and how finished jobs survive a restart
 ---
 
-A [photo scan](/features/photo-scan), or a member's own text written up by the AI, runs on the service as a job of the member who started it. It survives a closed dialog and a locked phone, a restart too once finished, and its member watches it as an event stream. `Jobs` in `service/internal/ai/jobs.go` holds the jobs, `scan.go` their endpoints. The browser's side is [A scan run](/features/photo-scan-run); the models are [AI models](/features/ai-models).
+A [photo scan](/features/photo-scan), a member's own text written up by the AI, or a [recipe refine](/features/recipe-refine) runs on the service as a job of the member who started it. It survives a closed dialog and a locked phone, a restart too once finished, and its member watches it as an event stream. `Jobs` in `service/internal/ai/jobs.go` holds the jobs, `scan.go` their endpoints. The browser's side is [A scan run](/features/photo-scan-run); the models are [AI models](/features/ai-models).
 
 <Callout type="warn" title="Traps">
 
@@ -11,7 +11,8 @@ A [photo scan](/features/photo-scan), or a member's own text written up by the A
 - huma's multipart temporary files are gone once the start request ends ([Starting a job](#starting-a-job)).
 - A run that ends because its context ended (`DELETE`, shutdown) is no failure ([When a job ends](#when-a-job-ends)).
 - `humatest`'s recorder never cancels a request, so a stream test runs over `httptest.NewServer` ([The event stream](#the-event-stream)).
-- The e2e scan streams are generated, never edited by hand ([The event stream](#the-event-stream)).
+- A page's checks live in `readPage`, shared by both starts, never in a handler ([Starting a job](#starting-a-job)).
+- The e2e scan and refine streams are generated, never edited by hand ([The event stream](#the-event-stream)).
 
 </Callout>
 
@@ -19,11 +20,15 @@ A [photo scan](/features/photo-scan), or a member's own text written up by the A
 
 ### Starting a job
 
-**A scan is a job of the person who started it; any other id answers `404`.** `start-recipe-scan` takes multipart `mode`, `text`, `photo` pages and their `region`s with a session only, and answers `202 {id}`. The other operations are in `scan.go` and the API reference. The page limit is `photo`'s `maxItems`, set from `maxPages` in `RegisterScans`, since huma reads no constraint tag on a file field; the browser reads it as `rules.scan.maxPages`.
+**A scan is a job of the person who started it; any other id answers `404`.** `start-recipe-scan` takes multipart `mode`, `text`, `photo` pages, their `region`s and `keepLanguage` (`Input.KeepLanguage`) with a session only, and answers `202 {id}`. The other operations are in `scan.go` and the API reference. The page limit is `photo`'s `maxItems`, set from `maxPages` in `RegisterScans`, since huma reads no constraint tag on a file field; the browser reads it as `rules.scan.maxPages`.
 
 **Refusals before a job exists are coded ([HTTP API](/architecture/api)).** `422` `ai_off` means no model for the mode, checked first. `413` `file_too_large` at `body.photo` covers a body over `maxScanBody` (`image.LimitBody`) or a page over `maxScanPhoto`. `429` `rate_limited` means no room. A bad `region` is `422 invalid body.region`, an undecodable page `422 unreadable_file body.photo`. The handler asks for [room](/features/scan-limits#the-room) before it copies, decodes or crops, so a refused retry costs no decode.
 
 **The start handler copies every page into memory before it answers `202`**, since huma's multipart temporary files are gone once the request ends and the job outlives it. Photo mode's copies are cropped to their [regions](/features/photo-scan#regions); text mode keeps the pages for the gallery and sends only the text.
+
+**`readPage` is a page's whole reading, shared by `start-recipe-scan` and `refine-recipe`: size limit, sniff, region parse and, in photo mode only, the crop.** Each caller names where a refusal points: `body.photo` and `body.region` for the scan's form, `body.photos` and `body.photos[n].region` for the refine's JSON.
+
+**`refine-recipe` (`POST /api/v1/recipe-drafts/refine`) starts the second kind and answers `202 {id}` like the scan.** Its fields and refusals are on [Recipe refine](/features/recipe-refine#starting-a-refine).
 
 **A job settles its model at start: `ScanJob.model` (`Model.Named`, the name or else the model ID, and `local`).** A resume shows it even after a settings change.
 
@@ -33,13 +38,21 @@ A [photo scan](/features/photo-scan), or a member's own text written up by the A
 
 **A person keeps `maxFinishedPerUser` finished jobs.** One more finish drops their oldest, failed ones first, never the one just finished (`dropOverflow`). `Sweep`, hourly from `main.go`, drops jobs finished more than `jobLifetime` ago. `DropUser`, hooked to `user.Service.OnDeleted`, drops an account's jobs and cancels its running ones. A scan finishing between `DropUser` and the row's delete fails its foreign key, so `finish` drops it.
 
-**A finished job is also kept in the database, so a restart loses only running scans.** `Jobs.Persist`, called once in `main.go`, loads the finished jobs within `jobLifetime` (pages as BLOBs, regions, draft, model, seen); nothing else reads those rows. From then on it writes each job as it finishes into `ai_scans` and `ai_scan_photos` ([Data model](/architecture/data-model)). `DELETE`, the overflow drop and `Sweep` delete the row; `Seen` marks it. Every write runs under the jobs' lock, so the table follows the map's order. A failed write is logged and keeps the job in memory, so a busy database costs no result. A running job has no row, and no push follows a job that finished before the restart (`TestJobsPersistFinishedAcrossARestart`).
+**A finished job is also kept in the database, so a restart loses only running scans.** `Jobs.Persist`, called once in `main.go`, loads the finished jobs within `jobLifetime`: pages as BLOBs, regions, result, model, seen and a refine's `refine`. Nothing else reads those rows. From then on it writes each job as it finishes into `ai_scans` and `ai_scan_photos` ([Data model](/architecture/data-model)). `DELETE`, the overflow drop and `Sweep` delete the row; `Seen` marks it. Every write runs under the jobs' lock, so the table follows the map's order. A failed write is logged and keeps the job in memory. A running job has no row, and no push follows a job that finished before the restart (`TestJobsPersistFinishedAcrossARestart`).
+
+**The `result` column holds a scan's draft or a refine's `RefineResult`.**
 
 ### When a job ends
 
 **`DELETE` cancels a running job's model request and frees its slot at once.** `DELETE` and shutdown (`Jobs.Close`) end a run without a final event, and such an end is no failure. `OnDone` does not fire and nothing is logged as `failed`. `Jobs.finish` tells it apart by the job missing from the map, or the parent context having ended.
 
-**`OnDone` fires `pushGrace` after a run ended by itself, only if the job is still there and unseen.** `see-recipe-scan` (`Jobs.Seen`), a `DELETE`, `Close` or the parent context's end cancel it. Seen is the only proof the member saw the end: a locked phone keeps a half-open watch for minutes and buffers the final event without running script. `main.go` sets `OnDone` to `notify.Service.ScanFinished` ([Notifications](/features/notifications#ended-photo-scans)). Tests replace the timer with `SetPushAfter`.
+**`OnDone` fires `pushGrace` after a run ended by itself, only if the job is still there and unseen.** `see-recipe-scan` (`Jobs.Seen`), a `DELETE`, `Close` or the parent context's end cancel it. Seen is the only proof the member saw the end: a locked phone keeps a half-open watch for minutes and buffers the final event without running script. `main.go` sets `OnDone` to `notify.Service.ScanFinished` ([Notifications](/features/notifications#ended-ai-jobs)). Tests replace the timer with `SetPushAfter`.
+
+### Two kinds
+
+**The store runs two kinds of job, a scan and a refine, told apart by `ScanJob.refine` (`recipeId`, `note`; absent on a scan).** `NewRun` is the one `RunFunc` and dispatches on `Input.Refine` to `refine` in `refine.go`. A refine's `Input.Text` is the photos' recognized text and its `text` stays empty. Both kinds share every limit, `maxFinishedPerUser` included, so a finished refine can drop an old scan.
+
+**A refine sends `refining` in place of `preview`, then one final `refine` (data `RefineResult`) or `error`.** `refining` is a `RefinePreview`: the result the answer's complete ops read as, plus `words`, the words of their texts with the op being written. `ReadRefinePreview` rereads it as its complete ops change: `recipeimport.PartialOps` cuts the answer after its last complete op and closes open brackets, so `ReadOps` never reads half an op; an import closes an open fence instead. `Jobs.Watch` picks either by kind. `watch-recipe-scan`'s stream schema (`streamEvents`) names each event's data by `$ref`. How a refine ends is [Recipe refine](/features/recipe-refine#the-run).
 
 ### Running limits
 
@@ -51,11 +64,11 @@ A [photo scan](/features/photo-scan), or a member's own text written up by the A
 
 **A `preview` is the whole draft the answer reads as so far, never a delta, plus `servingsRead` (`recipeimport.PreviewAnswer`).** A watcher replaces what it holds with each one. `NewRun` reads the answer up to its last complete line whenever a piece completes one (`recipeimport.Preview`), and keeps only a preview that differs. `Preview` is `ReadPartial` and `Build` with the collection's tags, so card and draft read every line alike ([Architecture overview](/architecture/overview#why-it-is-this-way)).
 
-**An `error` carries one reason word: `unreachable`, `refused`, `timeout` or `no-recipe-in-text`.** A panicking run or a database error while building the draft is `unreachable`, a retry since the fault is Rezepte's. An unclosed fence or `ErrCut` makes a draft with `cut: true`, and the editor asks to check the last step; a missing `[DONE]` is no cut. An answer over `maxAnswer` or an empty one is `no-recipe-in-text`. A provider answer worth a retry is `unreachable`, any other refusal `refused` ([The client](/features/ai-client#how-an-answer-ends)).
+**An `error` carries one reason word (`scanReason`), the enum on `ScanJob.reason`.** A panic or a database error while building the draft is `internal`, never blaming the model. An unclosed fence or a headed `ErrCut` makes a draft with `cut: true`, and the editor asks to check the last step; an unheaded one is `cut`. An empty answer is `empty`; one without the ingredients heading (`recipeimport.Headed`) is `no-recipe-in-text`, since a refusal with numbered advice would read as steps. `ErrTooLong` (a model in a loop) is `too-long`: a retry repeats it, so the copy asks for a shorter request or an admin. A provider answer worth a retry is `unreachable`, any other refusal `refused` ([The client](/features/ai-client#how-an-answer-ends)).
 
 **Stream tests run over `httptest.NewServer` (`scan_test.go`).** `humatest`'s recorder never cancels a request, so a dropped watcher or a `DELETE` mid-run cannot be tested through it.
 
-**The e2e scan streams (`frontend/e2e/fixtures/scan/*.sse`) are the service's own output for the answers beside them (`*.txt`).** Edit the answer, then run `mise exec -- go test ./internal/ai -run TestScanStreamFixtures -update` from `service/`. A stream edited by hand drifts from the parser.
+**The e2e scan streams (`frontend/e2e/fixtures/scan/*.sse`) are the service's own output for the answers beside them (`*.txt`).** Edit the answer, then run `mise exec -- go test ./internal/ai -run TestScanStreamFixtures -update` from `service/`. A stream edited by hand drifts from the parser. The refine streams (`frontend/e2e/fixtures/refine/*.sse`) come the same way from the answers `*.txt` and the one sent recipe `recipe.json`, through `TestRefineStreamFixtures`, with a `refining` event as each op completes; a reader of the result takes the data after `event: refine`.
 
 ## Why it is this way
 

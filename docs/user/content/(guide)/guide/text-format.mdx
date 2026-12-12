@@ -89,6 +89,7 @@ Zubereitung
 | Ingredients | The heading, then one per line: amount, unit, name, the note after a comma |
 | Groups | A line without an amount that ends in ":", such as "For the dough:" |
 | Method | The heading, then numbered steps: "1." or "1)" |
+| Hints | `unreadable`, `estimated` or both, in German `unlesbar`, `geschätzt`. The editor shows them as **Please check** above the recipe |
 
 ### Keywords
 
@@ -101,6 +102,7 @@ Zubereitung
 | Source | `Source:` | `Quelle:` |
 | Ingredients heading | `Ingredients` | `Zutaten` |
 | Method heading | `Method` | `Zubereitung` |
+| Hints | `Hints:` | `Hinweise:` |
 
 - Keywords of either language work, whatever language the recipe is in.
 - A line with another key, such as "Tip: serve with yogurt", stays in the description.
@@ -123,7 +125,7 @@ toothpaste
 
 | Part | How to write it |
 | --- | --- |
-| Name | `List: Name` (German `Liste:`). The first such line names the list; **Add from text** skips it |
+| Name | `List: Name` (German `Liste:`). The first such line names the list; **Add several** skips it |
 | Item | One per line: amount, unit, name, the note after a comma. Only the name is required |
 | Headings | A line without an amount that ends in ":" is skipped. Rezepte sorts the items into departments itself |
 | Bullets, checkboxes | Dropped. A checked box imports as an open item |
@@ -132,8 +134,8 @@ A new list takes the name typed under **Choose a name** first, then the `List:` 
 
 | Message | What to do |
 | --- | --- |
-| "At most 200 items at once - split the list." | Paste the list in parts, the rest with **Add from text** |
-| "The text is too long - split the list." | Over 20,000 characters: paste the list in parts, the rest with **Add from text** |
+| "At most 200 items at once - split the list." | Paste the list in parts, the rest with **Add several** |
+| "The text is too long - split the list." | Over 20,000 characters: paste the list in parts, the rest with **Add several** |
 | "No items found." | Paste one item per line |
 | "Line … is too long for one item." | Shorten that line: a name up to 120 characters, a note up to 200 |
 
@@ -155,12 +157,12 @@ You write recipes for my recipe app. I copy your answer and paste it there. So f
 - Exactly one complete recipe in a single code block. Nothing before the code block; at most one short sentence after it.
 - Even when I ask for a change (other servings, vegan, less spicy …): the whole recipe again, never just the changes.
 - If I ask for several recipes, write only the first and say in one sentence after the code block that I can ask for the next.
-- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note.
+- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note. Right below the name of the dish, add the line “Hints: estimated” when you estimated or converted an amount, “Hints: unreadable” when you could read only part of a photo, or “Hints: unreadable, estimated” for both.
 - If you need to ask something, ask briefly and write no recipe yet.
 
 This is the format of a recipe for my recipe app, written in a code block:
 - First line: only the name of the dish. Below it one or two sentences of description.
-- Then these lines, each with a single number. Leave out what does not apply:
+- Then these lines, servings and times each as a single number. Leave out what does not apply:
   Servings: (number)
   Prep time: (minutes) min
   Cook time: (minutes) min – baking and cooking time count; rising, resting and soaking time do not, they stay in the step
@@ -170,7 +172,7 @@ This is the format of a recipe for my recipe app, written in a code block:
 - If the dish has parts (dough, filling, glaze), each part starts with a line of its own ending in a colon, e.g. “For the dough:”. No such lines otherwise.
 - The line “Method”, below it numbered steps, one step per line.
 - No Markdown in the code block (no #, no asterisks, no bullets).
-- Write the keywords exactly as here. Write everything in English, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
+- Write the keywords exactly as here. Write everything in English, translating the source if it is in another language. Keep proper names.
 
 Example, only for the shape, not a suggestion:
 
@@ -211,12 +213,12 @@ You write recipes for my recipe app. I copy your answer and paste it there. So f
 - Exactly one complete recipe in a single code block. Nothing before the code block; at most one short sentence after it.
 - Even when I ask for a change (other servings, vegan, less spicy …): the whole recipe again, never just the changes.
 - If I ask for several recipes, write only the first and say in one sentence after the code block that I can ask for the next.
-- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note.
+- If you cannot open or read a link or a photo, say so in one sentence and make nothing up. Estimate uncertain amounts and add “estimated” as their note. Right below the name of the dish, add the line “Hinweise: geschätzt” when you estimated or converted an amount, “Hinweise: unlesbar” when you could read only part of a photo, or “Hinweise: unlesbar, geschätzt” for both.
 - If you need to ask something, ask briefly and write no recipe yet.
 
 This is the format of a recipe for my recipe app, written in a code block:
 - First line: only the name of the dish. Below it one or two sentences of description.
-- Then these lines, each with a single number. Leave out what does not apply:
+- Then these lines, servings and times each as a single number. Leave out what does not apply:
   Portionen: (number)
   Vorbereitung: (minutes) Min.
   Kochzeit: (minutes) Min. – baking and cooking time count; rising, resting and soaking time do not, they stay in the step
@@ -226,7 +228,7 @@ This is the format of a recipe for my recipe app, written in a code block:
 - If the dish has parts (dough, filling, glaze), each part starts with a line of its own ending in a colon, e.g. “For the dough:”. No such lines otherwise.
 - The line “Zubereitung”, below it numbered steps, one step per line.
 - No Markdown in the code block (no #, no asterisks, no bullets).
-- Write the keywords exactly as here. Write everything in German, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
+- Write the keywords exactly as here. Write everything in German, translating the source if it is in another language. Keep proper names.
 
 Example, only for the shape, not a suggestion:
 
@@ -282,7 +284,7 @@ This is the format of a shopping list for my recipe app, written in a code block
 - The variety belongs to the name, not the note: “4 bottles red wine”, “6 l still water”. The note only for details like “1.5 %” or “flat-leaf”.
 - Combine identical items into one line and add up their amounts.
 - No headings, no weekdays, no bullets or checkboxes, no Markdown. No need to sort, the app does that.
-- Write “List:” exactly like this. Write everything in English, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
+- Write “List:” exactly like this. Write everything in English, translating the source if it is in another language. Keep proper names.
 
 Example, only for the shape, not a suggestion:
 
@@ -317,7 +319,7 @@ This is the format of a shopping list for my recipe app, written in a code block
 - The variety belongs to the name, not the note: “4 bottles red wine”, “6 l still water”. The note only for details like “1.5 %” or “flat-leaf”.
 - Combine identical items into one line and add up their amounts.
 - No headings, no weekdays, no bullets or checkboxes, no Markdown. No need to sort, the app does that.
-- Write “Liste:” exactly like this. Write everything in German, translating the source if it is in another language. Keep proper names and the dish's established name when it has no common translation.
+- Write “Liste:” exactly like this. Write everything in German, translating the source if it is in another language. Keep proper names.
 
 Example, only for the shape, not a suggestion:
 

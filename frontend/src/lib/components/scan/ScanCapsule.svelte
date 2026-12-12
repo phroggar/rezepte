@@ -1,15 +1,19 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Info from '@lucide/svelte/icons/info';
 	import { onMount } from 'svelte';
 	import { backOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade, fly } from 'svelte/transition';
+	import { toast } from 'svelte-sonner';
 	import { openScan } from '#lib/import.svelte.js';
+	import { REFINE_TOAST } from '#lib/recipe/refine-dialog.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClock } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
-	import { scanJobs } from '#lib/scan/jobs.svelte.js';
+	import { elapsedSince, scanJobs } from '#lib/scan/jobs.svelte.js';
+	import { REASONS } from '#lib/scan/reasons.js';
 	import { bottomNav, Player } from '#lib/shell.svelte.js';
 
 	/** A phone's bottom nav is on this page: the capsule sits above it. */
@@ -21,37 +25,63 @@
 	let mounted = $state(false);
 	onMount(() => (mounted = true));
 	const job = $derived(mounted ? scanJobs.shown : null);
-	// A job of the member's own text (`text`) is never called a scan.
-	const doneLabel = $derived(job?.text ? m.import_ai_done() : m.scan_capsule_done());
-	const failedLabel = $derived(job?.text ? m.import_ai_failed() : m.scan_capsule_failed());
+	// A job of the member's own text (`text`) is never called a scan, and a
+	// recipe refine (`refine`) names its recipe and its suggestions, or that
+	// it took nothing when its answer holds no change (`nothing`).
+	const nothing = $derived(job?.state === 'done' && !!job.refine?.nothing);
+	const doneLabel = $derived(
+		job?.refine
+			? nothing
+				? m.scan_capsule_refine_nothing()
+				: m.scan_capsule_refine_done()
+			: m.import_ai_done()
+	);
+	const failedLabel = $derived(
+		job?.refine
+			? m.scan_capsule_refine_failed()
+			: job?.text
+				? m.import_ai_failed()
+				: m.scan_capsule_failed()
+	);
+	const title = $derived(
+		job?.title || (job?.refine ? m.scan_capsule_refine_untitled() : m.scan_capsule_recipe())
+	);
+	/** A failed refine's line under its title: why, then which recipe. */
+	const refineFailure = $derived.by(() => {
+		const why = job?.reason ? REASONS[job.reason]?.words?.() : undefined;
+		return why ? `${why} · ${title}` : title;
+	});
+
 	const said = $derived(
 		job?.state === 'done'
-			? `${doneLabel} · ${job.title || m.scan_capsule_recipe()}`
+			? `${doneLabel} · ${title}`
 			: job?.state === 'failed'
-				? failedLabel
+				? job.refine
+					? `${failedLabel} · ${refineFailure}`
+					: failedLabel
 				: ''
 	);
 
-	// The time since the server started it, never below 0 against this
-	// device's clock.
-	let now = $state(Date.now());
+	// A refine toast says something about the job; once the capsule shows its
+	// next state, the capsule says it instead.
+	let lastState = '';
 	$effect(() => {
-		if (job?.state !== 'running') return;
-		now = Date.now();
-		const tick = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(tick);
+		const now = job ? `${job.id}:${job.state}` : '';
+		if (now && now !== lastState) toast.dismiss(REFINE_TOAST);
+		lastState = now;
 	});
-	const elapsed = $derived(
-		job ? formatClock(Math.max(0, Math.floor((now - Date.parse(job.startedAt)) / 1000)) * 1000) : ''
-	);
+
+	// The time since the server started it, shown while it runs.
+	const seconds = elapsedSince(() => (job?.state === 'running' ? job.startedAt : null));
+	const elapsed = $derived(formatClock(seconds.current * 1000));
 
 	// The cook-timer player's place, and above it while one runs.
 	const player = new Player(() => aboveNav);
 </script>
 
-<!-- A member's photo scan away from the scan screen, on every page and
-     device: running in the AI glow with its clock, done or failed without
-     it. A tap opens the scan screen on it
+<!-- A member's AI job away from its screen, a photo scan or a recipe
+     refine, on every page and device: running in the AI glow with its
+     clock, done or failed without it. A tap opens it where it belongs
      (`openScan`). It sits in the cook-timer player's place, above the
      player when both show; AppShell and the Toaster leave room for both. -->
 {#if job}
@@ -87,39 +117,43 @@
 						<span class="size-[18px] rounded-pill bg-surface-elevated"></span>
 					</span>
 					<span class="text-body-lg font-semibold tabular-nums">{elapsed}</span>
-					<span class="flex min-w-0 flex-1 flex-col leading-tight md:flex-none">
-						<span class="truncate text-caption font-semibold"
-							>{job.title || m.scan_capsule_recipe()}</span
-						>
+					<span class="flex min-w-0 flex-1 flex-col leading-tight md:flex-initial">
+						<span class="truncate text-caption font-semibold">{title}</span>
 						<span class="truncate text-micro font-semibold text-text-muted"
-							>{m.scan_capsule_reading()}</span
+							>{job.refine ? m.scan_capsule_refine_running() : m.scan_capsule_reading()}</span
 						>
 					</span>
 				{:else}
 					<span
-						class="grid size-7 shrink-0 place-items-center rounded-pill {job.state === 'done'
-							? 'bg-success-foreground text-surface-elevated'
-							: 'bg-destructive-soft text-destructive'}"
+						class="grid size-7 shrink-0 place-items-center rounded-pill {nothing
+							? 'bg-accent text-accent-foreground'
+							: job.state === 'done'
+								? 'bg-success-foreground text-surface-elevated'
+								: 'bg-destructive-soft text-destructive'}"
 						aria-hidden="true"
 					>
-						{#if job.state === 'done'}
+						{#if nothing}
+							<Info class="size-[15px]" strokeWidth={2.5} />
+						{:else if job.state === 'done'}
 							<Check class="size-[15px]" strokeWidth={3} />
 						{:else}
 							<span class="text-body-sm leading-none font-bold">!</span>
 						{/if}
 					</span>
-					<span class="flex min-w-0 flex-1 flex-col leading-tight md:flex-none">
+					<span class="flex min-w-0 flex-1 flex-col leading-tight md:flex-initial">
 						<span class="truncate text-caption font-semibold"
 							>{job.state === 'done' ? doneLabel : failedLabel}</span
 						>
 						<span class="truncate text-micro font-semibold text-text-muted"
 							>{job.state === 'done'
-								? job.title || m.scan_capsule_recipe()
-								: job.text
-									? m.import_ai_your_text()
-									: job.photos === 1
-										? m.scan_capsule_photos_one()
-										: m.scan_capsule_photos({ count: job.photos })}</span
+								? title
+								: job.refine
+									? refineFailure
+									: job.text
+										? m.import_ai_your_text()
+										: job.photos === 1
+											? m.scan_capsule_photos_one()
+											: m.scan_capsule_photos({ count: job.photos })}</span
 						>
 					</span>
 					<span class="ml-1 shrink-0 text-body-sm font-bold text-primary"

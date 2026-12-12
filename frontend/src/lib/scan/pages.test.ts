@@ -12,6 +12,7 @@ vi.mock('#lib/storage.js', () => ({
 	save: (key: string, value: string) => stored.set(key, value)
 }));
 
+const { m } = await import('#lib/paraglide/messages.js');
 const { availableModes, defaultMode, modelFor, rememberMode, ScanPages } =
 	await import('./pages.svelte');
 
@@ -26,7 +27,8 @@ describe('ScanPages', () => {
 		const scan = new ScanPages();
 		const adding = scan.add([new File(['a'], 'a.jpg'), new File(['b'], 'b.jpg')]);
 		scan.clear();
-		expect(await adding).toEqual({ refused: 0, leftOut: 0 });
+		await adding;
+		expect(scan.error).toBeNull();
 		expect(scan.pages).toEqual([]);
 		expect(scan.pending).toBe(0);
 		await scan.add([new File(['c'], 'c.jpg')]);
@@ -58,7 +60,8 @@ describe('scan modes', () => {
 		vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
 		const scan = new ScanPages();
 		const files = Array.from({ length: 6 }, (_, n) => new File([String(n)], `${n}.jpg`));
-		expect(await scan.add(files)).toEqual({ refused: 0, leftOut: 2 });
+		await scan.add(files);
+		expect(scan.error).toBe(m.scan_too_many({ count: 4 }));
 		expect(scan.pages).toHaveLength(4);
 		vi.unstubAllGlobals();
 	});

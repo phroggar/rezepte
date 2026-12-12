@@ -8,11 +8,13 @@ import (
 	"github.com/s-frei/rezepte/service/internal/recipe"
 )
 
-// DraftReview points at an ingredient the parser was not sure about.
+// DraftReview points at an ingredient the parser was not sure about, or
+// whose line holds a number the text sent to the AI lacks (Invented).
 type DraftReview struct {
 	Group      int    `json:"group"`
 	Ingredient int    `json:"ingredient"`
 	Line       string `json:"line"`
+	Invented   bool   `json:"invented,omitempty" doc:"The AI's line holds a number the text sent does not; line is the AI's own"`
 }
 
 // Draft is a recipe.Input ready for the editor plus what the editor shows
@@ -24,6 +26,7 @@ type Draft struct {
 	PhotoURL      string
 	Truncated     bool
 	Cut           bool // the text broke off: a fence opens and never closes
+	Hints         []string
 }
 
 // Build turns what a reader found into a Draft, reading the ingredient lines
@@ -33,8 +36,22 @@ type Draft struct {
 // author's name (case-insensitively) is neither. Explicit tags (p.Tags,
 // a "Tags:" line) all become tags. Each PageGroup becomes one group, and a
 // review names the group of its line.
+//
+// With p.Sent, a number the answer holds and the sent text does not is
+// invented, whatever the model meant: its ingredient line gets an
+// Invented review, and one in the description, a group name, a step, a
+// time or the servings the "estimated" hint, as no mark of their own
+// exists. The servings are checked as Build keeps them, the lower end of
+// a range. "250 g Mehl" from "Mehl" is checked, "3 Eier"
+// from "drei Eier" is not.
 func Build(p Page, known []string) Draft {
 	var d Draft
+	var sent sentNumbers
+	invents := func(string) bool { return false }
+	if p.Sent != "" {
+		sent = sentOf(p.Sent)
+		invents = sent.invents
+	}
 	in := recipe.Input{
 		Title:       p.Title,
 		Description: p.Description,
@@ -68,8 +85,8 @@ func Build(p Page, known []string) Draft {
 			if ing.Name == "" {
 				continue
 			}
-			if !sure {
-				d.Review = append(d.Review, DraftReview{Group: gi, Ingredient: len(group.Ingredients), Line: line})
+			if made := invents(line); !sure || made {
+				d.Review = append(d.Review, DraftReview{Group: gi, Ingredient: len(group.Ingredients), Line: line, Invented: made})
 			}
 			group.Ingredients = append(group.Ingredients, ing)
 		}
@@ -89,10 +106,7 @@ func Build(p Page, known []string) Draft {
 	for _, s := range p.Steps {
 		in.Steps = append(in.Steps, recipe.Step{Text: s, References: []recipe.IngredientRef{}, Times: []recipe.StepTime{}, Photos: []recipe.StepPhoto{}})
 	}
-	spelling := make(map[string]string, len(known))
-	for _, k := range known {
-		spelling[strings.ToLower(strings.TrimSpace(k))] = k
-	}
+	spelling := tagSpelling(known)
 	authors := make(map[string]bool, len(p.Authors))
 	for _, a := range p.Authors {
 		authors[strings.ToLower(strings.TrimSpace(a))] = true
@@ -134,6 +148,14 @@ func Build(p Page, known []string) Draft {
 		d.SuggestedTags = d.SuggestedTags[:maxTags]
 	}
 	d.PhotoURL = p.PhotoURL
+	d.Hints = p.Hints
+	if p.Sent != "" && !slices.Contains(d.Hints, "estimated") &&
+		(slices.ContainsFunc(p.Steps, invents) || invents(p.Description) ||
+			slices.ContainsFunc(p.Groups, func(g PageGroup) bool { return invents(g.Name) }) ||
+			p.Servings > 0 && !sent.nums.has(float64(p.Servings)) ||
+			!sent.hasTime(p.PrepMinutes) || !sent.hasTime(p.CookMinutes)) {
+		d.Hints = append(slices.Clone(d.Hints), "estimated")
+	}
 	return d
 }
 
@@ -146,6 +168,16 @@ func keepReviews(rs []DraftReview, in recipe.Input) []DraftReview {
 		}
 	}
 	return out
+}
+
+// tagSpelling maps each of known, the collection's tags, to its spelling,
+// keyed in lower case.
+func tagSpelling(known []string) map[string]string {
+	spelling := make(map[string]string, len(known))
+	for _, k := range known {
+		spelling[strings.ToLower(strings.TrimSpace(k))] = k
+	}
+	return spelling
 }
 
 // uniqueFold keeps the first of tags that differ only in case.

@@ -1,6 +1,7 @@
 package recipeimport
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -85,12 +86,33 @@ type language struct {
 	// must not be one table's key and another's heading.
 	detailKeys map[string][]string
 
+	// hintKeys open the hint line an AI answer writes under the title
+	// ("Hinweise: unlesbar"), matched like detailKeys, the app's own
+	// first. hintWords maps each hint code, "unreadable" and "estimated",
+	// to the words that write it, the app's own first; every table's are
+	// read in every text.
+	hintKeys  []string
+	hintWords map[string][]string
+
 	// minuteWords and hourWords are the units of a time detail
 	// ("Kochzeit: 1 Std. 30 Min."), abbreviations with their dot as a
 	// separate entry, the app's own first; e.g. "Min.", "Min", "Minuten",
 	// "Std.", "h".
 	minuteWords []string
 	hourWords   []string
+
+	// numberWords, oneWords and halfWords read the numbers a member writes
+	// out, for the check for invented numbers only (invented.go): "drei
+	// Eier" in a member's text covers a 3 in the AI's answer.
+	// numberWords maps each word, in lower case and every inflection, to
+	// its value; e.g. "drei": 3, "dutzend": 12, "halbe": 0.5. A word below
+	// 1 after a number multiplies it ("zwei Drittel"). oneWords are the
+	// articles that also mean one, 1 unless a unit follows ("eine Zwiebel",
+	// not "eine Prise"). halfWords are the phrases that add a half to the
+	// number before them; e.g. "einhalb", "and a half".
+	numberWords map[string]float64
+	oneWords    []string
+	halfWords   []string
 
 	// stepWords are the words that may stand before a step's number in
 	// pasted text and are dropped with it; e.g. "Schritt" ("Schritt 2: …").
@@ -103,6 +125,11 @@ type language struct {
 	// them short: the prompt names every one.
 	recipeUnits []string
 	listUnits   []string
+
+	// countUnits are the units that only count pieces, as a bare number
+	// does: "1 Stück Zwiebel" says what "1 Zwiebel" says. Each is in units,
+	// spelled without a trailing dot, which lineKey strips before matching.
+	countUnits []string
 
 	// listWord opens the line that names a shopping list ("Liste:
 	// Wocheneinkauf"); the list reader takes every table's.
@@ -125,6 +152,8 @@ type patterns struct {
 	units             map[string]bool
 	thousands         *regexp.Regexp
 	quantity          *regexp.Regexp
+	numbers           *regexp.Regexp // every amount in a line, anywhere
+	token             *regexp.Regexp // a clock time ("1:30"), an amount or a word (invented.go)
 	plural            *regexp.Regexp
 	unitModifier      *regexp.Regexp
 	vague             *regexp.Regexp
@@ -143,12 +172,20 @@ var anyLanguage = combine(languages...)
 // combine returns one table holding the words of all of ls, with tag "".
 // combine(german, english) reads "1 EL Salz" and "1 tbsp salt" alike.
 func combine(ls ...*language) *language {
-	u := &language{detailKeys: map[string][]string{}}
+	u := &language{detailKeys: map[string][]string{}, hintWords: map[string][]string{}, numberWords: map[string]float64{}}
 	for _, l := range ls {
+		maps.Copy(u.numberWords, l.numberWords)
+		u.oneWords = append(u.oneWords, l.oneWords...)
+		u.halfWords = append(u.halfWords, l.halfWords...)
 		for f, keys := range l.detailKeys {
 			u.detailKeys[f] = append(u.detailKeys[f], keys...)
 		}
+		for c, ws := range l.hintWords {
+			u.hintWords[c] = append(u.hintWords[c], ws...)
+		}
+		u.hintKeys = append(u.hintKeys, l.hintKeys...)
 		u.units = append(u.units, l.units...)
+		u.countUnits = append(u.countUnits, l.countUnits...)
 		u.thousandsSeparators = append(u.thousandsSeparators, l.thousandsSeparators...)
 		u.decimalSeparators = append(u.decimalSeparators, l.decimalSeparators...)
 		u.rangeWords = append(u.rangeWords, l.rangeWords...)
@@ -235,9 +272,14 @@ func score(lang *language, lines []string) int {
 
 // detailField returns the field whose key is key, ignoring case; "" for none.
 func (l *language) detailField(key string) string {
-	for f, keys := range l.detailKeys {
-		if slices.ContainsFunc(keys, func(k string) bool { return strings.EqualFold(k, key) }) {
-			return f
+	return keyOf(l.detailKeys, key)
+}
+
+// keyOf returns the key of m whose words hold w, ignoring case; "" for none.
+func keyOf(m map[string][]string, w string) string {
+	for k, ws := range m {
+		if slices.ContainsFunc(ws, func(x string) bool { return strings.EqualFold(x, w) }) {
+			return k
 		}
 	}
 	return ""
@@ -252,6 +294,7 @@ type PromptWords struct {
 	Minutes                            string // the minute word of a time
 	RecipeUnits, ListUnits             []string
 	List                               string // a shopping list's name word
+	Hints, Unreadable, Estimated       string // the hint line's key and codes
 }
 
 // PromptWordsFor returns the prompt's words for the table with tag, and
@@ -272,8 +315,13 @@ func PromptWordsFor(tag string) (PromptWords, bool) {
 		Tags: first(l.detailKeys["tags"]), Source: first(l.detailKeys["source"]),
 		Ingredients: first(l.ingredientHeadings), Steps: first(l.stepHeadings), Minutes: first(l.minuteWords),
 		RecipeUnits: l.recipeUnits, ListUnits: l.listUnits, List: l.listWord,
+		Hints: first(l.hintKeys), Unreadable: first(l.hintWords["unreadable"]), Estimated: first(l.hintWords["estimated"]),
 	}, true
 }
+
+// EstimatedWords are every table's words for the "estimated" hint code,
+// the first of each the one PromptWordsFor asks the model to write.
+func EstimatedWords() []string { return anyLanguage.hintWords["estimated"] }
 
 // ListWords are the words that open a shopping list's name line, one per
 // table.
@@ -298,6 +346,8 @@ func (l *language) patterns() *patterns {
 			`(?:(?:` + alternatives(l.decimalSeparators, "") + `)\d+)?`
 		l.re.thousands = regexp.MustCompile(`^` + grouped + `$`)
 		num := `(?:` + grouped + `|` + number + `)`
+		l.re.numbers = regexp.MustCompile(num)
+		l.re.token = regexp.MustCompile(`(\d{1,2}):(\d{2})|` + num + `|\pL+`)
 		l.re.quantity = regexp.MustCompile(`(?i)^(` + num + `)(?:\s*(?:-|–|—` + alternatives(l.rangeWords, "|") + `)\s*(` + num + `))?`)
 		l.re.plural = regexp.MustCompile(`(?i)(\pL)(?:` + alternatives(l.pluralMarkers, "") + `)([^\pL]|$)`)
 		l.re.unitModifier = regexp.MustCompile(`(?i)^,?\s*(` + alternatives(l.unitModifiers, "") + `)(?:[^\pL]|$)`)

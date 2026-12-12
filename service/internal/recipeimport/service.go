@@ -98,8 +98,32 @@ func (s *Service) FromText(ctx context.Context, text string) (Result, error) {
 	if !ok {
 		return Result{}, ErrNoRecipeInText
 	}
+	return s.fromPage(ctx, page, text)
+}
+
+// FromAnswer is FromText for an AI's answer, without its link (unlinked).
+// sent is the text the answer was written from, "" for none (a photo):
+// Build marks the numbers it lacks (Page.Sent).
+func (s *Service) FromAnswer(ctx context.Context, text, sent string) (Result, error) {
+	page, ok := ReadText(text)
+	if !ok {
+		return Result{}, ErrNoRecipeInText
+	}
+	page.Sent = sent
+	return s.fromPage(ctx, unlinked(page), text)
+}
+
+// unlinked is p without its source link: an AI's answer never brings one,
+// since a page or a pasted text may plant a link the member would follow.
+// The source's name stays.
+func unlinked(p Page) Page {
+	p.SourceURL = ""
+	return p
+}
+
+func (s *Service) fromPage(ctx context.Context, page Page, text string) (Result, error) {
 	r, err := s.build(ctx, page)
-	r.Draft.Cut = openFence(text)
+	r.Draft.Cut = OpenFence(text)
 	if err != nil || page.SourceURL == "" {
 		return r, err
 	}
@@ -137,11 +161,11 @@ type PreviewAnswer struct {
 }
 
 // Preview is the draft an answer still being written reads as so far, as
-// DraftBody answers it: the same reading and Build as FromText, without the
+// DraftBody answers it: the same reading and Build as FromAnswer, without the
 // verdict, the database or a photo, so it runs after every line. known are
 // the collection's tags (Tags), read once per answer.
 func Preview(text string, known []string) PreviewAnswer {
-	page := ReadPartial(text)
+	page := unlinked(ReadPartial(text))
 	return PreviewAnswer{
 		DraftAnswer:  DraftBody(Result{Draft: Build(page, known)}, nil),
 		ServingsRead: page.Servings > 0,

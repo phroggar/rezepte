@@ -9,23 +9,22 @@
 	import type { AiModelName, Settings } from '#lib/api/settings.js';
 	import AiModelChip from '#lib/components/scan/AiModelChip.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Notice from '#lib/components/ui/Notice.svelte';
+	import { openScan } from '#lib/import.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { REASONS } from '#lib/scan/reasons.js';
 	import type { ScanRun } from '#lib/scan/run.svelte.js';
-	import { scrollFades } from '#lib/ui/scroll-fades.svelte.js';
 
 	// A failed scan on the scan screen: what went wrong, why, and what to
 	// try. On a computer it fills the recipe's box, its actions under the
 	// alert; on a phone (`compact`) it is a card of its own, the actions at
-	// its foot in the thumb's reach while the reason scrolls, its heights
-	// measured for the screen to lay out the photo above it.
+	// its foot in the thumb's reach while the reason scrolls.
 	let {
 		run,
 		ai,
 		offer,
 		compact = false,
-		onnewphoto,
-		textHeight = $bindable(0),
-		actionsHeight = $bindable(0)
+		onnewphoto
 	}: {
 		run: ScanRun;
 		ai: Settings['ai'];
@@ -34,8 +33,6 @@
 		compact?: boolean;
 		/** Back to the picker for other photos. */
 		onnewphoto: () => void;
-		textHeight?: number;
-		actionsHeight?: number;
 	} = $props();
 
 	const count = $derived(run.pages.length);
@@ -53,6 +50,7 @@
 	);
 	// Text without a recipe stays so on a second try: the photos lead then.
 	const photoFirst = $derived(!!photoOffer && run.failure === 'no-recipe-in-text');
+	const busy = $derived(run.failure === 'busy');
 	const own = $derived(run.busy?.own ?? null);
 	const minutes = $derived(
 		own ? Math.max(1, Math.round((Date.now() - Date.parse(own.startedAt)) / 60000)) : 0
@@ -60,98 +58,69 @@
 	const failureTitle = $derived.by(() => {
 		if (run.outcome === 'no-text')
 			return count > 1 ? m.scan_no_text({ count }) : m.scan_no_text_one();
-		switch (run.failure) {
-			case 'busy':
-				return own ? m.scan_busy_own() : m.scan_busy_other();
-			case 'unreachable':
-			case 'unknown':
-				return m.scan_failed_unreachable();
-			case 'timeout':
-				return m.scan_failed_timeout();
-			case 'refused':
-				return m.scan_failed_refused();
-			case 'no-recipe-in-text':
-				return m.scan_failed_no_recipe();
-			case 'gone':
-				return m.scan_failed_gone();
-			default:
-				return typed ? m.import_ai_failed_start() : m.scan_failed_start();
-		}
+		// The member's own running job may be a recipe refine: named as such.
+		if (run.failure === 'busy')
+			return own?.refine ? m.scan_busy_own_refine() : own ? m.scan_busy_own() : m.ai_busy();
+		const title = run.failure && REASONS[run.failure].scan;
+		return title ? title() : m.refine_start_title();
 	});
 	// A local model is slow, or still loading after a pause: worth saying.
-	const failureBody = $derived(
-		[
-			run.model?.local && run.failure === 'busy' ? m.scan_busy_local() : '',
-			run.model?.local && run.failure === 'unreachable' ? m.scan_failed_local_hint() : '',
-			run.model?.local && run.failure === 'timeout' ? m.scan_failed_timeout_hint() : '',
+	const failureBody = $derived.by(() => {
+		const copy = run.failure ? REASONS[run.failure] : undefined;
+		return [
+			run.model?.local ? copy?.localHint?.() : '',
+			copy?.hint?.(),
 			typed ? m.import_ai_kept() : m.scan_kept()
 		]
 			.filter(Boolean)
-			.join(' ')
-	);
+			.join(' ');
+	});
 </script>
 
-{#snippet alert()}
-	{@const busy = run.failure === 'busy'}
-	{@const Icon = run.outcome === 'no-text' ? FileX : busy ? Clock : CircleAlert}
+{#snippet body()}
 	{@const other = offer ?? textSlot ?? photoOffer}
-	<!-- On a phone the photo's chip is gone and the offer names the model.
-         One edge for all of it: the icon stands in the title's line. -->
-	<div role="alert" class="grid">
-		{#if run.outcome !== 'no-text' && run.model && !compact}
-			<div class="mb-3 flex max-w-full min-w-0 justify-self-start">
-				<AiModelChip name={run.model.name} local={run.model.local} />
-			</div>
-		{/if}
-		<div class="grid min-w-0 gap-1.5 text-pretty">
-			<h3 class="flex items-start gap-2 text-card-sm leading-snug font-bold text-balance">
-				<Icon
-					class="mt-0.5 size-4.5 shrink-0 {busy ? 'text-plan-foreground' : 'text-destructive'}"
-					strokeWidth={2.4}
-					aria-hidden="true"
-				/>{failureTitle}
-			</h3>
-			{#if busy}
-				<p class="-mt-0.5 text-caption font-semibold">
-					{own
-						? own.title
-							? m.scan_busy_own_meta({ title: own.title, minutes })
-							: m.scan_busy_own_untitled({ minutes })
-						: m.scan_busy_other_meta()}
+	{#if busy}
+		<p class="text-caption font-semibold">
+			{own
+				? own.title
+					? m.scan_busy_own_meta({ title: own.title, minutes })
+					: m.scan_busy_own_untitled({ minutes })
+				: m.scan_busy_other_meta()}
+		</p>
+	{/if}
+	{#if run.outcome === 'no-text'}
+		<p>{m.scan_no_text_cause()}</p>
+		{#if !offer}<p>{m.scan_no_text_tip()}</p>{/if}
+	{:else}
+		<p>{failureBody}</p>
+	{/if}
+	{#if other}
+		<div
+			class="mt-3 border-t border-dashed border-accent-foreground/20 pt-3 text-accent-foreground/90"
+		>
+			<!-- The other model by name in its line: a second chip would read as the same one. -->
+			{#if textSlot && !offer}
+				<!-- Both lines in one cell: the room of the longer, whichever shows. -->
+				<p class="grid" data-text-offer>
+					<span class="[grid-area:1/1] {textState === 'none' ? 'invisible' : ''}"
+						>{m.scan_text_offer({ name: textSlot.name })}</span
+					>
+					<span class="[grid-area:1/1] {textState === 'none' ? '' : 'invisible'}"
+						>{count === 1 ? m.scan_no_text_one() : m.scan_no_text({ count })}</span
+					>
 				</p>
-			{/if}
-			{#if run.outcome === 'no-text'}
-				<p class="text-body-sm text-text-muted">{m.scan_no_text_cause()}</p>
-				{#if !offer}<p class="text-body-sm text-text-muted">{m.scan_no_text_tip()}</p>{/if}
 			{:else}
-				<p class="text-body-sm text-text-muted">{failureBody}</p>
+				<p>{(offer ? m.scan_no_text_offer : m.scan_photo_offer)({ name: other.name })}</p>
 			{/if}
 		</div>
-		{#if other}
-			<div
-				class="mt-3.5 grid justify-items-start gap-1.5 border-t border-dashed border-border pt-3"
-			>
-				<!-- The other model by name in its line: a second chip would read as the same one. -->
-				{#if textSlot && !offer}
-					<!-- Both lines in one cell: the room of the longer, whichever shows. -->
-					<p class="grid text-body-sm text-text-muted" data-text-offer>
-						<span class="[grid-area:1/1] {textState === 'none' ? 'invisible' : ''}"
-							>{m.scan_text_offer({ name: textSlot.name })}</span
-						>
-						<span class="[grid-area:1/1] {textState === 'none' ? '' : 'invisible'}"
-							>{count === 1 ? m.scan_no_text_one() : m.scan_no_text({ count })}</span
-						>
-					</p>
-				{:else}
-					<p class="text-body-sm text-text-muted">
-						{(offer ? m.scan_no_text_offer : m.scan_photo_offer)({ name: other.name })}
-					</p>
-				{/if}
-			</div>
-		{/if}
-		{#if !compact}
-			<div class="mt-4 flex flex-wrap gap-2">{@render actions()}</div>
-		{/if}
+	{/if}
+{/snippet}
+
+<!-- The model's chip heads the failure, on a phone as on a computer: the
+     photo's own chip is gone once it failed. -->
+{#snippet chip()}
+	<div class="mb-2.5 flex max-w-full min-w-0">
+		<AiModelChip name={run.model!.name} local={run.model!.local} />
 	</div>
 {/snippet}
 
@@ -210,26 +179,34 @@
 			</Button>
 		{/if}
 		{#if own}
-			<Button variant="secondary" onclick={() => run.resume(own)}>
-				<Eye class="size-4" aria-hidden="true" />{m.scan_to_running()}
+			<!-- A refine opens in its editor, never on the scan screen. -->
+			<Button
+				variant="secondary"
+				onclick={() => (own.refine ? void openScan(own) : run.resume(own))}
+			>
+				<Eye class="size-4" aria-hidden="true" />{own.refine
+					? m.scan_capsule_view()
+					: m.scan_to_running()}
 			</Button>
 		{/if}
 	{/if}
 {/snippet}
 
-{#if compact}
-	<div
-		class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface-elevated"
-	>
-		<div class="scroll-fades relative flex min-h-0 flex-1 flex-col">
-			<div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3.5 pb-3" {@attach scrollFades()}>
-				<div bind:clientHeight={textHeight}>{@render alert()}</div>
-			</div>
-		</div>
-		<div class="grid gap-2 border-t border-border p-3" bind:clientHeight={actionsHeight}>
-			{@render actions()}
-		</div>
-	</div>
-{:else}
-	{@render alert()}
-{/if}
+<!-- The one notice every AI state shares; the icon is red for a real
+     failure, calm for a full model. On a phone (`compact`) the actions take
+     its foot in the thumb's reach while the reason scrolls. The alert is
+     its words, never its buttons. -->
+<Notice
+	role="alert"
+	icon={run.outcome === 'no-text' ? FileX : busy ? Clock : CircleAlert}
+	alert={!busy}
+	title={failureTitle}
+	head={run.outcome !== 'no-text' && run.model ? chip : undefined}
+	heading
+	{actions}
+	align="start"
+	foot={compact}
+	class={compact ? 'flex-1' : ''}
+>
+	{@render body()}
+</Notice>

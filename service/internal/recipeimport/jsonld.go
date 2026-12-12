@@ -2,6 +2,7 @@ package recipeimport
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -640,16 +641,7 @@ func PageText(body []byte) string {
 	if err != nil {
 		return ""
 	}
-	root := first(doc, atom.Main)
-	if root == nil {
-		root = first(doc, atom.Article)
-	}
-	if root == nil {
-		root = first(doc, atom.Body)
-	}
-	if root == nil {
-		root = doc
-	}
+	root := cmp.Or(first(doc, atom.Main), first(doc, atom.Article), first(doc, atom.Body), doc)
 	var b strings.Builder
 	// A line break in the source is a space, as a browser shows it, except
 	// inside <pre>.

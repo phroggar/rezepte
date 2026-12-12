@@ -1,9 +1,9 @@
 ---
 title: Notifications
-description: The notifications people can switch off per channel (mail, push) and group - comments, the new recipes digest, tasty marks, invitations, failing mail, ended photo scans - their preferences and the settings page
+description: The notifications people can switch off per channel (mail, push) and group - comments, the new recipes digest, tasty marks, invitations, failing mail, ended AI jobs - their preferences and the settings page
 ---
 
-Rezepte tells people by mail and push about comments, new recipes, tasty marks, invitations, failing mail and ended photo scans. The kinds are the `Kind` constants in `service/internal/notify/notify.go`. Each can be switched off per channel in Settings → Notifications, and for mail from the [unsubscribe link](/features/unsubscribe-links) in the mail. `notify` decides who is told; [Email](/features/email) delivers the mails and [Push](/features/push) the pushes. Setup, reset and confirmation mails and security notices are not notifications and cannot be switched off ([Account links](/features/account-links)).
+Rezepte tells people by mail and push about comments, new recipes, tasty marks, invitations, failing mail and ended AI jobs. The kinds are the `Kind` constants in `service/internal/notify/notify.go`. Each can be switched off per channel in Settings → Notifications, and for mail from the [unsubscribe link](/features/unsubscribe-links) in the mail. `notify` decides who is told; [Email](/features/email) delivers the mails and [Push](/features/push) the pushes. Setup, reset and confirmation mails and security notices are not notifications and cannot be switched off ([Account links](/features/account-links)).
 
 <Callout type="warn" title="Traps">
 
@@ -59,9 +59,9 @@ Rezepte tells people by mail and push about comments, new recipes, tasty marks, 
 
 **Failing mail pushes the owner at once, then at most once a day.** `MailFailed(reason)` pushes when `instance_settings.mail_alert_last_at` is empty or a day old, then sets it. `MailReset` empties it after every accepted send and after the owner saves or turns off mail. The state is in the database, so a restart does not re-arm it, and the decision runs under one mutex, so concurrent failures push once. The time is recorded even with the alert switched off, so switching it on again waits out the day.
 
-### Ended photo scans
+### Ended AI jobs
 
-**Only a scan its member has not seen end pushes.** `ScanFinished` is `ai.Jobs`' `OnDone`, which runs only if the job still exists after the screen had its chance to take it ([Scan jobs](/features/scan-jobs#when-a-job-ends)). Its push opens the scan screen on that job ([Photo scan](/features/photo-scan)).
+**Only an AI job its member has not seen end pushes, a scan or a [recipe refine](/features/recipe-refine) alike.** `ScanFinished` is `ai.Jobs`' `OnDone`, which runs only if the job still exists after the screen had its chance to take it ([Scan jobs](/features/scan-jobs#when-a-job-ends)). Its push opens `/import?scan=<id>`: the scan screen on a scan, the editor on a refine ([Photo scan](/features/photo-scan)). The copy follows the kind: `mail_push_scan_*` for photos, `mail_push_write_*` for own text and `mail_push_refine_*` for a refine, which never reads the result. Only a refine's push names its title, the one sent: a page or pasted text may plant the model's. Only the job's `refine.nothing` turns its title into "Nothing taken" (`TestScanFinishedPicksRefineCopy`).
 
 ### Pushes
 

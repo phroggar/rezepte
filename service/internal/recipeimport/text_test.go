@@ -267,12 +267,21 @@ func TestReadDuration(t *testing.T) {
 		{"99999999999999999999 Min.", 1440},
 		{"1 hr 15 mins", 75},
 		{"20 Min. 10 Min.", 20},
+		{"ca. 25 Min.", 25},
+		{"etwa 25 Minuten", 25},
+		{"Ungefähr 1 Std.", 60},
+		{"~1 h", 60},
+		{"Approx. 10 min", 10},
+		{"about 1 hr 15 mins", 75},
+		{"about 20 minutes", 20},
+		{"~20 min", 20},
+		{"30", 30},
 	} {
 		if got, ok := recipeimport.ReadDuration(tc.in, recipeimport.AnyLanguage); !ok || got != tc.want {
 			t.Errorf("ReadDuration(%q) = %d, %v; want %d", tc.in, got, ok, tc.want)
 		}
 	}
-	for _, in := range []string{"", "lange", "ca. 20 Min."} {
+	for _, in := range []string{"", "lange", "ca.", "etwa lange"} {
 		if got, ok := recipeimport.ReadDuration(in, recipeimport.AnyLanguage); ok {
 			t.Errorf("ReadDuration(%q) = %d, want none", in, got)
 		}
@@ -287,7 +296,7 @@ func TestReadTextServings(t *testing.T) {
 		{"Portionen: 4", 4},
 		{"Portionen: 4 Personen", 4},
 		{"Servings : 4-6", 4},
-		{"Portionen: 0", 1},
+		{"Portionen: 0", 0}, // unset, never clamped to 1
 		{"Portionen: 120", 99},
 		{"", 0},
 	} {
@@ -299,6 +308,30 @@ func TestReadTextServings(t *testing.T) {
 	p, _ := recipeimport.ReadText("Suppe\nZutaten\n1 l Wasser\nZubereitung\nKochen.")
 	if d := recipeimport.Build(p, nil); d.Recipe.Servings != 4 {
 		t.Errorf("default servings = %d, want 4", d.Recipe.Servings)
+	}
+}
+
+// "0 Min." is no time: the field stays empty rather than claim none.
+func TestReadTextTimes(t *testing.T) {
+	for _, tc := range []struct {
+		line       string
+		prep, cook int // -1 for none
+	}{
+		{"Vorbereitung: 15 Min.", 15, -1},
+		{"Kochzeit: 1 Std. 30 Min.", -1, 90},
+		{"Vorbereitung: 0 Min.", -1, -1},
+		{"Cook time: 0 min", -1, -1},
+	} {
+		p, ok := recipeimport.ReadText("Suppe\n" + tc.line + "\nZutaten\n1 l Wasser\nZubereitung\nKochen.")
+		got := func(m *int) int {
+			if m == nil {
+				return -1
+			}
+			return *m
+		}
+		if !ok || got(p.PrepMinutes) != tc.prep || got(p.CookMinutes) != tc.cook {
+			t.Errorf("%q: prep %d, cook %d, want %d, %d", tc.line, got(p.PrepMinutes), got(p.CookMinutes), tc.prep, tc.cook)
+		}
 	}
 }
 

@@ -29,12 +29,13 @@ type photoRef struct {
 // from a scan alike.
 type DraftAnswer struct {
 	Recipe        recipe.Input                      `json:"recipe" doc:"Valid for POST /api/v1/recipes once a title is set"`
-	Review        []DraftReview                     `json:"review" nullable:"false" doc:"Ingredients the parser was unsure about, by index into recipe.ingredientGroups"`
+	Review        []DraftReview                     `json:"review" nullable:"false" doc:"Ingredients the parser was unsure about, or whose AI-written line holds a number the text sent did not, by index into recipe.ingredientGroups"`
 	SuggestedTags []string                          `json:"suggestedTags" nullable:"false" doc:"Keywords that are not tags in this collection yet"`
 	Photo         recipe.OrNull[photoRef]           `json:"photo" doc:"Null when the page has no photo"`
 	Duplicate     recipe.OrNull[recipe.SourceMatch] `json:"duplicate" doc:"A recipe already imported from this page; null when there is none"`
 	Truncated     bool                              `json:"truncated" doc:"Something was cut to the recipe limits"`
 	Cut           bool                              `json:"cut" doc:"The text broke off before its end, as an AI answer that stopped early does: check the last lines"`
+	Hints         []string                          `json:"hints,omitempty" nullable:"false" enum:"unreadable,estimated" doc:"What an AI answer noticed about itself (a hint line), absent when nothing. unreadable: parts could not be read; estimated: amounts were converted or estimated, or the description, a group name, a step, a time or the servings holds a number the text sent did not"`
 }
 
 type draftOutput struct {
@@ -50,6 +51,7 @@ func DraftBody(res Result, svc *Service) DraftAnswer {
 		Duplicate:     recipe.OrNull[recipe.SourceMatch]{V: res.Duplicate},
 		Truncated:     res.Draft.Truncated,
 		Cut:           res.Draft.Cut,
+		Hints:         res.Draft.Hints,
 	}
 	if res.Draft.PhotoURL != "" {
 		out.Photo = recipe.OrNull[photoRef]{V: &photoRef{Href: svc.PhotoHref(res.Draft.PhotoURL)}}

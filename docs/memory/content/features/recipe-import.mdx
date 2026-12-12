@@ -22,11 +22,11 @@ Every member can turn a recipe page or pasted recipe text into a draft in the ne
 
 ### The dialog
 
-**One field takes a link or text.** `detectInput` (`frontend/src/lib/recipe/import-input.ts`) calls a single token that `URL` parses as `http:` or `https:` a link, anything else text. The message `import_example` shows the text shape in the empty field's placeholder. Each language writes it with its own table's headings. `TestEveryAppLanguageExampleImportsCleanly` fails unless every catalog's example imports with a title, two sure ingredients and a step.
+**One field takes a link or text.** `detectInput` (`frontend/src/lib/recipe/import-input.ts`) calls a single token that `URL` parses as `http:` or `https:` a link, anything else text. The empty field's placeholder (`import_field_placeholder`) shows a short example in six rows; the help line's `import_example` shows the full text shape, each language with its own table's headings. `TestEveryAppLanguageExampleImportsCleanly` fails unless every catalog's example imports with a title, two sure ingredients and a step.
 
 | Reason (`422`, `errors[0].code`) | The dialog |
 |---|---|
-| `no_recipe` | A calm notice. With an AI (`writer`) the page's text from `errors[0].pageText` fills the field for the AI; `placePageText` never writes over typed text. Without an AI the field empties: the plain reader cannot make a recipe of a whole page. The link stays as the draft's `sourceUrl` |
+| `no_recipe` | The calm `Notice`, titled with the host. With an AI (`writer`) the page's text from `errors[0].pageText` fills the field for the AI; `placePageText` never writes over typed text. Without an AI the field empties: the plain reader cannot make a recipe of a whole page. The link stays as the draft's `sourceUrl` |
 | `unreachable` | The field keeps the link |
 | `no_recipe_in_text` | The field keeps the text |
 | schema refusal at `body.url` or `body.text` | The field's bubble via `serverProblems`; `rules.recipeImport` checks the length before sending |
@@ -44,7 +44,7 @@ Every member can turn a recipe page or pasted recipe text into a draft in the ne
 - A new link clears the `no_recipe` fallback source, and so does text that arrives from a scan or a background job; typed text keeps it. A fallback link over the 500-character source limit is not kept.
 - Photos upload in order after the create, the first as cover. A failed photo, a `truncated` draft and a `cut` draft (an unclosed fenced block) each raise one toast.
 
-**Editor-only state is never stored.** An ingredient the parser doubted carries `source`, its original line, on `FormIngredient` (`applyReview` in `frontend/src/lib/recipe/form.ts`), and its row asks for a check. `toInput` drops it, so it never blocks saving. New-tag keywords show as suggestions (`TagSuggestions.svelte`); what is left open is not saved.
+**Editor-only state is never stored.** An ingredient the parser doubted, or whose AI line [invents a number](/features/ai-invented-numbers), carries `source`, its original line, on `FormIngredient` (`applyReview` in `frontend/src/lib/recipe/form.ts`), and its row asks for a check. `toInput` drops it, so it never blocks saving. New-tag keywords show as suggestions (`TagSuggestions.svelte`); what is left open is not saved.
 
 ### The service
 

@@ -183,6 +183,11 @@ test('a link already in the collection says so and can be imported anyway', asyn
 	await submit(page);
 
 	await expect(dialog(page).getByText('This recipe is already here:')).toBeVisible();
+	// Only the notice speaks: the lead folds to screen readers while it shows
+	// (the dialog's description stays) and returns with the field.
+	const lead = dialog(page).getByText('From a website, a text or a photo.');
+	await expect(lead).toHaveClass(/\bsr-only\b/);
+	expect(await dialog(page).getAttribute('aria-describedby')).toBe(await lead.getAttribute('id'));
 	await expect(dialog(page).getByRole('link', { name: 'View' })).toHaveAttribute(
 		'href',
 		'/recipes/linked-soup'
@@ -191,6 +196,7 @@ test('a link already in the collection says so and can be imported anyway', asyn
 	await dialog(page).getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(field(page)).toHaveValue('https://example.com/soup');
 	await expect(field(page)).toBeFocused();
+	await expect(lead).not.toHaveClass(/\bsr-only\b/);
 	await submit(page);
 	await dialog(page).getByRole('button', { name: 'Import anyway' }).click();
 
@@ -282,10 +288,10 @@ for (const [name, link, kept] of [
 		await submit(page);
 
 		await expect(dialog(page).getByRole('alert')).toContainText(
-			'blog.example has no recipe data to import.'
+			'blog.example has no recipe data to import'
 		);
-		// Nothing is lost: a calm notice, not the red of an error.
-		await expect(dialog(page).getByRole('alert')).toHaveClass(/\bbg-accent\b/);
+		// Nothing is lost: the calm notice every AI state shares, not the red of an error.
+		await expect(dialog(page).getByRole('alert').locator('[data-notice]')).toBeVisible();
 		await expect(field(page)).toHaveValue('');
 		await expect(dialog(page).getByText('blog.example', { exact: true })).toBeVisible();
 
@@ -297,6 +303,54 @@ for (const [name, link, kept] of [
 		await expect(page.getByRole('textbox', { name: 'Link', exact: true })).toHaveValue(
 			kept ? link : ''
 		);
+	});
+}
+
+// A phone's sheet never scrolls sideways: the source wraps under the
+// toggle, and a long host is cut to one line.
+for (const host of [
+	'example.com',
+	'essen-und-trinken.de',
+	// Wider than the phone's row: only the cut keeps it on the screen.
+	'die-besten-rezepte-aus-omas-schwaebischer-heimatkueche.example'
+]) {
+	test(`the source of a page without a recipe fits a 360px phone (${host})`, async ({ page }) => {
+		await page.setViewportSize({ width: 360, height: 780 });
+		await page.route('**/api/v1/recipe-drafts', async (route) => {
+			if (!route.request().postDataJSON().url) return route.fallback();
+			await route.fulfill({
+				status: 422,
+				json: {
+					title: 'Unprocessable Entity',
+					status: 422,
+					detail: 'import failed',
+					errors: [{ location: 'body.url', code: 'no_recipe' }] satisfies Refusal[]
+				}
+			});
+		});
+		await openImport(page);
+		await field(page).fill(`https://${host}/spaetzle`);
+		await submit(page);
+		const source = dialog(page).getByText(host, { exact: true });
+		await expect(source).toBeVisible();
+		await expect(
+			dialog(page).getByRole('button', { name: 'What should the text look like?' })
+		).toBeVisible();
+		const fits = () =>
+			source.evaluate((chip) => {
+				const body = chip.closest('[data-sheet-body]') ?? chip.closest('[role=dialog]')!;
+				const row = chip.closest('div')!;
+				const box = chip.getBoundingClientRect();
+				const edge = row.getBoundingClientRect().right;
+				return {
+					overflow: body.scrollWidth - body.clientWidth,
+					rowOverflow: row.scrollWidth - row.clientWidth,
+					past: Math.max(0, Math.round(box.right - edge)),
+					lines: Math.round(box.height / parseFloat(getComputedStyle(chip).lineHeight))
+				};
+			});
+		await expect.poll(fits).toEqual({ overflow: 0, rowOverflow: 0, past: 0, lines: 1 });
+		await expect(source).toHaveAttribute('title', host);
 	});
 }
 
@@ -351,6 +405,12 @@ test('a length refusal from the service lands on the field', async ({ page }) =>
 
 test('the example shows in the empty field, and behind the one help line', async ({ page }) => {
 	await openImport(page);
+	// A touch screen's keyboard would cover the sheet: the dialog takes the focus, a tap the field.
+	if (test.info().project.name === 'desktop') await expect(field(page)).toBeFocused();
+	else {
+		await expect(dialog(page)).toBeFocused();
+		await expect(field(page)).not.toBeFocused();
+	}
 	await expect(field(page)).toHaveAttribute('placeholder', /Pancakes\nIngredients/);
 	// Always there, so typing moves nothing; closed until asked.
 	const toggle = dialog(page).getByRole('button', { name: 'What should the text look like?' });

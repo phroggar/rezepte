@@ -17,13 +17,13 @@ Pasted text reads best with the title on the first line, the headings "Ingredien
 
 ## Let your AI write it
 
-When the owner has [connected an AI](/operations/ai), the switch **AI writes the recipe** sits at the foot of the field, and **Import** becomes **Recipe with AI**.
+When the owner has [connected an AI](/operations/ai), the switch **AI writes the recipe** sits at the foot of the field, and **Import** becomes **Write recipe**.
 
 Type or dictate anything: a recipe in your own words, a note from a call, a list of what went in. The AI writes a recipe from only what you wrote: no amount, step or serving you did not give. The recipe opens like a [scan](/guide/scanning#while-it-reads): it runs on in the background, and **Open recipe** takes it to the editor. Beside the switch, **local** or **cloud** says whether your text leaves your network.
 
-The AI writes in your app language, translating if needed.
+The AI writes in your app language, translating if needed. To keep the language of your text, turn on **Keep the original language** under the field ([Keep the original language](/guide/scanning#keep-the-original-language)).
 
-While the AI still works on your last recipe, or on as many tasks as it can at once, a line above the field says so and **Recipe with AI** waits until it is free.
+While the AI still works on your last recipe, or on as many tasks as it can at once, a line above the field says so and **Write recipe** waits until it is free.
 
 Rezepte sets the switch for you: off when your text is already laid out as a recipe, with headings for the ingredients and the steps, on when it is not. Turn it off to import the text as it is: instant, and no AI reads it. A link with recipe data always imports that way.
 
@@ -42,6 +42,7 @@ The recipe opens in the editor, filled in. From a link, it usually has the photo
 <Screenshot name="import-draft" caption="An imported recipe in the editor, with one ingredient to check" />
 
 - **Ingredients to check.** A line Rezepte could not read, like "salt to taste", is marked **Please check**, with the original beneath. Fix it, or choose **Looks right**. It never stops you from saving.
+- **Numbers the AI added.** When the AI wrote the recipe from text, an amount your text did not give says **Please check · Not in your text**. An added time, temperature or servings shows in the hint above instead.
 - **Tags.** Keywords that match your tags are set as tags. New ones are only suggested: take each with ✓ or drop it with ✕. Suggestions you leave open are not saved.
 - **The photo.** If the photo could not be taken over, the editor says so. Add one under **Photos**.
 
@@ -63,8 +64,8 @@ If a recipe from the same link is already in Rezepte, the dialog says **This rec
 
 | Message | What to do |
 |---|---|
-| "… has no recipe data to import." | Without an AI: type or paste the recipe into the field and import it. The link stays as the source. |
-| "… has no recipe data. Here is the page's text …" | With an AI set up: the page's text is in the field; choose **Recipe with AI** to have the AI write the recipe from it. The link stays as the source. |
+| "… has no recipe data to import", the field empty | Without an AI: type or paste the recipe into the field and import it. The link stays as the source. |
+| "… has no recipe data to import", the page's text in the field | With an AI set up: choose **Write recipe** to have the AI write the recipe from the page's text. The link stays as the source. |
 | "We couldn't open this page." | The page is down, blocks programs, needs a login, or the address is wrong. Copy the text instead. Addresses on your own network are refused too. |
 | "We couldn't find a recipe in this text." | Start a new recipe and write it in the editor. |
 

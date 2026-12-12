@@ -8,8 +8,9 @@
 
 	// The photo side's first step: a phone takes the page with its back
 	// camera or picks photos, a computer uploads one; dropping onto the
-	// dialog and pasting are the parent's (`ImportForm`). It grows into the
-	// room the text side leaves it.
+	// dialog and pasting are the parent's (`PhotoSide`). Square on a
+	// computer, the same in the import and the refine; on a phone as tall
+	// as its content, about the text field's height.
 	let { onfiles }: { onfiles: (files: File[]) => void } = $props();
 
 	let camera = $state<HTMLInputElement>();
@@ -17,7 +18,7 @@
 </script>
 
 <div
-	class="mt-4 grid flex-1 content-center justify-items-center gap-2.5 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center text-body-sm text-text-muted"
+	class="mt-4 grid content-center justify-items-center gap-2.5 rounded-xl border-2 border-dashed border-border px-4 py-4 text-center text-body-sm text-text-muted md:aspect-square"
 >
 	<span class="grid size-12 place-items-center rounded-full bg-accent text-accent-foreground">
 		<Camera class="size-5" aria-hidden="true" />

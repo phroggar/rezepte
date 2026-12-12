@@ -42,9 +42,11 @@
 
 <ResponsiveDialog
 	bind:open={() => importDialog.open && !!Form, (next) => (importDialog.open = next)}
-	wide={importDialog.layout === 'scanning' ? 'stage' : importDialog.layout === 'collecting'}
+	wide={importDialog.layout !== 'form' && 'stage'}
 	fill={importDialog.layout === 'scanning'}
-	onOpenAutoFocus={importDialog.side === 'text' ? focusField('import-field') : undefined}
+	onOpenAutoFocus={importDialog.side === 'text'
+		? focusField('import-field', { touch: false })
+		: undefined}
 >
 	{#if Form}<Form ondone={() => (importDialog.open = false)} {admin} />{/if}
 </ResponsiveDialog>

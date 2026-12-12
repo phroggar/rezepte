@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Settings } from '../src/lib/api/settings';
-import { createUser, login, openImport, tinyPng, uniqueToken } from './helpers';
+import { createUser, footGaps, login, openImport, tinyPng, uniqueToken } from './helpers';
 import { dialog, pick, stubAi } from './scan-helpers';
 
 // The photo side of the import dialog: pages as tiles, and what goes to the
@@ -24,6 +24,49 @@ test.beforeEach(async ({ page }) => {
 	await login(page);
 });
 
+test('from md the side switch keeps the dialog in place', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'a phone shows each side at its own height');
+	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
+	await openImport(page);
+	const d = dialog(page);
+	const box = async () => {
+		const b = (await d.boundingBox())!;
+		return [Math.round(b.y), Math.round(b.height)];
+	};
+	// Right after the opening, before the photo side's chunk may be in: its
+	// stand-in already holds the picker's room.
+	await d.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+	const opened = await box();
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	await expect(d.getByText('Photograph the recipe page')).toBeVisible();
+	expect(await box()).toEqual(opened);
+	// The text side stays laid out, out of reach: one submit, its field hidden.
+	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toHaveCount(1);
+	await expect(d.locator('#import-field')).toBeHidden();
+	await d.getByRole('radio', { name: 'Link or text' }).click();
+	await expect(d.locator('#import-field')).toBeVisible();
+	expect(await box()).toEqual(opened);
+});
+
+test('an image pasted on the text side adds no page', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'a phone mounts the photo side only while it shows');
+	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
+	await openImport(page);
+	const d = dialog(page);
+	await expect(d.getByText('Photograph the recipe page')).toBeAttached();
+	await d.locator('#import-field').evaluate(
+		(field, bytes) => {
+			const data = new DataTransfer();
+			data.items.add(new File([new Uint8Array(bytes)], 'page.png', { type: 'image/png' }));
+			field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+		},
+		[...page1.buffer]
+	);
+	await d.getByRole('radio', { name: 'Photo' }).click();
+	await expect(d.getByText('Photograph the recipe page')).toBeVisible();
+	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(0);
+});
+
 test('pages become numbered tiles, an unreadable one is refused', async ({ page, isMobile }) => {
 	await stubAi(page, {
 		text: { name: 'Qwen', local: true },
@@ -36,7 +79,7 @@ test('pages become numbered tiles, an unreadable one is refused', async ({ page,
 	await expect(d.getByRole('heading', { name: 'Scan recipe' })).toBeVisible();
 	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(2);
 	await expect(d.getByRole('alert')).toHaveText('We couldn’t read one photo. Try another one.');
-	await expect(d.getByText('Cover')).toBeVisible();
+	await expect(d.getByText('Cover', { exact: true })).toBeVisible();
 
 	// Photo mode is the default, naming its model and where the photos go.
 	await expect(d.getByRole('radio', { name: /The photo/ })).toBeChecked();
@@ -48,7 +91,11 @@ test('pages become numbered tiles, an unreadable one is refused', async ({ page,
 		d.locator('p', { hasText: text }).filter({ visible: true }).locator('svg');
 	await expect(privacy(/^\s*Your photos go to/)).toHaveClass(/lucide-cloud/);
 	// Beside the choice the pages share its top and bottom edges: the cover
-	// with the first card, the tray's last row with the Scan button.
+	// with the first card, the tray's last row with the Scan button. Measured
+	// once the refusal has slid in, never on a frame of its slide.
+	await d
+		.getByRole('alert')
+		.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 	if (!isMobile) {
 		const edges = async () => {
 			const [tray, card, scan] = await Promise.all([
@@ -114,33 +161,41 @@ test('pages become numbered tiles, an unreadable one is refused', async ({ page,
 	await expect(d.getByRole('button', { name: /^(Upload photo|Camera)$/ })).toBeFocused();
 });
 
-test('switching sides leaves the switch where it was', async ({ page }) => {
+test('each side keeps its own height; the foot sits 20px from its line and the edge', async ({
+	page,
+	isMobile
+}) => {
 	await stubAi(page, { text: { name: 'Qwen', local: true }, image: null });
 	await openImport(page);
 	const d = dialog(page);
-	const sides = d.getByRole('radiogroup', { name: 'Import from' });
-	// Settled: the dialog's own entrance is over.
-	const top = async () => {
-		let last = NaN;
-		await expect
-			.poll(async () => {
-				const y = (await sides.boundingBox())!.y;
-				const same = y === last;
-				last = y;
-				return same;
-			})
-			.toBe(true);
-		return last;
-	};
-	const text = await top();
+	const foot = () => footGaps(d, 'Cancel');
+	await expect.poll(foot).toEqual([20, 20, 0, 0]);
+	// The field's edge: solid on a phone, dashed where a link can be dropped.
+	await expect(d.locator('[data-limit-box]')).toHaveCSS(
+		'border-top-style',
+		isMobile ? 'solid' : 'dashed'
+	);
+	// Where the text goes only while the AI gets it: not with the AI off,
+	// not for a link the service fetches.
+	const home = d.locator('p', { hasText: 'Your text stays in your network.' });
+	await expect(home).toHaveCount(0);
+	await d.getByRole('textbox').fill('https://example.com/soup');
+	await expect(home).toHaveCount(0);
+	await expect(d.getByText('local', { exact: true })).toHaveCount(0);
+	await d.getByRole('textbox').fill('');
 	await d.getByRole('radio', { name: 'Photo' }).click();
 	await expect(d.getByText('Photograph the recipe page')).toBeVisible();
-	expect(await top()).toBe(text);
-	// The text side under the picker is out of reach.
+	// The text side is gone, not laid out unseen under the picker.
 	await expect(d.getByRole('textbox')).toHaveCount(0);
+	await expect.poll(foot).toEqual([20, 20, 0, 0]);
+	// Square on a computer; on a phone as tall as its content.
+	const zone = (await d.locator('#scan-side > div').first().boundingBox())!;
+	if (isMobile) {
+		expect(zone.height).toBeGreaterThan(160);
+		expect(zone.height).toBeLessThan(260);
+	} else expect(Math.round(zone.height)).toBe(Math.round(zone.width));
 	await d.getByRole('radio', { name: 'Link or text' }).click();
 	await expect(d.getByRole('textbox')).toBeVisible();
-	expect(await top()).toBe(text);
 });
 
 test('back returns to the picker and clears the pages', async ({ page }) => {

@@ -25,7 +25,7 @@ const number = `(?:\d+\s+\d+/\d+|\d+\s+[` + fracClass + `]|\d+/\d+|\d+[` + fracC
 // split. sure is false when the member should look at the result: a number
 // that is not at the start, a vague amount like "to taste" in the name (in
 // a note it is said where the cook sees it: "Salz, nach Geschmack"), or a
-// name that cannot be right (see plausibleName). An unsure line without a
+// name that cannot be right (see PlausibleName). An unsure line without a
 // quantity, or without a name, is kept whole.
 // parseLine("1 EL, gehäuft Salz (zum Entwässern)", german) =
 // {1 EL Salz, note "gehäuft, zum Entwässern"}, true.
@@ -35,7 +35,7 @@ func parseLine(line string, lang *language) (recipe.Ingredient, bool) {
 		return recipe.Ingredient{}, false
 	}
 	ing, _ := splitLine(line, lang)
-	sure := plausibleName(ing.Name)
+	sure := PlausibleName(ing.Name)
 	if ing.Quantity == nil && strings.IndexFunc(line, unicode.IsDigit) >= 0 {
 		sure = false
 	}
@@ -113,11 +113,12 @@ func leadingUnit(s string, units map[string]bool) (unit, rest string, ok bool) {
 	return word, after, units[strings.ToLower(word)]
 }
 
-// plausibleName is the safety net under every table: a name that is empty,
-// starts with punctuation, holds a "/" or has unbalanced parentheses comes
-// from a wrong split, whatever the language.
-// plausibleName("Knoblauch") = true; plausibleName("/n Knoblauch") = false.
-func plausibleName(name string) bool {
+// PlausibleName is the safety net under every table, the shopping list's
+// split included: a name that is empty, starts with punctuation, holds a
+// "/" or has unbalanced parentheses comes from a wrong split, whatever
+// the language.
+// PlausibleName("Knoblauch") = true; PlausibleName("/n Knoblauch") = false.
+func PlausibleName(name string) bool {
 	if name == "" || strings.Contains(name, "/") {
 		return false
 	}
@@ -184,6 +185,12 @@ const maxQuantity = 100000
 // can carry, and a zero denominator ("1/0") is NaN. The editor's amount
 // field reads the same forms (testdata/quantities.json holds both to them).
 func readQuantity(num string, lang *language) (float64, bool) {
+	q := readNumber(num, lang)
+	return q, q > 0 && q <= maxQuantity
+}
+
+// readNumber reads one matched amount with lang's separators, unbounded.
+func readNumber(num string, lang *language) float64 {
 	if lang.patterns().thousands.MatchString(num) {
 		for _, s := range lang.thousandsSeparators {
 			num = strings.ReplaceAll(num, s, "")
@@ -192,13 +199,15 @@ func readQuantity(num string, lang *language) (float64, bool) {
 			num = strings.ReplaceAll(num, s, ".")
 		}
 	}
-	q := parseNumber(num)
-	return q, q > 0 && q <= maxQuantity
+	return parseNumber(num)
 }
 
 // parseNumber reads one matched amount; a zero denominator makes it NaN.
 func parseNumber(s string) float64 {
-	s = strings.ReplaceAll(s, ",", ".")
+	s = strings.ReplaceAll(collapse(s), ",", ".") // "1  ½" reads as "1 ½"
+	if s == "" {
+		return 0
+	}
 	if whole, frac, ok := strings.Cut(s, " "); ok { // "1 1/2"
 		return parseNumber(whole) + parseNumber(frac)
 	}

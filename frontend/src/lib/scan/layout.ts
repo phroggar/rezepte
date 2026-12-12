@@ -6,6 +6,11 @@
 
 /** The side column's narrowest width once the recipe has the room. */
 export const SIDE = 248;
+/**
+ * The side column under a refine's four-cell tally (its words and three
+ * kinds of change): the widest labels, English or German, fit at `px-2.5`.
+ */
+export const WIDE_SIDE = 268;
 /** The frame's mat and rim on both sides together. */
 const EDGES = 22;
 /** The card never narrower than its head's line, on a tablet too. */

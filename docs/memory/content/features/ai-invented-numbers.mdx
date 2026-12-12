@@ -1,0 +1,46 @@
+---
+title: Invented numbers
+description: The service's check that holds every number of an AI answer against the text the member sent, and where a number the text lacks is marked
+---
+
+An AI asked to turn text into a recipe or a list sometimes adds amounts, times or temperatures the text never had: "Mehl, Zucker, Butter" comes back as "250 g Mehl … 180 °C". `invented.go` in `service/internal/recipeimport` holds the answer's numbers against the sent text, in code and without a model, so an invented number looks checkable instead of as sure as a real one.
+
+<Callout type="warn" title="Traps">
+
+- `Page.Sent` is set only for a text-mode scan (`ai/scan.go`); a photo-mode answer reads the photo, and a refine may add numbers on purpose, so neither is checked.
+- An article counts as one only before a word that is no unit of the text's table; on a tie of tables every table's articles count, so "an" in a short German text may still read as one.
+
+</Callout>
+
+## How it works
+
+**`sentOf` reads the member's text once, `invents` and `hasTime` hold the answer against it.** Every number of the text counts by value, anywhere in it: "0,5" covers 0.5, "1 ½" 1.5 and its 1 and ½, "2-3" both ends, "180°C" 180, "180/160" both sides. A list or step number opening a line ("2. Zucker", "Schritt 2:") is an order and counts for nothing. On the answer side only digits count, as the parser reads only digits; a slash number is found when both its sides are.
+
+**Written numbers come from the text's import table** (`numberWords`, `oneWords`, `halfWords` in `lang_<tag>.go`, picked by `detectLanguage`): "drei", "zweihundert", "ein paar", "one and a half", "zwei Drittel". An article is one before a word that is no unit, so "eine Zwiebel" covers 1 and "eine Prise" nothing.
+
+**A prep or cook time counts when it is a duration of the text, in minutes, or one of its numbers.** "1 Stunde 30 Minuten", "1:30 h", "1 ½ hours" and "zwanzig Minuten" are read as durations; a bare "1" elsewhere covers no hour.
+
+### Where a number the text lacks shows
+
+| Where | Mark |
+| --- | --- |
+| An ingredient line | its `review` entry with `invented`; the row says "Please check · Not in your text", never the AI's own line as "Original" |
+| The description, a group name, a step, a time, the servings | the `estimated` [hint](/features/ai-hints), since none has a mark of its own |
+| An AI list item | `check` on the [list preview](/features/shopping-list-preview)'s row |
+
+Each row draws `CheckMark` (`frontend/src/lib/components/ui/`), the editor's "Please check" line: `IngredientRow`, `AiHints` and `ListPreview`. `TestInventedNumbersByValue` and `TestInventedNumbersOutsideIngredients` hold every form.
+
+## Why it is this way
+
+**Marking by value in code, not asking the model,** because the model that invented the number would also vouch for it. A converted amount (1 cup as 240 ml) is marked too: the member looks once, and undoing conversions would guess.
+
+## Rejected
+
+- **An hour as any "1" of the text:** an article or "2 Eier" then covered every 60 or 120 minutes; only a duration of the text counts as hours.
+- **Showing the AI's line as "Original":** it read as the member's own words.
+
+## Limits
+
+- The servings are checked as the draft keeps them, the lower end of a range.
+- Number words multiply only a fraction word after them: "halbes Dutzend" reads 0.5 and 12, not 6.
+- Thousands written with a comma ("1,500") and dates read as plain numbers.

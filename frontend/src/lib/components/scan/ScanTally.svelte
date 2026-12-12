@@ -13,13 +13,17 @@
 	// above it and its cells share that width; every number keeps a fixed
 	// width, so a growing count never moves its neighbors. Compact, on a
 	// phone, the same cells read as one line of figures, the one at work in
-	// full color.
+	// full color. A refine counts the words of its input as the scan does
+	// and, in place of the ingredients and steps, its changes by kind, each
+	// once it has one; the kind of the newest change is the one at work.
+	// With all three kinds the strip holds four cells, narrower each.
 	let {
 		compact = false,
 		mode,
 		words,
 		ingredients,
 		steps,
+		changes = null,
 		active
 	}: {
 		/** One line of figures, for a phone. */
@@ -30,11 +34,18 @@
 		/** Null until the AI's part starts. */
 		ingredients: number | null;
 		steps: number | null;
+		/** A refine's changes so far, by kind: a kind shows once it counts one. */
+		changes?: { added: number; changed: number; removed: number } | null;
 		/** What is being counted right now; null once the scan ended. */
-		active: 'words' | 'ingredients' | 'steps' | null;
+		active: 'words' | 'ingredients' | 'steps' | 'added' | 'changed' | 'removed' | null;
 	} = $props();
 
-	type Cell = { key: 'words' | 'ingredients' | 'steps'; value: number; label: string; ai: boolean };
+	type Cell = {
+		key: 'words' | 'ingredients' | 'steps' | 'added' | 'changed' | 'removed';
+		value: number;
+		label: string;
+		ai: boolean;
+	};
 	const cells = $derived(
 		[
 			mode !== 'photo' && { key: 'words', value: words, label: m.scan_tally_words(), ai: false },
@@ -44,7 +55,25 @@
 				label: m.scan_tally_ingredients(),
 				ai: true
 			},
-			steps !== null && { key: 'steps', value: steps, label: m.scan_tally_steps(), ai: true }
+			steps !== null && { key: 'steps', value: steps, label: m.scan_tally_steps(), ai: true },
+			!!changes?.added && {
+				key: 'added',
+				value: changes.added,
+				label: m.scan_tally_added(),
+				ai: true
+			},
+			!!changes?.changed && {
+				key: 'changed',
+				value: changes.changed,
+				label: m.scan_tally_changed(),
+				ai: true
+			},
+			!!changes?.removed && {
+				key: 'removed',
+				value: changes.removed,
+				label: m.scan_tally_removed(),
+				ai: true
+			}
 		].filter(Boolean) as Cell[]
 	);
 	const duration = $derived(prefersReducedMotion.current ? 0 : 360);
@@ -64,7 +93,9 @@
 {#if compact}
 	<dl
 		data-tally
-		class="grid w-fit items-baseline gap-x-4 text-caption whitespace-nowrap"
+		class="grid w-fit items-baseline {changes
+			? 'gap-x-3'
+			: 'gap-x-4'} text-caption whitespace-nowrap"
 		style:grid-template-columns="repeat({cells.length}, auto)"
 	>
 		{#each cells as cell (cell.key)}
@@ -88,12 +119,17 @@
 		{#each cells as cell (cell.key)}
 			{@const now = cell.key === active}
 			<div
-				class="relative flex-1 border-border not-first:border-s"
+				class="relative {cells.length > 3
+					? 'flex-auto'
+					: 'flex-1'} border-border not-first:border-s"
 				class:lit={now}
 				class:lit-ai={now && cell.ai}
 				transition:slide={{ axis: 'x', duration }}
 			>
-				<div class="grid gap-1 px-4 pt-3 pb-2.5 whitespace-nowrap">
+				<!-- Four cells, a refine's words and its three kinds, take less room each. -->
+				<div
+					class="grid gap-1 pt-3 pb-2.5 whitespace-nowrap {cells.length > 3 ? 'px-2.5' : 'px-4'}"
+				>
 					<!-- Only color marks the cell at work: a bolder label would widen it. -->
 					<dt class="order-last text-caption font-medium {now ? 'text-text' : 'text-text-muted'}">
 						{cell.label}
@@ -105,7 +141,7 @@
 							: 'text-text-muted'}"
 					>
 						<span class="invisible [grid-area:1/1]" aria-hidden="true"
-							>{cell.ai ? '00' : '0000'}</span
+							>{cell.ai ? '00' : changes ? '000' : '0000'}</span
 						>{@render value(cell)}
 					</dd>
 				</div>

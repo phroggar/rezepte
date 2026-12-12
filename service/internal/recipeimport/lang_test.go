@@ -400,7 +400,7 @@ func TestEveryAppLanguageExampleImportsCleanly(t *testing.T) {
 }
 
 // A structure word is read with every table at once, so two tables must
-// not use one word for different headings or detail keys.
+// not use one word for different headings, detail keys or hint keys.
 func TestStructureWordsDoNotCollide(t *testing.T) {
 	field := map[string]string{}
 	for _, l := range recipeimport.Languages {

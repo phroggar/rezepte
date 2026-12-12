@@ -4,8 +4,10 @@
 
 	// What the AI gets, drawn from the first page, as a strip heading a card:
 	// the photo as it is, fading into the card so the crop reads as meant, or
-	// the photo washed out with only its lines left. A framed page shows its
-	// region in the photo strip, as that is all the AI gets.
+	// only its lines, a static drawing in flat border lines (handle in dark,
+	// where border fades into the card), never the wait's skeleton, which it
+	// would read as. A framed page shows its region in the photo strip, as
+	// that is all the AI gets.
 	let { page, mode }: { page?: ScanPage; mode: ScanMode } = $props();
 	const cover = $derived(page?.preview);
 	const region = $derived(mode === 'photo' ? page?.region : null);
@@ -15,9 +17,11 @@
 
 <span
 	aria-hidden="true"
-	class="relative block h-10 w-full shrink-0 overflow-hidden {mode === 'text' || !cover
-		? 'bg-accent'
-		: ''}"
+	class="relative block h-10 w-full shrink-0 overflow-hidden {mode === 'text'
+		? 'bg-surface'
+		: !cover
+			? 'bg-accent'
+			: ''}"
 >
 	{#if page && region}
 		<!-- A viewBox in page units cuts the region out, `slice` covers the strip. -->
@@ -28,22 +32,17 @@
 		>
 			<image href={cover} width={page.ratio} height="1" />
 		</svg>
+	{:else if mode === 'text'}
+		<span class="absolute inset-x-4 top-1/2 grid -translate-y-1/2 grid-cols-2 gap-x-6 gap-y-1">
+			{#each lines as width, index (index)}
+				<span class="h-1.5 rounded-pill bg-border dark:bg-handle {width}"></span>
+			{/each}
+		</span>
 	{:else if cover}
 		<img
 			src={cover}
 			alt=""
-			class="absolute inset-0 size-full object-cover object-[center_42%] {mode === 'text'
-				? 'scale-110 blur-[3px] grayscale'
-				: 'mask-b-from-35%'}"
+			class="absolute inset-0 size-full mask-b-from-35% object-cover object-[center_42%]"
 		/>
-	{/if}
-	{#if mode === 'text'}
-		<span class="absolute inset-0 bg-surface/85"></span>
-		<span class="absolute inset-x-4 top-1/2 grid -translate-y-1/2 grid-cols-2 gap-x-6 gap-y-1">
-			{#each lines as width, index (index)}
-				<span class="h-1.5 rounded-pill {index === 0 ? 'bg-text/70' : 'bg-text-muted/45'} {width}"
-				></span>
-			{/each}
-		</span>
 	{/if}
 </span>

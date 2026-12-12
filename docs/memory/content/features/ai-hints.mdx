@@ -1,0 +1,68 @@
+---
+title: AI hints
+description: The fixed findings shown beside an AI answer (unreadable parts, estimated amounts), where each comes from - an import's hint line or the device's text recognition, sent with the start - and where the app shows them
+---
+
+An AI answer may come with what the member should check: parts of the pages could not be read, or amounts were converted or estimated. These are fixed codes, never a confidence score; the answer applies all the same, and the member decides. A hint is its code as a bare string: `Page.Hints` and the API's `hints` are a deduplicated `[]string` (`AiHint` in `frontend/src/lib/api/refine.ts`). `hintLine` in `service/internal/recipeimport/page.go` reads them, and `AiHints.svelte` (`frontend/src/lib/components/scan/`) shows them.
+
+<Callout type="warn" title="Traps">
+
+- A refine's JSON carries no hint: a `hints` field a model still writes is neither a hint nor a change (`TestReadHints`).
+- The eval's `hints` are what a case may give, never must, since a model may send none; a hint outside them fails ([AI eval](/features/ai-eval#the-sources)).
+
+</Callout>
+
+## How it works
+
+### The codes
+
+| Code | Means | Comes from |
+| --- | --- | --- |
+| `unreadable` | Parts of the pages could not be read: smudged, cut off | the device's text recognition, an import's hint line, the chat |
+| `estimated` | Amounts, times or temperatures were converted or estimated | the chat, the service's number check |
+
+**Own text and a list write ask the model for no hint:** nothing in them is unreadable, and neither may estimate; the service's [number check](/features/ai-invented-numbers) still catches an estimate in own text ([AI prompt rules](/features/ai-prompt-rules)).
+
+### Where they come from
+
+**An import's text carries them as one line, `Hints: unreadable, estimated`** ([Recipe text format](/features/recipe-text-format#the-format)). `source_pages.tmpl` asks for `unreadable`, the chat's `recipe_chat` for both. A refine of a near-empty recipe is an import, so it gets its hints this way too. The prompt asks for it in the account's language, its key and codes taken from the import table that `hintLine` reads, so prompt and parser cannot drift. `Build` passes `Page.Hints` to the draft.
+
+**The service adds `estimated` where a text-mode scan's answer holds a number its sent text lacks** outside the ingredients ([Invented numbers](/features/ai-invented-numbers)).
+
+**The device's text recognition adds `unreadable` wherever it reads the pages** (text mode, for an import and a refine). `unreadablePage` in `frontend/src/lib/scan/run.ts` flags a page when a word of a line worth showing touches the photo's edge, or when two or more lines in a row read as nothing between lines that read well. A page where under 60 % of the lines read well, as handwriting does, says nothing: the AI reads it. A reading that stalls or fails before the last page flags too, since the text sent is only part of the pages.
+
+**The start sends the flag, and the service hints it.** `readPages` answers the flag with the text, and the start carries it: `unreadable=true` on `start-recipe-scan`, `"unreadable": true` on `refine-recipe`. The service adds the code to the draft's or the answer's hints (`withUnreadable` in `service/internal/ai/jobs.go`), so the capsule, a push, a reload and another device show it too; the browser only renders the hints it gets.
+
+**A region's edge counts only where it lies within 2 % of the photo's edge** (`ocr.ts` passes the photo's size). A member draws a region tight around the text, so its words sit at its edge and nothing is cut off.
+
+**The edge threshold is 2 % of the page, measured on the eval pages:** the cut-off `kartoffelsalat.png` puts its last line at 1.1 % of the edge, every whole page its nearest word at 5.9 % or more. The handwritten card reads 14 % of its lines well and stays silent. tesseract skips the smudge itself, reading the lines around it at full confidence, so only the cut-off edge flags that page.
+
+### Showing them
+
+**`AiHints` shows each hint as the editor's orange "Please check · …" line, only once the answer is done, and nothing without one.** On the done step of a scan or a refine it sits under "Recipe written" or "Suggestions written", in the card head on a computer and under the status row on a phone. In the review it sits under "Review suggestions". An imported draft's hints open Basics in the editor until "Looks right"; they live in the editor's state, so a reload loses them with the draft. The e2e specs give a stubbed stream hints in its final `draft` event (`aiHints` in `scan-helpers.ts`); `fixtures/scan/cut-off.png` makes the start carry the flag.
+
+## Why it is this way
+
+**The changes still apply.** A hint that withheld the answer would cost the member a second run for a page they chose on purpose.
+
+**A page of another dish is no hint but the answer's shape.** A titled recipe renamed to another dish reads as `otherRecipe` in code ([The run](/features/recipe-refine#the-run)), since the model never marked it reliably ([Rejected](#rejected)).
+
+**`unreadable` comes from the device, not the refine's model.** Asked for it in the refine's JSON, gemma4:e4b never sent it ([Rejected](#rejected)).
+
+## Rejected
+
+- **A confidence percentage:** a small model's number says nothing the member can check; a code names what to compare with the photo.
+- **Hint codes in the refine's JSON (`other_recipe`, `unreadable`):** gemma4:e4b, made to write them, marked `other_recipe` on matching pages. Allowed but not required, it never wrote one.
+- **A required `page_dish` copied from the page, compared with the title in code.** gemma4:e4b copied every dish right. Yet with the field it failed "Nur die Sauce übernehmen" (case 10), which it passes without. mistral-small3.1:24b lost the English page and the reimported page text. A required field also costs output tokens on every answer, minutes on a slow local model. A page of another dish is the member's choice; the review shows its lines.
+- **A top-level `otherRecipe` boolean that empties a default page refine,** for Claude Haiku's merges ([Refine answer](/features/recipe-refine-answer#limits)), which it set right. Required, gemma4:e4b marked matching pages and wrote newlines until the cap. Optional, it never wrote one, yet the request line naming it broke a `mustPass` case. OpenAI's strict `json_schema` also refuses an optional property, which would cost that host its schema.
+- **An add that repeats an ingredient name of the recipe as a merge signal:** gemma4:e4b's same-dish page answers repeat one too.
+- **The share of added lines that share no word with the recipe.** A cake merged into a two-line bread (case 75) reads like a sparse soup filled from its own page (case 49). So no threshold catches a merge without a same-dish false positive.
+- **Titles that share no word as another dish (`sameDish`):** it needed a German and English stopword list and search's German folding, so each language added code. A title that drops the sent one is the signal now ([The run](/features/recipe-refine#the-run)).
+- **Keeping the other ops and dropping only a new title:** most retitles of another dish or an injection keep lines, so the merge would land.
+- **Any new title as another dish:** a same-dish answer may glue the servings line into the title ("Omas Apfelkuchen Für 12 Stücke") and would lose its fill.
+- **A second request, "does this page show another dish than my recipe?", answered `{"other": bool}` and decided in code.** gemma4:e4b caught the merges. Yet in every wording tried it also called same-dish pages another dish, the handwritten card for "Apfelkuchen" among them. Each check adds a second photo request, seconds on a local model.
+
+## Limits
+
+- Photo mode reads no text on the device, so a photo scan or refine gets `unreadable` only from an import's hint line, which small models rarely write.
+- A photo whose text runs to its edge on purpose, a facing page, flags `unreadable`; a region drawn around the recipe avoids it.

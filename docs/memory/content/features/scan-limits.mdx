@@ -23,9 +23,13 @@ Each of the owner's models runs a bounded number of AI tasks at once, and a memb
 
 **A request that asks the model without a job takes a slot with `Jobs.Hold(user, mode)` and gives it back when it ends.** A [shopping list's AI write](/features/shopping-list-import) is such a request. `room` counts holds as running scans. On a model that runs one task at a time, a list write and a scan therefore block each other, and both are answered `429` by `errBusy` (`TestJobsHoldCountsAsARunningScan`).
 
-### The browser's poll
+### The push
 
-**The browser reads the room again every `POLL_MS` (`frontend/src/lib/scan/jobs.svelte.ts`) while the member's scan runs, or while the open import dialog finds a mode `full`.** A dialog whose Scan button is disabled sends no start request, so no `429` could ever tell it that the model is free again; only the poll lets the member through without a reload. The first read after the dialog closed stops it ([The job list](/features/photo-scan-run#the-job-list)).
+**`watch-recipe-scans` (`…/scans/events`) sends the member's room for both modes and their jobs as one `scans` event, on connecting and whenever either changed.** `Jobs.WatchScans` waits on `stirred`, a channel the jobs close and replace whenever a room or list could change: a start, an end, a removal, a hold taken or given back, a running scan's new title. `main.go` sets `SettingsService.OnChange` to `Jobs.Stir`, so a saved or removed model counts too. Each stream computes its own member's state and sends only what differs from its last event (`TestJobsWatchScansFollowsRoomAndJobs`).
+
+**A dialog whose Scan button is disabled sends no start request, so only the push lets the member through without a reload.** The import and refine dialogs read `scanJobs.room`, which the stream keeps live ([The job list](/features/photo-scan-run#the-job-list)). The stream sends a `: ping` every `pingEvery`, as a job's watch does.
+
+**`AppShell` opens the stream with `scanJobs.follow` while signed in, off `/s/…`, and closes it while the tab is hidden**, so a hidden tab holds none of the browser's six connections per host. The browser reconnects on its own, as for [Live updates](/features/live-updates#the-client). The e2e stubs answer it with `scansStream` (`e2e/scan-helpers.ts`), which reconnects within 100 ms, so a changed stub reaches the page as a push would.
 
 ## Why it is this way
 
@@ -39,6 +43,7 @@ Nothing was weighed and refused for the limits alone; [Scan jobs](/features/scan
 
 ## Limits
 
-- The room on an open dialog follows other members' scans up to `POLL_MS` late.
+- A hidden tab follows no room: it reads the list again when it shows, and the stream's first event brings the room.
+- Every stream rereads the limits from the database on each change, two reads per open tab; a busy instance with many open tabs pays for that.
 - The busy state does not show how long another member's scan has run: the service does not say.
 - A canceled job stops counting at once while its model request may take a moment to end, so a cancel and a new start can briefly run one more than the limit.

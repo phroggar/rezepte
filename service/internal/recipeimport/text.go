@@ -6,9 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
-// ReadText reads a recipe someone copied as plain text: first line title,
+// ReadText reads a recipe someone copied as plain text: first line title
+// (unless it is a heading or opens a block of detail lines),
 // detail lines ("Portionen: 4") and description, headed or guessed
 // ingredient block in groups, steps by number, bullet or paragraph. Pasted
 // text declares no language, so the table that recognizes most of its
@@ -38,6 +40,15 @@ func ReadPartial(text string) Page {
 func ReadShape(text string) (recipe, structured bool) {
 	p, structured := readShaped(text)
 	return p.isRecipe(), structured
+}
+
+// Headed reports a line that opens an ingredient list, in any language. An
+// AI answer that lacks the heading its format asks for is no recipe, however
+// many numbered lines it holds.
+// Headed("Kuchen\nZutaten\n200 g Mehl") = true.
+func Headed(text string) bool {
+	re := anyLanguage.patterns().ingredientHeading
+	return slices.ContainsFunc(PrepLines(text), func(l PrepLine) bool { return re.MatchString(l.Text) })
 }
 
 func readShaped(text string) (Page, bool) {
@@ -72,8 +83,12 @@ func readText(text string, lang *language) (p Page, structured bool) {
 		return Page{}, false
 	}
 	body := lines[start:]
-	if !ingredientHeading.MatchString(body[0].Text) && !stepHeading.MatchString(body[0].Text) {
-		p.Title, body = body[0].Text, body[1:] // a text opening with a heading has no title; the editor asks
+	// A text opening with a heading, or with a detail line that a line
+	// right below continues, has no title; the editor asks. A detail-shaped
+	// line with a blank line below is a title ("Kochzeit: 20 Minuten").
+	detailBlock := isDetailLine(body[0].Text) && len(body) > 1 && body[1].Text != ""
+	if !ingredientHeading.MatchString(body[0].Text) && !stepHeading.MatchString(body[0].Text) && !detailBlock {
+		p.Title, body = body[0].Text, body[1:]
 	}
 
 	const (
@@ -87,7 +102,8 @@ func readText(text string, lang *language) (p Page, structured bool) {
 	// Only a text without an ingredient heading has its block guessed, so a
 	// "4 Portionen" line above "Zutaten" stays in the description.
 	guess := !slices.ContainsFunc(body, func(l PrepLine) bool { return ingredientHeading.MatchString(l.Text) })
-	var desc []string
+	var desc []string  // paragraphs, each its lines joined with spaces
+	paragraph := false // the last description line was content, not a blank
 	var step []string
 	flush := func() {
 		if len(step) > 0 {
@@ -98,6 +114,14 @@ func readText(text string, lang *language) (p Page, structured bool) {
 	found := 0 // ingredient lines read, for the unheaded block's end
 	for _, pl := range body {
 		l := pl.Text
+		if hs, ok := hintLine(l); ok { // anywhere: a model may put it last
+			for _, h := range hs {
+				if !slices.Contains(p.Hints, h) {
+					p.Hints = append(p.Hints, h)
+				}
+			}
+			continue
+		}
 		switch {
 		case ingredientHeading.MatchString(l):
 			flush()
@@ -120,8 +144,13 @@ func readText(text string, lang *language) (p Page, structured bool) {
 		}
 		switch section {
 		case description:
-			if l != "" {
-				desc = append(desc, l)
+			switch {
+			case l == "":
+				paragraph = false
+			case paragraph:
+				desc[len(desc)-1] += " " + l
+			default:
+				desc, paragraph = append(desc, l), true
 			}
 		case ingredients:
 			if l == "" {
@@ -158,10 +187,20 @@ func readText(text string, lang *language) (p Page, structured bool) {
 		}
 	}
 	flush()
-	p.Description = removePromo(strings.Join(desc, " "), lang)
+	var kept []string
+	for _, d := range desc {
+		if d = removePromo(d, lang); d != "" {
+			kept = append(kept, d)
+		}
+	}
+	p.Description = strings.Join(kept, "\n\n")
 	p.Language = lang.tag
 	return p, ingredientsHeaded && stepsMarked
 }
+
+// isDetailLine says whether l is a detail line "Key: value" with a key
+// of any table.
+func isDetailLine(l string) bool { return detailOf(l) != "" }
 
 // isGroupLine says whether l names an ingredient group: it ends in ":" and
 // starts with no amount ("Für den Teig:", not "2 EL Öl:").
@@ -181,15 +220,16 @@ func (p *Page) readDetail(l string) bool {
 	switch l := anyLanguage; l.detailField(key) {
 	case "servings":
 		if m := firstInt.FindString(value); m != "" {
-			n, _ := strconv.Atoi(m)
-			p.Servings = min(max(n, 1), 99)
+			if n, _ := strconv.Atoi(m); n > 0 { // "0" or "-" is no servings
+				p.Servings = min(n, 99)
+			}
 		}
 	case "prep":
-		if m, ok := readDuration(value, l); ok {
+		if m, ok := readDuration(value, l); ok && m > 0 {
 			p.PrepMinutes = &m
 		}
 	case "cook":
-		if m, ok := readDuration(value, l); ok {
+		if m, ok := readDuration(value, l); ok && m > 0 {
 			p.CookMinutes = &m
 		}
 	case "tags":
@@ -203,7 +243,7 @@ func (p *Page) readDetail(l string) bool {
 		for f := range strings.FieldsSeq(value) {
 			if p.SourceURL == "" && (strings.HasPrefix(f, "https://") || strings.HasPrefix(f, "http://")) {
 				p.SourceURL = f
-			} else {
+			} else if !urlish(f) {
 				name = append(name, f)
 			}
 		}
@@ -214,15 +254,32 @@ func (p *Page) readDetail(l string) bool {
 	return true
 }
 
+// urlish says whether a word of a source line is a link, "(www.x.de)",
+// "HTTPS://x" and "Blog:https://x" included: a source name never keeps
+// one, since a page or a model may plant a link the member would follow.
+func urlish(f string) bool {
+	return strings.Contains(f, "://") || strings.Contains(strings.ToLower(f), "www.")
+}
+
 var durationPair = regexp.MustCompile(`^\s*(\d+(?:[.,]\d+)?)\s*(\pL+\.?)`)
 
-// readDuration reads the leading run of number-unit pairs of a time value
-// in minutes, units from lang's minuteWords and hourWords, from the larger
-// unit to the smaller. It stops at anything else, "(" included, and at a
-// second pair of the same unit; false when no pair leads. The sum is
-// clamped to 0-1440.
+// readDuration reads a time value in minutes from its first digit on, so
+// any leading word ("etwa", "ca.", "about", "~") is skipped in every
+// language: a bare whole number is minutes, else the leading run of
+// number-unit pairs, units from lang's minuteWords and hourWords, from the
+// larger unit to the smaller. It stops at anything else, "(" included, and
+// at a second pair of the same unit; false when no digit or no pair leads.
+// The sum is clamped to 0-1440.
 // readDuration("1 Std. 30 Min. (davon 20 Min. Backzeit)", german) = 90.
 func readDuration(v string, lang *language) (int, bool) {
+	i := strings.IndexFunc(v, unicode.IsDigit)
+	if i < 0 {
+		return 0, false
+	}
+	v = v[i:]
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+		return min(n, 1440), true
+	}
 	total, last, ok := 0.0, math.MaxInt, false
 	for {
 		m := durationPair.FindStringSubmatch(v)

@@ -5,15 +5,19 @@ import type { ErrorCode } from '../src/lib/api/limits.gen';
 import type { ScanJob, ScanRoom } from '../src/lib/api/scan';
 import { login, openImport, tinyPng, type Refusal } from './helpers';
 import {
+	aiHints,
+	scansStream,
 	dialog,
 	editorPhotos,
 	expectEditor,
 	gemma,
+	noOverflow,
 	only,
 	openRecipe,
 	pick,
 	qwen,
-	stubAi
+	stubAi,
+	watchPace
 } from './scan-helpers';
 
 // The scan screen: tesseract reads the fixture page for real (it is served
@@ -78,6 +82,7 @@ async function stubScan(
 			return route.fulfill({ status: 204 });
 		}
 		if (path.endsWith('/room')) return route.fulfill({ json: room });
+		if (path.endsWith('/scans/events')) return route.fulfill(scansStream(room, jobs));
 		if (path.endsWith('/seen')) {
 			seen.seen++;
 			return route.fulfill({ status: 204 });
@@ -104,8 +109,17 @@ async function stubScan(
 		}
 		return route.fulfill({ json: jobs });
 	});
+	// The scans stream opened with the page, before the stub: open it again.
+	await page.reload();
 	return seen;
 }
+
+/**
+ * A request the page sends now, answered by the stub: a DELETE the page sent
+ * before it has been counted by the time it resolves.
+ */
+const flushed = (page: Page) =>
+	page.evaluate(() => fetch('/api/v1/recipe-drafts/scans').then(() => undefined));
 
 /** Every request to another origin than Rezepte's own, workers included. */
 function foreignRequests(page: Page): string[] {
@@ -138,7 +152,7 @@ async function scanPages(
 const cancelRun = (page: Page) =>
 	dialog(page)
 		.locator('[data-scan-actions]')
-		.getByRole('button', { name: /^(Cancel scan|Cancel)$/ });
+		.getByRole('button', { name: /^Cancel$/ });
 
 const field = (page: Page) => dialog(page).getByRole('textbox', { name: 'Link or recipe text' });
 test.beforeEach(async ({ page }) => {
@@ -157,13 +171,21 @@ test('text mode reads the page, writes the recipe live and opens the editor', as
 	).toBeVisible();
 
 	// The answer is held back to see the stage and the card at work.
+	const pace = await watchPace(page, /\/api\/v1\/recipe-drafts\/scans$/);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect(d.locator('[data-sheen]')).toBeVisible();
+	// The wait says where the scan goes by the photo's chip alone, no line,
+	// on a phone and a computer alike.
+	await expect(
+		d.getByText('Text and photos stay in your network.').filter({ visible: true })
+	).toHaveCount(0);
+	await pace.boxed();
 	await expect
 		.poll(() => d.locator('[data-word]').count(), { timeout: 30_000 })
 		.toBeGreaterThan(10);
 	await expect(d.getByText('Waiting for the recognized text …')).toBeHidden({ timeout: 30_000 });
 	// The last page keeps its sweep before the job starts.
+	await pace.check();
 	await expect.poll(() => held.held.length, { timeout: 30_000 }).toBe(1);
 
 	// The pages go up in text mode too, never to the AI.
@@ -171,9 +193,11 @@ test('text mode reads the page, writes the recipe live and opens the editor', as
 	expect(body).toContain('name="photo"');
 	expect(body).toMatch(/name="mode"\s+text/);
 	expect(body).toContain('Apfelkuchen');
+	// Read whole: nothing for the service to hint.
+	expect(body).not.toContain('name="unreadable"');
 
 	await held.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
-	await expect(d.getByText('Recipe recognized').first()).toBeVisible();
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
 	// Done is the end: the result waits for "Open recipe", which has the focus.
 	await expect(d.getByRole('button', { name: 'Open recipe' })).toBeFocused();
 	await expect(page).not.toHaveURL(/\/recipes\/new$/);
@@ -200,8 +224,8 @@ test('the service tells a laid-out recipe from free text, and a flip by hand hol
 		"Grandma's apple cake\n200 g butter and 3 eggs, beaten\n180 degrees for an hour"
 	);
 	await expect(ai).toBeChecked();
-	await expect(d.getByRole('button', { name: 'Recipe with AI' })).toBeEnabled();
-	await expect(d.getByText('Just start writing')).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Write recipe' })).toBeEnabled();
+	await expect(d.getByText('Rather talk?')).toBeVisible();
 	await expect(d.getByRole('button', { name: 'Copy AI instruction' })).toBeHidden();
 	// A recipe already imports: off, with the instruction for another AI in
 	// the tip's place.
@@ -209,7 +233,7 @@ test('the service tells a laid-out recipe from free text, and a flip by hand hol
 	await expect(ai).not.toBeChecked();
 	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
 	await expect(d.getByRole('button', { name: 'Copy AI instruction' })).toBeVisible();
-	await expect(d.getByText('Just start writing')).toBeHidden();
+	await expect(d.getByText('Rather talk?')).toBeHidden();
 	// The member's flip outlasts the verdict while they type.
 	await ai.click();
 	await expect(ai).toBeChecked();
@@ -227,6 +251,64 @@ test('the service tells a laid-out recipe from free text, and a flip by hand hol
 	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeEnabled();
 });
 
+test('a submit before the verdict waits for it: prose goes to the AI', async ({ page }) => {
+	await stubAi(page, { text: qwen, image: null });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	let release = () => {};
+	const verdict = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/recipe-drafts\/check$/, async (route) => {
+		await verdict;
+		await route.fulfill({ json: { structured: false } }).catch(() => {});
+	});
+	await openImport(page);
+	const checking = page.waitForRequest(/\/recipe-drafts\/check$/);
+	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
+	await checking;
+	// Before the verdict the submit still reads Import: pressed, it waits.
+	await dialog(page).getByRole('button', { name: 'Import', exact: true }).click();
+	release();
+	await expect.poll(() => seen.starts.length, { timeout: 30_000 }).toBe(1);
+	expect(seen.starts[0].postDataBuffer()?.toString('utf8')).toContain('Zucker und Eiern');
+});
+
+test('the scan chunk that failed to load loads again on Write recipe', async ({ page }) => {
+	await stubAi(page, { text: qwen, image: null });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	// The chunk with the photo side and the scan run fails until let through.
+	let blocked = true;
+	let aborts = 0;
+	// Held until the dialog is open: `openImport` takes a toast for a failed form.
+	let opened = () => {};
+	const open = new Promise<void>((resolve) => (opened = resolve));
+	await page.route(/\/_app\/immutable\/.*\.js$/, async (route) => {
+		if (!blocked) return route.fallback();
+		const response = await route.fetch();
+		const body = await response.text();
+		if (!body.includes('id="scan-side"')) return route.fulfill({ response, body });
+		await open;
+		aborts++;
+		return route.abort();
+	});
+	await openImport(page);
+	opened();
+	const d = dialog(page);
+	const failed = page.getByText('The import did not work. Please try again.');
+	await expect(failed.first()).toBeVisible();
+	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	// The AI turned on tries again, and fails again.
+	await expect.poll(() => aborts).toBe(2);
+	const write = d.getByRole('button', { name: 'Write recipe' });
+	// The submit tries once more and says so instead of doing nothing.
+	await write.click();
+	await expect.poll(() => aborts).toBe(3);
+	await expect(failed).toHaveCount(3);
+	expect(seen.starts).toHaveLength(0);
+	blocked = false;
+	await write.click();
+	await expect.poll(() => seen.starts.length, { timeout: 30_000 }).toBe(1);
+});
+
 test('own text goes to the AI alone, is set as the page and opens as a recipe', async ({
 	page
 }) => {
@@ -235,19 +317,24 @@ test('own text goes to the AI alone, is set as the page and opens as a recipe', 
 	const seen = await stubScan(page, { watches: ['hold'] });
 	await openImport(page);
 	const d = dialog(page);
-	const ai = d.getByRole('button', { name: 'Recipe with AI' });
+	const ai = d.getByRole('button', { name: 'Write recipe' });
 	await expect(d.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
-	// An empty field imports, as its example shows; where the text would go
-	// stands beside the switch.
+	// An empty field imports, as its example shows; the text stays home, so
+	// neither the local mark nor the line says where it goes.
 	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).not.toBeChecked();
-	await expect(d.getByTitle('Your text stays in your network.')).toBeVisible();
+	const home = d.locator('p', { hasText: 'Your text stays in your network.' });
+	await expect(d.getByTitle('Your text stays in your network.')).toHaveCount(0);
+	await expect(home).toHaveCount(0);
 	const text = 'Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.';
 	await field(page).fill(text);
 	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	// The AI gets it: the mark beside the switch and the line, on phone and computer.
+	await expect(d.getByTitle('Your text stays in your network.')).toBeVisible();
+	await expect(home.filter({ visible: true })).toBeVisible();
 	await ai.click();
 
 	// The action keeps its name through the run: never a scan.
-	await expect(page.getByRole('dialog', { name: 'Recipe with AI' })).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Write recipe' })).toBeVisible();
 	await expect(d.getByText(/scan|photo/i)).toHaveCount(0);
 	// The text is the page: set as a sheet while the AI writes, counted in words.
 	await expect(d.locator('[data-sheet]')).toHaveText(text);
@@ -267,6 +354,38 @@ test('own text goes to the AI alone, is set as the page and opens as a recipe', 
 	await expect.poll(() => seen.deletes).toBe(1);
 });
 
+test('keep the original language goes with a scan and own text, remembered on the device', async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	await stubAi(page, { text: qwen, image: gemma });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	const sent = (n: number) => seen.starts[n].postDataBuffer()?.toString('latin1') ?? '';
+	// Off by default; on, the photo scan asks for it.
+	await scanPages(page, [pageJpg]);
+	const d = dialog(page);
+	const keep = d.getByRole('switch', { name: 'Keep the original language' });
+	await expect(keep).not.toBeChecked();
+	await keep.click();
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect.poll(() => seen.starts.length, { timeout: 30_000 }).toBe(1);
+	expect(sent(0)).toMatch(/name="keepLanguage"\s+true/);
+
+	// The text side with the AI on shows the same choice, still on; off, nothing is sent.
+	await page.reload();
+	await openImport(page);
+	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
+	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
+	await expect(keep).toBeChecked();
+	// Its visible label is a real one: tapping the words flips it.
+	await d.getByText('Keep the original language', { exact: true }).click();
+	await expect(keep).not.toBeChecked();
+	await d.getByRole('button', { name: 'Write recipe' }).click();
+	await expect.poll(() => seen.starts.length, { timeout: 30_000 }).toBe(2);
+	expect(sent(1)).toMatch(/name="mode"\s+text/);
+	expect(sent(1)).not.toContain('keepLanguage');
+});
+
 test('a failed recipe from own text keeps the text, never promises photos', async ({ page }) => {
 	only('desktop', 'mobile');
 	await stubAi(page, { text: qwen, image: null });
@@ -277,7 +396,7 @@ test('a failed recipe from own text keeps the text, never promises photos', asyn
 	const d = dialog(page);
 	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
 	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
-	await d.getByRole('button', { name: 'Recipe with AI' }).click();
+	await d.getByRole('button', { name: 'Write recipe' }).click();
 	const alert = d.getByRole('alert');
 	await expect(alert).toContainText('Your text stays here.', { timeout: 30_000 });
 	await expect(alert).not.toContainText(/photo/i);
@@ -293,14 +412,12 @@ test('with the AI on, the text side waits for room as the photo side does', asyn
 	await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
 	await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
 	const status = d.locator('[data-scan-room]');
-	await expect(status).toHaveText(/working on as many tasks as it can/);
+	await expect(status).toHaveText(/The AI is busy right now\s*Once it is free, you can start\./);
 	await expect(status).not.toContainText(/scan/i);
-	const submit = d.getByRole('button', { name: 'Recipe with AI' });
+	const submit = d.getByRole('button', { name: 'Write recipe' });
 	await expect(submit).toBeDisabled();
-	// The next read of the room lets the text through; a window that gets
-	// the focus back reads it at once instead of at the next poll.
+	// The stream's next event lets the text through, without a reload.
 	room.text = 'free';
-	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	await expect(status).toBeHidden();
 	await expect(submit).toBeEnabled();
 	await submit.click();
@@ -330,7 +447,7 @@ test('a refused scan falls back to the text with the photo kept', async ({ page 
 	});
 	await scanPages(page, [pageJpg]);
 	await dialog(page).getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(dialog(page).getByRole('alert')).toHaveText(/The AI turned the scan down/, {
+	await expect(dialog(page).getByRole('alert')).toHaveText(/The AI provider refused the request/, {
 		timeout: 30_000
 	});
 	await expect(field(page)).toHaveValue(/Apfelkuchen/);
@@ -351,8 +468,11 @@ test('busy offers a retry that goes through', async ({ page }) => {
 	await scanPages(page, [pageJpg]);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Is reading another recipe')).toBeVisible({ timeout: 30_000 });
+	await expect(d.getByText('The AI is busy right now')).toBeVisible({ timeout: 30_000 });
 	await expect(d.getByText('Started by someone else.')).toBeVisible();
+	// A full model is calm: the shared notice, never the red of a failure.
+	await expect(d.locator('[data-notice]')).toContainText('The AI is busy right now');
+	await expect(d.locator('[data-notice] svg.text-destructive')).toHaveCount(0);
 	await d.getByRole('button', { name: 'Try again' }).click();
 	await openRecipe(page);
 	await expectEditor(page, 'Omas Apfelkuchen', 1);
@@ -372,7 +492,7 @@ test("busy with the member's own scan leads to it", async ({ page }) => {
 	);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Is reading your other recipe')).toBeVisible({
+	await expect(d.getByText('The AI is still writing your other recipe')).toBeVisible({
 		timeout: 30_000
 	});
 	await expect(d.getByText('“Zwetschgendatschi”, running for 4 min.')).toBeVisible();
@@ -421,7 +541,7 @@ test('a model reading as many as it can disables Scan with the reason', async ({
 	await scanPages(page, [pageJpg], /Only the text/);
 	const d = dialog(page);
 	const room = d.locator('[data-scan-room]');
-	await expect(room).toHaveText(/reading as many recipes as it can/);
+	await expect(room).toHaveText(/The AI is busy right now\s*Once it is free, you can start\./);
 	await expect(room.getByRole('button')).toHaveCount(0);
 	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled();
 	// The image model has room: the photos may go.
@@ -475,6 +595,45 @@ test('a photo scan that works never loads text recognition, and its pages are fr
 	expect(reader).toEqual([]);
 });
 
+test("the AI's clock counts while the model works and holds the job's own time once done", async ({
+	page
+}) => {
+	only('desktop', 'mobile');
+	// Moved with setSystemTime only: a jump that fires timers trips the stream's stall timer.
+	await page.clock.install();
+	await stubAi(page, { text: qwen, image: gemma });
+	const jobs: ScanJob[] = [];
+	const seen = await stubScan(page, { watches: ['hold'], jobs });
+	await scanPages(page, [pageJpg], /The photo/);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	const clock = d.locator('[data-ai-clock] > [aria-hidden="true"]').filter({ visible: true });
+	const started = await page.evaluate(() => Date.now());
+	await page.clock.setSystemTime(started + 37_000);
+	await expect(clock).toHaveText(/^0:(3[7-9]|4\d)$/);
+	// The job took 0:41 on the service, whenever the screen learns of it.
+	jobs.push({
+		id: 'job-1',
+		state: 'done',
+		title: 'Omas Apfelkuchen',
+		startedAt: new Date(started).toISOString(),
+		finishedAt: new Date(started + 41_000).toISOString(),
+		reason: null,
+		photos: 1,
+		mode: 'photo',
+		model: gemma,
+		regions: [null]
+	});
+	await seen.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
+	await expect(d.getByRole('button', { name: 'Open recipe' })).toBeVisible();
+	await expect(clock).toHaveText('in 0:41');
+	await page.clock.setSystemTime(started + 300_000);
+	await page.waitForTimeout(1500);
+	await expect(clock).toHaveText('in 0:41');
+	await expect(d.locator('[data-ai-clock] .sr-only')).toHaveText('The AI took 0:41');
+});
+
 test('text recognition that never starts is given up after a minute', async ({ page }) => {
 	only('desktop');
 	await page.clock.install();
@@ -504,7 +663,7 @@ test('the focus stays in the buttons as the scan writes and fails', async ({ pag
 	await cancelRun(page).focus();
 	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
 	// Writing: a new row, its first button takes the focus.
-	await expect(d.getByRole('button', { name: /background/ })).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Let it run' })).toBeVisible();
 	await expect(first).toBeFocused();
 	await seen.held[0].fulfill({
 		status: 200,
@@ -516,7 +675,7 @@ test('the focus stays in the buttons as the scan writes and fails', async ({ pag
 });
 
 test('photo mode without recognized text stays on the scan screen to retry', async ({ page }) => {
-	only('desktop');
+	only('desktop', 'mobile');
 	await stubAi(page, { text: null, image: gemma });
 	await stubScan(page, {
 		watches: [{ status: 200, body: 'event: error\ndata: {"reason":"no-recipe-in-text"}\n\n' }]
@@ -524,9 +683,49 @@ test('photo mode without recognized text stays on the scan screen to retry', asy
 	await scanPages(page, [blank]);
 	const d = dialog(page);
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
-	await expect(d.getByText('Found no recipe')).toBeVisible({ timeout: 30_000 });
-	await expect(d.getByRole('button', { name: 'Try again' })).toBeVisible();
+	await expect(d.getByText('The AI found no recipe')).toBeVisible({ timeout: 30_000 });
+	// The notice every AI state shares, its icon red for a real failure, the
+	// way on inside it (at its foot on a phone).
+	const notice = d.locator('[data-notice]');
+	await expect(notice.getByRole('alert')).toContainText('The AI found no recipe');
+	await expect(notice.locator('svg.text-destructive')).toBeVisible();
+	// The alert is its words; the way on sits outside it.
+	await expect(notice.getByRole('alert').getByRole('button')).toHaveCount(0);
+	await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible();
 	await expect(d.getByRole('img', { name: 'Page 1' })).toBeVisible();
+});
+
+test('a runaway answer asks for a shorter request, never "broke off"', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: null, image: gemma });
+	await stubScan(page, {
+		watches: [{ status: 200, body: 'event: error\ndata: {"reason":"too-long"}\n\n' }]
+	});
+	await scanPages(page, [blank]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect(d.getByText('The AI kept repeating itself')).toBeVisible({ timeout: 30_000 });
+	await expect(d.getByRole('alert')).toContainText('If it keeps happening, tell an admin.');
+	await expect(d.getByRole('alert')).not.toContainText('broke off');
+});
+
+test('a failure after the AI wrote drops its counts from the tally', async ({ page }) => {
+	only('desktop');
+	await stubAi(page, { text: qwen, image: null });
+	const written = ANSWER.slice(0, ANSWER.indexOf('event: draft'));
+	await stubScan(page, {
+		watches: [{ status: 200, body: `${written}event: error\ndata: {"reason":"cut"}\n\n` }]
+	});
+	await scanPages(page, [pageJpg]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect(d.getByRole('alert')).toContainText('The AI’s answer broke off', {
+		timeout: 30_000
+	});
+	// The discarded answer's ingredients and steps are gone; the words stay.
+	const tally = d.locator('[data-tally]');
+	await expect(tally.filter({ hasText: 'Words' }).first()).toBeVisible();
+	await expect(tally.filter({ hasText: /Ingredients|Steps/ })).toHaveCount(0);
 });
 
 test('a lost stream watches again and goes on; a forgotten job falls back', async ({ page }) => {
@@ -554,6 +753,7 @@ test('a lost stream watches again and goes on; a forgotten job falls back', asyn
 		timeout: 30_000
 	});
 	await expect(field(page)).toHaveValue(/Apfelkuchen/);
+	await flushed(page);
 	expect(gone.deletes).toBe(0);
 });
 
@@ -567,21 +767,21 @@ test('cancel ends the job; closing the dialog leaves it running', async ({ page 
 	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
 	await cancelRun(page).click();
 	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeVisible();
-	expect(seen.deletes).toBe(1);
+	await expect.poll(() => seen.deletes).toBe(1);
 	await seen.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
 
 	// The next scan runs in the same dialog: the late answer opened nothing.
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(2);
 	await expect(page).not.toHaveURL(/\/recipes\/new$/);
-	await d.getByRole('button', { name: /^(Run in the background|In the background)$/ }).click();
+	await d.getByRole('button', { name: 'Let it run' }).click();
 	await expect(d).toBeHidden();
 	await seen.held[1].fulfill({ contentType: 'text/event-stream', body: ANSWER });
 	// The import opens again on its choice: the closed run opened nothing either.
 	await openImport(page);
 	await expect(dialog(page).getByRole('radio', { name: 'Photo' })).toBeVisible();
 	await expect(page).not.toHaveURL(/\/recipes\/new$/);
-	expect(seen.deletes).toBe(1);
+	await expect.poll(() => seen.deletes).toBe(1);
 });
 
 test('a cancel after half a minute asks first, then ends the job', async ({ page }) => {
@@ -597,19 +797,28 @@ test('a cancel after half a minute asks first, then ends the job', async ({ page
 	await page.clock.fastForward('00:31');
 
 	await cancelRun(page).click();
-	await expect(d.getByRole('status').filter({ hasText: /^Cancel(?: the scan)?\?/ })).toBeVisible();
+	await expect(d.getByRole('status').filter({ hasText: /^Cancel\?/ })).toBeVisible();
 	// The focus stays in the row, on the answer that keeps the scan.
-	await expect(d.getByRole('button', { name: 'Keep running' })).toBeFocused();
+	await expect(d.getByRole('button', { name: 'Keep writing' })).toBeFocused();
+	// Both labels fit their halves of a phone's row, uncut.
+	for (const name of ['Keep writing', 'Cancel'])
+		expect(
+			await d
+				.getByRole('button', { name, exact: true })
+				.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)
+		).toBe(true);
+	await flushed(page);
 	expect(seen.deletes).toBe(0);
-	await d.getByRole('button', { name: 'Keep running' }).click();
+	await d.getByRole('button', { name: 'Keep writing' }).click();
 	await expect(cancelRun(page)).toBeVisible();
+	await flushed(page);
 	expect(seen.deletes).toBe(0);
 
 	await cancelRun(page).click();
-	// Asked, the row holds "Keep running" and the cancel that ends it.
+	// Asked, the row holds "Keep writing" and the cancel that ends it.
 	await cancelRun(page).click();
 	await expect(d.getByRole('button', { name: 'Scan', exact: true })).toBeVisible();
-	expect(seen.deletes).toBe(1);
+	await expect.poll(() => seen.deletes).toBe(1);
 });
 
 test('the phone stage keeps its rows and says where a cloud scan goes', async ({ page }) => {
@@ -672,21 +881,114 @@ test('a cut answer warns in the editor; closing while recognized still opens it'
 	await scanPages(page, [pageJpg]);
 	const d = dialog(page);
 
-	// "Recipe recognized" on the screen marks the job seen, so no push
+	// "Recipe written" on the screen marks the job seen, so no push
 	// follows; closing the dialog then hands the draft to the editor, which
 	// discards the job.
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
 	await seen.held[0].fulfill({ contentType: 'text/event-stream', body });
-	await expect(d.getByText('Recipe recognized').first()).toBeVisible();
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
 	await expect.poll(() => seen.seen).toBe(1);
+	await flushed(page);
 	expect(seen.deletes).toBe(0);
 	await page.keyboard.press('Escape');
 	await expectEditor(page, 'Omas Apfelkuchen', 1);
 	await expect(
 		page.getByText('The text breaks off before its end. Check the last step.')
 	).toBeVisible();
+	// A draft without hints shows none.
+	await expect(aiHints(page)).toHaveCount(0);
 	await expect.poll(() => seen.deletes).toBe(1);
+});
+
+test('a hint of the AI shows under Recipe written and atop the basics until Looks right', async ({
+	page,
+	isMobile
+}) => {
+	if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
+	await stubAi(page, { text: qwen, image: null });
+	const body = ANSWER.replace(/event: draft\ndata: (.*)/, (_, data: string) => {
+		const draft = JSON.parse(data);
+		draft.hints = ['unreadable'];
+		return `event: draft\ndata: ${JSON.stringify(draft)}`;
+	});
+	expect(body).not.toBe(ANSWER);
+	const seen = await stubScan(page, { watches: ['hold'] });
+	await scanPages(page, [pageJpg]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	await expect(aiHints(page)).toHaveCount(0);
+	await seen.held[0].fulfill({ contentType: 'text/event-stream', body });
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
+	const text =
+		'Please check · Part of the page was unreadable. Compare the amounts with the photo.';
+	await expect(aiHints(page)).toHaveText(text);
+	if (isMobile) {
+		// Under the status row, whose label stays one line.
+		const row = (await d.locator('[data-row=status]').boundingBox())!;
+		expect(row.height).toBe(48);
+		expect((await aiHints(page).boundingBox())!.y - (row.y + row.height)).toBeLessThan(4);
+	}
+	await noOverflow(page);
+	await openRecipe(page);
+	await expectEditor(page, 'Omas Apfelkuchen', 1);
+	const basics = page.locator('#editor-section-basics');
+	await expect(basics.locator('[data-ai-hints]')).toHaveText(text);
+	await noOverflow(page);
+	await basics.getByRole('button', { name: 'Looks right' }).click();
+	await expect(aiHints(page)).toHaveCount(0);
+});
+
+test('an ingredient whose number is not in the text says so instead of its line', async ({
+	page
+}) => {
+	await stubAi(page, { text: qwen, image: null });
+	const body = ANSWER.replace(/event: draft\ndata: (.*)/, (_, data: string) => {
+		const draft = JSON.parse(data);
+		draft.review = [{ group: 0, ingredient: 0, line: '250 g Mehl', invented: true }];
+		return `event: draft\ndata: ${JSON.stringify(draft)}`;
+	});
+	expect(body).not.toBe(ANSWER);
+	const seen = await stubScan(page, { watches: ['hold'] });
+	await scanPages(page, [pageJpg]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	await seen.held[0].fulfill({ contentType: 'text/event-stream', body });
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
+	await openRecipe(page);
+	await expectEditor(page, 'Omas Apfelkuchen', 1);
+	// The AI's own line would read as the member's original: it is not shown.
+	const mark = page.getByText('Please check · Not in your text');
+	await expect(mark).toBeVisible();
+	await expect(page.getByText('Original: 250 g Mehl')).toHaveCount(0);
+	await noOverflow(page);
+	await page.getByRole('button', { name: 'Looks right' }).click();
+	await expect(mark).toHaveCount(0);
+});
+
+test('a page text recognition finds cut off tells the service, which hints it', async ({
+	page
+}) => {
+	await stubAi(page, { text: qwen, image: null });
+	const seen = await stubScan(page, { watches: ['hold'] });
+	await scanPages(page, [
+		{
+			name: 'cut-off.png',
+			mimeType: 'image/png',
+			buffer: readFileSync(join(FIXTURES, 'cut-off.png'))
+		}
+	]);
+	const d = dialog(page);
+	await d.getByRole('button', { name: 'Scan', exact: true }).click();
+	await expect.poll(() => seen.held.length, { timeout: 30_000 }).toBe(1);
+	const body = seen.starts[0].postDataBuffer()?.toString('latin1') ?? '';
+	expect(body).toMatch(/name="unreadable"\s+true/);
+	// The draft is the service's: no hint of its own, none is added here.
+	await seen.held[0].fulfill({ contentType: 'text/event-stream', body: ANSWER });
+	await expect(d.getByText('Recipe written').first()).toBeVisible();
+	await expect(aiHints(page)).toHaveCount(0);
 });
 
 test('a recognized recipe outlives a reload and opens from the capsule', async ({ page }) => {
@@ -702,6 +1004,7 @@ test('a recognized recipe outlives a reload and opens from the capsule', async (
 	await d.getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect(d.getByRole('button', { name: 'Open recipe' })).toBeVisible({ timeout: 30_000 });
 	await expect.poll(() => seen.seen).toBe(1);
+	await flushed(page);
 	expect(seen.deletes).toBe(0);
 
 	// The job stays on the service until the recipe is opened.
@@ -974,7 +1277,7 @@ test('a region is all that is read; the recipe keeps the whole photo', async ({ 
 	await expect
 		.poll(async () => (await frame.boundingBox())!.width)
 		.toBeGreaterThan(before.width - 2);
-	await region.getByRole('button', { name: 'Apply' }).click();
+	await region.getByRole('button', { name: 'Done' }).click();
 	await expect(region).toBeHidden();
 	const cover = d.getByRole('img', { name: 'Page 1, only an area' });
 	await expect(cover).toBeVisible();
@@ -1034,7 +1337,7 @@ test('pages sort by drag or by key; a region goes with its page', async ({ page 
 	await region.getByRole('slider', { name: 'Bottom edge' }).focus();
 	for (let n = 0; n < 25; n++) await page.keyboard.press('ArrowUp');
 	await expect(region.locator('[data-region-position]')).toHaveText(/(49|50|51)% high$/);
-	await region.getByRole('button', { name: 'Apply' }).click();
+	await region.getByRole('button', { name: 'Done' }).click();
 	await expect(region).toBeHidden();
 	await expect(d.getByRole('img', { name: 'Page 2, only an area' })).toBeVisible();
 
@@ -1066,46 +1369,56 @@ test('pages sort by drag or by key; a region goes with its page', async ({ page 
 	expect(regions[1]).toBe('0,0,1,1');
 });
 
-test('wide, one page takes the row over a slim add bar; three leave the add tile a cell', async ({
-	page
-}) => {
-	only('desktop');
-	await stubAi(page, { text: qwen, image: gemma });
-	await scanPages(page, [pageJpg]);
-	const d = dialog(page);
-	const grid = d.locator('ol:has([data-sortable-key])');
-	const add = grid.locator('li:has(#scan-add)');
-	const box = async (l: typeof grid) => (await l.boundingBox())!;
-	const height = async () => (await box(d)).height;
-	const first = await height();
+test.describe('at 1280×900', () => {
+	test.use({ viewport: { width: 1280, height: 900 } });
 
-	// One page: the whole row, the add bar under it, slim and as wide.
-	const [g, one, bar] = [await box(grid), await box(grid.locator('li').first()), await box(add)];
-	expect(one.width).toBeCloseTo(g.width, 0);
-	expect(bar.width).toBeCloseTo(g.width, 0);
-	expect(bar.y).toBeGreaterThan(one.y + one.height);
-	expect(bar.height).toBeLessThan(80);
+	test('wide, one page takes the row over a slim add bar; three leave the add tile a cell', async ({
+		page
+	}) => {
+		only('desktop');
+		await stubAi(page, { text: qwen, image: gemma });
+		await scanPages(page, [pageJpg]);
+		const d = dialog(page);
+		const grid = d.locator('ol:has([data-sortable-key])');
+		const add = grid.locator('li:has(#scan-add)');
+		const box = async (l: typeof grid) => (await l.boundingBox())!;
+		const height = async () => (await box(d)).height;
+		const first = await height();
+		// The stage's width and a 35rem tray, the same in the refine. The dialog
+		// stays under the window's cap, so its keeping its size below says
+		// something.
+		expect(Math.round((await box(d)).width)).toBe(960);
+		expect(Math.round((await box(grid)).height)).toBe(560);
+		expect(first).toBeLessThan(900 - 32);
 
-	// Three pages: two rows of two, the add tile the fourth cell, a page's size.
-	await page.locator('#scan-add').setInputFiles([blank, pageJpg]);
-	await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(3);
-	const [p2, p3, tile] = [
-		await box(grid.locator('li').nth(1)),
-		await box(grid.locator('li').nth(2)),
-		await box(add)
-	];
-	expect(tile.width).toBeCloseTo(p3.width, 0);
-	expect(tile.height).toBeCloseTo(p3.height, 0);
-	expect(tile.x).toBeCloseTo(p2.x, 0);
-	expect(tile.y).toBeCloseTo(p3.y, 0);
-	// The dialog keeps its size: only the grid rearranges.
-	expect(await height()).toBeCloseTo(first, 0);
+		// One page: the whole row, the add bar under it, slim and as wide.
+		const [g, one, bar] = [await box(grid), await box(grid.locator('li').first()), await box(add)];
+		expect(one.width).toBeCloseTo(g.width, 0);
+		expect(bar.width).toBeCloseTo(g.width, 0);
+		expect(bar.y).toBeGreaterThan(one.y + one.height);
+		expect(bar.height).toBeLessThan(80);
 
-	// Four is all: no add, the dialog still the same.
-	await page.locator('#scan-add').setInputFiles([blank]);
-	await expect(add).toHaveCount(0);
-	expect(await height()).toBeCloseTo(first, 0);
-	await expect(d.locator('[data-sortable-key]').first().getByText('Cover')).toBeVisible();
+		// Three pages: two rows of two, the add tile the fourth cell, a page's size.
+		await page.locator('#scan-add').setInputFiles([blank, pageJpg]);
+		await expect(d.getByRole('img', { name: /^Page \d$/ })).toHaveCount(3);
+		const [p2, p3, tile] = [
+			await box(grid.locator('li').nth(1)),
+			await box(grid.locator('li').nth(2)),
+			await box(add)
+		];
+		expect(tile.width).toBeCloseTo(p3.width, 0);
+		expect(tile.height).toBeCloseTo(p3.height, 0);
+		expect(tile.x).toBeCloseTo(p2.x, 0);
+		expect(tile.y).toBeCloseTo(p3.y, 0);
+		// The dialog keeps its size: only the grid rearranges.
+		expect(await height()).toBeCloseTo(first, 0);
+
+		// Four is all: no add, the dialog still the same.
+		await page.locator('#scan-add').setInputFiles([blank]);
+		await expect(add).toHaveCount(0);
+		expect(await height()).toBeCloseTo(first, 0);
+		await expect(d.locator('[data-sortable-key]').first().getByText('Cover')).toBeVisible();
+	});
 });
 
 test('zoomed in, an edge pushed to the stage edge reaches the page edge', async ({ page }) => {
@@ -1155,7 +1468,7 @@ test('a region inside a page is framed where it lies on its thumbnail', async ({
 	const [left, top, width, height] = ((await said.textContent()) ?? '')
 		.match(/\d+/g)!
 		.map((v) => Number(v) / 100);
-	await region.getByRole('button', { name: 'Apply' }).click();
+	await region.getByRole('button', { name: 'Done' }).click();
 	await expect(region).toBeHidden();
 	const thumb = d.getByRole('img', { name: 'Page 2, only an area' });
 	await expect(thumb).toBeVisible();
@@ -1328,6 +1641,7 @@ test('a watch answered 401 leaves for the sign-in and takes no job for failed', 
 	await dialog(page).getByRole('button', { name: 'Scan', exact: true }).click();
 	await expect(page).toHaveURL(/\/(login|switch)/, { timeout: 30_000 });
 	expect(seen.watches).toBe(1);
+	await flushed(page);
 	expect(seen.deletes).toBe(0);
 });
 
@@ -1361,8 +1675,11 @@ test('a page without recipe data leaves its text for the AI, the link as its sou
 	await expect(d.getByRole('alert')).toHaveText(
 		/Here is the page.s text: the AI writes the recipe/
 	);
-	// Nothing failed for good: the notice is calm, not the red of an error.
-	await expect(d.getByRole('alert')).toHaveClass(/\bbg-accent\b/);
+	// Nothing failed for good: the calm notice every AI state shares, a
+	// title, then the way on, not the red of an error.
+	const notice = d.getByRole('alert').locator('[data-notice]');
+	await expect(notice.locator('p').first()).toHaveText('example.com has no recipe data to import');
+	await expect(notice.locator('svg.text-destructive')).toHaveCount(0);
 	await expect(field(page)).toHaveValue(pageText);
 	await expect(d.getByText('example.com', { exact: true })).toBeVisible();
 });
@@ -1397,9 +1714,9 @@ test('a page without recipe data and no AI empties the field for typing', async 
 	await noRecipeData(page);
 	const d = dialog(page);
 	await expect(d.getByRole('alert')).toHaveText(
-		/no recipe data to import\. Type the recipe in here/
+		/no recipe data to import\s*Type the recipe in here/
 	);
-	await expect(d.getByRole('alert')).toHaveClass(/\bbg-accent\b/);
+	await expect(d.getByRole('alert').locator('[data-notice]')).toBeVisible();
 	// The plain reader makes no recipe of a whole page: nothing is prefilled.
 	await expect(field(page)).toHaveValue('');
 	await expect(d.getByText('example.com', { exact: true })).toBeVisible();
@@ -1420,21 +1737,23 @@ test('closing the dialog while the AI writes a list leaves the next one fresh', 
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
 	const held: Route[] = [];
-	await page.route('**/api/v1/shopping-lists/write', (route) => void held.push(route));
+	await page.route('**/api/v1/shopping-lists/preview', (route) => void held.push(route));
 	await page.goto('/lists');
 	const open = page.getByRole('banner').getByRole('button', { name: 'Import list' });
 	const d = page.getByRole('dialog', { name: 'Import list' });
 	const text = d.getByRole('textbox').first();
 	await open.click();
 	await text.fill('we need milk and two packs of butter, and something for pasta tonight');
-	await d.getByRole('button', { name: 'List with AI' }).click();
+	await d.getByRole('button', { name: 'Write list' }).click();
 	await expect.poll(() => held.length).toBe(1);
-	// Closing ends the request, so no list opens later, and the next opening
-	// is a fresh form, not one still sending.
+	// Leaving the wait ends the request, so no list opens later; closing
+	// then makes the next opening a fresh form, not one still sending.
 	const ended = page.waitForEvent('requestfailed', (r) => r === held[0].request());
 	await page.keyboard.press('Escape');
-	await expect(d).toBeHidden();
 	await ended;
+	await expect(text).toBeEnabled();
+	await page.keyboard.press('Escape');
+	await expect(d).toBeHidden();
 	await open.click();
 	await expect(text).toHaveValue('');
 	await expect(text).toBeEnabled();
@@ -1444,7 +1763,7 @@ test('closing the dialog while the AI writes a list leaves the next one fresh', 
 test("a list write the model's provider refuses says so, the text kept", async ({ page }) => {
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
-	await page.route('**/api/v1/shopping-lists/write', (route) =>
+	await page.route('**/api/v1/shopping-lists/preview', (route) =>
 		route.fulfill({
 			status: 502,
 			json: {
@@ -1460,9 +1779,10 @@ test("a list write the model's provider refuses says so, the text kept", async (
 	const text = d.getByRole('textbox').first();
 	const ramble = 'we need milk and two packs of butter, and something for pasta tonight';
 	await text.fill(ramble);
-	await d.getByRole('button', { name: 'List with AI' }).click();
-	await expect(d.locator('#list-import-field-error')).toContainText(
+	await d.getByRole('button', { name: 'Write list' }).click();
+	await expect(d.locator('[data-list-failed]')).toContainText(
 		'The AI provider refused the request'
 	);
+	await expect(text).not.toHaveAttribute('aria-invalid');
 	await expect(text).toHaveValue(ramble);
 });

@@ -1,34 +1,27 @@
-import { abortable } from '#lib/abort.js';
 import type { RecipeDraft } from '#lib/api/drafts.js';
 import type { RecipeInput } from '#lib/api/recipes.js';
+import type { AiHint } from '#lib/api/refine.js';
 import {
 	listScans,
 	scanPhotos,
 	scanRoom,
 	startScan,
-	watchScan,
 	type ScanFailure,
 	type ScanJob,
 	type ScanMode
 } from '#lib/api/scan.js';
 import type { AiModelName, Settings } from '#lib/api/settings.js';
+import type { MarkedRecipe } from '#lib/refine/marked.js';
 import { ScreenWakeLock } from '#lib/recipe/wake-lock.svelte.js';
 import type { Word } from './ocr.js';
 import { shape } from './photo.js';
-import { modelFor, type ScanPage } from './pages.svelte.js';
-import { ownRunning, scanJobs } from './jobs.svelte.js';
+import { keepLanguage, modelFor, type ScanPage } from './pages.svelte.js';
+import { ownRunning, runSeconds, scanJobs } from './jobs.svelte.js';
+import { readPages } from './recognize.js';
 import { afterFailure, worthRetry } from './run.js';
+import { followJob } from './watch.js';
 
-/** One full pass of the sheen over a page, in ms. */
-export const SWEEP_MS = 2600;
-/** Watching again after a lost connection: 2, 5, then every 15 s. */
-const BACKOFF_MS = [2000, 5000, 15000];
-/**
- * How long text recognition may take to start, and then for each page. A
- * phone reads a page in seconds; past this the reader hangs, and the scan
- * goes on with what was read rather than wait forever.
- */
-const OCR_STALL_MS = 60_000;
+export { SWEEP_MS } from './recognize.js';
 
 type Hooks = {
 	/**
@@ -40,13 +33,53 @@ type Hooks = {
 	onfallback: (text: string, reason: ScanFailure | null, photos: File[]) => void;
 };
 
-const sleep = (ms: number, signal: AbortSignal) =>
-	new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(resolve, ms);
-		signal.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)), {
-			once: true
-		});
-	});
+/**
+ * What `ScanScreen` draws: a scan's `ScanRun`, or a refine's wait
+ * (`RefineWait`), which has no failure of its own to show (its dialog
+ * gives the input back) and adds `refine`.
+ */
+export type ScanView = Pick<
+	ScanRun,
+	| 'phase'
+	| 'mode'
+	| 'pages'
+	| 'page'
+	| 'typed'
+	| 'written'
+	| 'model'
+	| 'elapsed'
+	| 'outcome'
+	| 'read'
+	| 'words'
+	| 'texts'
+	| 'lockMissing'
+	| 'open'
+> & { refine?: RefineScan };
+
+/**
+ * A refine on the scan screen: the recipe as its answer so far changes it,
+ * what the answer wrote, and the refine's own ways on. `open` goes to its
+ * review.
+ */
+export type RefineScan = {
+	marked: MarkedRecipe;
+	/** The words the answer wrote so far: it writes once it has one. */
+	wrote: number;
+	/** The changes so far, by kind. */
+	changes: { added: number; changed: number; removed: number };
+	/** The kind of change that grew last, lit in the tally; null before the first. */
+	active: 'added' | 'changed' | 'removed' | null;
+	/** The member's note beside photos; on the text side the stage shows it. */
+	note: string;
+	/** What the AI noticed about its answer, once done. */
+	hints?: AiHint[];
+	/** Back to the input, the note kept. */
+	onback: () => void;
+	/** "Discard" on the done step: the review's discard, with its confirm. */
+	ondiscard: () => void;
+	/** "Let it run": the dialog closes, the job runs on. */
+	onleave: () => void;
+};
 
 /**
  * One scan on the scan screen: text recognition on the device, then the job
@@ -69,12 +102,15 @@ export class ScanRun {
 	/** Each page's lines plausible enough to show, once that page is read. */
 	texts = $state<string[][]>([]);
 	recognized = $state('');
+	/** Text recognition left part of `recognized`'s pages unread: the start says so, and the service hints it. */
+	#unreadable = false;
 	/**
 	 * The recipe as the service reads the answer so far, then the draft's,
-	 * and whether it names its servings (the draft's always count).
+	 * and whether it names its servings (the draft's always count); the
+	 * draft's hints.
 	 */
-	written = $state<{ recipe: RecipeInput; servingsRead: boolean } | null>(null);
-	/** Seconds since the job started. */
+	written = $state<{ recipe: RecipeInput; servingsRead: boolean; hints?: AiHint[] } | null>(null);
+	/** Seconds the model has worked on the job; done, what it took. */
 	elapsed = $state(0);
 	failure = $state<ScanFailure | null>(null);
 	/** What the failed screen offers; the text side takes the rest. */
@@ -106,8 +142,8 @@ export class ScanRun {
 	#watch = new AbortController();
 	#job: string | null = null;
 	#ticker: ReturnType<typeof setInterval> | undefined;
-	#again: ReturnType<typeof setTimeout> | undefined;
-	#attempts = 0;
+	/** When the job started, on this device's clock: the clock counts from it until the job finished. */
+	#since = 0;
 	#canceled = false;
 	#lock = new ScreenWakeLock();
 	#draft: RecipeDraft | null = null;
@@ -128,6 +164,7 @@ export class ScanRun {
 	write(text: string, ai: Settings['ai']): void {
 		this.#ai = ai;
 		this.typed = this.recognized = text;
+		this.#unreadable = false;
 		this.read = true;
 		this.#setMode('text');
 		void this.#begin();
@@ -153,6 +190,7 @@ export class ScanRun {
 		this.read = true;
 		this.typed = job.text ?? null;
 		this.recognized = job.text ?? '';
+		this.#unreadable = false;
 		this.words = [];
 		this.texts = [];
 		this.page = 0;
@@ -242,7 +280,6 @@ export class ScanRun {
 		this.busy = null;
 		this.written = null;
 		this.elapsed = 0;
-		this.#attempts = 0;
 	}
 
 	async #begin() {
@@ -279,55 +316,15 @@ export class ScanRun {
 	}
 
 	/**
-	 * Reads the pages one after another. `paced` is the reading the member
-	 * watches: each page takes the stage and keeps it for its sweep. Unpaced
-	 * (after a photo scan failed) it only fetches the text, as fast as it
-	 * reads. A reader that stalls for `OCR_STALL_MS` is given up, and what
-	 * was read by then counts.
+	 * Reads the pages (`readPages`), each page's word boxes and lines as it
+	 * is read. `paced` is the reading the member watches: each page takes
+	 * the stage. Unpaced (after a photo scan failed) it only fetches the text.
 	 */
 	async #recognize(signal: AbortSignal, paced: boolean) {
-		const texts: string[] = [];
-		this.words = [];
-		this.texts = [];
-		const watchdog = new AbortController();
-		const forward = () => watchdog.abort(signal.reason);
-		signal.addEventListener('abort', forward, { once: true });
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const alive = () => {
-			clearTimeout(timer);
-			timer = setTimeout(() => watchdog.abort(new Error('text recognition stalled')), OCR_STALL_MS);
-		};
-		try {
-			alive();
-			// Loaded only now: tesseract.js stays out of the app's first load.
-			const { createReader } = await abortable(import('./ocr.js'), watchdog.signal);
-			const reader = await createReader(watchdog.signal);
-			try {
-				for (const [n, page] of this.pages.entries()) {
-					if (paced) this.page = n;
-					const shown = performance.now();
-					alive();
-					const { text, words, lines } = await reader.read(page);
-					this.words[n] = words;
-					this.texts[n] = lines;
-					texts.push(text.trim());
-					if (!paced) continue;
-					// Each page, the last too, shows at least one full sweep over its words.
-					clearTimeout(timer);
-					await sleep(Math.max(SWEEP_MS, SWEEP_MS * 2 - (performance.now() - shown)), signal);
-				}
-			} finally {
-				void reader.close().catch(() => {});
-			}
-		} catch (error) {
-			if (signal.aborted) return;
-			// A reader that cannot start or stalls reads nothing more; the AI may still read the photos.
-			console.error('scan recognition', error);
-		} finally {
-			clearTimeout(timer);
-			signal.removeEventListener('abort', forward);
-		}
-		this.recognized = texts.filter(Boolean).join('\n\n');
+		const { text, unreadable } = await readPages(this.pages, signal, paced, this);
+		if (signal.aborted) return;
+		this.recognized = text;
+		this.#unreadable = unreadable;
 		this.read = true;
 	}
 
@@ -338,7 +335,9 @@ export class ScanRun {
 				mode: this.mode ?? 'text',
 				text: this.mode === 'text' ? this.recognized : '',
 				photos: this.pages.map((p) => p.prepared),
-				regions: this.pages.map((p) => p.region)
+				regions: this.pages.map((p) => p.region),
+				keepLanguage: keepLanguage.on,
+				unreadable: this.mode === 'text' && this.#unreadable
 			});
 		} catch {
 			started = { failure: 'unreachable' };
@@ -362,47 +361,45 @@ export class ScanRun {
 
 	#begun(at: number) {
 		clearInterval(this.#ticker);
-		const tick = () => (this.elapsed = Math.max(0, Math.floor((Date.now() - at) / 1000)));
-		tick();
-		this.#ticker = setInterval(tick, 1000);
+		this.#since = at;
+		this.#tick();
+		this.#ticker = setInterval(this.#tick, 1000);
 	}
+
+	/**
+	 * The clock from `#since` while the job runs, then from the job's own
+	 * times, so done it holds what the model took, never when the screen
+	 * learned of it.
+	 */
+	#tick = () => {
+		const job = scanJobs.jobs.find((j) => j.id === this.#job);
+		if (this.phase === 'done' && !job?.finishedAt) return;
+		this.elapsed = runSeconds(this.#since, job);
+	};
 
 	#follow() {
 		const id = this.#job;
 		if (!id) return;
-		clearTimeout(this.#again);
-		this.#again = undefined;
 		this.#watch.abort();
 		const watch = (this.#watch = new AbortController());
-		void watchScan(
-			id,
-			(event) => {
-				if (watch.signal.aborted) return;
-				if (event.kind === 'preview') {
-					// Each preview is the whole recipe so far: it replaces what the card holds.
-					this.written = { recipe: event.draft.recipe, servingsRead: event.draft.servingsRead };
-					this.#attempts = 0;
-				} else if (event.kind === 'alive') {
-					this.#attempts = 0;
-				} else if (event.kind === 'draft') {
-					this.#done(event.draft);
-				} else if (event.reason === 'connection-lost') {
-					const delay = BACKOFF_MS[Math.min(this.#attempts++, BACKOFF_MS.length - 1)];
-					this.#again = setTimeout(() => this.#follow(), delay);
-				} else {
-					// The service forgot a gone job: nothing to discard.
-					if (event.reason === 'gone') this.#job = null;
-					void this.#fail(event.reason);
-				}
-			},
-			watch.signal
-		);
+		followJob(id, watch.signal, (event) => {
+			if (event.kind === 'preview') {
+				// Each preview is the whole recipe so far: it replaces what the card holds.
+				this.written = { recipe: event.draft.recipe, servingsRead: event.draft.servingsRead };
+			} else if (event.kind === 'draft') {
+				this.#done(event.draft);
+			} else if (event.kind === 'error') {
+				// The service forgot a gone job: nothing to discard.
+				if (event.reason === 'gone') this.#job = null;
+				void this.#fail(event.reason);
+			}
+			// A refine's end never reaches a scan's run: `RefineRun` follows those.
+		});
 	}
 
 	#visible = () => {
 		if (document.visibilityState !== 'visible') return;
 		if (this.phase === 'reading' || this.phase === 'writing') void this.#lock.acquire();
-		if (this.#again !== undefined) this.#follow();
 	};
 
 	/**
@@ -412,13 +409,16 @@ export class ScanRun {
 	 * (text mode read before the job, photo mode reads only after a failure),
 	 * and a resumed job's photos still on their way keep coming.
 	 */
-	#done(draft: RecipeDraft) {
-		this.#draft = draft;
-		this.written = { recipe: draft.recipe, servingsRead: true };
+	#done(done: RecipeDraft) {
+		this.#draft = done;
+		this.written = { recipe: done.recipe, servingsRead: true, hints: done.hints };
 		this.phase = 'done';
 		this.read = true;
 		this.#quiet();
 		this.#seen();
+		// The list read now names when the job finished.
+		const id = this.#job;
+		void scanJobs.refresh().then(() => id === this.#job && this.#tick());
 	}
 
 	/**
@@ -505,8 +505,6 @@ export class ScanRun {
 	/** The scan no longer runs here: no clock, no wake lock, no watch. */
 	#quiet() {
 		clearInterval(this.#ticker);
-		clearTimeout(this.#again);
-		this.#again = undefined;
 		this.#watch.abort();
 		void this.#lock.release();
 	}

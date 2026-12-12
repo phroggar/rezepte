@@ -3,6 +3,7 @@ import type { AiModelName, Settings } from '#lib/api/settings.js';
 import { load, save } from '#lib/storage.js';
 import { galleryFile, PhotoError, prepare } from './photo.js';
 import { isWhole, type Region } from './region.js';
+import { m } from '#lib/paraglide/messages.js';
 import { moveItem } from '#lib/sortable/order.js';
 import { rules } from '#lib/validation/fields.js';
 
@@ -31,6 +32,8 @@ export class ScanPages {
 	pages = $state<ScanPage[]>([]);
 	/** Files still being prepared; the tray shows a tile for each. */
 	pending = $state(0);
+	/** Why the last files were not all taken (or a failed take-over), said in place of the lead. */
+	error = $state<string | null>(null);
 	/** Bumped by `clear`: a photo still being prepared then belongs to an older scan. */
 	#generation = 0;
 
@@ -38,10 +41,11 @@ export class ScanPages {
 	 * Prepares the files one after another (a phone holds one decoded photo
 	 * at a time) and adds those that fit under `MAX_PAGES`; a file that fails
 	 * (the browser cannot read or scale it) counts as refused, and the rest
-	 * go on; `leftOut` counts the files past `MAX_PAGES`. A `clear`
-	 * meanwhile drops whatever is still being prepared.
+	 * go on; `error` names the refused files and those past `MAX_PAGES`. A
+	 * `clear` meanwhile drops whatever is still being prepared.
 	 */
-	async add(files: File[]): Promise<{ refused: number; leftOut: number }> {
+	async add(files: File[]): Promise<void> {
+		this.error = null;
 		const generation = this.#generation;
 		const taken = files.slice(0, Math.max(0, MAX_PAGES - this.pages.length - this.pending));
 		let refused = 0;
@@ -68,8 +72,13 @@ export class ScanPages {
 				if (generation === this.#generation) this.pending--;
 			}
 		}
-		const current = generation === this.#generation;
-		return { refused: current ? refused : 0, leftOut: current ? files.length - taken.length : 0 };
+		if (generation !== this.#generation) return;
+		const leftOut = files.length - taken.length;
+		const said = [
+			refused === 1 ? m.scan_refused_one() : refused ? m.scan_refused({ count: refused }) : '',
+			leftOut ? m.scan_too_many({ count: MAX_PAGES }) : ''
+		].filter(Boolean);
+		this.error = said.length ? said.join(' ') : null;
 	}
 
 	/** Sets the part of the page that is read; the whole page clears it. */
@@ -95,6 +104,7 @@ export class ScanPages {
 		for (const page of this.pages) URL.revokeObjectURL(page.preview);
 		this.pages = [];
 		this.pending = 0;
+		this.error = null;
 	}
 }
 
@@ -129,4 +139,14 @@ export function defaultMode(ai: Settings['ai']): ScanMode | null {
 
 export function rememberMode(mode: ScanMode): void {
 	save(MODE_KEY, mode);
+}
+
+const KEEP_LANGUAGE_KEY = 'rezepte.scan-keep-language';
+
+/** Whether a scan keeps its source's language: the member's last choice on this device, else off. */
+export const keepLanguage = $state({ on: load(KEEP_LANGUAGE_KEY) === 'true' });
+
+export function rememberKeepLanguage(on: boolean): void {
+	keepLanguage.on = on;
+	save(KEEP_LANGUAGE_KEY, on ? 'true' : null);
 }

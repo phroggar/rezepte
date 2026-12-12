@@ -13,7 +13,7 @@ A member photographs up to four pages of a printed recipe, and Rezepte turns the
 - `ScanCard`'s scroll box fires `scroll` for scrolls nobody made ([The scan screen](#the-scan-screen)).
 - `document.activeElement` is not reactive: the refocus effects read `run.phase` ([The scan screen](#the-scan-screen)).
 - The capsule takes its job only from the first update after it mounted ([The capsule and the push](#the-capsule-and-the-push)).
-- A scan stub needs `serviceWorkers: 'block'` and must answer `…/scans/room` too ([Testing](#testing)).
+- A scan stub needs `serviceWorkers: 'block'` and must answer `…/scans/events` and `…/scans/room` too ([Testing](#testing)).
 
 </Callout>
 
@@ -21,25 +21,29 @@ A member photographs up to four pages of a printed recipe, and Rezepte turns the
 
 ### The photo side of the import dialog
 
-**`openImport(prefill, 'photo')` opens the dialog on the photo side, held in `importDialog.side`.** A drop or paste anywhere adds pages through window listeners. A drop the window's `dragover` accepted must be `preventDefault`ed in `drop` too, also while a scan runs, or the browser opens the photo and the SPA is gone.
+**`PhotoSide.svelte` is the photo side, shared with the [refine](/features/recipe-refine-dialog) so the two cannot drift.** It holds the picker, the tray with the mode choice and the submit row, the drop and paste, and the refusal line (`ScanPages.error`). A caller adds only its own part: the import's no-AI cards under the choice, the refine's note above it (`noteFirst`). `regionHelp` and `cover={false}` fit the region dialog and the cover badge to pages that are not the recipe's photos.
 
-**No switch of side, mode or state moves the dialog.** While the photo side shows its picker, both sides share one grid cell: the text side stays laid out under it, `invisible`, `inert` and `aria-hidden`. Switching modes changes no height either. `PrivacyNote`'s `alternate` lays out the other mode's privacy line unseen in the same cell, so a two-line line cannot grow the dialog. A measured `min-height` is no substitute, because it fails when the dialog opens on the photo side. `import-photo.test.ts` compares bounding boxes across each swap.
+**`openImport(prefill, 'photo')` opens the dialog on the photo side, held in `importDialog.side`; `scanPages(pages, mode)` opens it there with pages to scan at once** (a refine's photos of another dish). A draft from a scan never takes the model's source link (`FromAnswer`, `unlinked`): a page may plant one; the name stays, minus link-like words (`urlish`). A drop or paste anywhere adds pages through window listeners. A drop the window's `dragover` accepted must be `preventDefault`ed in `drop` too, even mid-scan, or the browser opens the photo.
+
+**From `md` switching sides moves nothing.** While the photo side is its picker, `ImportForm` stacks both in one cell, the other `invisible`, `inert` and not `active`, so the taller sets the height; a stand-in keeps the picker's room until its chunk loads. A phone shows one side at a time. With pages the dialog is the stage's 960px and the tray at least `35rem` (less in a short window), ending on the buttons beside it. `PrivacyNote`'s `alternate` lays out the other mode's line unseen; `import-photo.test.ts` compares boxes across swaps.
 
 **`ScanPages` (`pages.svelte.ts`) holds at most `MAX_PAGES`, prepared one after another by [`prepare`](/features/photo-scan-ocr#the-reader); the first is the recipe's cover.** `clear` bumps a generation, so a photo still being prepared is dropped. The order is the AI's reading order, and `ScanPages.move` carries a region with its page ([Reorderable lists](/conventions/svelte#reorderable-lists)). On a phone a vanished control hands focus to the back arrow, never the add tile's file input, which the phone would scroll into view.
 
-**Whether a scan would start is known before any page goes up.** On opening, `ImportForm` calls `scanJobs.refresh()`, which reads the room for both modes beside the job list ([Scan limits](/features/scan-limits#the-room)). Both `own` and `full` disable Scan.
+**Whether a scan would start is known before any page goes up.** The scans stream keeps `scanJobs.room` live for both modes ([Scan limits](/features/scan-limits#the-push)), and opening reads the job list again. Both `own` and `full` disable Scan.
 
-- **`own` means the member's own scan already fills the model.** The dialog shows a status line with "Show scan", which resumes that running job (`ownRunning`).
-- **`full` means other members' scans fill the model**, and the dialog says the model is busy.
-- **With the AI switch on, the text side reads `room.text` the same way** and holds its "Recipe with AI" button.
+- **`own`: the member's own scan fills the model**; the status line's "Show scan" resumes it (`ownRunning`).
+- **`full`: others' scans fill it**, and the line says the model is busy.
+- **With the AI switch on, the text side reads `room.text` the same way** and holds its "Write recipe" button.
 
-The start's `429` remains the fallback for a scan that another tab or member started in the meantime.
+The start's `429` covers a race.
 
 ### Choosing the mode
 
 **The modes follow `get-settings`' `ai`.** Photo mode takes the image model, text mode `ai.text`, where the service already falls back (`Settings.Available`), so `modelFor` adds none. The page limit is `rules.scan.maxPages`. The default is the device's last choice (`rezepte.scan-mode`) while served, else photo. A failed `get-settings` read offers a retry, never "no AI". `AiModels` (`models.svelte.ts`) serves both import dialogs.
 
-**Every surface names the model and whether anything leaves the network.** `AiModelChip` names it and `AiPlace` is the one local or cloud mark. `PrivacyNote` shows a lock only when nothing leaves, since a lock beside "your photos go to the cloud" promises false safety.
+**`KeepLanguage.svelte` is the language switch, under the mode choice and, with the AI on, in the text side's example line.** `ScanRun` sends `keepLanguage` (`pages.svelte.ts`, per device) at each start ([language.tmpl](/features/ai-prompt-rules#languagetmpl)).
+
+**Every surface names the model and whether anything leaves the network.** `AiModelChip` names it and `AiPlace` is the one local or cloud mark. `PrivacyNote` shows a lock only when nothing leaves, since a lock beside "your photos go to the cloud" promises false safety. Both show on an input only while the AI gets it, never with the switch off or for a link; a wait shows the `AiModelChip` alone.
 
 ### Regions
 
@@ -53,11 +57,11 @@ The start's `429` remains the fallback for a scan that another tab or member sta
 
 **`ScanScreen.svelte` draws a `ScanRun`, and the dialog never changes size between its states.** The layout and step math is pure and lives in `layout.ts` (`layout.test.ts`); the component only measures and draws.
 
-**The stage shows what works right now.** While text recognition reads, the stage draws each recognized word's box on the page. Once the AI has written for `HANDOVER_MS`, the recipe card takes the room, so a fast model's first line does not move the layout just before the end does. In photo mode the photo gets no boxes, since no recognized text goes to the AI.
+**`ScanScreen` draws a `ScanView`: a `ScanRun`, or the refine's wait with `refine` set** ([Refine dialog](/features/recipe-refine-dialog#the-wait)). With it the card is `marked`, the tally counts the input's words as the scan does, then the changes by kind (`ScanTally`'s `changes`), and done shows the refine's two ways on. A kind shows once it has one; the kind of the newest change, the lowest new one in the card, is lit in the AI palette. The words never go: with all three kinds the strip holds four content-sized cells at `px-2.5`, and the column keeps `WIDE_SIDE` (268) at least. Everything else is the scan's own; a refine never shows `ScanFailure`.
 
-**Only plausible words of the recognized text are shown (`plausibleWords` in `run.ts`).** The AI and the word count still get every word.
+**The stage shows what works right now.** While text recognition reads, the stage boxes each recognized word on the page. Once the AI has written for `HANDOVER_MS`, the recipe card takes the room, so a fast model's first line does not move the layout just before the end does. Photo mode draws no boxes: no recognized text goes to the AI.
 
-**Leaving the screen is not canceling the scan** ([Cancel, close and discard](/features/photo-scan-run#cancel-close-and-discard)).
+**Only plausible words of the recognized text are shown (`plausibleWords` in `run.ts`).** The AI and the word count get every word.
 
 **`ScanCard.svelte` renders the service's reading and never parses.** Each `preview` replaces it ([The event stream](/features/scan-jobs#the-event-stream)), and servings wait for `servingsRead`. It follows the newest line until the reader scrolls up. A scroll box fires `scroll` for its own follow and reflows, so only a scroll right after a wheel, touch, key or thumb drag counts. The gesture clock starts at `-Infinity`.
 
@@ -65,17 +69,21 @@ The start's `429` remains the fallback for a scan that another tab or member sta
 
 ### The capsule and the push
 
-**`ScanCapsule.svelte` shows the member's background scan on every shell page, from `scanJobs`** ([The job list](/features/photo-scan-run#the-job-list)). It takes `scanJobs.shown` only from its first update after mount. A job present at mount would skip its `in:` transition, and its live region would arrive with its text, which screen readers rarely read. It shares the player slot with the cook timer (`Player`, `playerCount` in `shell.svelte.ts`).
+**`ScanCapsule.svelte` shows the member's background scan on every shell page, from `scanJobs`** ([The job list](/features/photo-scan-run#the-job-list)). It takes `scanJobs.shown` only from its first update after mount. A job present at mount would skip its `in:` transition, and its live region would arrive with its text, which screen readers rarely read. It shares the player slot with the cook timer (`Player`, `playerCount` in `shell.svelte.ts`). A refine (`job.refine`) keeps the glow and the place and changes only the words.
 
-**The push is the `scan_done` notification** ([Notifications](/features/notifications#ended-photo-scans)), only for a job nobody took ([When a job ends](/features/scan-jobs#when-a-job-ends)).
+**An ended refine whose review the open editor holds shows no capsule, and no older job stands in for it.** `refineDialog.held` (`recipe/refine-dialog.svelte.ts`) names that job while `RecipeForm` holds its review unsaved, and the editor's own way back replaces the capsule ([Recipe refine apply](/features/recipe-refine-apply)). A running job still shows on the editor.
+
+**On a phone the capsule hides while a field has the focus (`bottomNav.typing`).** A test that types into a field and then taps the capsule blurs the field first.
+
+**The push is the `scan_done` notification** ([Notifications](/features/notifications#ended-ai-jobs)), only for a job nobody took ([When a job ends](/features/scan-jobs#when-a-job-ends)).
 
 ### Testing
 
-**`scan.test.ts` stubs the scan job only with `serviceWorkers: 'block'`**, since WebKit's service worker answers before `page.route` sees a request. A stub must answer `…/scans/room` too, or the form takes the job list for the room. The stubbed streams are generated ([The event stream](/features/scan-jobs#the-event-stream)). `scan-capsule.test.ts` resumes a paused `page.clock` before measuring, since the capsule flies in on the page's clock.
+**`scan.test.ts` stubs the scan job only with `serviceWorkers: 'block'`**, since WebKit's service worker answers before `page.route` sees a request. A stub must answer `…/scans/events` with `scansStream`, or the form has no room, and `…/scans/room` for the read after a `429`, or the form takes the job list for the room. The stubbed streams are generated ([The event stream](/features/scan-jobs#the-event-stream)). `scan-capsule.test.ts` resumes a paused `page.clock` before measuring, since the capsule flies in on the page's clock.
 
 ## Why it is this way
 
-**The card shows the service's reading** because the browser never re-implements the parser ([Architecture overview](/architecture/overview#why-it-is-this-way)). The model writes the import text format for the same reason ([AI prompts](/features/ai-prompts)).
+**The card shows the service's reading** because the browser never re-implements the parser ([Architecture overview](/architecture/overview#why-it-is-this-way)).
 
 ## Rejected
 
