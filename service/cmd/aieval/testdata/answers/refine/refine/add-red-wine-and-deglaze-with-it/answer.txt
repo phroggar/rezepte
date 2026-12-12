@@ -1,0 +1,15 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "",
+"text": "200 ml Rotwein"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Das Fleisch würfeln, portionsweise scharf anbraten und mit Rotwein ablöschen."
+}
+]
+}

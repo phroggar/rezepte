@@ -13,11 +13,14 @@
 	let {
 		form = $bindable(),
 		problem,
+		changed = () => false,
 		suggestedTags = $bindable([])
 	}: {
 		form: RecipeForm;
 		/** What the form shows on a field now, by its key (`FormValidation.problem`). */
 		problem: (key: string) => Problem | null;
+		/** Whether a field differs from the saved recipe, by its key (`changedFields`). */
+		changed?: (key: string) => boolean;
 		/** An import's keywords that would be new tags; empty otherwise. */
 		suggestedTags?: string[];
 	} = $props();
@@ -69,6 +72,7 @@
 		label={m.editor_field_title()}
 		bind:value={form.title}
 		problem={problem('title')}
+		changed={changed('title')}
 		rule={rules.recipe.title}
 		required
 		data-error-key="title"
@@ -80,6 +84,7 @@
 		label={m.editor_field_description()}
 		bind:value={form.description}
 		problem={problem('description')}
+		changed={changed('description')}
 		copy={descriptionCopy}
 		rule={rules.recipe.description}
 		data-error-key="description"
@@ -104,6 +109,7 @@
 		label={m.recipe_source()}
 		bind:value={form.sourceName}
 		problem={problem('sourceName')}
+		changed={changed('sourceName')}
 		prefix={m.recipe_source_prefix()}
 		placeholder={m.editor_source_name_placeholder()}
 		hint={m.editor_source_name_hint()}
@@ -118,6 +124,7 @@
 		label={m.editor_source_link()}
 		bind:value={form.sourceUrl}
 		problem={problem('sourceUrl')}
+		changed={changed('sourceUrl')}
 		rule={rules.recipe.sourceUrl}
 		data-error-key="sourceUrl"
 		enterkeyhint="next"
@@ -145,6 +152,7 @@
 					label={m.recipe_servings()}
 					bind:value={form.servings}
 					problem={problem('servings')}
+					changed={changed('servings')}
 					bubble={false}
 					required
 					satisfied={servingsValid(form.servings)}
@@ -159,6 +167,7 @@
 					label={m.recipe_prep_time()}
 					bind:value={form.prepMinutes}
 					problem={problem('prepMinutes')}
+					changed={changed('prepMinutes')}
 					bubble={false}
 					data-error-key="prepMinutes"
 					suffix={m.editor_minutes_suffix()}
@@ -172,6 +181,7 @@
 					label={m.recipe_cook_time()}
 					bind:value={form.cookMinutes}
 					problem={problem('cookMinutes')}
+					changed={changed('cookMinutes')}
 					bubble={false}
 					data-error-key="cookMinutes"
 					suffix={m.editor_minutes_suffix()}
@@ -200,6 +210,7 @@
 			bind:tags={form.tags}
 			problem={tagProblem?.problem ?? null}
 			problemName={tagProblem?.name}
+			changed={changed('tags')}
 		/>
 		<TagSuggestions bind:tags={form.tags} bind:suggestions={suggestedTags} />
 	</div>

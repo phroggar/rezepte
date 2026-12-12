@@ -1,0 +1,65 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i1",
+"text": "200 g Butter"
+},
+{
+"op": "replace",
+"id": "i2",
+"text": "150 g Zucker"
+},
+{
+"op": "replace",
+"id": "i3",
+"text": "1 Päckchen Vanillezucker"
+},
+{
+"op": "replace",
+"id": "i4",
+"text": "300 g Mehl"
+},
+{
+"op": "replace",
+"id": "i5",
+"text": "2 TL Backpulver"
+},
+{
+"op": "replace",
+"id": "i6",
+"text": "5 Äpfel"
+},
+{
+"op": "add_ingredient",
+"id": "i1",
+"group": "",
+"text": "3 Eier"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Butter, Zucker und Vanillezucker schaumig rühren. Die Eier einzeln unterrühren."
+},
+{
+"op": "replace",
+"id": "s2",
+"text": "Mehl und Backpulver mischen und unterheben."
+},
+{
+"op": "replace",
+"id": "s3",
+"text": "Den Teig in eine gefettete Springform füllen."
+},
+{
+"op": "replace",
+"id": "s4",
+"text": "Äpfel schälen, vierteln, einritzen und auf den Teig legen."
+},
+{
+"op": "replace",
+"id": "s5",
+"text": "Bei 180 °C etwa 50 Minuten backen."
+}
+]
+}

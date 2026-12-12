@@ -47,7 +47,7 @@ test('step times: accepts, leaves open and renders them', async ({ page }) => {
 	await expect(fifteen).toHaveClass('time-proposal');
 	// A time never breaks across lines in the editor, its underline with it.
 	await expect(fifteen).toHaveCSS('white-space', 'pre');
-	await expect(page.getByText('3 suggestions open')).toBeVisible();
+	await expect(page.getByText('3 links suggested')).toBeVisible();
 
 	// The caret inside a proposed time brings up its card (a tap, on a phone).
 	const card = await openWordCard(page, step1, '15 minutes', '5 minutes', 'Time “15 minutes”');
@@ -80,7 +80,7 @@ test('step times: accepts, leaves open and renders them', async ({ page }) => {
 	await expect(tenCard).toHaveCount(0);
 	await expect(ten).toHaveClass('time-proposal');
 	// The open ones stay open through a save: only what was accepted is stored.
-	await expect(page.getByText('2 suggestions open')).toBeVisible();
+	await expect(page.getByText('2 links suggested')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page).toHaveURL(`/recipes/${recipe.slug}`);

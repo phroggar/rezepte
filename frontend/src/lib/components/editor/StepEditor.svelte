@@ -30,7 +30,8 @@
 		steps = $bindable([]),
 		groups,
 		tiles,
-		problem
+		problem,
+		changed = () => false
 	}: {
 		steps?: FormStep[];
 		/** The recipe's ingredient groups; every link points into one of them. */
@@ -39,6 +40,8 @@
 		tiles: PhotoTile[];
 		/** What the form shows on a field now, by its key (`FormValidation.problem`). */
 		problem: (key: string) => Problem | null;
+		/** Whether a field differs from the saved recipe, by its key (`changedFields`). */
+		changed?: (key: string) => boolean;
 	} = $props();
 
 	// A full list keeps its add button, disabled, with a note saying why.
@@ -264,6 +267,7 @@
 						{groups}
 						{tiles}
 						problem={problem(`step:${step.id}`)}
+						changed={changed(`step:${step.id}`)}
 					/>
 				{/if}
 			</li>

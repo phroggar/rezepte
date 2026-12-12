@@ -1,0 +1,49 @@
+---
+title: Refine review screen
+description: How the refine dialog draws a review - the head and its tally, the section cards with sticky titles under the top strip, and where the dialog sits
+---
+
+The [refine dialog](/features/recipe-refine-dialog)'s last step draws a [review](/features/recipe-refine-review) in `RefineReview.svelte` (`frontend/src/lib/components/refine/`), from parts it shares with the [list preview](/features/shopping-list-preview).
+
+<Callout type="warn" title="Traps">
+
+- A sticky inset counts from inside its scroller's padding, so a section's pinned title sits offset from the strip above it ([Section cards](#section-cards)).
+- A pinned title with rounded corners shows the rows passing under it outside the curve unless its own ground fills them ([Section cards](#section-cards)).
+
+</Callout>
+
+## How it works
+
+### The head
+
+**The review renders `RefineReview.blocks` with the proposal parts it shares with the list preview** (`ReviewFrame`, `ProposalAdd`, `ProposalEdit`, `BulkRow`, `ReviewFooter`), plus its own `ProposalPair` and the scan's `WordDiff`. When the wait turns into the review, the focus moves to the review's title, since the wait's focused button is gone; back on the wait, "Review suggestions" takes it. `ReviewFrame`'s chevron is named by its caller (`backLabel`): the refine's "Back" leads to the [wait](/features/recipe-refine-dialog#the-wait), the list preview's keeps "Back to your input". The unreadable notice is text only.
+
+**A choice reads as one.** `ProposalPair` draws its `kind`'s options as tiles of one radiogroup: "Before" and "New" for a change, plus "Both" when it is given `both` ([Related lines](/features/recipe-refine-review#related-lines), verb "Replace: Mehl"), "Keep" and "Remove" for a delete. Side by side from the small breakpoint, three in a row with "Both"; stacked on the phone. A short value stands beside its tile's caption, but when any tile's would wrap, all stack (`stacked`, measured on `w-fit` values so the measure never flips the layout it decides). An ingredient's note is word-diffed as a step's text is. A lost link a pick would cause takes the editor's warning look, the orange of "Please check", never the destructive red.
+
+**The review's head is the title, the count row and the tally (`BulkRow`'s `tally`).** With deletions a line of its own says the bulk button leaves them alone ("Removals are chosen one by one"), true whichever way they [start](/features/recipe-refine-review). The tally counts every removal, kept ones too, as "1 Removed", the wait's word and sum (`tally` in `bulk.ts`); it is destructive only once one is picked. Neither bulk button touches a removal (`takeAll`). There is no subtitle, since the tiles say how to choose.
+
+**The tally shows when the proposals besides removals are of more than one kind**, in the wait's tally labels ("3 New"), known from the start, so a tap never adds or drops its line. Its words are cut so the usual one fits a line at 360px. A longer one breaks only between parts: each leads with its `·` in 12px that the row pulls left out of its `overflow-hidden` clip, so no line starts or ends on a dot. `AppliedChanges`' status line breaks the same way.
+
+### Section cards
+
+**Each review section sits in the editor's section card, `SectionCard`, its title the editor's heading** (owner's decision), sticky inside the card. The card is one step lighter than its ground: `surface-elevated` on the dialog's `surface`, `surface` on the phone sheet's `background`, set by `--card` and `--ground` on the list. Its last block ends on the card's padding, without a dashed rule. The card is the title's sticky bound, so a title leaves with its card's last block, and the gap between cards keeps a leaving title gone before the next pins.
+
+**A pinned title stands 12px above and below its text and keeps the card's rounded top** (owner's decision). The title carries those 12px itself, the card the rest of its padding, so pinning moves no box. While shown away from its place (`data-stuck`, set on scroll) its ground fills the corners outside the curve, so no row passing under shows there, and a hairline with `shadow-card` marks its edge; in dark the hairline alone. On the phone it starts 1px above the scroller's edge, so a sheet at a fractional offset shows no sliver of text over it. Its sticky inset counts from inside the scroller's padding; `scroll-mt-16` on the list keeps a focus under it.
+
+**On the dialog a leaving title passes under the strip's top 8px**, a sticky element of its own at `z-20`, so it is cut where titles pin and never shows over the dialog's top padding. The rest of the strip and its fade lie under a pinned title. Only pixels prove it: `elementFromPoint` skips the `pointer-events-none` strip and finds the title under it.
+
+### Placement
+
+**On the computer both reviews are centered like every dialog and grow from the middle** (owner decision): anchored near the top, each jumped up from its centered step before it. `RefineDialog`'s bindable `held` says a review is held, for the editor's [way back](/features/recipe-refine-dialog#the-way-back).
+
+## Why it is this way
+
+**Shared parts over a screen of its own:** the refine and the list preview are one review to the member, so they draw it from the same components and cannot drift.
+
+## Rejected
+
+Nothing was weighed and refused for the screen alone; [Recipe refine](/features/recipe-refine#rejected) holds the feature's rejections.
+
+## Limits
+
+- The screen draws only what `RefineReview` holds; an edit's checks are the [review](/features/recipe-refine-review)'s.

@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "s3",
+"text": "In Butterschmalz von beiden Seiten goldbraun backen."
+}
+]
+}

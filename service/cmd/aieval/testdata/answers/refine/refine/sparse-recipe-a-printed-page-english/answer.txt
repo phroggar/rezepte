@@ -1,0 +1,70 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i1",
+"text": "3 ripe bananas"
+},
+{
+"op": "replace",
+"id": "i2",
+"text": "190 g flour"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "75 g butter, melted"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "150 g sugar"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 egg"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 tsp vanilla extract"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 tsp baking soda"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 pinch salt"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Preheat the oven to 175°C and grease a loaf pan."
+},
+{
+"op": "replace",
+"id": "s2",
+"text": "Mash the bananas, then stir in the melted butter, sugar, egg and vanilla."
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Mix in the baking soda, salt and flour until just combined."
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Pour the batter into the pan and bake for about 60 minutes."
+}
+]
+}

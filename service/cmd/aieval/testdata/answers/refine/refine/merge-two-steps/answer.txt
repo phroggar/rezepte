@@ -1,0 +1,13 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "s1",
+"text": "Rouladen mit Senf bestreichen, mit Bacon, Gurke und Zwiebel belegen, aufrollen und feststecken."
+},
+{
+"op": "remove",
+"id": "s2"
+}
+]
+}

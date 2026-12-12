@@ -764,6 +764,32 @@ test('a click on the focused tag field closes and opens its list', async ({ page
 	await expect(list).toBeVisible();
 });
 
+// The two-line ingredient row keeps its note behind a toggle (NoteToggle):
+// a tap opens the field focused, a note marks the toggle, and an emptied
+// note folds back once left.
+test('the note toggle opens the note and folds an emptied one', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'the toggle belongs to the two-line row a phone shows');
+	await openNewRecipe(page);
+	const toggle = page.locator('button[aria-controls^="ingredient-note-"]').first();
+	const note = page.locator('input[id^="ingredient-note-"]').first();
+	const name = page.locator('input[id^="ingredient-name-"]').first();
+	await expect(note).toBeHidden();
+	await expect(toggle).toHaveAccessibleName('Add note');
+
+	await toggle.click();
+	await expect(note).toBeFocused();
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await note.fill('finely chopped');
+	await name.click();
+	await expect(note).toBeVisible();
+	await expect(toggle).toHaveAccessibleName('Note');
+
+	await note.fill('');
+	await name.click();
+	await expect(note).toBeHidden();
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('adds a suggested tag by tapping it on touch', async ({ page, isMobile }) => {
 	test.skip(!isMobile, 'tap() needs hasTouch, which only the mobile project enables');
 	const token = uniqueToken();
@@ -1548,7 +1574,7 @@ test('accepts the matcher’s ingredient links and leaves the text as written', 
 	// two groups and only the author can say which one is meant. The row above
 	// the steps counts what is open; a save takes none of it, and the save
 	// button stays a plain "Save" (on a phone a check, named "Save").
-	const banner = page.getByText('1 suggestion open');
+	const banner = page.getByText('1 link suggested');
 	await expect(banner).toBeVisible();
 	if (!(await phoneLayout(page))) {
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveText('Save');
@@ -1562,7 +1588,7 @@ test('accepts the matcher’s ingredient links and leaves the text as written', 
 	// Only the row's circle takes them all; its label is no button.
 	await banner.click();
 	await expect(marked).toHaveClass('ref-suggestion');
-	await page.getByRole('button', { name: 'Accept all' }).click();
+	await page.getByRole('button', { name: 'Link all' }).click();
 	// Accepting runs no keystroke through the editor, so the underline only
 	// turns solid if the state change is pushed into ProseMirror. This is the
 	// assertion that holds that bridge in place.
@@ -1945,8 +1971,8 @@ test('offers every group of a name that occurs in two, guessing from the sentenc
 	await expect(second.locator('[data-ref-word="Salz"]')).toHaveClass('ref-suggestion');
 
 	// Step 1's other ingredient comes from the sauce, so that is the guess and
-	// "Accept all" would take it; step 2 gives nothing away and waits.
-	await expect(page.getByText('2 suggestions open')).toBeVisible();
+	// "Link all" would take it; step 2 gives nothing away and waits.
+	await expect(page.getByText('2 links suggested')).toBeVisible();
 	await expect(page.getByText('“Salz” in step 2 is waiting for your choice')).toBeVisible();
 
 	const card = await openWordCard(page, first, 'Salz', 'al', 'Link for “Salz”');
@@ -5949,4 +5975,32 @@ test.describe('ingredient search', () => {
 			expect(await top()).toBeLessThanOrEqual(17);
 		});
 	});
+});
+
+test('at 360 every section name fits the phone bar, in German too', async ({ page, isMobile }) => {
+	test.skip(!isMobile, 'the bar is the phone header');
+	// "Bearbeitungsrechte" is the longest name: it needs the bar's whole middle.
+	const username = `bar${uniqueToken()}`.slice(0, 20);
+	await createUser(page, { username, role: 'user', locale: 'de' });
+	await page.context().clearCookies();
+	await login(page, username);
+	await page.setViewportSize({ width: 360, height: 780 });
+	await page.goto('/recipes/new');
+	const bar = page.locator('[data-editor-bar]');
+	for (const name of ['Grunddaten', 'Bilder', 'Zutaten', 'Schritte', 'Bearbeitungsrechte']) {
+		await bar.getByRole('button', { name: /Inhalt öffnen/ }).click();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: new RegExp(name) })
+			.click();
+		const label = bar.getByText(name, { exact: true });
+		await expect(label).toBeVisible();
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			expect(
+				await label.evaluate((el) => el.scrollWidth <= el.clientWidth),
+				`${name} ${colorScheme}`
+			).toBe(true);
+		}
+	}
 });

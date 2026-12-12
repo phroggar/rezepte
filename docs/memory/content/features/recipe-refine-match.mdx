@@ -1,0 +1,53 @@
+---
+title: Refine line matching
+description: How a refine import pairs a page's ingredient lines with the member's one typed row by name in code - the same, related or unrelated - and what the answer says about it
+---
+
+A [refine](/features/recipe-refine) of a near-empty recipe imports the page and proposes removing the rows typed first ([Refine answer](/features/recipe-refine-answer#the-request)). Before that, `pairRows` pairs the one typed row with the page's lines by name, so a typed "200 g Weizenmehl" and the page's "250 g Weizenmehl" read as one change, never as an unrelated add and removal. The rule is `service/internal/recipeimport/match.go` (`matchKey`, `sameName`, `relatedName`); the pairing is in `changes.go`.
+
+<Callout type="warn" title="Traps">
+
+- A short name never matches its plural: under 6 runes no edit is allowed, so "egg" and "eggs" are at most related ([Tiers](#tiers)).
+- The ops path's echoes never use this rule: a replace that fixes "Weizenrnehl" would read as an echo and vanish ([Where it runs](#where-it-runs)).
+- The name alone decides a pair; amount, unit and note are split off by `parseLine` before ([Tiers](#tiers)).
+
+</Callout>
+
+## How it works
+
+### Tiers
+
+**Tier 1, the same: the names are a few edits apart (`sameName`).** Both fold the same way (`matchKey`): a real case fold (ß as ss, a final sigma as sigma), NFKD, a diacritic stripped only from a Latin, Greek or Cyrillic letter, letters and digits only. Another script's marks stay letters, so Thai "หมู" is no "หมี". The optimal string alignment distance may be 0 under 6 runes of the shorter name, 1 under 10, else 2, and the lengths differ by no more. Numbers of two digits or more, or standalone, must be equal: "Type 405" is no "Type 1050", "T45" no "T55". The closest line wins; a tie pairs nothing, a line listed twice counts once.
+
+**A tier-1 pair is an ordinary `change` of the row, without its delete.** Where the names differ, an OCR typo ("Weizenrnehl"), the change pair shows both. The line again is an echo and no op (`dropEchoes`).
+
+**Tier 2, related: one name holds the other (`relatedName`)** at its start, its end or as a whole word, the shorter at least 4 runes: "Mehl" and "Weizenmehl", "sugar" and "powdered sugar", never "Ei" in "Weizenmehl" or "Öl" in "Kölsch". When tier 1 pairs nothing and exactly one line relates, that add moves after the row and names it (`related`, the row's index in its group). The row keeps its delete, and the [review](/features/recipe-refine-review#related-lines) offers the old row, the new line or both.
+
+**Tier 3, unrelated: the add and the row's delete stay as they are**, so a junk line ("Test") still goes.
+
+**After a pair of either tier, the page's later ungrouped lines follow the row** when it stands in the recipe's first group, so the recipe keeps the page's order.
+
+**A line in a named page group never pairs** (owner's decision): it stays an add in its group and the row keeps its delete, so the recipe reads as printed. A line under no heading, or under the name of the recipe's first group, pairs.
+
+### Where it runs
+
+**Only `ReadImport` pairs, its one typed row in whichever sent group it stands.** The ops path's echoes compare exactly (`sameIngredient`, `lineKey`): fuzzy, they dropped real corrections, a typo or a plural fixed and "Hähnchenbrühe" replacing a row beside "Hähnchenbrust". Its targeting is not re-checked: of 52 measured replaces, none hit the wrong line.
+
+**Whether the review starts the deletes taken is the answer's `removalsAsked`, a tag's its `asked`** ([Preselection](/features/recipe-refine-review#preselection)), so the frontend decides nothing the service knows.
+
+## Why it is this way
+
+**Code decides, with no word list:** on an import the model never sees the typed line, and the owner's "Vanillekipferl" (`one-line-photo` in `refine-fixtures`) showed an unrelated add and removal that read as "the AI replaced another ingredient". The tiers are the confidence.
+
+## Rejected
+
+- **Merging a related pair silently:** "Mehl" may mean another flour than the page's "Weizenmehl", so the member picks.
+- **A confidence ring or percentage beside a pair:** the tiers already say how sure the match is (owner's decision).
+
+## Limits
+
+- Only a recipe of one typed row pairs; a typed row the page splits in two pairs with neither or one.
+- A budget of 2 on 10 runes can pair near namesakes such as "Hähnchenbrust" and "Hähnchenbrühe" on an import; the change pair shows both names, and the owner accepts the rule.
+- Tier 2 runs only on an import: an ops answer's add beside a related row stays an add.
+- A multi-word name spends one edit budget on all its words, so "coconut oil" and "coconut milk" pair as the same, like "Hähnchenbrust" and "Hähnchenbrühe".
+- A short-script name (2 to 4 CJK runes) matches only exactly and never relates, and Arabic or Hebrew vowel marks stay letters; such a row falls back to an add and the preselected delete.

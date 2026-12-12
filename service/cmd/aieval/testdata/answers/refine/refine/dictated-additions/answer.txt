@@ -1,0 +1,27 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "",
+"text": "2 EL Butterschmalz"
+},
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "",
+"text": "250 ml Rotwein"
+},
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "",
+"text": "1 EL Mehl"
+},
+{
+"op": "add_step",
+"id": "s3",
+"text": "Rundum anbraten, mit Rotwein ablöschen und zwei Stunden schmoren. Zum Schluss die Soße mit Mehl binden."
+}
+]
+}

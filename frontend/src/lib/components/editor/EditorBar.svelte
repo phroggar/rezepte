@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import X from '@lucide/svelte/icons/x';
 	import { backOut } from 'svelte/easing';
@@ -7,6 +8,9 @@
 	import { fade, scale } from 'svelte/transition';
 	import SavedCheck from '#lib/components/icons/SavedCheck.svelte';
 	import type { ContentsEntry } from '#lib/components/nav/contents.js';
+	import PendingMark from '#lib/components/refine/PendingMark.svelte';
+	import AiSparkle from '#lib/components/scan/AiSparkle.svelte';
+	import IconButton from '#lib/components/ui/IconButton.svelte';
 	import type { SaveState } from '#lib/ui/save.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -15,12 +19,16 @@
 		current,
 		progress,
 		dirty,
+		refined = 0,
+		kept = false,
+		refineLabel,
 		status,
 		errorIds,
 		expanded,
 		onopen,
 		oncancel,
-		onsave
+		onsave,
+		onrefine
 	}: {
 		entries: ContentsEntry[];
 		/** Id of the entry the bar names. */
@@ -29,6 +37,12 @@
 		progress: number;
 		/** Shows the "unsaved changes" marks. */
 		dirty: boolean;
+		/** The changes an apply put in, unsaved: the marker under the segments says so in place of "edited". */
+		refined?: number;
+		/** A review is kept, as after an Undo: the refine's sparkle wears the pending mark. */
+		kept?: boolean;
+		/** The refine's name, which says what waits. */
+		refineLabel: string;
 		/**
 		 * The save's state, as `SaveButton` shows it on a computer: the check
 		 * spins while it runs, and once it landed turns success-green and
@@ -42,6 +56,8 @@
 		onopen: () => void;
 		oncancel: () => void;
 		onsave: () => void;
+		/** The refine ("Refine"), its sparkle beside the save check. */
+		onrefine: () => void;
 	} = $props();
 
 	const index = $derived(
@@ -54,6 +70,7 @@
 	const saving = $derived(status === 'saving');
 	const saved = $derived(status === 'saved');
 	const duration = $derived(prefersReducedMotion.current ? 0 : 160);
+	const markerId = $props.id();
 
 	/** Fill of segment `i`: whole before the current one, partial on it, none after. */
 	function fill(i: number): number {
@@ -69,7 +86,7 @@
 
 <!--
 	The editor's phone header, one 60px row pinned to the top: Cancel, the
-	section being read, Save. It is pinned to the top, not the bottom: the
+	section being read, the refine's sparkle, Save. It is pinned to the top, not the bottom: the
 	software keyboard owns the bottom while the cook types a step. The middle
 	is the running head of a cookbook - the section's name over one segment
 	per section that fills with reading progress - and opens the contents
@@ -83,6 +100,14 @@
 	stays, so the bar says "unsaved" at any width and with any section name.
 	The edited mark is accent-foreground in light, where primary misses
 	4.5:1 on the background at this size, and primary in dark.
+
+	An apply's "6 changes applied", behind the AI's sparkle as on the rail,
+	takes the place of "edited", on a line of its own under the segments
+	that is there from the start, so the name never moves when it comes;
+	while it speaks the save's dot alone says unsaved. The marker is part of
+	the middle's one button: the contents sheet it opens heads its entries
+	with what the apply did, a jump to each changed section and Undo. A kept
+	review marks the refine's sparkle instead, which opens it again.
 
 	While the bar shows, the page's `scroll-padding-top` is its height, so
 	the browser scrolls a focused field out from under it rather than
@@ -99,25 +124,26 @@
 <div
 	data-covers-top
 	data-editor-bar
-	class="fixed inset-x-0 top-0 z-40 flex h-15 items-center gap-2.5 border-b border-border bg-background px-3 md:hidden"
+	class="fixed inset-x-0 top-0 z-40 flex h-15 items-center gap-1.5 border-b border-border bg-background px-2.5 md:hidden"
 >
-	<button
-		type="button"
-		disabled={saving || saved}
-		onclick={oncancel}
-		aria-label={m.common_cancel()}
-		class="grid size-11 shrink-0 place-items-center rounded-full border-[1.5px] border-border bg-surface hover-tint text-text transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[.98] disabled:opacity-45"
-	>
+	<IconButton disabled={saving || saved} onclick={oncancel} label={m.common_cancel()}>
 		<X class="size-4.5" strokeWidth={2.4} aria-hidden="true" />
-	</button>
+	</IconButton>
 
+	<!-- One target, the bar's whole height between Cancel and the sparkle:
+	     name, segments and the marker's line, which is kept from the start so
+	     the name never moves when an apply puts the marker in. The marker is
+	     no control of its own: 60px cannot stack two 44px targets, and one
+	     reaching past the bar took taps meant for the form. -->
 	<button
 		type="button"
 		onclick={onopen}
 		aria-haspopup="dialog"
 		aria-expanded={expanded}
 		aria-label={m.nav_contents_open({ current: label })}
-		class="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1.5 rounded-md px-0.5 py-1 text-left focus-visible:outline-2 focus-visible:outline-primary"
+		aria-describedby={refined ? markerId : undefined}
+		data-applied-status={refined ? '' : undefined}
+		class="flex min-w-0 flex-1 flex-col justify-center gap-1.5 self-stretch rounded-md px-0.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
 	>
 		<span class="flex h-6 items-baseline gap-x-1.5 overflow-clip">
 			<span class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
@@ -133,11 +159,15 @@
 						</span>
 					{/key}
 				</span>
-				<span class="shrink-0 text-micro font-semibold text-text-muted tabular-nums">
+				<!-- Below 360px the position goes and the segments carry it, so
+				     the name never truncates beside the refine button. -->
+				<span
+					class="shrink-0 text-micro font-semibold text-text-muted tabular-nums max-[22.5rem]:hidden"
+				>
 					{m.editor_section_position({ index: index + 1, count: entries.length })}
 				</span>
 			</span>
-			{#if dirty}
+			{#if dirty && !refined}
 				<!-- Sized as the dot, and grown into whatever room the name and
 				     the position leave, up to the word: the word wraps away
 				     first, the dot never does. -->
@@ -162,7 +192,30 @@
 				</span>
 			{/each}
 		</span>
+		<span
+			id={markerId}
+			class="flex h-3 min-w-0 items-center gap-1 text-micro leading-3 font-semibold text-accent-foreground dark:text-primary"
+		>
+			{#if refined}
+				<AiSparkle class="size-3 shrink-0" />
+				<span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap">
+					{m.refine_applied_marker({ count: refined })}
+				</span>
+				<ChevronDown class="size-3 shrink-0" strokeWidth={2.6} aria-hidden="true" />
+			{/if}
+		</span>
 	</button>
+
+	<IconButton
+		disabled={saving || saved}
+		onclick={onrefine}
+		label={refineLabel}
+		title={refineLabel}
+		class="relative"
+	>
+		<AiSparkle class="size-5" />
+		{#if kept}<PendingMark />{/if}
+	</IconButton>
 
 	<button
 		type="button"

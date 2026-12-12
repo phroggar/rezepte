@@ -1,0 +1,1 @@
+{"changes": [{"op": "replace", "id": "i2", "text": "3 EL Senf"}, {"op": "replace", "id": "i9", "text": "1 Zwiebel"}, {"op": "replace", "id": "s3", "text": "Soße mit Tomatenmark abbinden und mit Pfeffer abschmecken."}, {"op": "note", "id": "", "text": "Die Soße wird so sämiger."}]}

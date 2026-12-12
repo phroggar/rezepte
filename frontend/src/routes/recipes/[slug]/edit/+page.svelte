@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { updateRecipe, type RecipeInput } from '#lib/api/recipes.js';
 	import { session } from '#lib/auth.svelte.js';
 	import RecipeForm from '#lib/components/editor/RecipeForm.svelte';
@@ -8,6 +10,15 @@
 
 	let { data }: PageProps = $props();
 	const recipe = $derived(data.recipe);
+
+	// A refine job to open (`?refine`), read after every navigation: the
+	// capsule's tap on this very page navigates here too.
+	// It names its recipe: a form keyed to the next recipe runs before this.
+	let refine = $state<{ id: string; recipe: string } | null>(null);
+	afterNavigate(() => {
+		const id = page.url.searchParams.get('refine');
+		refine = id ? { id, recipe: recipe.id } : null;
+	});
 
 	function save(input: RecipeInput) {
 		return updateRecipe(recipe.id, input);
@@ -33,5 +44,6 @@
 		heading={m.editor_title_edit()}
 		cancelHref={resolve('/recipes/[slug]', { slug: recipe.slug })}
 		{save}
+		refine={refine?.recipe === recipe.id ? refine : null}
 	/>
 {/key}

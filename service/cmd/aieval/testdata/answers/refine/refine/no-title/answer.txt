@@ -1,0 +1,15 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "title",
+"text": "Spaghetti mit Pancetta und Pecorino"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "frisch gemahlener schwarzer Pfeffer, nach Geschmack"
+}
+]
+}

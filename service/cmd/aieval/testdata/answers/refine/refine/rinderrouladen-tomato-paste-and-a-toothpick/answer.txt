@@ -1,0 +1,15 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i6",
+"group": "",
+"text": "2 EL Tomatenmark"
+},
+{
+"op": "replace",
+"id": "s2",
+"text": "Die Rouladen aufrollen und mit Zahnstochern fixieren."
+}
+]
+}

@@ -1,0 +1,67 @@
+---
+title: Recipe refine
+description: Refining the recipe open in the editor with the configured AI - a background job that answers changed lines only, which the member reviews before anything is written
+---
+
+A member refines the recipe open in the editor, saved or not, with the configured AI: a note in text mode, or photos that add what the recipe lacks. The service runs it as a [scan job](/features/scan-jobs) of a second kind and answers only the changes, as JSON ops addressed by the ids of the sent recipe's lines; nothing is written to the recipe on the service. `service/internal/ai/refine.go` holds the run, `recipeimport.ReadOps` reads the answer ([Refine answer](/features/recipe-refine-answer)). The member picks changes in the [review](/features/recipe-refine-review), the editor writes them into its form ([Applying a refine](/features/recipe-refine-apply)), and the [refine dialog](/features/recipe-refine-dialog) holds input, wait and review.
+
+<Callout type="warn" title="Traps">
+
+- `RefineRecipe` shadows `recipe.Input.Title`, so copy the outer title back before using the embedded `Input` ([The title rule](#the-title-rule)).
+- An empty answer is no "nothing to change" ([The run](#the-run)).
+- `RefineResult` reaches the API document only through `watch-recipe-scan`'s stream schema ([Starting a refine](#starting-a-refine)).
+
+</Callout>
+
+## How it works
+
+### Starting a refine
+
+**`refine-recipe` takes `{recipe, recipeId?, mode, note?, pagesText?, photos?}` and starts a job followed through the scan operations ([Scan jobs](/features/scan-jobs#starting-a-job)).** `note` is the member's instruction, the only one the prompt obeys; without one the photos' default request applies. `pagesText` is the browser's recognized text of the photos and `photos` the pages, both content. `recipeId` names the saved recipe for the way back only and is never trusted: the editor's own load checks access.
+
+**It mirrors `start-recipe-scan`.** Text mode needs `note` or `pagesText` (`422 required body.note`), photo mode at least one photo (`422 required body.photos`). Photos upload in both modes, so a failed job gives them back, and are cropped only in photo mode. The order is `ai_off`, the required fields, `Room` (`429` before any page is decoded), `readPage` per photo, then `Start`. `maxRefineBody` holds four base64 pages.
+
+**`RefineResult` is a component schema the contract gate pins, read from the stream, never from a response.** `watch-recipe-scan`'s stream schema refers to it as the `refine` event's data, and huma drops a component nothing references ([HTTP API](/architecture/api)). The frontend's `RefineResult` in `frontend/src/lib/api/refine.ts` is a `PINNED` entry of `api-contract.ts`; `ScanJob.refine` is checked through `list-recipe-scans`.
+
+### The run
+
+**`refine` asks the model with `RefineRequest`, reads the answer with `ReadRefine` (`ReadOps`, or `ReadImport` for a near-empty recipe from pages) against the sent recipe, and finishes with `Outcome{Result: RefineResult, Title}`.** While it runs, each piece of the answer sends a `RefinePreview` ([Scan jobs](/features/scan-jobs#two-kinds)). `RefineResult` is the recipe as sent plus the `RefineAnswer`, so the review works after a reload, on another device and from the push without the editor's state. The reader gets no collection tags: a new tag comes back lower-cased by `readTags`, as `recipe.NormalizeTags` would store it.
+
+**Every end uses the scan's reason words; a refine adds none on the server.** `ErrEmpty` (no content at all) is done with one unreadable op, so the client shows its `unreadable` notice; only `{"changes":[]}` (or an empty code block for an import) says nothing changes. `ErrCut` is `cut` and `ErrTooLong` `too-long`, neither applied partly, so a runaway that hits `max_tokens` ends there. An answer without JSON is `no-recipe-in-text`; everything else goes through `scanReason`. A done answer with no change but unreadable ops is the client's `unreadable` notice, since the two cards say different things.
+
+**Pages sent without a note for a titled recipe end as `otherRecipe` when the answer renames the recipe to another dish** (`otherRecipe` in `refine.go`). The member asked to fill the recipe, never to rename it: gemma4:e4b merged a cake page into a full bread or Käsespätzle recipe under the cake's title. `ReadRefine` then keeps no change and marks the answer, which a preview drops once the title arrives. The dialog's card offers the pages' import ([Refine dialog](/features/recipe-refine-dialog#notice-cards)). An answer that gives the same dish nothing but its title keeps no change, unmarked, as does one without a title (gemma4:e4b restated the sent lines for a blank page): both get the `empty-pages` card.
+
+**Another dish is a new title that matches the sent one in no way (`sameDish`); the code decides it in any language, since a prompt rule or schema field for it broke gemma4:e4b ([AI hints](/features/ai-hints#rejected)).** The same dish is a title that holds the sent one's words whole or is held by it, folded as names are (`HoldsName`): "Omas Apfelkuchen Für 12 Stücke", "Apfelkuchen" for "Omas Apfelkuchen vom Blech", never "Eis" for "Reis mit Gemüse". It is also one the [line matcher](/features/recipe-refine-match#tiers) calls the same or related: a typo ("Apfelkuhcen"), a hyphen ("Linsen-Suppe"), "Bananenbrot" for "Brot" (`TestReadRefineSameDish`). Such a title stays a proposal the member reviews.
+
+**The client adds `unread-pages`:** photos in text mode whose browser OCR reads nothing, with no note, end before any request, on a card that claims no AI answer.
+
+### Following it in the editor
+
+**`RefineRun` (`frontend/src/lib/recipe/refine.svelte.ts`) is one editor's refine, with the phases idle, sending, waiting, done and failed.** It keeps the latest `preview` and whether text recognition is `recognizing` the pages, for the wait. `start(recipe, recipeId, sent)` sends a `RefineSent`: the text side in mode `text`, the photo side in its chosen scan mode, recognizing pages with `readPages` only in text mode, as the scan does. `resume(job)` follows a job started earlier or elsewhere. Both follow with `followJob` ([Photo scan run](/features/photo-scan-run#watching-a-job)).
+
+**`job` is a getter on `scanJobs.jobs` by `id`, never a copy; only until the list names it, it is the job `resume` was handed.** The start's own refresh may come back early while a newer read is in flight, so a copy taken then would keep a wrong clock. The final `refine` event reads the list again for the job's `finishedAt`, where [the AI's clock](/features/photo-scan-run#phases) stops.
+
+**Only the open dialog marks a job seen.** Closing the dialog stops the follow (one effect in `RefineDialog`), so the job runs on for the capsule and the push. A `gone` job fails with `gone`, is neither seen nor discarded, and its id moves to `lost`, so the dialog still gives its input back. `stop()` lets the job run on; `cancel()` and `take()` send its `DELETE` through `scanJobs.discard`. A cancel while the job is still starting discards it once its id arrives. There is no wake lock: the job runs on the server.
+
+### The title rule
+
+**A recipe without a title may refine; Save still requires one.** `RefineRecipe` embeds `recipe.Input` and shadows `Title` with only `maxLength`. Huma's schema walk and `encoding/json` both take the outer field and skip the embedded one, so the embedded `Input.Title` stays empty after decoding. The request's schema is `recipe.Input` with only the non-empty title rule lifted; Save's schema is untouched.
+
+**The job's `title` is always the sent title, never the proposed one,** since the push shows it before the member reviews the answer. The editor's `openRefine` runs Save's checks except the missing title, so an empty new recipe can be filled from a photo; `toInput` sends one empty group, which `minItems` accepts. A row with an amount but no name and empty servings still block, since the service refuses them.
+
+## Why it is this way
+
+**A job, not a request:** a slow local model takes minutes, and the member may lock the phone; the scan's store already follows, keeps, limits and pushes a job.
+
+**Changes, never the whole recipe:** the member reviews each change against what they wrote, and an answer addressed by id cannot silently rewrite a line nobody asked about.
+
+## Rejected
+
+- **A synchronous refine request:** a locked phone or a closed dialog would lose a minutes-long answer.
+
+## Limits
+
+- A refine never writes the recipe on the service; the editor applies the chosen changes to its unsaved form.
+- A photo of another dish changes nothing (owner's decision): the recipe stays the member's, and the card offers a new recipe from the photo. Only the title tells, so a merge under the recipe's own title stays ([Refine answer](/features/recipe-refine-answer#limits)). A translated same-dish title ("Lentil Soup" for "Linsensuppe") or a decorated one ("Apfelkuchen vom Blech" for "Omas Apfelkuchen") reads as another dish, since the rule holds no language data. Near names within the typo budget read as the same dish ("Mohnkuchen" for "Möhrenkuchen"), and a note turns the check off: all accepted by the owner. A near-empty recipe is filled from any page ([Refine answer](/features/recipe-refine-answer#the-request)).
+- Text on a page can steer the suggestions: a page asking for 20 servings and English gets them from gemma4:e4b and mistral-small3.1:24b (refine case 30), and no prompt wording stopped it (owner's decision: no more attempts). A page that renames the recipe, as case 30's "Gewonnen", empties the answer as another dish. The model has no tools, answers only ops on this recipe's ids, a source never takes a URL, and the review shows every op, so the user docs' Refining page tells members to check.
+- With a note, a photo of another dish keeps the plain "nothing" card and any title the model names: the note may have asked for it.

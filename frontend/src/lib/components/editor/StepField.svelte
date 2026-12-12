@@ -86,7 +86,8 @@
 		groups,
 		entries,
 		tiles,
-		problem
+		problem,
+		changed = false
 	}: {
 		/** The step being edited; its `text`, `references`, `times` and `photos` are written in place. */
 		step: FormStep;
@@ -101,6 +102,8 @@
 		tiles: PhotoTile[];
 		/** What the form shows on this step now, drawn as its bubble (`step-error-<id>`). */
 		problem?: Problem | null;
+		/** The text differs from the saved one: the box wears the changed frame (`data-changed`, app.css). */
+		changed?: boolean;
 	} = $props();
 
 	const invalid = $derived(problem?.severity === 'error');
@@ -1107,7 +1110,7 @@
 	<!-- The count rides the editable's bottom border and hangs below it:
 	     the field always keeps that room (app.css), so it never runs
 	     into the links line under the step. -->
-	<div data-limit-box class="relative">
+	<div data-limit-box data-changed={changed || undefined} class="relative">
 		<div {@attach mountEditor}></div>
 		<LimitEdge value={step.text} rule={rules.recipe.stepText} id="step-{step.id}" />
 	</div>

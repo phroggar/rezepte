@@ -1,0 +1,16 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "1 pinch sugar"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "100 ml cream"
+}
+]
+}

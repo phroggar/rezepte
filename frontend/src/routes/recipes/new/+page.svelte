@@ -61,7 +61,11 @@
 	// An import started while this page is open (palette, top bar) arrives
 	// by a navigation to the same URL, which keeps the page: take it then and
 	// start the editor over from it. The leave guard has had its say by now.
+	// A refine job to open (`?refine`), read after every navigation.
+	let refine = $state<{ id: string } | null>(null);
 	afterNavigate(() => {
+		const id = page.url.searchParams.get('refine');
+		refine = id ? { id } : null;
 		const next = takeDraft();
 		if (!next) return;
 		imported = next;
@@ -148,5 +152,6 @@
 		cancelHref={resolve('/')}
 		{save}
 		{savedHref}
+		{refine}
 	/>
 {/key}

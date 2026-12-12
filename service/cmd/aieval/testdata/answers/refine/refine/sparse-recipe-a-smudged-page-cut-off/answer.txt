@@ -1,0 +1,63 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 4"
+},
+{
+"op": "replace",
+"id": "prep",
+"text": "Vorbereitung: 20"
+},
+{
+"op": "replace",
+"id": "cook",
+"text": "Kochzeit: 25"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "250 ml Gemüsebrühe"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "4 EL Weißweinessig"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 TL Senf"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "50 ml Sonnenblumenöl"
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Die Kartoffeln in der Schale etwa 25 Minuten kochen, pellen und noch warm in dünne Scheiben schneiden."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Die Zwiebel fein würfeln und mit der Brühe aufkochen."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Essig, Senf und Salz in die heiße Brühe rühren und alles über die Kartoffeln gießen."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Eine halbe Stunde ziehen lassen, dann das Öl unterheben und mit dem geschnittenen Schnittlauch bestreuen. Vor dem Servieren noch einmal abschmecken."
+}
+]
+}

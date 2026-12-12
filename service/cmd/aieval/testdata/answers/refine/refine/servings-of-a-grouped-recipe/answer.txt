@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 6"
+}
+]
+}

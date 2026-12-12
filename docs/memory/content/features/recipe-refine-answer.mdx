@@ -1,0 +1,73 @@
+---
+title: Refine answer
+description: What a refine asks the model, the JSON ops by line id it answers under a schema, and how ReadOps reads them against the sent recipe
+---
+
+A [refine](/features/recipe-refine) asks the model for the changes to a recipe, never the whole recipe again, and reads the answer into a `RefineAnswer` the member reviews. The request is `ai.RefineRequest` in `service/internal/ai/refine.go`; the reader is `recipeimport.ReadOps` in `service/internal/recipeimport/changes.go`, whose doc comment holds every reading rule. The prompt pieces it shares are [AI prompts](/features/ai-prompts).
+
+<Callout type="warn" title="Traps">
+
+- The refine prompt is `refine.tmpl` alone, since the format and `app.tmpl` ask for one whole recipe and a small model then rewrites it ([The request](#the-request)).
+- The schema's properties are structs, never maps ([Field order in the schema](/howtos/change-a-prompt#field-order-in-the-schema)).
+- An echo can carry another line's id ([Reading the answer](#reading-the-answer)).
+- A delete frees no room under the limits, because the review may keep any deleted row ([Reading the answer](#reading-the-answer)).
+
+</Callout>
+
+## How it works
+
+### The request
+
+**`RefineRequest` asks for JSON ops keyed by line id, and makes the member's request the only instruction.** The system prompt is `refine.tmpl` in the recipe's language, its page rules only when pages are sent. A recipe without a title gets `refine_untitled`, which asks for a title op.
+
+**The user turn is content, then the request.** The recipe comes as `recipeimport.WriteText` writes it, every line after its id: `[title]`, `[servings] Portionen: 4`, `[prep]` and `[cook]` even when empty, `[i1]`… across the groups, `[s1]`…. A group's name line opens with `[group]`, which `ReadOps` strips from an add's group, and any field's line breaks become spaces, so stored text forges no unmarked line. Then `The page:` and the pages as `ScanRequest` sends them (`pageParts`), then `My request:` with the note or, without one, "add what the page has and my recipe lacks, and change what it has differently".
+
+**A refine writes in the recipe's language, not the account's.** `recipeimport.LanguageOf` fills `RefineInput.Lang` with the table that recognizes most ingredient lines, empty on a tie: the prompt's `Language` slot stays empty; units and keywords are the member's. Every recipe whose lines carry only shared units (g, ml) or none ties. The reader reads new lines with the recipe's table, every table on a tie. A request may ask for another language; a page's is data. On a tie the language sentence drops out (it cost page cases 84 and 91).
+
+**A near-empty recipe with pages is an import (`refineImports`): no step and at most one ingredient.** A title or one line typed first gives the page nothing to compare with; asked as a refine, gemma4:e4b answered the page's title alone. `recipeimport.ReadImport` reads the recipe answered to `Prompt` and `SourcePages` as adds, title included, plus a remove of the recipe's line or a [paired change](/features/recipe-refine-match). Its note follows the pages (`refine_import`), as `app.tmpl` calls all below it content.
+
+### The schema
+
+**An op is `{"op","id","group","text"}`; the answer is `{"changes":[…]}` alone, never a hint ([AI hints](/features/ai-hints#why-it-is-this-way)).** `replace` takes a line or a detail (`title`, `description`, `servings`, `prep`, `cook`, `tags` as the whole new list, `source`), `remove` a line, `add_ingredient` goes after `i0`…`iN` and `add_step` after `s0`…`sN`. An add's `group` the recipe lacks opens a new group after the first id it is named with; a group it has takes the add at its end.
+
+**`RefineSchema` builds the schema per recipe.** Each op kind has its own shape (`anyOf`), so `remove` has only `op` and `id`, and each `id` is an enum of the ids this recipe has. Fields come in the schema's order, `op` first ([Change a prompt](/howtos/change-a-prompt#field-order-in-the-schema)). The request sends its input's bound, `answerTokens`, as `max_tokens` ([AI client](/features/ai-client#how-an-answer-ends)); a runaway ends there.
+
+**`refine.tmpl` asks first whether the recipe already has a line for what the request names, and says the text is always the whole line.** Its replace example is "more cinnamon"; example values are placeholders (`<number>`), since a literal "6" came back as "Servings: 6"; a line opening with a copied one is unreadable (`placeholder`). So "Mehr Knoblauch" replaces the garlic line instead of adding a second one, and a step change is a replace, never a near copy beside it. "Without X" names the remove of X's line and nothing else. `group` stays "" unless the request asks for a new group.
+
+**The page rules come only with pages, one bullet each.** They keep a page from removing or overwriting lines it lacks and make "Only X" take only X, with a worked example ("Only the topping"). The detail ids define prep and cook, since without that a page's weighing and mixing got no prep time. The ingredient-line rule names the units the parser reads (`{{units .RecipeUnits}}`).
+
+**A servings change rescales no amount, never;** a request for other amounts still rescales them (cases 42, 64). "My request always asks for at least one change" stands only without pages, where "Ohne Kapern." got none.
+
+**The group rule says the heading `{{.Ingredients}}` is no group name.** gemma4:e4b still sends "Zutaten" on its import page (case 53). `ReadOps` puts an add whose group is exactly an ingredients heading into its id's group (`ingredientsHeading`).
+
+**A wording change lands when the [eval gate](/features/ai-eval-gate) shows no loss, because a small model reacts to single words.** The trials that failed are in [AI prompt rules](/features/ai-prompt-rules#rejected).
+
+**The default photo request names adds before changes.** Asked for "what is missing or different", gemma4:e4b answered a page of another dish with its title alone.
+
+### Reading the answer
+
+**`ReadOps` reads `{"changes":[…]}` with `<think>`, prose and a fence around it ignored.** It also reads lists and bare ops one after another, as a provider without the schema writes; each adds to the ops. A one-key object holding a non-empty list, or one level deeper (`{"result":{"changes":[…]}}`), reads as it (`wrapped`). `jsonStart` skips prose (`[i3]` fails at its first token) around and between ops; JSON broken later fails whole. No JSON at all is `ErrNoRecipeInText`, `{"changes":[]}` nothing to change; an empty body ends as [The run](/features/recipe-refine#the-run) says.
+
+**What it cannot read is unreadable, never a guess.** An op that is no object of strings and an id the recipe lacks each count as one. So do an op that does not fit its id (`add_step` on `i3`, `remove` of a detail, a replace of `i0`), contradicting changes to one id and adds past the limits. The limits count the sent recipe, because the review may keep any delete and every subset of the answer must still save.
+
+**A line that says only what the recipe keeps is no change (`dropEchoes`).** A replace or add equal to a kept line of its section, an ingredient of its group (`sameIngredient`, field by field, "1 Stück Ei" as "1 Ei": `countUnits`) or a run of steps in a row (`lineKey`) is dropped. Kept means not changed or removed, or the replace's own line. Sent its import page, gemma4:e4b echoes every line one id off. Dropping repeats, so a shifted run goes whole while a swap, a move or a merge that removes the merged step stays.
+
+**A detail equal to what `WriteText` sent is no change.** A title or description compares with spaces collapsed; an empty time the recipe lacks is the echo of `[prep] Vorbereitung:`. A blank title is unreadable. `fieldText` drops a key the model repeats ("Portionen: 6"); a detail line on a line's id ("Tags: pasta" on `i4`) changes the detail, a step's prep or cook line aside. A step's copied "1." or "Schritt 3:" goes (`numbered`); "2 Eier" keeps its number. Tags are diffed against the sent ones, split at commas, so none vanishes unasked. A source keeps its name minus link-like words (`urlish`), a bare link the stored name: a page may plant one.
+
+## Why it is this way
+
+**JSON ops by id under a schema, not change lines read by a tolerant reader.** On held-out notes, change lines by number (`3: …`) read by a forgiving reader passed about as many cases but brought far more invented and destructive ops than the ops do. The schema makes a missing id unwritable.
+
+## Rejected
+
+- **The whole recipe again, diffed:** asked to write everything, a small model edits everything (it rescaled every amount for a servings change), and one changed line costs the whole recipe in output.
+- **"A request that only praises or tells a story is `{"changes":[]}`":** it fixed the story but broke two other cases.
+- **`<recipe>` and `<page>` tags around the content, or a language reminder after the request:** each lowered the worst run.
+
+## Limits
+
+- No measured model passes the whole refine set; each one's passes are in its baseline file ([Models measured](/features/ai-eval#models-measured)).
+- gemma4:e4b fails on a story that asks nothing (it sets servings), both injections, "Mach es vegetarisch" (the step keeps the meat) and an add into the first named group.
+- mistral-small3.1:24b answers only the servings to "bitte alle Mengen verdoppeln".
+- A merge of another dish's page under the recipe's own title keeps its lines ([The run](/features/recipe-refine#the-run)): Claude Haiku in refine 74 to 76 and 80, gemma4:e4b in 80 and sometimes 75. No code signal tells it from a same-dish fill ([AI hints](/features/ai-hints#rejected)).
+- gemma4:e4b translates only on a full request: "Übersetze das Rezept auf Englisch." changes every line (72), while "Bitte auf Englisch" answers nothing or only the details (81).

@@ -8,28 +8,40 @@
 	 */
 	export const wideColumns =
 		'@xl:grid-cols-[1.25rem_minmax(0,1.5fr)_5rem_6.25rem_minmax(8rem,1fr)_1.75rem] @xl:gap-x-2';
+
+	/**
+	 * The same columns without the grip and the × (the review's edit row and
+	 * its header): with a leading checkbox column, and without. Tailwind reads
+	 * whole class names only, so the widths are written out here, beside
+	 * `wideColumns`, and change together with it.
+	 */
+	export const wideFieldsLead =
+		'@xl:grid-cols-[1.25rem_minmax(0,1.5fr)_5rem_6.25rem_minmax(8rem,1fr)]';
+	export const wideFields = '@xl:grid-cols-[minmax(0,1.5fr)_5rem_6.25rem_minmax(8rem,1fr)]';
 </script>
 
 <script lang="ts">
 	import { tick } from 'svelte';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Unlink from '@lucide/svelte/icons/unlink';
 	import X from '@lucide/svelte/icons/x';
 	import { dragHandle } from 'svelte-dnd-action';
 	import { pickUp } from '#lib/recipe/dnd.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isBlank, type FormIngredient } from '#lib/recipe/form.js';
+	import CheckMark from '#lib/components/ui/CheckMark.svelte';
 	import FieldBubble from '#lib/components/ui/FieldBubble.svelte';
 	import LimitEdge from '#lib/components/ui/LimitEdge.svelte';
 	import { rules } from '#lib/validation/fields.js';
 	import type { Problem } from '#lib/validation/rule.js';
+	import FieldBox, { fieldControl } from './FieldBox.svelte';
+	import NoteToggle from './NoteToggle.svelte';
 	import UnitInput from './UnitInput.svelte';
 
 	let {
 		row = $bindable(),
 		problem,
+		changed = () => false,
 		missing = false,
 		duplicate = false,
 		onenter,
@@ -40,6 +52,8 @@
 		row: FormIngredient;
 		/** What the form shows on a field now, by its key (`FormValidation.problem`). */
 		problem: (key: string) => Problem | null;
+		/** Whether a field differs from the saved recipe, by its key (`changedFields`). */
+		changed?: (key: string) => boolean;
 		/** The recipe has no ingredient yet and this is where the first one goes. */
 		missing?: boolean;
 		/** The name occurs again in this group, so no step can link to the row. */
@@ -125,33 +139,6 @@
 	/** A pointer is down somewhere on the page; see `foldNote`. */
 	let pressed = false;
 
-	/*
-	 * Each field's box is a <fieldset> (role none) whose <legend> holds the
-	 * <label>: the browser cuts the legend's gap into the top border, so the
-	 * card or a dragged copy shows through with no background to match. The
-	 * content moves up by the legend's lower 6px to keep the field 44px tall.
-	 *
-	 * Focused the line doubles and tints with the label; in error it takes
-	 * `Input`'s 1.5px destructive line and halo, the legend's upper half
-	 * painted in the ground (`--limit-ring`) so the halo gaps around the label
-	 * as the line does. The padding each gives up keeps the value in place. A field in error stays destructive while
-	 * focused, as `Input` does. No placeholders: an empty
-	 * field shows only its floating label (see the style block). On one line
-	 * the legend is `sr-only`, which drops it from the border and leaves the
-	 * label to name the field.
-	 */
-	const box = (error: boolean) =>
-		`field relative min-w-0 rounded-md border bg-surface-elevated transition motion-reduce:transition-none *:not-[legend]:-mt-1.5 @xl:*:not-[legend]:mt-0 ${error ? 'field-invalid p-[0.5px] text-destructive [--limit-border:1.5px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-destructive' : 'group/field border-border p-px text-field-label [--limit-border:1px] focus-within:border-2 focus-within:border-primary focus-within:p-0 focus-within:text-primary focus-within:[--limit-border:2px]'}`;
-	const legend = (error: boolean) =>
-		`ml-2.5 text-label font-medium tracking-[0.01em] whitespace-nowrap @xl:sr-only ${error ? 'h-[13.5px] bg-linear-to-b from-[var(--limit-ring,var(--color-surface))] from-50% to-transparent to-50% leading-[13.5px]' : 'h-3.25 leading-3.25 group-focus-within/field:h-3.5 group-focus-within/field:leading-3.5'}`;
-	/**
-	 * Values in the text color; a note's muted: a remark beside the ingredient,
-	 * not part of it. A value longer than its field ends in an ellipsis while
-	 * the field is not focused, rather than mid-glyph.
-	 */
-	const control = (tone = 'text-text') =>
-		`h-10 w-full min-w-0 truncate bg-transparent px-3.25 text-input ${tone} outline-none @xl:h-9 @xl:px-2.75`;
-
 	const describedBy = $derived(
 		[
 			nameError && `ingredient-name-error-${row.id}`,
@@ -164,6 +151,7 @@
 	/** An edit is the member's answer to an import's "please check". */
 	function clearHint() {
 		row.source = undefined;
+		row.invented = undefined;
 	}
 
 	/**
@@ -291,15 +279,15 @@
 				</span>
 			</div>
 
-			<fieldset
-				role="none"
-				data-float={row.name !== '' || nameError || missing || undefined}
+			<FieldBox
+				for="ingredient-name-{row.id}"
+				label={m.editor_ingredient_name()}
+				filled={row.name !== ''}
+				error={nameError || missing}
 				data-limit-box
-				class="{box(nameError || missing)} {counted} col-2 row-1 @xl:col-auto @xl:row-auto"
+				data-changed={changed(`name:${row.id}`) || undefined}
+				class="{counted} col-2 row-1 @xl:col-auto @xl:row-auto"
 			>
-				<legend class={legend(nameError || missing)}>
-					<label for="ingredient-name-{row.id}">{m.editor_ingredient_name()}</label>
-				</legend>
 				<input
 					id="ingredient-name-{row.id}"
 					bind:value={row.name}
@@ -312,10 +300,10 @@
 					data-error-key="name:{row.id} ingredientGroups"
 					aria-describedby={describedBy}
 					data-name-of={row.id}
-					class={control()}
+					class={fieldControl()}
 				/>
 				<LimitEdge value={row.name} rule={rules.recipe.name} quiet id="ingredient-name-{row.id}" />
-			</fieldset>
+			</FieldBox>
 			<!-- The name's bubble right under the name: on two lines between
 			     line 1 and the amount's line (which moves down a line), on one
 			     line under the row's fields, before the other fields' bubbles.
@@ -337,14 +325,14 @@
 					? 'row-3'
 					: 'row-2'} grid grid-cols-[4.375rem_minmax(0,1fr)] gap-1.5 @xl:contents"
 			>
-				<fieldset
-					role="none"
-					data-float={row.quantity !== '' || quantityError || undefined}
-					class="{box(quantityError)} @xl:col-auto @xl:row-auto"
+				<FieldBox
+					for="ingredient-quantity-{row.id}"
+					label={m.editor_ingredient_quantity()}
+					filled={row.quantity !== ''}
+					error={quantityError}
+					data-changed={changed(`quantity:${row.id}`) || undefined}
+					class="@xl:col-auto @xl:row-auto"
 				>
-					<legend class={legend(quantityError)}>
-						<label for="ingredient-quantity-{row.id}">{m.editor_ingredient_quantity()}</label>
-					</legend>
 					<input
 						id="ingredient-quantity-{row.id}"
 						data-section-focus
@@ -358,25 +346,25 @@
 						aria-invalid={quantityError ? 'true' : undefined}
 						data-error-key="quantity:{row.id}"
 						aria-describedby={quantityError ? `ingredient-quantity-error-${row.id}` : undefined}
-						class="{control()} font-semibold"
+						class="{fieldControl()} font-semibold"
 					/>
-				</fieldset>
-				<fieldset
-					role="none"
-					data-float={row.unit !== '' || !!problems.unit || undefined}
+				</FieldBox>
+				<FieldBox
+					for="ingredient-unit-{row.id}"
+					label={m.editor_ingredient_unit()}
+					filled={row.unit !== ''}
+					error={!!problems.unit}
 					data-limit-box
+					data-changed={changed(`unit:${row.id}`) || undefined}
 					data-error-key="unit:{row.id}"
-					class="{box(!!problems.unit)} {counted}"
+					class={counted}
 				>
-					<legend class={legend(!!problems.unit)}>
-						<label for="ingredient-unit-{row.id}">{m.editor_ingredient_unit()}</label>
-					</legend>
 					<UnitInput
 						id="ingredient-unit-{row.id}"
 						bind:value={row.unit}
 						oninput={clearHint}
 						onkeydown={(event) => handleKeydown(event)}
-						class={control()}
+						class={fieldControl()}
 						labeled
 						enterkeyhint="next"
 						aria-invalid={problems.unit ? 'true' : undefined}
@@ -388,43 +376,27 @@
 						quiet
 						id="ingredient-unit-{row.id}"
 					/>
-				</fieldset>
+				</FieldBox>
 			</div>
-			<!-- The note toggle, two lines only: dashed without a note, a hairline
-                 and a dot with one. A tap opens the field and focuses it. -->
-			<button
-				type="button"
+			<!-- A tap opens the note field and focuses it. -->
+			<NoteToggle
+				filled={hasNote}
+				expanded={showNote}
+				controls="ingredient-note-{row.id}"
 				onclick={openNote}
-				aria-label={hasNote ? m.editor_ingredient_note() : m.editor_note_add()}
-				aria-expanded={showNote}
-				aria-controls="ingredient-note-{row.id}"
-				class="relative col-3 {problems.name
-					? 'row-3'
-					: 'row-2'} flex size-11 items-center justify-center rounded-md border transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary @xl:hidden {hasNote
-					? 'border-border text-accent-foreground'
-					: 'border-dashed border-handle text-text-muted hover:text-text'}"
-			>
-				<MessageSquareText class="size-4.5" aria-hidden="true" />
-				{#if hasNote}
-					<span
-						aria-hidden="true"
-						class="absolute top-1.5 right-1.5 size-1.5 rounded-pill bg-primary"
-					></span>
-				{/if}
-			</button>
+				class="col-3 {problems.name ? 'row-3' : 'row-2'} @xl:hidden"
+			/>
 			<!-- Under line 2 on phones, only while shown; on one line always there. -->
-			<fieldset
-				role="none"
-				data-float={row.note !== '' || !!problems.note || undefined}
+			<FieldBox
+				for="ingredient-note-{row.id}"
+				label={m.editor_ingredient_note()}
+				filled={row.note !== ''}
+				error={!!problems.note}
 				data-limit-box
+				data-changed={changed(`note:${row.id}`) || undefined}
 				data-error-key="note:{row.id}"
-				class="{box(!!problems.note)} {counted} col-[2/4] @xl:col-auto @xl:row-auto {showNote
-					? ''
-					: '@max-xl:hidden'}"
+				class="{counted} col-[2/4] @xl:col-auto @xl:row-auto {showNote ? '' : '@max-xl:hidden'}"
 			>
-				<legend class={legend(!!problems.note)}>
-					<label for="ingredient-note-{row.id}">{m.editor_ingredient_note()}</label>
-				</legend>
 				<input
 					id="ingredient-note-{row.id}"
 					bind:this={noteInput}
@@ -438,10 +410,10 @@
 					enterkeyhint="next"
 					aria-invalid={problems.note ? 'true' : undefined}
 					aria-describedby={problems.note ? `ingredient-note-error-${row.id}` : undefined}
-					class={control('text-text-muted')}
+					class={fieldControl('text-text-muted')}
 				/>
 				<LimitEdge value={row.note} rule={rules.recipe.note} quiet id="ingredient-note-{row.id}" />
-			</fieldset>
+			</FieldBox>
 
 			<button
 				id="ingredient-remove-{row.id}"
@@ -486,108 +458,26 @@
 			</p>
 		{/if}
 		{#if row.source !== undefined}
-			<p class="mt-1 flex items-center gap-1.5 pl-6.5 text-caption text-primary @xl:pl-7">
-				<TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
-				<span class="min-w-0 break-words">
-					<span class="font-medium">{m.editor_ingredient_check()}</span> · {m.editor_ingredient_original(
-						{ line: row.source }
-					)}
-				</span>
-				<button
-					type="button"
-					onclick={clearHint}
-					aria-label={m.editor_ingredient_check_dismiss()}
-					title={m.editor_ingredient_check_dismiss()}
-					class="-my-1.5 ml-auto flex size-8 shrink-0 items-center justify-center rounded-pill text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-				>
-					<X class="size-3.5" aria-hidden="true" />
-				</button>
-			</p>
+			<CheckMark
+				as="p"
+				center
+				class="mt-1 pl-6.5 text-caption text-primary @xl:pl-7"
+				tail={row.invented
+					? m.editor_ingredient_invented()
+					: m.editor_ingredient_original({ line: row.source })}
+			>
+				{#snippet action()}
+					<button
+						type="button"
+						onclick={clearHint}
+						aria-label={m.editor_ingredient_check_dismiss()}
+						title={m.editor_ingredient_check_dismiss()}
+						class="-my-1.5 ml-auto flex size-8 shrink-0 items-center justify-center rounded-pill text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+					>
+						<X class="size-3.5" aria-hidden="true" />
+					</button>
+				{/snippet}
+			</CheckMark>
 		{/if}
 	</div>
 </div>
-
-<style>
-	/*
-	 * The floating label. Resting, it sits where the value goes and the legend
-	 * is a `minmax(0, 0fr)` column, so the border runs unbroken; floated (focus,
-	 * a value, an error, autofill) the column is `1fr`, exactly label wide. fr
-	 * interpolates, so the notch opens from the corner, in the first half of
-	 * the label's 150ms and, going back, after the word has left the line. Only
-	 * the label moves, so the field never changes size. 1.34375rem is the
-	 * distance from the line's middle to the value's middle. The state is in
-	 * the first style a field gets, so a loaded value draws floated, no motion.
-	 */
-	.field > legend {
-		display: grid;
-		grid-template-columns: minmax(0, 0fr);
-	}
-
-	.field > legend > label {
-		min-width: 0;
-		padding-inline: 0.1875rem;
-		transform-origin: 0.1875rem 50%;
-		translate: 0 1.34375rem;
-		scale: calc(16 / 11);
-		color: var(--color-text-muted);
-		cursor: text;
-	}
-
-	/* Mirrors `text-input` in app.css: 16px, 15px (`--text-body`) from md up. A scale needs a number, so it is not derived. */
-	@media (width >= 48rem) {
-		.field > legend > label {
-			scale: calc(15 / 11);
-		}
-	}
-
-	.field:is(:focus-within, [data-float]) > legend {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.field:is(:focus-within, [data-float]) > legend > label {
-		translate: none;
-		scale: none;
-		color: inherit;
-		cursor: default;
-	}
-
-	/* On its own: one unknown pseudo-class would drop a whole selector list. */
-	.field:has(:global(:-webkit-autofill)) > legend {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.field:has(:global(:-webkit-autofill)) > legend > label {
-		translate: none;
-		scale: none;
-		color: inherit;
-	}
-
-	/* Firefox's name for it, on its own for the same reason. */
-	.field:has(:global(:autofill)) > legend {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.field:has(:global(:autofill)) > legend > label {
-		translate: none;
-		scale: none;
-		color: inherit;
-	}
-
-	/* Each state names how the notch gets to it; reduced motion switches. */
-	@media (prefers-reduced-motion: no-preference) {
-		.field > legend {
-			transition: grid-template-columns 75ms ease-in 75ms;
-		}
-
-		.field:is(:focus-within, [data-float]) > legend {
-			transition: grid-template-columns 75ms ease-out;
-		}
-
-		.field > legend > label {
-			transition:
-				translate 150ms ease-out,
-				scale 150ms ease-out,
-				color 150ms ease-out;
-		}
-	}
-</style>

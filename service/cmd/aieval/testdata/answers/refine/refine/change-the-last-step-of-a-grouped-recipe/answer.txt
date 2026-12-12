@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "s6",
+"text": "Sahne, Kapern und Zitronensaft einrühren, mit Salz abschmecken und die Klopse 10 Minuten in der Sauce ziehen lassen."
+}
+]
+}

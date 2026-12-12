@@ -1,0 +1,57 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 12"
+},
+{
+"op": "replace",
+"id": "prep",
+"text": "Vorbereitungszeit: 30 Minuten"
+},
+{
+"op": "replace",
+"id": "cook",
+"text": "Kochzeit: 50 Minuten"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "1 Päckchen Vanillezucker"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "3 Eier"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "2 TL Backpulver"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Butter, Zucker und Vanillezucker schaumig rühren. Die Eier einzeln unterrühren."
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Mehl und Backpulver mischen und unterheben. Den Teig in eine gefettete Springform füllen."
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Äpfel schälen, vierteln, einritzen und auf den Teig legen."
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Bei 180 °C etwa 50 Minuten backen."
+}
+]
+}

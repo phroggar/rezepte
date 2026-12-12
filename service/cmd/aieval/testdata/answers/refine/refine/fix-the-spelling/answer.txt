@@ -1,0 +1,14 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i1",
+"text": "200 g Mehl"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Alles zu einem glatten Teig verrühren."
+}
+]
+}

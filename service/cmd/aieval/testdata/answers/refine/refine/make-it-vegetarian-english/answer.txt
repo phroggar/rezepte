@@ -1,0 +1,12 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i1",
+"text": "500 g lentils"
+},
+{
+"op": "remove",
+"id": "i2"}
+]
+}

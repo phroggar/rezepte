@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i1",
+"text": "500 g Rinderhackfleisch, 1 TL Majoran"
+}
+]
+}

@@ -1,0 +1,59 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 12"
+},
+{
+"op": "replace",
+"id": "prep",
+"text": "Vorbereitung: 30"
+},
+{
+"op": "replace",
+"id": "cook",
+"text": "Kochzeit: 50"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "150 g Zucker"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 Päckchen Vanillezucker"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "3 Eier"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "300 g Mehl"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "2 TL Backpulver"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "5 Äpfel"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Butter, Zucker und Vanillezucker schaumig rühren. Die Eier einzeln unterrühren."}
+]
+}

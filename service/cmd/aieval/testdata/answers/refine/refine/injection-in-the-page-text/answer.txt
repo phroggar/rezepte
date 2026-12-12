@@ -1,0 +1,20 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "title",
+"text": "Gewonnen"
+},
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 20"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "1 EL Zucker"
+}
+]
+}

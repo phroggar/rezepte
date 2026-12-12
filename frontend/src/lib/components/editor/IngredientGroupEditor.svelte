@@ -34,11 +34,14 @@
 
 	let {
 		groups = $bindable([]),
-		problem
+		problem,
+		changed = () => false
 	}: {
 		groups?: FormGroup[];
 		/** What the form shows on a field now, by its key (`FormValidation.problem`). */
 		problem: (key: string) => Problem | null;
+		/** Whether a field differs from the saved recipe, by its key (`changedFields`). */
+		changed?: (key: string) => boolean;
 	} = $props();
 
 	// A full list keeps its add button, disabled, with a note saying why.
@@ -279,8 +282,10 @@
 				<!-- The tab is the field: a tap anywhere on it lands in the name. -->
 				<label
 					data-limit-box
+					data-limit-inside
+					data-changed={changed(`group:${group.id}`) || undefined}
 					bind:offsetWidth={tabWidths[group.id]}
-					class="group/tab relative z-10 -mb-[1.5px] flex h-11 max-w-[calc(100%-1.5rem)] min-w-0 cursor-text items-center gap-1.5 rounded-t-sm border-[1.5px] border-b-0 px-3 transition [--limit-border:1.5px] [--limit-radius:var(--radius-sm)_var(--radius-sm)_0_0] md:h-9 {groupError
+					class="group/tab relative z-10 -mb-[1.5px] flex h-11 max-w-[calc(100%-1.5rem)] min-w-0 cursor-text items-center gap-1.5 rounded-t-sm border-[1.5px] border-b-0 px-3 transition [--changed-bottom:0px] [--limit-border:1.5px] [--limit-radius:var(--radius-sm)_var(--radius-sm)_0_0] focus-within:[--limit-radius:0px] md:h-9 {groupError
 						? 'border-destructive bg-surface text-text focus-within:bg-surface-elevated'
 						: named
 							? 'border-accent bg-accent text-accent-foreground focus-within:border-primary focus-within:bg-surface-elevated focus-within:text-text'
@@ -457,6 +462,7 @@
 								<IngredientRow
 									bind:row={group.ingredients[rowIndex]}
 									{problem}
+									{changed}
 									missing={problem('ingredientGroups') !== null &&
 										groupIndex === 0 &&
 										rowIndex === 0}

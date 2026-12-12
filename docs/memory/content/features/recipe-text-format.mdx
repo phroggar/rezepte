@@ -18,16 +18,17 @@ Pasted text, an AI chat's answer and a scan's AI answer all reach one Go reader 
 
 **The format is the shape the reader promises to read, and the shape an AI is told to write ([AI prompts](/features/ai-prompts#the-instruction)).** Title, description, then `Key: value` details keyed with the app's labels (`Servings`, `Prep time`, `Cook time`, `Tags`, `Source`). Then the ingredients heading with group lines ("Für den Teig:") and the method heading with numbered steps. Anything else falls to the "please check" net.
 
-- **Details.** A key matches any table's detail keys, case-insensitive. Servings take the first integer, clamped to 1-99; missing becomes 4 in `Build`. Times go through `readDuration`: number-unit pairs from the larger unit down ("1 Std. 30 Min."), stopping at `(` or a repeated unit. In Source the first `http(s)://` token is the URL, the rest the name. An unknown key ("Arbeitszeit: ca. 20 Min.") stays in the description.
+- **Details.** A key matches any table's detail keys, case-insensitive. Servings take the first integer, capped at 99; 0 or no number is no servings and becomes 4 in `Build`, so a model's "Portionen: 0" never becomes 1 serving. Times go through `readDuration`: number-unit pairs from the larger unit down ("1 Std. 30 Min."), stopping at `(` or a repeated unit; "0 Min." is no time and leaves the field empty. In Source the first `http(s)://` token is the URL, the rest the name. An unknown key ("Arbeitszeit: ca. 20 Min.") stays in the description.
+- **Hints.** `Hints: unreadable, estimated` (German `Hinweise: unlesbar, geschätzt`) is an AI answer's note about itself, read into the draft's `hints` ([AI hints](/features/ai-hints)). Key and codes come from every table's `hintKeys` and `hintWords`, case-insensitive. The line counts anywhere, since a model may put it last, but only when every value is a code: "Hinweise: am Vortag zubereiten" in a pasted recipe stays content.
 - **Groups.** Under the ingredients heading, a line ending in `:` without an amount names a group (`Page.Groups`); lines before it form an unnamed group. Without ingredients, `Build` adds the one empty group the schema wants.
 
 ### Preparing the text
 
-**`PrepLines` (`prep.go`) strips what a chat or notes app adds.** Only the first fenced block counts when there is one, and whitespace collapses. Each line loses a bullet (recorded as `Bullet`), a checkbox, a run of `#` and bold around the whole line. A mark needs its following space, so "-5 °C" stays. Empty lines stay, because they split steps.
+**`PrepLines` (`prep.go`) strips what a chat or notes app adds.** Every `<think>…</think>` goes, its lines left blank so line numbers hold. Only the last fenced block counts when there is one, since a reasoning model may draft a block before its final one; `OpenFence` and `Fenced` judge that block too. Whitespace collapses. Each line loses a bullet (recorded as `Bullet`), a checkbox, a run of `#` and bold around the whole line. A mark needs its following space, so "-5 °C" stays. Empty lines stay, because they split steps.
 
 ### Reading text
 
-**`ReadText` (`text.go`) sorts each line, first match wins.** The first line is the title unless it is a heading. Each further line is a section heading (`Zutaten`, `Method`, …), a detail line, a group line, or content. Content is description above the ingredients, an ingredient line under them, and a step under a method heading. Without an ingredients heading the block is guessed: the first line opening with a quantity starts it, and a blank line or the first numbered line ("1. Mix.", not "1.5 l") starts the steps.
+**`ReadText` (`text.go`) sorts each line, first match wins.** The first line is the title unless it is a heading, or a detail line with another line right below it; a detail-shaped line above a blank line stays the title. Each further line is a section heading (`Zutaten`, `Method`, …), a detail line, a group line, or content. Content is description above the ingredients, its paragraphs kept apart by a blank line, an ingredient line under them, and a step under a method heading. Without an ingredients heading the block is guessed: the first line opening with a quantity starts it, and a blank line or the first numbered line ("1. Mix.", not "1.5 l") starts the steps.
 
 **`ReadText` is `ReadPartial` plus its verdict, by construction.** The verdict says a text with neither an ingredient line nor a step is no recipe. The scan's live preview reads an unfinished answer with `ReadPartial` alone (`Preview`), so the title shows before the first ingredient; `TestReadTextIsReadPartialWithVerdict` keeps both on one reading.
 
@@ -69,5 +70,5 @@ Pasted text, an AI chat's answer and a scan's AI answer all reach one Go reader 
 ## Limits
 
 - Details and groups come only from the format: `Portionen: 4` with key and colon, a group line under an ingredients heading. "Zutaten für 4 Personen" stays text, and a guessed ingredient block has no groups.
-- A time detail reads hours and minutes only ("1 Tag" is nothing), and a value not starting with a number ("ca. 20 Min.") is none.
+- A time detail reads hours and minutes only ("1 Tag" is nothing), from its first digit on, so a leading word in any language ("etwa", "ca.", "about", "~") is skipped and a value without a digit is none. A bare whole number is minutes (`readDuration`).
 - Tables exist for German and English, the app's two languages. Other languages read with both at once: their units stay in the name, and only the safety net marks a line to check.

@@ -1,0 +1,7 @@
+{
+"changes": [
+{"op": "replace", "id": "i1", "text": "200 g Bergkäse"},
+{"op": "add_ingredient", "id": "i4", "group": "Für den Belag", "text": "3 Zwiebeln"},
+{"op": "add_ingredient", "id": "i4", "group": "Für den Belag", "text": "30 g Butter"}
+]
+}

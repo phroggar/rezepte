@@ -23,6 +23,7 @@
 		tags = $bindable([]),
 		problem = null,
 		problemName,
+		changed = false,
 		id = 'editor-tags'
 	}: {
 		tags?: string[];
@@ -30,6 +31,8 @@
 		problem?: Problem | null;
 		/** The tag `problem` is about, leading its bubble. */
 		problemName?: string;
+		/** The tags differ from the saved ones: the box wears the changed frame (`data-changed`, app.css). */
+		changed?: boolean;
 		/** Id of the text field; also the prefix for the listbox and its options. */
 		id?: string;
 	} = $props();
@@ -279,6 +282,7 @@
 		     chip's × keeps its own focus ring and leaves the field quiet. -->
 		<div
 			data-limit-box
+			data-changed={changed || undefined}
 			class="relative flex min-h-11 flex-wrap items-center gap-3 rounded-md border bg-surface-elevated px-2 py-1.5 transition has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 md:gap-1.5 {invalid
 				? 'field-invalid has-[input:focus]:border-destructive has-[input:focus-visible]:outline-destructive'
 				: 'border-border has-[input:focus]:border-primary has-[input:focus-visible]:outline-primary'}"

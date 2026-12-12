@@ -9,6 +9,7 @@ import {
 	fromRecipe,
 	isBlank,
 	isDirty,
+	keptRows,
 	newGroup,
 	newId,
 	newIngredient,
@@ -302,6 +303,39 @@ describe('fromRecipe(emptyInput())', () => {
 		expect(form.ingredientGroups).toHaveLength(1);
 		expect(form.ingredientGroups[0].ingredients).toHaveLength(1);
 		expect(form.steps).toHaveLength(1);
+	});
+});
+
+describe('keptRows', () => {
+	it('matches toInput', () => {
+		const form = validForm();
+		form.ingredientGroups[0].ingredients.splice(1, 0, newIngredient());
+		form.ingredientGroups.splice(0, 0, newGroup());
+		const named = { ...newGroup(), name: 'Deko' };
+		named.ingredients = [];
+		form.ingredientGroups.push(named);
+		form.steps.splice(0, 0, newStep());
+		const kept = keptRows(form);
+		const input = toInput(form);
+		expect(kept.groups.map((g) => g.name.trim() || null)).toEqual(
+			input.ingredientGroups.map((g) => g.name)
+		);
+		expect(kept.rows.map((rows) => rows.map((r) => r.name.trim()))).toEqual(
+			input.ingredientGroups.map((g) => g.ingredients.map((i) => i.name))
+		);
+		expect(kept.steps.map((s) => s.text.trim())).toEqual(input.steps.map((s) => s.text));
+		// The ids map back onto the form's own rows.
+		expect(kept.groups[0]).toBe(form.ingredientGroups[1]);
+		expect(kept.rows[0][0]).toBe(form.ingredientGroups[1].ingredients[0]);
+		expect(kept.steps[0]).toBe(form.steps[1]);
+	});
+
+	it('keeps the one empty group toInput sends for a recipe without rows', () => {
+		const form = fromRecipe(emptyInput());
+		const kept = keptRows(form);
+		expect(toInput(form).ingredientGroups).toEqual([{ name: null, ingredients: [] }]);
+		expect(kept.groups).toEqual([form.ingredientGroups[0]]);
+		expect(kept.rows).toEqual([[]]);
 	});
 });
 

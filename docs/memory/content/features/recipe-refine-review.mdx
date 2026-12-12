@@ -1,0 +1,74 @@
+---
+title: Refine review
+description: The review of one refine answer against the recipe as sent - proposals, preselection, blocks, lost links and the memory kept across closing
+---
+
+The member picks which of a [refine](/features/recipe-refine)'s changes go in. `RefineReview` (`frontend/src/lib/recipe/refine-review.svelte.ts`) is the review of one answer against the recipe as sent, without markup; its plain logic (`sameInput`, `buildReview`, the session memory) sits in `refine-review.ts`, since `svelte/prefer-svelte-reactivity` refuses a built-in `Map` in a runes module. The [refine dialog](/features/recipe-refine-dialog) renders it, and [Applying a refine](/features/recipe-refine-apply) writes its choices.
+
+<Callout type="warn" title="Traps">
+
+- `refineSessions` is a plain `Map`, not reactive, so never read it in a derived or an effect ([Sessions and Undo](#sessions-and-undo)).
+
+</Callout>
+
+## How it works
+
+### Proposals and choices
+
+**A review holds one `Proposal` per change (`bulk.ts`), with ids `field:<name>`, `ingredient:<n>`, `step:<n>`, `tag:<n>` and `photo:<n>` indexing the answer's lists.** `edits` (keyed by the same ids) and the `rescale` switch complete its `choices`, which `applyRefine` takes. An edit keeps the answer's own shape: a string for a field, tag or step, an `Ingredient` for a row, converted with `rowIngredient`. "Done" on an edit refuses what Save would (`rowProblems`). Apply, another pencil, Back and closing run the open edit's "Done" first (`commitEdit`; an untouched draft just closes), and stop where it refuses, the edit open.
+
+### The stale rule
+
+**Indices never address a form they were not made for.** `sameInput(toInput(form), result.recipe)` compares the two after evening out the wire: an omitted or empty `editPolicy` is `default`, and a null list (`tags`, `references`, `times`, `photos`) equals an empty one. A form that differs shows the review in its changed mode: proposals readable but inert, and only asking again and discarding offered.
+
+**The changed mode is derived wherever the review renders**, so a review reopened over an edited form shows it changed, and the rescale list is not computed then. `apply(form)` runs the check again at the click; in changed mode it switches over and writes nothing. It is the one way the review writes.
+
+### Preselection
+
+**Everything the member asked for starts taken; a deletion only when asked for** (the answer's `removalsAsked`, from `ReadRefine`). A note sent without pages asks ("Without the bacon"), and so do pages imported into a near-empty recipe, whose stray line ("Test") goes (owner's decision). Any other deletion starts on "Keep", a page's beside a note too, since a page may ask for it. So does a tag's unless the service marks it `asked`: the deletes are asked and the note names the tag as whole words (`HoldsName`), since the model writes the whole tag list and drops a tag unasked.
+
+**A change starts on "New", an add ticked.** A field the sent recipe left empty is an add, not a change (`emptyField`): no value, or the servings of a recipe without a named ingredient, which are the new recipe's default. `choicesOf` hands such an add to `applyRefine` as "New" or "Old". A hand pick sets `touched`; a restored pick counts as touched only where it differs from its preselection.
+
+**A proposed title fills an empty one like any field change:** the review offers it as a ticked add.
+
+### Related lines
+
+**A related add after a row and the row's delete are one proposal, kind `related`, in the row's place** (`relatedPairs`, block verb `replace`). The [service pairs them](/features/recipe-refine-match) (`related`); the review only finds the delete. Its picks are "Before" (keep the row, leave the line out), "New" (the line instead of the row) and "Both". It starts on "New" when the removals were asked for, else on "Both". `choicesOf` turns the pick into the add's and the delete's own choices for `applyRefine`. It counts as a change on "New" and as an add on "Both"; "Take all" sets "Both" unless it is on "New", so it never removes the row.
+
+### Photo proposals
+
+**Every sent page is a photo proposal; only a recipe without a photo gets one ticked.** Each page is a `SentPhoto`: the page's gallery file, the whole page as uploaded with its region, as an import's photo. A recipe without a photo (saved or queued: `RefineDialog`'s `hasPhotos`) gets page 1 ticked as the title image; every other page starts unticked, since it is often a cookbook page. `RefineReview.bulk` skips the pages that start unticked, so "Take all" never adds a cookbook page.
+
+### Blocks
+
+**Blocks follow the document:** basics (fields in `FIELDS` order, then tags), photos, each sent group's rows, then the steps. A row or step with its own change or removal is one block; adds after the same row or step are one block naming it as `anchor`. Consecutive empty fields and consecutive tag adds each form one block. A new group is a block after its group's blocks.
+
+**Unchanged neighbors fold into context.** Unchanged rows or steps before a block fold into its `context`, those after a list's last block into `after`. Each line names them in one format ("Salt, pepper – unchanged", "Steps 1 and 2 – unchanged"); an add drops its anchor from the line, since its label or quote names it already (`contextNames`). A step add's block quotes its anchor step (`data-anchor-quote`), so a near copy shows beside the add; an anchor with its own block has no quote. The service never turns a near-copy add into a change: the model names a replace or an add by op.
+
+### Lost links
+
+**Only lost links are listed** (`lostLinks`, by proposal id; `lostFor(id)`). A changed step lists each link, time and photo link whose phrase its new text lacks; a removed step its photo links; a removed ingredient the steps whose links resolve to its row. A removed ingredient that a changed step still names gets a pointer to that step's proposal (`pointers`).
+
+**A loss the member asked for is no warning.** A changed step's lost link to a row the review also proposes removing carries the row's name (`removed`), and the step says the ingredient is removed under Ingredients instead of showing a loss line.
+
+### Sessions and Undo
+
+**Closing keeps the choices for the editor session.** `refineSessions` maps a job id to what was sent (`RefineSent`) and the closed review's `memory()`: its choices and the Undo state (`AppliedUndo`). A new `RefineReview` built with that memory restores them. The sent pages hold previews of their own, since the input's tray revokes its own; `dropSession(id)` revokes them with the entry, so every delete goes through it. `scanJobs.discard` drops its job's session, except an apply's (`take(true)`), which Undo still needs; `scanJobs.clear` on sign-in and sign-out drops them all.
+
+**A reload or another device has no session entry:** `sentFromJob(job)` rebuilds the input from the job's note, photos (`scanPhotos`, with their regions) and mode.
+
+**Undo keeps the answer and the form before and after the apply in memory.** `apply` stores them as `undo`, since the job is taken once applied. `canUndo(form)` holds only while the form is exactly as the apply left it; `restore(form)` puts the earlier form back, and the same review stays, every choice kept, for its next opening. Leaving the editor drops it.
+
+## Why it is this way
+
+**The review has its own wording:** "Original" beside "Before" reads as a second old value. A removal's "Remove" tile shows the row struck with its amount (a step its text, as "Keep" does), not "Without Carrot", a second verb. A name in a label is quoted where it is a group's.
+
+**A stale review never writes:** the answer's indices address the recipe as sent, and a moved form would take a change on the wrong line.
+
+## Rejected
+
+Nothing was weighed and refused for the review alone; [Recipe refine](/features/recipe-refine#rejected) holds the feature's rejections.
+
+## Limits
+
+- A kept review lives only as long as the editor; a reload rebuilds it from the job, without choices or Undo.

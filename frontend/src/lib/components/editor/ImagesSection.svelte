@@ -70,7 +70,8 @@
 		// Only written here, for the parent's `bind:visible`.
 		// eslint-disable-next-line no-useless-assignment
 		visible = $bindable(),
-		oncount
+		oncount,
+		note
 	}: {
 		/** Set for an existing recipe: every action calls the API at once. Unset: files are queued into `pending`. */
 		recipeId?: string;
@@ -92,6 +93,8 @@
 		visible?: PhotoTile[];
 		/** Told how many photos the section holds whenever that changes. */
 		oncount?: (count: number) => void;
+		/** A second caption line under the hint, such as an unsaved AI title image. */
+		note?: string;
 	} = $props();
 
 	/**
@@ -264,6 +267,26 @@
 			}
 		}
 		syncPending();
+	}
+
+	/** Adds `file` as any picked photo is added (queued or uploaded); its tile's key, if it fit. */
+	export function addPhoto(file: File): string | undefined {
+		const before = tiles.length;
+		addFiles([file]);
+		return tiles.length > before ? tiles[tiles.length - 1].key : undefined;
+	}
+
+	/** Takes photo `key` out again without asking: once its upload is through, the server's copy goes too. */
+	export async function dropPhoto(key: string) {
+		// One still going up is taken off once it is through.
+		if (tiles.find((t) => t.key === key)?.state === 'uploading') await chain;
+		const tile = tiles.find((t) => t.key === key);
+		if (!tile) return;
+		tiles = tiles.filter((t) => t !== tile);
+		syncPending();
+		if (tile.state === 'failed') return revoke(tile);
+		pendingDeletes.set(key, tile);
+		await flushDelete(key);
 	}
 
 	async function upload(key: string) {
@@ -642,7 +665,10 @@
 <svelte:window {onpaste} />
 
 <div {@attach dropTarget}>
-	<p class="mb-3.5 text-caption text-text-muted">{hint}</p>
+	<p class="mb-3.5 text-caption text-pretty text-text-muted">
+		{hint}
+		{#if note}<br />{note}{/if}
+	</p>
 
 	<div class="relative">
 		<ul

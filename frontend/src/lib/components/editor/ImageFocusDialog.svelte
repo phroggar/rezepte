@@ -756,7 +756,7 @@
 		</div>
 		<!-- Cancel takes what its word needs and Save the rest: "Save 3 photos"
 		     stays on one line at 320px. -->
-		<div class="flex gap-3 border-t border-border px-5 pt-3.5 pb-5">
+		<div class="flex gap-3 border-t border-border px-5 pt-5 pb-5">
 			<Button variant="cancel" class="shrink-0" disabled={busy} onclick={() => (open = false)}
 				>{m.common_cancel()}</Button
 			>
@@ -789,7 +789,7 @@
 				{@render previews(false)}
 			</div>
 		</div>
-		<div class="mt-5 flex items-center gap-4 border-t border-border pt-4">
+		<div class="-mx-7 mt-5 -mb-2 flex items-center gap-4 border-t border-border px-7 pt-5">
 			<div data-focus-facts class="flex min-w-0 items-center gap-3">
 				<span
 					aria-hidden="true"

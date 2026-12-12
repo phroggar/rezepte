@@ -1,0 +1,25 @@
+{
+	"title": "Vanillekipferl",
+	"description": "",
+	"servings": 4,
+	"prepMinutes": null,
+	"cookMinutes": null,
+	"sourceUrl": null,
+	"sourceName": null,
+	"tags": [],
+	"ingredientGroups": [
+		{
+			"name": null,
+			"ingredients": [
+				{
+					"quantity": 200,
+					"unit": "g",
+					"name": "Weizenmehl",
+					"note": null
+				}
+			]
+		}
+	],
+	"steps": [],
+	"editPolicy": "default"
+}

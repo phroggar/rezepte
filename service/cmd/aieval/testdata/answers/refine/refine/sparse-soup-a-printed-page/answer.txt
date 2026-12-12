@@ -1,0 +1,75 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 4"
+},
+{
+"op": "replace",
+"id": "prep",
+"text": "Vorbereitung: 15"
+},
+{
+"op": "replace",
+"id": "cook",
+"text": "Kochzeit: 25"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 Zwiebel"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "2 Karotten"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 EL Tomatenmark"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "200 ml Kokosmilch"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 TL Kreuzkümmel"
+},
+{
+"op": "add_ingredient",
+"id": "i2",
+"group": "",
+"text": "1 Prise Salz"
+},
+{
+"op": "replace",
+"id": "s1",
+"text": "Zwiebel und Karotten schälen und klein würfeln."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Das Gemüse in einem Topf anschwitzen, Tomatenmark und Kreuzkümmel kurz mitrösten."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Linsen und Gemüsebrühe zugeben und etwa 20 Minuten köcheln lassen."
+},
+{
+"op": "add_step",
+"id": "s1",
+"text": "Kokosmilch einrühren, die Suppe fein pürieren und mit Salz abschmecken."
+}
+]
+}

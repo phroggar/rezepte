@@ -1,0 +1,29 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 4"
+},
+{
+"op": "replace",
+"id": "i1",
+"text": "400 g Mehl"
+},
+{
+"op": "replace",
+"id": "i2",
+"text": "6 Eier"
+},
+{
+"op": "replace",
+"id": "i3",
+"text": "1 l Milch"
+},
+{
+"op": "replace",
+"id": "i4",
+"text": "2 Prise Salz"
+}
+]
+}

@@ -569,7 +569,7 @@
 				id="{uid}-primary"
 				size="lg"
 				class="flex-1 px-3! {creatable
-					? 'h-auto! min-h-12 py-2 text-center text-balance max-sm:min-h-14'
+					? 'h-auto! min-h-12 py-2 text-center text-balance whitespace-normal! max-sm:min-h-14'
 					: 'whitespace-nowrap'}"
 				busy={creating}
 				disabled={!creatable && !sendable}

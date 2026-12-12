@@ -1,0 +1,79 @@
+---
+title: Applying a refine
+description: How the chosen refine changes reach the unsaved editor form, which fields the editor marks as changed, the applied card, and how Undo, applied photos and the way back work
+---
+
+Apply writes a [refine](/features/recipe-refine)'s chosen changes into the editor's unsaved form; Save persists them. `applyRefine(form, answer, choices)` lives in `frontend/src/lib/recipe/refine-apply.ts`, the editor side in `RecipeForm`. The choices come from the [review](/features/recipe-refine-review).
+
+<Callout type="warn" title="Traps">
+
+- `toast.dismiss()` without an id dismisses every toast, so refine toasts share `REFINE_TOAST` ([Toasts and the entry](#toasts-and-the-entry)).
+- A changed step gets a new id, so typing its old text back leaves it marked until Undo or Save ([Marks in the editor](#marks-in-the-editor)).
+- `onapplied` holds a new apply's `forget` only after its `tick()`, or the apply's own edit releases it ([Undo](#undo)).
+
+</Callout>
+
+## How it works
+
+### Addressing the form
+
+**The answer's indices reach the form only through `keptRows(form)` in `form.ts`:** the groups, rows and steps `toInput` sends, which `toInput` itself builds from. `[g][i]` is `keptRows(form).rows[g][i]`, never a name lookup, so two rows of one name stay apart. That holds only while the form equals the sent recipe ([The stale rule](/features/recipe-refine-review#the-stale-rule)).
+
+**Blank rows, steps and groups the answer never saw stay**, except after an apply that added rows or steps: then they go, so an empty form filled by the AI keeps no empty row under the new ones.
+
+### Links
+
+**Links survive by identity and by phrase.** A changed row is the same `FormIngredient` with new values, so its links stay and follow a rename. A changed step is a new `FormStep` with a new id; it keeps the links, times and photo links whose phrase its new text still holds (`presentReferences`, `presentTimes`, `presentPhotos`). A removed row takes its links along (`dropRefsTo`), since a dangling link stops the save. An unsure line (`check`) sets `FormIngredient.source`, as an import does; a value the member edited sets none.
+
+### Adds
+
+**Adds go where the answer puts them.** `placement(answer)` is the one reader of where an add lands and which row or step a change names; the review's blocks and the wait's marked recipe (`refine/marked.ts`) read it too. A row add goes after its row (`-1`: the group's start), a step add after its step (`-1`: before the first), several at one place in answer order. A new group goes after its group; `-1` puts it before a named first group, and the add's row index is ignored. Tags compare with `sameTag` (trimmed, any case), here and in the marked recipe: an add the form has is skipped, a delete removes the matching tag.
+
+### Rescale
+
+**"Rescale amounts too" scales the amounts each kept row will hold.** With "New" picked for servings and the switch on, `rescales` takes the old, new or edited amount with its own unit and scales it by the chosen servings over the form's with `scaleQuantity` and `roundScaled`. A whole count of pieces (no unit, or a `count` unit of `measures.ts`) rounds to a whole number, so "200 g" changed to "1 Stück" for 6 instead of 4 servings becomes 2. The prompt forbids the model to rescale, so `applyRefine` scales last, after the changes. Adds already carry amounts for the new servings and stay.
+
+### Marks in the editor
+
+**`Applied` counts what happened and names each changed place in document order** as a `FieldProblems` key in `places` (`servings`, `tags`, `name:<rowId>`, `step:<stepId>`); `added` holds the new ones. Its `photos` hold the taken photo proposals, `removedRows` and `removedSteps` what it removed, since a removed place has no key left. A related add taken on "New" is one change in its row's place, as the review counts it: its row's delete and the add itself are not listed. After `tick()` the editor scrolls to the first place.
+
+**The form marks every field that differs from the saved recipe, not what the apply touched** (owner: every unsaved change). `changedFields(form, pristine)` in `recipe/changed.ts` compares each field with `RecipeForm`'s `pristine` and returns its keys; the fields draw [the changed frame](/architecture/design-forms#the-changed-frame). Groups, rows and steps pair by id, so a new one marks each field it fills and a removed one marks nothing. Typing the old value back unmarks a field; a save or Undo clears all, and a new recipe, with nothing saved, shows none.
+
+**An amount only the servings' rescale changed is not marked.** One equal to the saved amount scaled to the form's servings (`scaledAmount`, the rescale's rounding) counts as unchanged: the servings field and the card's "rescaled to 6 servings" carry it. An amount the AI changed is scaled too, so it still differs.
+
+**`AppliedChanges` is one card, in the rail's `SaveBar` and at the head of the phone's contents sheet** that `EditorBar`'s marker opens ([Phone screens](/architecture/design-app-shell#phone-screens-and-their-bars)). It says "6 applied", then "not saved yet · rescaled to 6 servings" (`Applied.scaledTo`, never a count of amounts). A row per section the apply touched carries the review's →, + and - counts (`appliedCounts`, from the picks). A row goes to its section as the sheet's entries do, its hover tint in the card's `radius-md` corners; it names no item, so nothing is cut, and on a phone it is 44px high.
+
+**The focus goes to the visible `data-applied-status`**, since the dialog's button is gone: the card's count, or on a phone the bar's marker. A `role=status` line says "6 changes applied" once for screen readers.
+
+### Undo
+
+**Undo lives in `AppliedChanges` and names how many it takes back ("Undo all 6"); no toast repeats the count.** It is offered while the `canUndo` that `onapplied` hands over holds, the review's `canUndo(form)`, and until a save. An edit drops it while the card stays. The sent input is let go then, on a save and when the editor goes (`forget`). `onapplied` holds a new apply's `forget` only after its `tick()`: held before, the edit effect the apply sets off would release the new apply instead of the last.
+
+**Undo only undoes:** the form is restored, so the marks go, and a short toast says it. While the dialog is closed and holds a review (`bind:held`), or this recipe's refine ended in the background (`reviewWaiting` in `RecipeForm`), every "Refine" button wears `PendingMark`, a still `ai-ring` with a dot on its top-right curve. Its name says "suggestions open" ("result open" for an answer without a change, [Refine dialog](/features/recipe-refine-dialog)), and a tap opens the review without Save's checks. A new apply, a new start, Discard and Back end the hold.
+
+**A held review hides its capsule.** While the editor holds a review unsaved, it names the job in `refineDialog.held`, and the capsule shows nothing for it ([Photo scan](/features/photo-scan#the-capsule-and-the-push)): three ways back to one review read as three different things.
+
+### Applied photos
+
+**An applied photo lives and dies with the apply until Save.** Each taken proposal goes through `ImagesSection.addPhoto`, as a picked photo does: queued for a new recipe, uploaded at once for a saved one. `refinedPhotos` gathers the tile keys of every apply and is emptied only by a successful save. Undo removes the last apply's own (`undoPhotos`) with `dropPhoto`, and `flushImages` (Cancel, Discard) removes all, so leaving unsaved leaves no photo on the server.
+
+### Toasts and the entry
+
+**Going to the background raises no toast: the capsule appearing says it.** Every refine toast carries the id `REFINE_TOAST` (`recipe/refine-dialog.svelte.ts`), and `ScanCapsule` dismisses that id alone when it shows a job's next state. A failed refine's capsule names the reason and the recipe's title.
+
+**The entry is "Refine" with the AI sparkle, never "with AI": the sparkle says who helps.** On a desktop it is the list's "Add several" twin in the top bar's actions (`refineAction` through `shell.actions`): `Button`'s `ai` with `ListPlus` and the label; on a phone the sparkle in `EditorBar`, also listed in the contents sheet.
+
+## Why it is this way
+
+**Apply writes the form, never the service:** the member sees the result in the editor and decides with Save, as with any edit.
+
+## Rejected
+
+- **A toast with the count and Undo:** it repeats the rail and leaves before the member decides.
+- **A list of every changed place, or a dot per place:** names were cut in the 200px rail, and a dot marked only what the apply touched; the frame marks every unsaved change, so the card only counts.
+- **A phone marker that is a menu of its own:** 60px holds one 44px target per column, so its hit area reached under the bar and took taps meant for the form.
+
+## Limits
+
+- A tab closed mid-edit keeps the applied photos' uploads, as any abandoned photo.
+- The rescale tolerance in `changedFields` knows only the saved servings: typing the servings back after a rescaling apply frames the amounts, and a second rescale may round apart from the saved one.

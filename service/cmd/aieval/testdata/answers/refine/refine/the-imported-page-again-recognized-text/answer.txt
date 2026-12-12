@@ -1,0 +1,24 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Portionen: 12"
+},
+{
+"op": "replace",
+"id": "prep",
+"text": "Vorbereitung: 30 Min."
+},
+{
+"op": "replace",
+"id": "cook",
+"text": "Kochzeit: 50 Min."
+},
+{
+"op": "add_step",
+"id": "s3",
+"text": "Den Teig in eine gefettete Springform füllen."
+}
+]
+}

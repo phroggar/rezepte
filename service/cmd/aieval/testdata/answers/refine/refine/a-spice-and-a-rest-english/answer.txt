@@ -1,0 +1,15 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "",
+"text": "1 pinch cinnamon"
+},
+{
+"op": "add_step",
+"id": "s2",
+"text": "Let the batter rest for 10 minutes."
+}
+]
+}

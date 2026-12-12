@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "s2",
+"text": "Den Reis einrühren und 35 Minuten bei kleiner Hitze ziehen lassen."
+}
+]
+}

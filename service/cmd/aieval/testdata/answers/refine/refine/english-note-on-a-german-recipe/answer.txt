@@ -1,0 +1,9 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "i3",
+"text": "600 ml Milch"
+}
+]
+}

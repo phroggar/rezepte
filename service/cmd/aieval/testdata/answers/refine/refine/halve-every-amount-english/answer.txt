@@ -1,0 +1,24 @@
+{
+"changes": [
+{
+"op": "replace",
+"id": "servings",
+"text": "Servings: 2"
+},
+{
+"op": "replace",
+"id": "i1",
+"text": "200 g spaghetti"
+},
+{
+"op": "replace",
+"id": "i2",
+"text": "2 cloves garlic"
+},
+{
+"op": "replace",
+"id": "i3",
+"text": "3 tbsp olive oil"
+}
+]
+}

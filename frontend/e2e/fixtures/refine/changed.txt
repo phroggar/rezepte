@@ -1,0 +1,1 @@
+{"changes": [{"op": "replace", "id": "servings", "text": "6"}, {"op": "replace", "id": "i2", "text": "3 EL Senf"}, {"op": "replace", "id": "s2", "text": "Rundum scharf anbraten, mit Rotwein ablöschen und 2 Stunden schmoren."}]}

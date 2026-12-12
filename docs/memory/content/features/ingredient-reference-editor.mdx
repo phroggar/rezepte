@@ -18,7 +18,7 @@ The recipe editor proposes ingredient links in each step, lets the author accept
 **Proposals are ProseMirror decorations, never document text.** `decorate` in `step-decorations.ts` draws them; what is stored is only what the author accepted or made, and every stored link is identical however it was produced. The matcher runs nowhere outside the editor.
 
 - **`suggestReferences` in `references.ts`:** an exact match on an ingredient's head noun always wins and is never filtered. Words and names are compared without hyphens, so `Vanillin-Zucker` finds `Vanillinzucker`. Failing that, a compound overlap in either direction (`Hackfleisch` in `Rinderhackfleisch`), gated by minimum head and remainder lengths so `Kreis` never hits `Reis`, and filtered by `NOT_INGREDIENTS` (verb prefixes and intermediate-product endings).
-- **A head noun in several groups becomes a choice, not a proposal.** `matchStep` reports the candidates and `choicesFor` makes one option per group, guessing the group most of the step's other links come from when exactly one leads. A guessed choice counts as a proposal (`pendingFor`), so "Accept all" takes it; an unguessed one waits (`waitingChoices`). A compound match into two groups is dropped and left to `@`.
+- **A head noun in several groups becomes a choice, not a proposal.** `matchStep` reports the candidates and `choicesFor` makes one option per group, guessing the group most of the step's other links come from when exactly one leads. A guessed choice counts as a proposal (`pendingFor`), so "Link all" takes it; an unguessed one waits (`waitingChoices`). A compound match into two groups is dropped and left to `@`.
 - **Without a guess nothing is preselected and "Accept" stays disabled,** so a stray tap never links the wrong group. Options are a Bits UI `RadioGroup` valued by row index, since an option's `ingredientId` may be null; `guessFirst` orders them.
 - **A row in a group whose name occurs twice gets no proposal,** since resolution would refuse it. An empty unnamed group that "Add group" leaves behind does not count, or adding one would break every link into the unnamed group above.
 - **`pendingFor` keeps only proposals found in the picker's own list,** which also hands each its row id; an unusable one would fail the next save under a step nobody looked at.
@@ -47,7 +47,7 @@ The recipe editor proposes ingredient links in each step, lets the author accept
 
 **After a button the list says what it did and keeps the focus in place.** The answer is a `role=status` line. Focus moves to the button that now stands where the pressed one stood, so a run of accepts needs no walk back.
 
-**"Accept all" says how many links it took.** `acceptAll` returns the number. Focus then moves to the row's own box, never into a step.
+**"Link all" says how many links it took.** `acceptAll` returns the number. Focus then moves to the row's own box, never into a step.
 
 **Only a word's first occurrence is linked, and the editor says so.** Later occurrences carry the faint `ref-repeat` line. "Link word" on one of them says that only the first is linked (`repeatAtCaret`) instead of re-linking it.
 
@@ -74,7 +74,7 @@ The recipe editor proposes ingredient links in each step, lets the author accept
 - **A card docked on the keyboard or hung at the word on a phone.** No way pins a popup to the keyboard in every browser: iOS keeps `position: fixed` behind it, the VirtualKeyboard API is Chromium only. And at the word a card covers the sentence. A sheet after closing the keyboard has the screen to itself everywhere.
 - **Inflection stemming:** on the sample corpus it bought one real hit (`Semmelbröseln`) for three false ones (`salzen` → Salz).
 - **A stop-list of generic ingredients** (salt, water): it would stop "Salz" from ever matching "Salz"; `NOT_INGREDIENTS` filters compound endings instead.
-- **A save that accepts every open proposal:** it links what nobody reviewed, guessed groups included; "Accept all" is one click.
+- **A save that accepts every open proposal:** it links what nobody reviewed, guessed groups included; "Link all" is one click.
 - **A count of open proposals behind an icon:** the count belongs beside the button that acts on it.
 
 ## Limits

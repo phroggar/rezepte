@@ -1,0 +1,22 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "Sauce",
+"text": "1 EL Tomatenmark"
+},
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "Sauce",
+"text": "250 ml Rotwein"
+},
+{
+"op": "add_ingredient",
+"id": "i5",
+"group": "Sauce",
+"text": "200 ml Rinderbrühe"
+}
+]
+}

@@ -1,0 +1,13 @@
+{
+"changes": [
+{
+"op": "remove",
+"id": "i12"
+},
+{
+"op": "replace",
+"id": "s6",
+"text": "Sahne und Zitronensaft einrühren, mit Salz abschmecken und die Klopse darin erwärmen."
+}
+]
+}

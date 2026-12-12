@@ -1,0 +1,6 @@
+{
+"changes": [
+{"op": "replace", "id": "prep", "text": "Vorbereitung: 30"},
+{"op": "replace", "id": "cook", "text": "Kochzeit: 50"}
+]
+}

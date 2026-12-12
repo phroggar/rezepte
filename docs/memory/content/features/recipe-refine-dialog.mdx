@@ -1,0 +1,71 @@
+---
+title: Refine dialog
+description: The editor's refine dialog - input, wait and review in one dialog, its notice cards, the save-first for drafts and the ?refine way back; the review's look is its own page
+---
+
+`RefineDialog.svelte` (`frontend/src/lib/components/refine/`) is the editor's [refine](/features/recipe-refine): input, wait and review in one `ResponsiveDialog`, its step derived from `RefineRun.phase`. `RecipeForm` owns it; the [review](/features/recipe-refine-review) supplies the blocks, and the [review screen](/features/recipe-refine-review-screen) is how the dialog draws them.
+
+<Callout type="warn" title="Traps">
+
+- The editor reads `?refine` once and drops it with `replaceState`, so a test catches that URL with `framenavigated`, never `toHaveURL` ([The way back](#the-way-back)).
+- Until `run.start` returns only `starting` holds the input: without it the photo proposals go missing and the wait shows an empty note ([The input](#the-input)).
+
+</Callout>
+
+## How it works
+
+### The input
+
+**`RefineInput` renders the import's own `ImportForm` with its `refine` prop**, so both inputs look alike: the same switch, field, photo grid, mode choice and phone privacy line. That prop drops the link, the AI switch, the example line, the duplicate check, the room line and the scan run. It leaves `importDialog` alone; the pages outlive the dialog. The refine adds its cards over the field and an optional note before the mode choice. Its pages wear no cover badge, and its pages' dialog stays the stage's width so the note and "Get suggestions" fit. The input lives as long as the editor, so closing keeps it.
+
+**An answer can arrive before `run.start` returns**, so before `refineSessions` holds the sent input; the dialog keeps it as `starting` meanwhile, and the wait shows it, since a sending run has no id. An empty answer in that window takes the input it refuses again from `starting` too, since no listed job knows it yet (gate: `an empty answer before the start returns still refuses the same note`). `send` empties only the sent side after the start (the other side's input stays), then gives such an answer's card and input back.
+
+**A draft with queued photos saves first** (`persist()`) and continues on the saved recipe's editor with `?refine=<id>`; that same-path navigation passes the leave guard. When the start fails after the save, the note, photos and reason go to `refineDialog.pending`, and the saved recipe's dialog opens with them. The page turns inert once saved until the new editor loads.
+
+### Notice cards
+
+**What the last try ended in is a card over the input, one shape for every end:** the shared `Notice` ([Components](/architecture/design-components#states)). `noticeCard(notice, busy, …)` in `RefineInput` gives a title, the way on and that the input stays, never a retry phrase. Its title takes the focus. After an empty answer ("nothing") the note takes it instead, except on a touch screen. The plain submit stays disabled while `sentKey` (note, scan mode, pages) equals the sent one (`stale`); Discard lifts that. The photo side's note mounts late (`ImportForm` loads `side` lazily); `toNote` waits.
+
+**`other-recipe` is the answer of photos showing another dish, emptied by the server** ([The run](/features/recipe-refine#the-run)); its card names the recipe and offers two ways on. "Import as a new recipe", hidden without pages, hands fresh page copies to the import dialog (`scanPages`), which scans them at once. A full room's busy card replaces this one, so the import has no full-room branch.
+
+**`empty-pages` is any other empty answer to pages sent without a note** (a blank page, a page of this dish with nothing missing), decided by `RefineDialog` from what was sent, with no server field. Its card shares the other-recipe card's title and look but offers no import: nothing on the pages is worth importing. With a note an empty answer stays "nothing".
+
+**An answer's card outlives a reload:** its job stays until the next send, the import or the card's Discard (`dropEmpty`), so reopening resumes it and `arrived` rebuilds card and pages from the job; closing keeps it too. A failure's job goes at once. Discard (`dismiss`) drops only job and card: note, photos and the open dialog stay, the field focused. It waits for the input (`stale` set): after a reload the photos come from the job. An answer is empty by the service's `nothing` (`NewRefineResult`). The job's `refine.nothing` makes the capsule say "Nothing taken" with an info mark and "Refine" say "result open", never that suggestions wait.
+
+**A kept answer's card (`nothing`, `other-recipe`, `empty-pages`, `unreadable`) leads with Discard (`destructive-quiet`)**, then "Write a note" (photo side, `other-recipe` and `empty-pages`), then the import, all `sm` pills of one height. In a wide dialog they sit beside the text (`@2xl`), the import as the primary while the submit is disabled; on a phone they stack full width, primary first and Discard last.
+
+**A start refused as too large is its own card.** `startFailure` reads the `413` apart from `bad-input`, and the card names fewer pages or an area as the way on (a single page only the area), only on the photo side. On the text side `no-recipe-in-text` is titled as a note the AI did not understand, since the recipe exists. After `unread-pages` with an image model the submit switches the mode before sending.
+
+### The wait
+
+**The wait is the import's `ScanScreen` itself, fed by `RefineWait` as a `ScanView` with `refine` set** ([Photo scan](/features/photo-scan#the-scan-screen)). It starts on sending, and text mode reads the pages paced as the scan does, so the answer waits for the last sweep ([A scan run](/features/photo-scan-run#phases)). A note alone stands on the stage as own text does in the import. The card is the recipe as sent with the answer's changes so far in the review's `WordDiff` marks (`markedRecipe` in `lib/refine/marked.ts`): a change shows its new words, an add stands where the apply puts it, a removal stays struck. "Let it run" closes without the scan's toast, since the editor holds the way back.
+
+**The card shows the text read, then starts at the title.** It follows the newest mark once it leaves the view and, done, goes to the first. The tally counts the note's words, or the pages' as the scan does, then the answer's proposals (`buildReview`), done the review's own (`reviewed`, `tally`). A photo refine's note stands as one line under the photo, whole on a tap; the column's width leaves it out, so it is the import's. The photo input's lead says what to photograph (`refine_scan_lead`) and, from two pages, how to sort them without the import's cover (`refine_scan_lead_sort_*`).
+
+**A finished answer stays on the wait** until "Review suggestions", the review's own title, opens it (`reviewed` holds that review's id). The review's chevron ("Back") and Back step back to this wait with every choice kept, in changed mode too; for Back the review holds a `closeOnBack` newer than the dialog's, while Escape still closes. "Discard" there is the review's, confirm included. On a phone "Discard" and "Review suggestions" form the review's footer row, with "Back to your input" a text action over it.
+
+**"Back to your input" lives only on the wait** and gives the input back. It asks first ("Back to your input?") only once the review holds a choice (`RefineReview.chosen`: a pick off its start, an edit, the rescale switch off with the servings on "New"), since otherwise nothing is lost. An answer without a change still gives the input back with its card.
+
+**An opening that began on the review stays 720px, its wait too (`onReview`)**; any other opening shows wait and review at the stage's 960px. Closing or leaving for the input resets it. The chevron saves the choices with `atWait` in `refineSessions`, and closing saves them once the review was entered. So an answer finished in the background or left on the wait reopens there, also in a new editor, a review closed with choices on the review.
+
+**After a reload no session holds the pages:** `RefineDialog` fetches the job's photos once with `sentFromJob` and keeps them as the session's input, so the stage and a later cancel get them back. A review built before they came (the job not yet listed) is rebuilt on its own choices once they are here, so it offers their pages too.
+
+### The way back
+
+**`RecipeForm` owns the refine; the routes only read `?refine` in `afterNavigate`.** It registers itself as `refineDialog.editor` for the capsule, finds its own running job after a reload (`refineJobs`, or `refine.recipeId`), and opens the job a `?refine` names once, dropping the parameter. `?refine` opens only this recipe's refine; another id gets the gone toast.
+
+**`openScan` opens a refine in place only in the editor that owns it.** That is the registered editor when it edits `refine.recipeId` or started the job (its `jobs`, a new recipe's only tie). Anywhere else it navigates to `/recipes/<slug>/edit?refine=<id>` or `/recipes/new?refine=<id>`, whatever the job's state; a recipe the member can no longer read toasts and discards the job.
+
+**A new recipe's editor that did not send the job seeds its form from the sent recipe (`seedFrom`)**, never over unsaved work. Only the form moves, not the dirty baseline, so leaving asks.
+
+## Why it is this way
+
+**One dialog for input, wait and review:** the member never loses the note or the photos between steps, and closing at any step keeps them.
+
+## Rejected
+
+Nothing was weighed and refused for the dialog alone; [Recipe refine](/features/recipe-refine#rejected) holds the feature's rejections.
+
+## Limits
+
+- The wait shows no word boxes after a reload; a text-mode page then stands as photo mode's does.

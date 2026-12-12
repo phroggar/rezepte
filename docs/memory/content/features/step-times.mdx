@@ -48,7 +48,7 @@ The other limits are huma schema tags on `StepTime` and `Step.Times`, checked be
 - **"Mark as time" refuses a selection with no number, over 60 characters, or overlapping a mark;** "Link word" refuses a word inside a time. A number out of range for the unit only disables "Set", since another unit may fit.
 - **`TimeMarkPopover.svelte` is a Bits UI `Popover` with no trigger** (`customAnchor`), no portal and no focus trap, so Tab walks on. Bits reports a close when a reopen replaces the last focus scope, so focus is handed back only while it is closed. Safari focuses no button on click, so its e2e runs in WebKit too.
 - **A refusal is spoken by a `role="status"` line;** its visible copy is `aria-hidden`.
-- **A save takes no time proposal, as it takes no link proposal.** "Accept all" accepts both kinds, and the count of open proposals above the steps covers both. A stored time that is removed becomes a proposal again ([accepting](/features/ingredient-reference-editor#a-save-takes-no-proposal)).
+- **A save takes no time proposal, as it takes no link proposal.** "Link all" accepts both kinds, and the count of open proposals above the steps covers both. A stored time that is removed becomes a proposal again ([accepting](/features/ingredient-reference-editor#a-save-takes-no-proposal)).
 - **A stored time ends with its phrase and comes back with it on undo.** `dropAbsent` handles a time exactly as it handles a link ([undo](/features/step-document#undo)).
 - **A marked time never breaks across lines in the step editor** (`white-space: pre` on the marks in `.step-editable`, `app.css`), since "15" and "Minuten" on two lines read as two; the list under a step is exempt.
 

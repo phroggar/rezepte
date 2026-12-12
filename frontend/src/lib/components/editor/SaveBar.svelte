@@ -2,6 +2,7 @@
 	import { backOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
+	import type { Snippet } from 'svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import SaveButton from '#lib/components/ui/SaveButton.svelte';
 	import type { SaveState } from '#lib/ui/save.svelte.js';
@@ -11,14 +12,17 @@
 		dirty = false,
 		status = 'idle',
 		oncancel,
-		onsave
+		onsave,
+		refine
 	}: {
-		/** Shows the "unsaved changes" marker. */
+		/** Shows the "unsaved changes" marker; off while an apply's lines say it. */
 		dirty?: boolean;
 		/** The save's state: Cancel is off while it runs and once it landed. */
 		status?: SaveState;
 		oncancel: () => void;
 		onsave: () => void;
+		/** An unsaved apply or a kept review (`AppliedChanges`), under the buttons. */
+		refine?: Snippet;
 	} = $props();
 
 	const DOT_DURATION = $derived(prefersReducedMotion.current ? 0 : 160);
@@ -37,9 +41,9 @@
 	where the eye leaves the nav.
 
 	The status line sits under the buttons, not above them, so its appearing
-	never pushes them down under the pointer. A rule is all the separation
-	the block needs - a card here would put a second surface in a rail whose
-	entries sit straight on the page.
+	never pushes them down under the pointer. A rule sets the buttons apart
+	from the nav; only the applied refine's card (`AppliedChanges`) below
+	them stands on a surface of its own.
 -->
 <div
 	class="hidden w-full flex-col gap-2 border-t border-border pt-4 md:flex"
@@ -58,5 +62,8 @@
 			></span>
 			<span>{m.editor_unsaved_changes()}</span>
 		</span>
+	{/if}
+	{#if refine}
+		<div class="mt-1">{@render refine()}</div>
 	{/if}
 </div>

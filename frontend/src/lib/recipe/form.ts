@@ -2,6 +2,7 @@ import type { ErrorDetail } from '#lib/api/client.js';
 import type { DraftReview } from '#lib/api/drafts.js';
 import type {
 	EditPolicy,
+	Ingredient,
 	IngredientGroup,
 	IngredientRef,
 	RecipeInput,
@@ -36,6 +37,8 @@ export type FormIngredient = {
 	note: string;
 	/** The line an import could not split with confidence; editor state only, never saved. */
 	source?: string;
+	/** `source` is an AI's line holding a number the member's text lacks. */
+	invented?: true;
 };
 
 export type FormGroup = {
@@ -186,7 +189,7 @@ function localeDecimalSeparator(): string {
  * actually stored (`1.333` must stay `1.333`, not become `1.33`). Past
  * three decimals it rounds: that much is only ever an imported fraction.
  */
-function quantityToText(quantity: number | null): string {
+export function quantityToText(quantity: number | null): string {
 	if (quantity === null) return '';
 	// Three decimals keep what a cook types and cut an imported third
 	// (stored as 1/3) to 0.333 instead of 0.3333333333333333.
@@ -199,8 +202,31 @@ export function blankToNull(value: string): string | null {
 	return trimmed === '' ? null : trimmed;
 }
 
+/** An ingredient's or list item's four fields as an editor row holds them: text. */
+export type RowFields = Omit<FormIngredient, 'id' | 'source' | 'invented'>;
+
+/** An ingredient as the editor row's text fields. */
+export function rowFields(i: Pick<Ingredient, 'quantity' | 'unit' | 'name' | 'note'>): RowFields {
+	return {
+		quantity: quantityToText(i.quantity),
+		unit: i.unit ?? '',
+		name: i.name,
+		note: i.note ?? ''
+	};
+}
+
+/** The editor row's text fields as an ingredient, the reader's numbers parsed. */
+export function rowIngredient(v: RowFields): Ingredient {
+	return {
+		quantity: parseNumber(v.quantity),
+		unit: blankToNull(v.unit),
+		name: v.name.trim(),
+		note: blankToNull(v.note)
+	};
+}
+
 /** True when a row carries any content at all - blank rows are dropped by `toInput`. */
-function isFilledRow(row: FormIngredient): boolean {
+export function isFilledRow(row: FormIngredient): boolean {
 	return !isBlank(row.quantity) || !isBlank(row.unit) || !isBlank(row.name) || !isBlank(row.note);
 }
 
@@ -217,13 +243,7 @@ export function fromRecipe(recipe: RecipeInput): RecipeForm {
 		name: group.name ?? '',
 		ingredients:
 			group.ingredients.length > 0
-				? group.ingredients.map((ingredient) => ({
-						id: newId(),
-						quantity: quantityToText(ingredient.quantity),
-						unit: ingredient.unit ?? '',
-						name: ingredient.name,
-						note: ingredient.note ?? ''
-					}))
+				? group.ingredients.map((ingredient) => ({ id: newId(), ...rowFields(ingredient) }))
 				: [newIngredient()]
 	}));
 	const steps = recipe.steps.map((step) => ({
@@ -367,29 +387,51 @@ function refToInput(groups: FormGroup[], ref: FormRef): IngredientRef | null {
 }
 
 /**
+ * The groups, rows and steps `toInput` sends, in order: blank rows, blank
+ * steps and unnamed empty groups are left out. A refine answer indexes the
+ * sent recipe, so its `[g][i]` is `rows[g][i]` here and reaches the form's
+ * own row. With no group kept, the one empty group `toInput` sends anyway is
+ * the form's first (or a new one when the form has none).
+ */
+export function keptRows(form: RecipeForm): {
+	groups: FormGroup[];
+	rows: FormIngredient[][];
+	steps: FormStep[];
+} {
+	const groups: FormGroup[] = [];
+	const rows: FormIngredient[][] = [];
+	for (const group of form.ingredientGroups) {
+		const filled = group.ingredients.filter(isFilledRow);
+		// A group with neither a name nor any content is just an empty editor
+		// row; a named but empty group is something the user typed, so it stays.
+		if (isBlank(group.name) && filled.length === 0) continue;
+		groups.push(group);
+		rows.push(filled);
+	}
+	if (groups.length === 0) {
+		// The API requires at least one group (`minItems:"1"`).
+		groups.push(form.ingredientGroups[0] ?? { id: newId(), name: '', ingredients: [] });
+		rows.push([]);
+	}
+	return { groups, rows, steps: form.steps.filter((step) => !isBlank(step.text)) };
+}
+
+/**
  * Converts the form back into the API payload: strips the client-side ids,
- * drops fully empty ingredient rows and empty steps, trims every string and
- * turns the ones that stay empty into `null`. A photo link's tile key becomes
- * its image id through `photoIds` (`resolvePhotos`).
+ * drops what `keptRows` leaves out, trims every string and turns the ones
+ * that stay empty into `null`. A photo link's tile key becomes its image id
+ * through `photoIds` (`resolvePhotos`).
  *
  * Assumes `validate` passed - a blank `servings` becomes `0`, which the API
  * rejects, rather than being silently replaced with a made-up default.
  */
 export function toInput(form: RecipeForm, photoIds?: Map<string, string>): RecipeInput {
 	const servings = parseNumber(form.servings);
-	const groups: IngredientGroup[] = form.ingredientGroups
-		.map((group) => ({
-			name: blankToNull(group.name),
-			ingredients: group.ingredients.filter(isFilledRow).map((row) => ({
-				quantity: parseNumber(row.quantity),
-				unit: blankToNull(row.unit),
-				name: row.name.trim(),
-				note: blankToNull(row.note)
-			}))
-		}))
-		// A group with neither a name nor any content is just an empty editor
-		// row; a named but empty group is something the user typed, so it stays.
-		.filter((group) => group.name !== null || group.ingredients.length > 0);
+	const kept = keptRows(form);
+	const groups: IngredientGroup[] = kept.groups.map((group, g) => ({
+		name: blankToNull(group.name),
+		ingredients: kept.rows[g].map(rowIngredient)
+	}));
 
 	return {
 		title: form.title.trim(),
@@ -400,26 +442,23 @@ export function toInput(form: RecipeForm, photoIds?: Map<string, string>): Recip
 		sourceUrl: blankToNull(form.sourceUrl),
 		sourceName: blankToNull(form.sourceName),
 		tags: form.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0),
-		// The API requires at least one group (`minItems:"1"`).
-		ingredientGroups: groups.length > 0 ? groups : [{ name: null, ingredients: [] }],
-		steps: form.steps
-			.filter((step) => !isBlank(step.text))
-			.map((step) => ({
-				text: step.text.trim(),
-				references: presentReferences(step.references, step.text).flatMap(
-					(ref) => refToInput(form.ingredientGroups, ref) ?? []
-				),
-				times: presentTimes(step.times, step.text),
-				...resolvePhotos(
-					{
-						photos: presentPhotos(step.photos, step.text).map((photo) => ({
-							phrase: photo.phrase,
-							imageId: photo.imageKey
-						}))
-					},
-					photoIds
-				)
-			})),
+		ingredientGroups: groups,
+		steps: kept.steps.map((step) => ({
+			text: step.text.trim(),
+			references: presentReferences(step.references, step.text).flatMap(
+				(ref) => refToInput(form.ingredientGroups, ref) ?? []
+			),
+			times: presentTimes(step.times, step.text),
+			...resolvePhotos(
+				{
+					photos: presentPhotos(step.photos, step.text).map((photo) => ({
+						phrase: photo.phrase,
+						imageId: photo.imageKey
+					}))
+				},
+				photoIds
+			)
+		})),
 		editPolicy: form.editPolicy
 	};
 }
@@ -646,12 +685,9 @@ export function validate(form: RecipeForm): FieldProblems {
 			if (!isFilledRow(row)) {
 				continue;
 			}
-			if (isBlank(row.name)) {
-				add(`name:${row.id}`, nameMissing(row));
-			} else {
-				add(`name:${row.id}`, check(row.name.trim(), r.name));
-			}
-			add(`quantity:${row.id}`, check(row.quantity, r.quantity));
+			const own = rowProblems(row);
+			add(`name:${row.id}`, own.name);
+			add(`quantity:${row.id}`, own.quantity);
 			add(`unit:${row.id}`, check(row.unit.trim(), r.unit));
 			add(`note:${row.id}`, check(row.note.trim(), r.note));
 		}
@@ -678,12 +714,21 @@ export function stepsFull(steps: FormStep[]): Problem | null {
 	return count && { ...count, why: m.editor_steps_limit({ count: count.limit! }) };
 }
 
+/** A row's name and amount as Save checks them; the refine's edit row refuses "Done" on them too. */
+export function rowProblems(row: RowFields): { name: Problem | null; quantity: Problem | null } {
+	const r = rules.recipe;
+	return {
+		name: isBlank(row.name) ? nameMissing(row) : check(row.name.trim(), r.name),
+		quantity: check(row.quantity, r.quantity)
+	};
+}
+
 /**
  * A row with content but no name. It names what it holds when that is an
  * amount; the row offers "Delete row" itself (`IngredientRow`), since the
  * fix is its own remove.
  */
-function nameMissing(row: FormIngredient): Problem {
+function nameMissing(row: RowFields): Problem {
 	const amount = [row.quantity.trim(), row.unit.trim()].filter(Boolean).join(' ');
 	return amount === ''
 		? { kind: 'required', severity: 'error' }
@@ -867,11 +912,16 @@ export function normalizeTag(tag: string): string {
 	return tag.trim().toLowerCase();
 }
 
+/** Whether two tags are one, as the tag filter matches them. */
+export const sameTag = (a: string, b: string) => normalizeTag(a) === normalizeTag(b);
+
 /** Marks the rows an import was unsure about, so the editor can ask. */
 export function applyReview(form: RecipeForm, review: DraftReview[]): RecipeForm {
-	for (const { group, ingredient, line } of review) {
+	for (const { group, ingredient, line, invented } of review) {
 		const row = form.ingredientGroups[group]?.ingredients[ingredient];
-		if (row) row.source = line;
+		if (!row) continue;
+		row.source = line;
+		if (invented) row.invented = true;
 	}
 	return form;
 }

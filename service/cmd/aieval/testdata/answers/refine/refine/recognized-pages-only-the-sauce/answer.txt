@@ -1,0 +1,22 @@
+{
+"changes": [
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "Für die Sauce",
+"text": "200 g Himbeeren"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "Für die Sauce",
+"text": "2 EL Zucker"
+},
+{
+"op": "add_ingredient",
+"id": "i4",
+"group": "Für die Sauce",
+"text": "1 TL Zitronensaft"
+}
+]
+}
