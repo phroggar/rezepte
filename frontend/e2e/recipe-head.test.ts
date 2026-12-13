@@ -450,17 +450,20 @@ test.describe('scaling', () => {
 		// The star wears its neighbors' shadow over the photo and drops it
 		// with them once the bar fills.
 		const bar = page.locator('[data-covers-top]');
+		// `shadow-none` computes to transparent zero layers, not to `none`:
+		// both draw nothing, so they count as the same.
 		const shadows = () =>
 			bar.evaluate((el) =>
-				['Favorite', 'Back'].map(
-					(name) => getComputedStyle(el.querySelector(`[aria-label="${name}"]`)!).boxShadow
-				)
+				['Favorite', 'Back'].map((name) => {
+					const shadow = getComputedStyle(el.querySelector(`[aria-label="${name}"]`)!).boxShadow;
+					return /^(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+$/.test(shadow) ? 'none' : shadow;
+				})
 			);
 		const [star, back] = await shadows();
 		expect(back).not.toBe('none');
 		expect(star).toBe(back);
 		await fillBar(page);
-		await expect.poll(async () => new Set(await shadows()).size).toBe(1);
+		await expect.poll(shadows).toEqual(['none', 'none']);
 		const m = await bar.evaluate((bar) => ({
 			overflow: bar.scrollWidth - bar.clientWidth,
 			circles: [...bar.querySelectorAll('button, a')]
