@@ -902,6 +902,46 @@ test('photos of another recipe offer their import or a note', async ({ page }) =
 	expect(scans[0]).toContain('name="photo"');
 });
 
+test('an empty answer before the start returns gives the sent pages back', async ({ page }) => {
+	const { seen, finish } = await stubAnswers(page);
+	const recipe = await editFixture(page);
+	// As above the start's list read is held, but the scans stream names the job
+	// meanwhile: the editor still holds the pages, and must not read them from the job.
+	const lists: Route[] = [];
+	await page.route(/\/api\/v1\/recipe-drafts\/scans$/, (route) =>
+		route.request().method() === 'GET' ? void lists.push(route) : route.fallback()
+	);
+	const reads: Route[] = [];
+	await page.route(/\/scans\/[^/]+\/photos\/0$/, (route) => void reads.push(route));
+	let streams = 0;
+	page.on('request', (request) => {
+		if (seen.starts.length && request.url().endsWith('/scans/events')) streams++;
+	});
+	await openRefine(page);
+	const d = refineDialog(page);
+	await d.getByText('Photo', { exact: true }).click();
+	await d
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([{ name: 'page.png', mimeType: 'image/png', buffer: tinyPng([40, 120, 200]) }]);
+	await d.getByRole('button', { name: 'Get suggestions' }).click();
+	await expect.poll(() => seen.held.length).toBe(1);
+	await expect.poll(() => lists.length).toBeGreaterThan(0);
+	// A second stream request since the start: the first one's answer listed the job.
+	await expect.poll(() => streams).toBeGreaterThan(1);
+	await finish(answerFor(sse('other-recipe-photo'), recipe));
+	await expect(d.locator('[data-refine-notice="other-recipe"]')).toBeVisible();
+	const listed = page.waitForResponse(/\/api\/v1\/recipe-drafts\/scans$/);
+	for (const held of lists.splice(0)) await held.fallback();
+	await listed;
+	// A page read from the job would arrive after the start returned, and replace the tray's.
+	for (const held of reads.splice(0)) await held.fallback();
+	await page.evaluate(() => new Promise(requestAnimationFrame));
+	expect(reads).toEqual([]);
+	await expect(d.getByRole('button', { name: 'Remove page 1' })).toBeVisible();
+	await expect(d.getByRole('button', { name: 'Import as a new recipe' })).toBeVisible();
+});
+
 test('the other-recipe card and its pages come back after a reload', async ({ page }) => {
 	const { seen, finish } = await stubAnswers(page);
 	const recipe = await editFixture(page);

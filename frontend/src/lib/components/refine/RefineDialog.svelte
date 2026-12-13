@@ -258,9 +258,16 @@
 		scan.pages = fresh(sent.pages);
 	}
 
+	/**
+	 * What this editor holds of job `id`'s input: its session's, or that of a start
+	 * still under way, whose answer beat the start's own return (`begin`).
+	 */
+	const keptOf = (id: string) =>
+		refineSessions.get(id)?.input ?? (id === (run.id ?? run.lost) ? starting : null);
+
 	/** What job `id` was sent with: this session's memory, else rebuilt from the job. */
 	async function sentOf(id: string, job: ScanJob | null): Promise<RefineSent | null> {
-		const kept = refineSessions.get(id)?.input;
+		const kept = keptOf(id);
 		if (kept) return kept;
 		const listed = job ?? scanJobs.jobs.find((j) => j.id === id);
 		return listed ? sentFromJob(listed).catch(() => null) : null;
@@ -268,7 +275,7 @@
 
 	/** Puts job `id`'s input back in the form and forgets the job's session; the input, if any. */
 	async function giveBack(id: string, job: ScanJob | null) {
-		const kept = refineSessions.get(id)?.input;
+		const kept = keptOf(id);
 		const sent = await sentOf(id, job);
 		if (sent) restore(sent);
 		// One rebuilt from the job (after a reload) is no session's to revoke.
@@ -567,7 +574,8 @@
 		// A review built before the job was known fetches them too.
 		const bare = review?.id === id && !review.model.photos.length;
 		if ((step !== 'wait' && !bare) || !id || !job?.photos || fetching === id) return;
-		if (shown?.id === id || refineSessions.get(id)?.input) return;
+		// A start still under way holds the input itself (`keptOf`).
+		if (shown?.id === id || keptOf(id)) return;
 		fetching = id;
 		sentFromJob(job).then(
 			(sent) => {
