@@ -1,9 +1,9 @@
 import { loader, llms } from 'fumadocs-core/source';
 import { openapiPlugin } from 'fumadocs-openapi/server';
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
-// The installed fumadocs-mdx (15.4.1) generates .source/server.ts (no plain
-// .source/index.ts), so the collections are imported from '@/.source/server'.
-import { docs } from '@/.source/server';
+import { pageSchema } from 'fumadocs-core/source/schema';
+import { defineDocs } from 'fumadocs-mdx/macro';
+import { z } from 'zod';
 import { SITE_URL } from '@/lib/shared';
 import { ROLE_LABEL } from '@/components/audience';
 
@@ -12,6 +12,33 @@ import { ROLE_LABEL } from '@/components/audience';
 // <OpenAPIPage> tag, so anything that wants text out of them needs the branch
 // in `renderPage` below rather than the page itself.
 export const API_REFERENCE_PREFIX = '/api/reference';
+
+// End-user content lives in docs/user/content and is the only collection of
+// this app; the agent memory is a separate site in docs/memory. `async: false`
+// loads every page up front, so `page.data.body`, `toc` and `structuredData`
+// (which the search index reads) are there without a `load()`; the static
+// export renders every page anyway.
+export const docs = defineDocs({
+	dir: 'content',
+	docs: {
+		async: false,
+		// Two fields only the changelog pages use (content/(releases)/changelog/): the
+		// release date, and what someone running an instance must do before
+		// upgrading. mise/lib/release/ writes and reads the same fields.
+		// `audience` marks a page that is not for everyone; components/audience.tsx
+		// turns it into the mark beside the page's name and title.
+		schema: pageSchema.extend({
+			date: z.coerce.date().optional(),
+			upgrade: z.string().optional(),
+			// Outside contributors; only the GitHub release body shows them.
+			thanks: z.array(z.string()).optional(),
+			audience: z.enum(['admin', 'owner']).optional(),
+			// The release a page is new or much changed in, like v1.3.0; the
+			// sidebar marks it while that release is in the newest minor line.
+			new: z.string().regex(/^v\d+\.\d+\.\d+$/).optional()
+		})
+	}
+});
 
 export const source = loader({
 	baseUrl: '/',

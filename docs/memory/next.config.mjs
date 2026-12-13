@@ -27,6 +27,9 @@ const config = {
   // Don't auto-generate AGENTS.md and CLAUDE.md on dev/build; the repo
   // already has its own root AGENTS.md.
   agentRules: false,
+  // Next 16.5 also writes an upgrade-reminder block into AGENTS.md unless this
+  // is off.
+  experimental: { agentUpgrade: false },
   allowedDevOrigins: lanOrigins,
   turbopack: {
     // Silences "ignored bun.lock in <home dir>" — a stray lockfile above the

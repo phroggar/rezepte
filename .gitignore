@@ -31,7 +31,6 @@ frontend/test-results/
 frontend/playwright-report/
 docs/memory/.next/
 docs/memory/out/
-docs/memory/.source/
 
 # runtime data
 data/

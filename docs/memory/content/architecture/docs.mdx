@@ -7,7 +7,6 @@ description: Two Fumadocs apps under docs/, committed screenshots and a generate
 
 <Callout type="warn" title="Traps">
 
-- A collection `dir` pointed at a package root kills the dev server with `EBADF` or `EMFILE` ([why](#the-two-apps)).
 - `<Audience />` or `<NewIn />` needs the page's own `import`, and no space after the heading text ([heading badges](#heading-badges)).
 - The screenshot specs share one demo on four workers: a spec that writes flakes another's picture ([screenshots](#screenshots)).
 
@@ -17,7 +16,7 @@ description: Two Fumadocs apps under docs/, committed screenshots and a generate
 
 Each app is Fumadocs on the Next.js static template (`output: 'export'`) with its own `package.json`, `mise.toml`, `app/` and `content/`; nothing is shared, not a build, a dependency list or a deployment. `mise run //docs/memory:check` and `mise run //docs/user:check` each lint, audit and build their own site. Both dev servers take their port from the worktree's offset ([Toolchain](/architecture/toolchain#worktrees-and-ports)).
 
-**A collection's `dir` must be a content-only directory, never a package root**; both apps use `dir: 'content'`. fumadocs-mdx hands chokidar the `dir` itself, so the `files` globs filter only what is processed, never what the watcher opens. A package root drags `node_modules` and `.next` into the watcher.
+**Each app declares its one collection in `lib/source.ts`** with fumadocs-mdx's macro `defineDocs` (`fumadocs-mdx/macro`), `async: false` so `page.data.body`, `toc` and `structuredData` need no `load()`; `source.config.ts` holds only the global MDX options. The `dir` is `'content'`, never a package root: the macro registers `dir` with the bundler as a watched directory, and the `files` globs filter only what is compiled, so a package root puts `node_modules` and `.next` under watch.
 
 Each app serves agent-facing routes for its content: `/llms.txt`, `/llms-full.txt`, raw Markdown per page under `/llms.mdx/<path>/content.md`, and a static search index at `/api/search`. Agents normally read the MDX in the repository instead.
 
@@ -48,7 +47,7 @@ The user docs have four sections, one per reader: **Guide** (`content/(guide)/`,
 
 **What the newest minor release brought carries a "New" badge.** A page sets `new: <version>` in its frontmatter; a section puts `<NewIn release="<version>" />` after its heading text. `docs/user/components/new-in.tsx` shows a badge while its version shares major and minor with the newest entry of `content/(releases)/changelog/meta.json`. The component reads that file as JSON, not through the loader, so that MDX can import the component. A version without a changelog page makes the component throw. The layout finds a page's section badges for the sidebar by reading the page's raw MDX (`getText('raw')`). Setting the badges is a step of [Write release notes](/howtos/write-release-notes#mark-what-is-new-in-the-user-docs).
 
-**Who a page is for is a word badge, not a warning box.** A page only admins or the owner can act on sets `audience: admin` or `audience: owner` (declared in `docs/user/source.config.ts`). `docs/user/components/audience.tsx` renders it, and `lib/source.ts` writes it into the Markdown view. A section puts `<Audience role="…" />` straight after its heading text; the sidebar carries no audience badge.
+**Who a page is for is a word badge, not a warning box.** A page only admins or the owner can act on sets `audience: admin` or `audience: owner` (declared in `docs/user/lib/source.ts`). `docs/user/components/audience.tsx` renders it, and `lib/source.ts` writes it into the Markdown view. A section puts `<Audience role="…" />` straight after its heading text; the sidebar carries no audience badge.
 
 **A heading badge needs the page's own `import`, and no space before it.** Fumadocs evaluates headings for the table of contents at module level, where the MDX components are not in scope yet. A space before the tag gives the anchor a trailing hyphen and breaks every link to it.
 

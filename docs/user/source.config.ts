@@ -1,31 +1,8 @@
-import { defineConfig, defineDocs } from 'fumadocs-mdx/config';
+import { defineConfig } from 'fumadocs-mdx/config';
 import { remarkMdxMermaid } from 'fumadocs-core/mdx-plugins';
-import { pageSchema } from 'fumadocs-core/source/schema';
-import { z } from 'zod';
 
-// End-user content lives in docs/user/content and is the only collection of
-// this app; the agent memory is a separate site in docs/.
-export const docs = defineDocs({
-	dir: 'content',
-	docs: {
-		// Two fields only the changelog pages use (content/(releases)/changelog/): the
-		// release date, and what someone running an instance must do before
-		// upgrading. mise/lib/release/ writes and reads the same fields.
-		// `audience` marks a page that is not for everyone; components/audience.tsx
-		// turns it into the mark beside the page's name and title.
-		schema: pageSchema.extend({
-			date: z.coerce.date().optional(),
-			upgrade: z.string().optional(),
-			// Outside contributors; only the GitHub release body shows them.
-			thanks: z.array(z.string()).optional(),
-			audience: z.enum(['admin', 'owner']).optional(),
-			// The release a page is new or much changed in, like v1.3.0; the
-			// sidebar marks it while that release is in the newest minor line.
-			new: z.string().regex(/^v\d+\.\d+\.\d+$/).optional()
-		}),
-		postprocess: { includeProcessedMarkdown: true }
-	}
-});
+// Global MDX options only; the collection itself, with its frontmatter schema,
+// is declared in lib/source.ts with fumadocs-mdx's macro API.
 
 export default defineConfig({
 	mdxOptions: {
