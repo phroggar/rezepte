@@ -481,8 +481,13 @@ test('busy offers a retry that goes through', async ({ page }) => {
 test("busy with the member's own scan leads to it", async ({ page }) => {
 	only('desktop');
 	await stubAi(page, { text: qwen, image: null });
+	// The notice counts the minutes since the start on the page's clock, and
+	// reading the page takes as long as the runner is loaded: the clock stands.
+	const now = Date.now();
+	await page.clock.setFixedTime(now);
+	const startedAt = new Date(now - 4 * 60_000).toISOString();
 	// The room said free; another tab started one meanwhile.
-	await stubScan(page, { starts: [{ status: 429 }], jobs: [ownJob] });
+	await stubScan(page, { starts: [{ status: 429 }], jobs: [{ ...ownJob, startedAt }] });
 	await page.route('**/scans/job-own/photos/0', (route) =>
 		route.fulfill({ contentType: 'image/jpeg', body: pageJpg.buffer })
 	);
