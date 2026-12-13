@@ -92,7 +92,7 @@ jobs:
     # --ipc=host because Docker gives a container 64 MB of /dev/shm and
     # Chromium needs more; with less, tests time out at random.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --user 1001 --ipc=host
     # Mailpit and Dex run beside the job, reached by service name; their ports
     # are the offset-0 ports mise derives, so only the host differs from a
@@ -103,7 +103,7 @@ jobs:
       RZP_DEX_HOST: dex
     services:
       mailpit:
-        image: axllent/mailpit:v1.34
+        image: axllent/mailpit:v1.35
         env:
           MP_SMTP_AUTH_ACCEPT_ANY: "1"
           MP_SMTP_AUTH_ALLOW_INSECURE: "1"

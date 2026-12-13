@@ -5,14 +5,14 @@ monorepo_root = true
 config_roots = ["service", "frontend", "docs/memory", "docs/user"]
 
 [tools]
-go = "1.27.4"
-bun = "1.4.4"
-golangci-lint = "2.15.0"
+go = "1.27.5"
+bun = "1.4.5"
+golangci-lint = "2.16.0"
 sqlc = "1.31.1"
-watchexec = "2.8.0"
+watchexec = "2.9.1"
 git-lfs = "3.8.1"
 syft = "1.57.2"
-yq = "4.54.3"
+yq = "4.55.1"
 typst = "0.15.1"
 
 [settings]

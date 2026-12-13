@@ -13,7 +13,7 @@ services:
     volumes:
       - ./.oidc/dex.yaml:/etc/dex/config.yaml:ro
   mailpit:
-    image: axllent/mailpit:v1.34
+    image: axllent/mailpit:v1.35
     ports:
       - "${RZP_MAILPIT_SMTP_PORT:-1025}:1025"
       - "${RZP_MAILPIT_UI_PORT:-8025}:8025"
