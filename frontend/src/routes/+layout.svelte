@@ -197,7 +197,8 @@
      where there is one, and from `md` at the bottom right, with the scan
      capsule above it; the toasts stack above both instead of on them, and above the phone's nav without one: an
      undo toast lay over the nav for its whole life. The action's hit area
-     grows into the toast's padding to a finger's 44px. While a dialog or
+     grows into the toast's padding to a finger's 44px: 11px each way from
+     the padding box, which the 24px button's border leaves 22px tall. While a dialog or
      sheet is open on a phone they show at the top, below the notch: at the
      bottom they would cover the sheet's actions, and a tap meant for
      "Fertig" would land on one. -->
@@ -222,7 +223,7 @@
 				'rounded-toast! border-none! bg-inverse! px-[18px]! py-3.5! text-body-sm! font-semibold! text-inverse-foreground! shadow-dialog!',
 			description: 'text-inverse-muted!',
 			actionButton:
-				'relative! rounded-pill! border! border-inverse-muted! bg-transparent! px-3.5! py-1.5! font-semibold! text-inverse-foreground! hover:bg-inverse-foreground/10! after:absolute after:-inset-x-1 after:-inset-y-2.5',
+				'relative! rounded-pill! border! border-inverse-muted! bg-transparent! px-3.5! py-1.5! font-semibold! text-inverse-foreground! hover:bg-inverse-foreground/10! after:absolute after:-inset-x-1 after:-inset-y-[11px]',
 			cancelButton: 'bg-transparent! font-medium! text-inverse-muted!',
 			closeButton: 'border-border! bg-inverse! text-inverse-foreground!'
 		}
