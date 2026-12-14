@@ -23,7 +23,7 @@ Rezepte tells its owner when a newer stable release exists. `service/internal/up
 
 ### Testing
 
-**Demo, e2e and `dev` builds report `off`.** `--demo`, `REZEPTE_UPDATE_CHECK=false` (set by `mise/tasks/e2e.sh`) and an unparsable version all turn the check off, so `frontend/e2e/update.test.ts` stubs the endpoint per state with `page.route`; no test calls GitHub. Stubbing needs the e2e setup [Testing](/conventions/testing#end-to-end-tests) describes: a blocked service worker, a German account through a routed `/auth/me` rather than `pinLocale`, and a spec filter by file path.
+**Demo, e2e and `dev` builds report `off`.** `--demo`, `REZEPTE_UPDATE_CHECK=false` (set by `mise/tasks/e2e.sh`) and an unparsable version all turn the check off, so `frontend/e2e/update.test.ts` stubs the endpoint per state with `page.route`; no test calls GitHub. Stubbing needs the e2e setup [E2E techniques](/conventions/e2e-techniques) describes: a blocked service worker, a German account through a routed `/auth/me` rather than `pinLocale`, and a spec filter by file path.
 
 ## Why it is this way
 

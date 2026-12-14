@@ -1,13 +1,22 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
 import {
 	addDiaryEntry,
 	createRecipe,
 	createUser,
+	frames,
 	loadFixture,
 	login,
+	signIn,
 	switchTo,
 	uniqueToken
 } from './helpers';
+
+// Push needs the app's worker registered (`navigator.serviceWorker.ready`),
+// which the config blocks for every other file; Chromium's `page.route`
+// still sees the stubbed requests.
+test.use({ serviceWorkers: 'allow' });
+
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 // The mailed flow (comment mail, unsubscribe link, Undo) lives in
 // mail.test.ts: mail settings are instance-wide, and only that file's serial
@@ -55,7 +64,7 @@ test('the owner is offered to set up mail', async ({ page }) => {
 		const response = await route.fetch();
 		await route.fulfill({ response, json: { ...(await response.json()), mailEnabled: false } });
 	});
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/notifications');
 	const mail = page.getByRole('region', { name: 'By mail' });
 	await expect(mail.getByRole('link', { name: 'Set up mail' })).toHaveAttribute(
@@ -64,19 +73,36 @@ test('the owner is offered to set up mail', async ({ page }) => {
 	);
 });
 
-// The hour is the instance's: one project moves it, and puts it back
-// (the mobile project ignores this file).
+// The hour is the instance's, and this file owns it: this test sets the hour
+// it starts from and puts back the one it found (the mobile project ignores
+// this file).
 test('the owner sets the daily new recipes hour, with mail and without', async ({
 	page,
 	browser
 }) => {
+	await signIn(page);
+	const found = (await (await page.request.get('/api/v1/settings')).json()) as {
+		recipeDigestHour: number;
+	};
+	const setHour = async (recipeDigestHour: number) =>
+		expect(
+			(await page.request.patch('/api/v1/settings', { data: { recipeDigestHour } })).ok()
+		).toBe(true);
+	await setHour(17);
+	try {
+		await digestHour(page, browser);
+	} finally {
+		await setHour(found.recipeDigestHour);
+	}
+});
+
+async function digestHour(page: Page, browser: Browser) {
 	// Answered, not set: mail settings belong to mail.test.ts.
 	let mailEnabled = false;
 	await page.route('**/api/v1/settings', async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({ response, json: { ...(await response.json()), mailEnabled } });
 	});
-	await login(page);
 	await page.goto('/settings/notifications');
 	const hour = page.getByRole('button', { name: 'Daily new recipes at' });
 	/** Picks `to` over `from` and checks it outlives a reload. */
@@ -92,7 +118,7 @@ test('the owner sets the daily new recipes hour, with mail and without', async (
 	// Without mail the digest still pushes, so the hour is there.
 	await expect(page.getByText('Mail isn’t set up on this instance')).toBeVisible();
 	await move('5:00 PM', '7:00 AM');
-	// With mail, the same hour; back to the default for the tests after this one.
+	// With mail, the same hour.
 	mailEnabled = true;
 	await page.reload();
 	await expect(page.getByText('Mail isn’t set up on this instance')).toHaveCount(0);
@@ -119,14 +145,14 @@ test('the owner sets the daily new recipes hour, with mail and without', async (
 	await page.unrouteAll();
 	await createUser(page, { username: name, role: 'admin' });
 	const other = await browser.newPage();
-	await login(other, name);
+	await signIn(other, name);
 	await other.goto('/settings/notifications');
 	await expect(other.getByRole('region', { name: 'By mail' })).toBeVisible();
 	await expect(other.getByRole('button', { name: 'Daily new recipes at' })).toHaveCount(0);
 	await other.goto('/settings/mail');
 	await expect(other).toHaveURL(/\/settings$/);
 	await other.close();
-});
+}
 
 test('the notifications page fits a 360px phone', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 780 });
@@ -139,18 +165,23 @@ test('the notifications page fits a 360px phone', async ({ page }) => {
 			json: { ...user, email: 'a.rather.long.address@kitchen.example.org', emailVerified: true }
 		});
 	});
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/notifications');
 	await expect(
 		page
 			.getByRole('region', { name: 'Push' })
 			.getByRole('radiogroup', { name: 'Mail delivery failing' })
 	).toBeVisible();
-	const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-	expect(scroll).toBeLessThanOrEqual(0);
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+		.toBeLessThanOrEqual(0);
 });
 
 // The rest reads the page in German, as a member: "Per Mail" and "Push".
+
+/** Whether `r` saves the signed-in person's notification choices. */
+const isPrefsPut = (r: Request) =>
+	r.url().endsWith('/api/v1/auth/me/notifications') && r.method() === 'PUT';
 
 /** A German member, signed in; `push` is what this browser makes of push. */
 async function germanMember(page: Page, push: NotificationPermission | 'unsupported' = 'denied') {
@@ -172,11 +203,11 @@ async function germanMember(page: Page, push: NotificationPermission | 'unsuppor
 			}) as unknown as PushSubscription;
 	}, push);
 	await page.route('**/api/v1/push/subscription', (route) => route.fulfill({ status: 204 }));
-	await login(page);
+	await signIn(page);
 	const name = `pushde${uniqueToken()}`;
 	await createUser(page, { username: name, role: 'user', locale: 'de' });
 	await page.context().clearCookies();
-	await login(page, name);
+	await signIn(page, name);
 	await page.goto('/settings/notifications');
 	return {
 		mail: page.getByRole('region', { name: 'Per Mail' }),
@@ -199,18 +230,25 @@ test('a finished scan is told by push alone, in a group of its own', async ({ pa
 
 test('a kind is switched per channel', async ({ page }) => {
 	const { mail, push } = await germanMember(page);
-	const saved = page.waitForRequest(
-		(r) => r.url().endsWith('/api/v1/auth/me/notifications') && r.method() === 'PUT'
-	);
+	let puts = 0;
+	page.on('request', (r) => {
+		if (isPrefsPut(r)) puts++;
+	});
+	const saved = page.waitForResponse((r) => isPrefsPut(r.request()));
 	const comments = push.getByRole('radiogroup', { name: 'Neue Kommentare' });
 	await comments.getByRole('radio', { name: 'Aus' }).click();
-	expect((await saved).postDataJSON()).toEqual({ kinds: { comment: { push: false } }, groups: {} });
+	expect((await saved).request().postDataJSON()).toEqual({
+		kinds: { comment: { push: false } },
+		groups: {}
+	});
 	await expect(comments.getByRole('radio', { name: 'Aus' })).toHaveAttribute(
 		'aria-checked',
 		'true'
 	);
 	// Clicking the chosen side again changes nothing.
 	await comments.getByRole('radio', { name: 'Aus' }).click();
+	await frames(page);
+	expect(puts).toBe(1);
 	await expect(comments.getByRole('radio', { name: 'Aus' })).toHaveAttribute(
 		'aria-checked',
 		'true'
@@ -228,10 +266,14 @@ test('a kind is switched per channel', async ({ page }) => {
 test("a group's switch holds its kinds and keeps their choices", async ({ page }) => {
 	const { push } = await germanMember(page);
 	const recipes = push.getByRole('radiogroup', { name: 'Neue Rezepte' });
+	const kindSaved = page.waitForResponse((r) => isPrefsPut(r.request()));
 	await recipes.getByRole('radio', { name: 'Aus' }).click();
+	await kindSaved;
 	await expect(recipes.getByRole('radio', { name: 'Aus' })).toHaveAttribute('aria-checked', 'true');
 	const others = push.getByRole('switch', { name: 'Die anderen' });
+	const groupSaved = page.waitForResponse((r) => isPrefsPut(r.request()));
 	await others.click();
+	await groupSaved;
 	await expect(others).toHaveAttribute('aria-checked', 'false');
 	await expect(recipes.getByRole('radio', { name: 'An' })).toBeDisabled();
 	await expect(
@@ -267,6 +309,9 @@ test('the live region for a sent test is there before it and speaks again on a r
 	page
 }) => {
 	const { push } = await germanMember(page, 'granted');
+	// A device allowed before is enabled on load.
+	await expect(push.getByText('Empfängt Benachrichtigungen')).toBeVisible();
+	await expect(push.getByRole('button', { name: 'Test senden' })).toBeVisible();
 	// Screen readers announce a change of a live region's text, not one
 	// inserted along with it.
 	const status = push.getByRole('status');
@@ -289,12 +334,6 @@ test('the live region for a sent test is there before it and speaks again on a r
 	await expect(status).toHaveText(/^Gesendet\. Nichts angekommen\?/);
 });
 
-test('a device allowed before is enabled on load', async ({ page }) => {
-	const { push } = await germanMember(page, 'granted');
-	await expect(push.getByText('Empfängt Benachrichtigungen')).toBeVisible();
-	await expect(push.getByRole('button', { name: 'Test senden' })).toBeVisible();
-});
-
 test('blocked notifications are explained', async ({ page }) => {
 	const { push } = await germanMember(page, 'denied');
 	await expect(push.getByText(/^Benachrichtigungen für Rezepte sind blockiert/)).toBeVisible();
@@ -310,9 +349,10 @@ test('without push the device box says why, and the switches still work', async 
 	await expect(tasty.getByRole('radio', { name: 'Aus' })).toHaveAttribute('aria-checked', 'true');
 });
 
+// The race itself is optimistic.test.ts's; this is the card's wiring to it.
 test('a late reply does not undo a newer flip', async ({ page }) => {
 	const { push } = await germanMember(page);
-	// The first PUT's reply is held until the second one has answered.
+	// The first save's reply is held until the second one has answered.
 	let second!: () => void;
 	const secondDone = new Promise<void>((done) => (second = done));
 	let puts = 0;
@@ -325,15 +365,16 @@ test('a late reply does not undo a newer flip', async ({ page }) => {
 		if (!first) second();
 	});
 	const comments = push.getByRole('radiogroup', { name: 'Neue Kommentare · Push', exact: true });
-	const firstReply = page.waitForResponse(
-		(r) => r.url().endsWith('/api/v1/auth/me/notifications') && r.request().method() === 'PUT'
-	);
+	const replies = new Promise<void>((done) => {
+		let seen = 0;
+		page.on('response', (r) => {
+			if (isPrefsPut(r.request()) && ++seen === 2) done();
+		});
+	});
 	await comments.getByRole('radio', { name: 'Aus' }).click();
 	await comments.getByRole('radio', { name: 'An' }).click();
-	await firstReply;
-	await expect.poll(() => puts).toBe(2);
-	// Both replies are in; the second flip's value stands.
-	await page.waitForTimeout(200);
+	await replies;
+	await frames(page);
 	await expect(comments.getByRole('radio', { name: 'An' })).toHaveAttribute('aria-checked', 'true');
 	await page.reload();
 	await expect(comments.getByRole('radio', { name: 'An' })).toHaveAttribute('aria-checked', 'true');
@@ -352,15 +393,24 @@ test("a held group's rows stay focusable but do not change", async ({ page }) =>
 	await expect(off).toHaveAttribute('aria-checked', 'false');
 	let puts = 0;
 	page.on('request', (r) => {
-		if (r.url().endsWith('/api/v1/auth/me/notifications') && r.method() === 'PUT') puts++;
+		if (isPrefsPut(r)) puts++;
 	});
 	await off.focus();
 	await expect(off).toBeFocused();
 	await page.keyboard.press('Space');
 	await page.keyboard.press('Enter');
+	// eslint-disable-next-line no-restricted-syntax -- a held row is aria-disabled; the click must land to prove it changes nothing
 	await off.click({ force: true });
-	await page.waitForTimeout(300);
-	expect(puts).toBe(0);
+	// A row outside the held group saves: the page has handled every input
+	// before it, so a save from the held row would have gone out first.
+	const handled = page.waitForResponse((r) => isPrefsPut(r.request()));
+	await push
+		.getByRole('radiogroup', { name: 'Rezept oder Vorschläge geschrieben · Push', exact: true })
+		.getByRole('radio', { name: 'Aus' })
+		.click();
+	await handled;
+	await frames(page);
+	expect(puts).toBe(1);
 	await expect(off).toHaveAttribute('aria-checked', 'false');
 	// Tab reaches the held rows too: from the switch into the first kind's toggle.
 	await push.getByRole('switch', { name: 'Die anderen · Push', exact: true }).focus();
@@ -374,7 +424,7 @@ test("a held group's rows stay focusable but do not change", async ({ page }) =>
 // dispatches that message itself, since Playwright's Chromium has no push
 // service to send a real one.
 test('a push in a visible window also shows as a toast that opens its page', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/notifications');
 	// The app's listener is up once it has rendered, not at the load event.
 	await expect(page.getByRole('region', { name: 'Push' })).toBeVisible();
@@ -413,7 +463,7 @@ const postToast = (page: Page, data: unknown) =>
 	}, data);
 
 test("a toast's Open on the recipe already open shows the new comment", async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Toast ${uniqueToken()}` });
 	await page.goto(`/recipes/${recipe.slug}`);
 	await expect(page.getByRole('heading', { name: recipe.title })).toBeVisible();
@@ -431,7 +481,7 @@ test("a toast's Open on the recipe already open shows the new comment", async ({
 });
 
 test('a later push under the same tag replaces its toast', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/notifications');
 	// The app's listener is up once it has rendered, not at the load event.
 	await expect(page.getByRole('region', { name: 'Push' })).toBeVisible();
@@ -448,8 +498,9 @@ test('a later push under the same tag replaces its toast', async ({ page }) => {
 test('signed out, a push shows no toast', async ({ page }) => {
 	await page.goto('/login');
 	await expect(page.getByLabel('Username')).toBeVisible();
+	// The message is handled inside the dispatch, which the evaluate awaits.
 	await postToast(page, { type: 'rezepte-push', title: 'Soup', body: '', url: '/', tag: 'x' });
-	await page.waitForTimeout(300);
+	await frames(page);
 	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 	await expect(page).toHaveURL(/\/login/);
 });

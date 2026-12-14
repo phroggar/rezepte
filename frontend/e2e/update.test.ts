@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, login, pinLocale, uniqueToken, openAccountMenu } from './helpers';
+import { createUser, frames, login, pinLocale, uniqueToken, openAccountMenu } from './helpers';
 
 const CHANGELOG = 'https://getrezepte.app/changelog/v1.6.0/';
 const GUIDE = 'https://getrezepte.app/operations/updates/';
 
 // The e2e server runs with the check off, so each test hands the page the
-// status it wants. The service worker could answer before `page.route`.
-test.use({ serviceWorkers: 'block' });
+// status it wants.
+
+// Stubs that await `route.fetch()` must not outlive the page.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 const available = (version = '1.6.0') => ({
 	current: '1.5.0',
@@ -27,7 +29,6 @@ const note = (page: Page) => page.getByRole('group', { name: /^Installed 1\.5\.0
 test('owner sees the note and the band, × keeps the band', async ({ page, isMobile }) => {
 	await stub(page, available());
 	await login(page);
-	await page.goto('/');
 
 	await expect(note(page)).toBeVisible();
 	await expect(note(page)).toContainText('1.5.0');
@@ -52,17 +53,24 @@ test('owner sees the note and the band, × keeps the band', async ({ page, isMob
 		await expect(item).toHaveAttribute('href', CHANGELOG);
 		await page.keyboard.press('End');
 		await expect(item).toBeFocused();
+		// The release notes open in a tab of their own, answered here so the
+		// test never reaches out to the internet.
+		await page.context().route('https://getrezepte.app/**', (route) => route.fulfill({ body: '' }));
 		const popup = page.waitForEvent('popup');
 		await page.keyboard.press('Enter');
 		expect((await popup).url()).toBe(CHANGELOG);
 	}
 
+	// Once the reloaded page has read the status, the note stays away.
+	const read = page.waitForResponse('**/api/v1/settings/update');
 	await page.reload();
+	await read;
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await frames(page);
 	await expect(note(page)).toBeHidden();
 });
 
-test('a newer version brings the note back', async ({ page }) => {
+test('a newer version brings the note back', { tag: '@desktop-only' }, async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('rezepte-update-dismissed', '1.6.0'));
 	await stub(page, available('1.7.0'));
 	await login(page);
@@ -74,12 +82,12 @@ test('a newer version brings the note back', async ({ page }) => {
 test('up to date shows the chip and no note', async ({ page, isMobile }) => {
 	await stub(page, { current: '1.5.0', state: 'current' });
 	await login(page);
-	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	await expect(note(page)).toHaveCount(0);
 	const menu = await openAccountMenu(page, isMobile);
 	await expect(menu.getByText('Up to date')).toBeVisible();
 	await expect(menu.getByText('Version 1.5.0')).toBeVisible();
+	// The chip says the page has read the status, so a note would be there.
+	await frames(page);
+	await expect(note(page)).toHaveCount(0);
 });
 
 test('a member never asks', async ({ page, isMobile }) => {
@@ -94,15 +102,16 @@ test('a member never asks', async ({ page, isMobile }) => {
 	await login(page, member);
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	await page.waitForLoadState('networkidle');
+	// The open menu is where an owner reads the status: with it open, a
+	// request for it would have gone out.
 	const menu = await openAccountMenu(page, isMobile);
 	await expect(menu.getByText(/Up to date|Update available/)).toHaveCount(0);
+	await frames(page);
 	expect(asked).toEqual([]);
 	expect((await page.request.get('/api/v1/settings/update')).status()).toBe(403);
 });
 
-test('fits at 320 px in German', async ({ page, isMobile }) => {
-	test.skip(!isMobile, 'the narrow case is the phone project');
+test('fits at 320 px in German', { tag: '@mobile-only' }, async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await stub(page, available());
 	await login(page);
@@ -117,14 +126,14 @@ test('fits at 320 px in German', async ({ page, isMobile }) => {
 	await page.goto('/');
 	await expect(page.getByRole('navigation', { name: 'Hauptmenü' })).toBeVisible();
 	await expect(page.getByText('Neue Version verfügbar')).toBeVisible();
-	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+		.toBe(true);
 
-	const box = page
-		.getByRole('group', { name: /1\.5\.0.*1\.6\.0/ })
-		.locator('xpath=ancestor::div[contains(@class,"shadow-card")][1]');
+	const box = page.getByRole('group', { name: /1\.5\.0.*1\.6\.0/ });
 	await expect(box).toBeVisible();
 	const fits = (loc: typeof box) => loc.evaluate((el) => el.scrollWidth <= el.clientWidth);
-	expect(await fits(box)).toBe(true);
+	await expect.poll(() => fits(box)).toBe(true);
 	const outer = (await box.boundingBox())!;
 	for (const version of ['1.5.0', '1.6.0']) {
 		const v = box.getByText(version, { exact: true });
@@ -140,7 +149,7 @@ test('fits at 320 px in German', async ({ page, isMobile }) => {
 		.click();
 	const band = page.getByRole('dialog').getByRole('link', { name: /1\.6\.0/ });
 	await expect(band).toBeVisible();
-	expect(await fits(band)).toBe(true);
+	await expect.poll(() => fits(band)).toBe(true);
 	const bb = (await band.boundingBox())!;
 	for (const version of ['1.5.0', '1.6.0']) {
 		const v = band.getByText(version, { exact: true });

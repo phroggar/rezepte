@@ -1,8 +1,12 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { login } from './helpers';
 
-test('Chromium finds the app installable', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the installability audit is a desktop Chromium call');
+// Push needs the app's worker registered (`navigator.serviceWorker.ready`),
+// which the config blocks for every other file; Chromium's `page.route`
+// still sees the stubbed requests.
+test.use({ serviceWorkers: 'allow' });
+
+test('Chromium finds the app installable', { tag: '@desktop-only' }, async ({ page }) => {
 	await login(page);
 	const cdp = await page.context().newCDPSession(page);
 	const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
@@ -32,32 +36,37 @@ const prompted = (page: Page) =>
 const banner = (page: Page) => page.getByText('Rezepte as an app').first();
 const installButton = (page: Page) => page.getByRole('button', { name: 'Install', exact: true });
 
-test('the banner offers the install on a phone and × hides it for good', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(!isMobile, 'the banner is for phones only');
-	await offerPrompt(page);
-	await login(page);
-	await page.goto('/');
-	await installButton(page).click();
-	await expect.poll(() => prompted(page)).toBe(true);
+test(
+	'the banner offers the install on a phone and × hides it for good',
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		await offerPrompt(page);
+		await login(page);
+		await page.goto('/');
+		await installButton(page).click();
+		await expect.poll(() => prompted(page)).toBe(true);
 
-	// Accepting the dialog is not installing; only `appinstalled` ends the offer.
-	await page.reload();
-	await expect(banner(page)).toBeVisible();
+		// Accepting the dialog is not installing; only `appinstalled` ends the offer.
+		await page.reload();
+		await expect(banner(page)).toBeVisible();
 
-	await page.getByRole('button', { name: 'Hide' }).click();
-	await expect(banner(page)).toBeHidden();
-	await page.reload();
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	await expect(banner(page)).toBeHidden();
+		await page.getByRole('button', { name: 'Hide' }).click();
+		await expect(banner(page)).toBeHidden();
+		await page.reload();
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(banner(page)).toBeHidden();
 
-	await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'You' }).click();
-	await expect(page.getByRole('dialog').getByRole('button', { name: 'Install app' })).toBeVisible();
-});
+		await page
+			.getByRole('navigation', { name: 'Main' })
+			.getByRole('button', { name: 'You' })
+			.click();
+		await expect(
+			page.getByRole('dialog').getByRole('button', { name: 'Install app' })
+		).toBeVisible();
+	}
+);
 
-test('the settings card installs', async ({ page }) => {
+test('the settings card installs', { tag: '@desktop-only' }, async ({ page }) => {
 	await offerPrompt(page);
 	await login(page);
 	await page.goto('/settings');
@@ -71,8 +80,7 @@ test('the settings card installs', async ({ page }) => {
 	await expect.poll(() => prompted(page)).toBe(true);
 });
 
-test('no hint without a captured prompt', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'desktop Chromium shows only what a captured prompt offers');
+test('no hint without a captured prompt', { tag: '@desktop-only' }, async ({ page }) => {
 	await login(page);
 	await page.goto('/settings');
 	await expect(page.getByRole('radiogroup', { name: 'Color scheme' })).toBeVisible();
@@ -86,7 +94,7 @@ test('no hint without a captured prompt', async ({ page, isMobile }) => {
 	await expect(banner(page)).toHaveCount(0);
 });
 
-test('no hint inside the app', async ({ page }) => {
+test('no hint inside the app', { tag: '@mobile-only' }, async ({ page }) => {
 	// `emulateMedia` cannot set display-mode, so the query is answered here.
 	await page.addInitScript(() => {
 		const matchMedia = window.matchMedia.bind(window);
@@ -105,8 +113,7 @@ test('no hint inside the app', async ({ page }) => {
 	await expect(page.getByRole('region', { name: 'Rezepte as an app' })).toHaveCount(0);
 });
 
-test('iPhone gets the steps', async ({ browser, isMobile }) => {
-	test.skip(!isMobile, 'one phone run is enough');
+test('iPhone gets the steps', { tag: '@mobile-only' }, async ({ browser }) => {
 	const context = await browser.newContext({ ...devices['iPhone 15'] });
 	const page = await context.newPage();
 	await login(page);
@@ -150,21 +157,25 @@ async function insideTheApp(page: Page) {
 
 const pushNote = (page: Page) => page.getByText('Never miss a thing');
 
-test('the installed app offers notifications and one tap turns them on', async ({ page }) => {
-	await login(page);
-	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	await expect(pushNote(page)).toHaveCount(0);
+test(
+	'the installed app offers notifications and one tap turns them on',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await login(page);
+		await page.goto('/');
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(pushNote(page)).toHaveCount(0);
 
-	await insideTheApp(page);
-	await page.reload();
-	const subscribed = page.waitForRequest('**/api/v1/push/subscription');
-	await page.getByRole('button', { name: 'Turn on notifications' }).click();
-	await subscribed;
-	await expect(pushNote(page)).toBeHidden();
-});
+		await insideTheApp(page);
+		await page.reload();
+		const subscribed = page.waitForRequest('**/api/v1/push/subscription');
+		await page.getByRole('button', { name: 'Turn on notifications' }).click();
+		await subscribed;
+		await expect(pushNote(page)).toBeHidden();
+	}
+);
 
-test('× hides the notifications note for good', async ({ page }) => {
+test('× hides the notifications note for good', { tag: '@desktop-only' }, async ({ page }) => {
 	await insideTheApp(page);
 	await login(page);
 	await page.goto('/');
