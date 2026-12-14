@@ -2,6 +2,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { on } from 'svelte/events';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { edgeStepper } from '#lib/mealplan/edge-step.js';
 	import { dayNumber } from '#lib/mealplan/week.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -58,7 +59,8 @@
 	 * day; the rest puts it back.
 	 */
 	let landing: number | undefined;
-	let resting: ReturnType<typeof setTimeout> | undefined;
+	/** The frame watching for the scroll to rest (`watchRest`). */
+	let watching = 0;
 
 	const last = () => Math.max(0, days.length - count);
 	const clamp = (index: number) => Math.max(0, Math.min(last(), Math.round(index)));
@@ -86,8 +88,8 @@
 		if (!scroller) return;
 		const to = clamp(index);
 		if (Math.abs(scroller.scrollLeft - to * step()) < 1) return;
-		// A rest timed before the step would end it before it moves.
-		clearTimeout(resting);
+		// A rest watched for before the step would end it before it moves.
+		cancelAnimationFrame(watching);
 		landing = undefined;
 		aiming = to;
 		scroller.scrollTo({
@@ -121,8 +123,12 @@
 
 	// The scroll at rest: snap back on, and the page follows (address,
 	// range), but not under a dragged card: a load would swap the columns,
-	// the drag's zones among them; the drop's own rest tells it.
+	// the drag's zones among them; the drop's own rest tells it. A pointer
+	// holding the strip (a mouse on it, the lens) rests only once let go
+	// (`release`): each of its moves ends a scroll.
 	function settle() {
+		cancelAnimationFrame(watching);
+		if (held && !releasing) return;
 		if (landing !== undefined && scroller && Math.abs(position - landing) > 0.01) {
 			scroller.scrollLeft = landing * step();
 			measure();
@@ -135,11 +141,31 @@
 		}
 		if (start && !free) onsettle?.(start);
 	}
-	$effect(() => () => clearTimeout(resting));
+	$effect(() => () => cancelAnimationFrame(watching));
+	/**
+	 * Settles once `scrollLeft` held still across two frames, also when it
+	 * never moved. A pause between scroll events is no rest: a smooth step
+	 * on a starved page goes long between them, and ending it there snapped
+	 * the strip back and dropped the steps queued on it.
+	 */
+	function watchRest() {
+		cancelAnimationFrame(watching);
+		let last = NaN;
+		let still = 0;
+		const look = () => {
+			const left = scroller?.scrollLeft ?? 0;
+			still = left === last ? still + 1 : 0;
+			last = left;
+			if (still >= 2) settle();
+			else watching = requestAnimationFrame(look);
+		};
+		watching = requestAnimationFrame(look);
+	}
+	// The scroll's own `scrollend` ends it where the engine has one; older
+	// Safari has none.
 	function scrolled() {
 		measure();
-		clearTimeout(resting);
-		resting = setTimeout(settle, 140);
+		if (!('onscrollend' in window)) watchRest();
 	}
 
 	// Opens on `start`; when a load moves the days on, the first day (or the
@@ -163,8 +189,8 @@
 			wanted = undefined;
 			if (at >= 0 && (asked || aiming !== undefined)) {
 				aiming = landing = clamp(at);
-				clearTimeout(resting);
-				resting = setTimeout(settle, 140);
+				// No `scrollend` if the scroll did not move: watch for the rest.
+				watchRest();
 			} else if (asked) settle();
 		});
 	});
@@ -181,18 +207,15 @@
 		wasFree = free;
 	});
 
-	// A dragged card held near an edge steps the strip a day at a time: a
-	// third of a second in the edge first, so passing it does not scroll;
-	// after three days at a faster beat, for a card going weeks away.
+	// A dragged card held near an edge steps the strip a day at a time, at
+	// the beat of `edgeStepper`.
 	const EDGE = 48;
 	$effect(() => {
 		if (!free || !scroller) return;
 		const strip = scroller;
 		let x = -1;
 		let y = -1;
-		let since = 0;
-		let stepped = 0;
-		let steps = 0;
+		const edge = edgeStepper();
 		let frame = requestAnimationFrame(tick);
 		function track(event: MouseEvent | TouchEvent) {
 			const point = 'touches' in event ? event.touches[0] : event;
@@ -211,15 +234,8 @@
 						: x <= box.right && x > box.right - EDGE
 							? 1
 							: 0;
-			if (!side) {
-				since = steps = 0;
-				return;
-			}
-			since ||= now;
-			if (now - since < 350 || now - stepped < (steps < 3 ? 700 : 350)) return;
-			stepped = now;
-			steps++;
-			scrollByDays(side);
+			const by = edge(side, now);
+			if (by) scrollByDays(by);
 		}
 		const stop = [
 			on(window, 'mousemove', track, { capture: true, passive: true }),
@@ -296,6 +312,7 @@
 	aria-label={m.plan_days()}
 	tabindex="0"
 	onscroll={scrolled}
+	onscrollend={settle}
 	onpointerdown={grab}
 	onkeydown={key}
 	{@attach wheels}

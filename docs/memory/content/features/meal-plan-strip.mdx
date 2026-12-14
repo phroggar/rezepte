@@ -18,13 +18,15 @@ From `md` a plan's days are one horizontal strip that the reader steps, scrolls 
 
 **From `md` the days are one strip that snaps by the day** (`DayStrip`). It opens with today in the middle (`aroundToday`). Every input steps it a day, and with Shift a week.
 
-**A step adds up and snaps only at rest.** `scrollToIndex` remembers the day it is on its way to (`aiming`), so quick taps go one day each. Until the step ends, snap is off and the rest timer is cleared: with snap on, any layout change during a smooth step snaps the strip back and drops a tap.
+**A step adds up and snaps only at rest.** `scrollToIndex` remembers the day it is on its way to (`aiming`), so quick taps go one day each. Until the step ends, snap is off: with snap on, any layout change during a smooth step snaps the strip back and drops a tap.
+
+**A step ends when the scroll rests: at its `scrollend`, or, in an engine without one, once `scrollLeft` held still for two frames** (`watchRest`). A pause between scroll events is no rest: a page too busy to paint went longer than any fixed pause, ended the step mid-glide and dropped the taps queued on it (`motion.test.ts`, "quick day steps on the strip…"). A pointer holding the strip, a mouse or the lens, rests only once let go.
 
 **A week's step is a week, counted from where the strip is heading.** The page steps from `aimed`, the day asked for or the running step's target. When the loaded days hold the new target, the strip scrolls there; otherwise `jumpTo` loads the weeks around it and lands there.
 
 ### A load during a step
 
-**A load that arrives mid-step jumps the strip to that day and keeps it as `landing`.** Setting `scrollLeft` does not stop a smooth scroll, whose last frames would carry it on; the rest sets it back before it settles. The fault shows only with slow loads, so the e2e spec holds the plan's `GET` back to catch it.
+**A load that arrives mid-step jumps the strip to that day and keeps it as `landing`.** Setting `scrollLeft` does not stop a smooth scroll, whose last frames would carry it on; the rest sets it back before it settles. The fault needs motion on and a load that lands mid-glide; no e2e test holds a load for it, since the address changes only once the load has landed.
 
 **`sync` keeps a week of loaded days beyond the view on either side**, so a step from a rest always fits. It also writes the address ([The address](/features/meal-plan-week#the-address)).
 

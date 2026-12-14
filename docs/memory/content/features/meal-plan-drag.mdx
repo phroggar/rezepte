@@ -29,7 +29,7 @@ A reader drags a planned meal to another day or to the tray, by mouse or by fing
 
 **No load runs under a dragged card.** A load would swap the columns, the drag's zones among them, so the strip's rests do not reach the page until the drop. The drop's own rest then loads the next weeks. A dragged card therefore stops at the end of the loaded days.
 
-**While a card is dragged, [the strip](/features/meal-plan-strip) scrolls only by its own steps.** `DayStrip`'s `free` turns snap off and makes the strip `overflow-hidden`, so the library's auto-scroll leaves it alone ([Touch and scrolling](/conventions/drag-and-drop#touch-and-scrolling)). A card held near an edge steps the strip a day at a time. After the drop the strip glides to the nearest day and snaps again.
+**While a card is dragged, [the strip](/features/meal-plan-strip) scrolls only by its own steps.** `DayStrip`'s `free` turns snap off and makes the strip `overflow-hidden`, so the library's auto-scroll leaves it alone ([Touch and scrolling](/conventions/drag-and-drop#touch-and-scrolling)). A card held near an edge steps the strip a day at a time, at the beat of `edgeStepper` (`#lib/mealplan/edge-step.ts`). After the drop the strip glides to the nearest day and snaps again.
 
 ### A held finger
 
@@ -45,7 +45,7 @@ A reader drags a planned meal to another day or to the tray, by mouse or by fing
 
 **The guard arms only for a pointer drag (`info.source`).** A keyboard drop sends no `finalize`, so a guard armed by one would swallow every click until a reload. A backstop lets go a second after the lifted copy (`DRAGGED_ELEMENT_ID`) is gone, should no `finalize` come.
 
-**The mobile e2e spec waits for the guard with `clicksHeard`, never with a sleep** ([Touch](/conventions/testing#touch)).
+**The mobile e2e spec waits for the guard with `clicksHeard`, never with a sleep** ([Touch](/conventions/e2e-techniques#touch)).
 
 ### The guards stay
 
