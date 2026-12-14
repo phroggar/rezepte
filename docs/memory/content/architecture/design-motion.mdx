@@ -47,7 +47,7 @@ This page owns how the UI moves: the reduced-motion rule, document and element v
 
 **`pageTransition` in `#lib/page-transition.ts` runs every route change as a view transition**, from the root layout's `onNavigate`: old page out before the new one in, the `top-bar` swapped at once, a card's photo becoming the detail cover (`recipe-cover`). A same-route query change, reduced motion and a touch screen's back go without, except the app's own back buttons, which call `back` from the same module.
 
-**A navigation that starts while a transition still holds the previous one waits for it and goes without (`held`).** SvelteKit renders a held navigation once its `onNavigate` promise resolves and only then drops it as superseded. Remove `held` once SvelteKit drops a superseded navigation before rendering it; `back while the recipe still opens shows the list` in `frontend/e2e/recipes.test.ts` holds that gap open.
+**A navigation that starts while a transition still holds the previous one waits for it and goes without (`held`).** SvelteKit renders a held navigation once its `onNavigate` promise resolves and only then drops it as superseded. Remove `held` once SvelteKit drops a superseded navigation before rendering it; `back while the recipe still opens shows the list` in `frontend/e2e/recipes-overview.test.ts` holds that gap open.
 
 **A page's `+page.ts` preload is reused however old it is**, because SvelteKit keeps it until the next navigation consumes it. A write before a `goto` to that page needs `{ refreshAll: true }` (`leaveTo` drops it itself), and links that lead back to a loaded place preload on `tap`, never on hover.
 
