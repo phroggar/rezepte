@@ -147,6 +147,22 @@
 		border-radius: var(--radius-pill) 0 0 var(--radius-pill);
 		transform-origin: 100% 100%;
 	}
+	/* WebKit snaps a masked layer to whole device pixels: on a seam at a
+	   fractional one it dropped the stub's last, part-covered column, and
+	   a hairline of ground split the ticket. The sheet's own, unmasked
+	   ground fills that column along the bridges, clear of the slots'
+	   round ends and under the paper everywhere else. A tear shows the
+	   paper's own edge, so it goes while torn. */
+	.stub .sheet {
+		background: linear-gradient(
+				var(--color-primary) calc(var(--y1) - 0.5px),
+				transparent 0 calc(var(--y1) + var(--slot) + 0.5px),
+				var(--color-primary) 0 calc(var(--y2) - 0.5px),
+				transparent 0 calc(var(--y2) + var(--slot) + 0.5px),
+				var(--color-primary) 0
+			)
+			right / 1px 100% no-repeat;
+	}
 	.main .sheet {
 		--dir: 1;
 		--side: left;
@@ -190,6 +206,17 @@
 		border-radius: var(--radius-pill);
 		outline: 2px solid var(--color-primary);
 		outline-offset: 3px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.stub:is(:focus-visible, :active) .sheet {
+			background: none;
+		}
+		@media (hover: hover) {
+			.stub:hover .sheet {
+				background: none;
+			}
+		}
 	}
 
 	/* Torn open, hinged on the bottom of the seam: the top lets go first and
