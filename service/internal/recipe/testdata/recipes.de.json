@@ -87,6 +87,55 @@
     ]
   },
   {
+    "title": "Ackersalat mit Kracherle",
+    "description": "Feldsalat, wie er in Schwaben heißt, mit knusprig gerösteten Brotwürfeln, Speck und wachsweichem Ei.",
+    "servings": 4,
+    "prepMinutes": 20,
+    "cookMinutes": 10,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["salat", "schwäbisch"],
+    "ingredientGroups": [
+      {
+        "name": "Salat",
+        "ingredients": [
+          { "quantity": 200, "unit": "g", "name": "Ackersalat", "note": "Feldsalat" },
+          { "quantity": 4, "unit": "Stück", "name": "Eier", "note": null },
+          { "quantity": 1, "unit": "Stück", "name": "rote Zwiebel", "note": null }
+        ]
+      },
+      {
+        "name": "Kracherle",
+        "ingredients": [
+          { "quantity": 2, "unit": "Stück", "name": "Bauernbrot", "note": "Scheiben vom Vortag" },
+          { "quantity": 2, "unit": "EL", "name": "Butter", "note": null },
+          { "quantity": 100, "unit": "g", "name": "Speck", "note": "gewürfelt" }
+        ]
+      },
+      {
+        "name": "Dressing",
+        "ingredients": [
+          { "quantity": 3, "unit": "EL", "name": "Weißweinessig", "note": null },
+          { "quantity": 2, "unit": "EL", "name": "Wasser", "note": null },
+          { "quantity": 1, "unit": "TL", "name": "Senf", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Zucker", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null },
+          { "quantity": 4, "unit": "EL", "name": "Öl", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Ackersalat gründlich waschen, die Wurzelenden abschneiden und den Salat gut trocken schleudern.", "references": [{ "word": "Ackersalat", "groupName": "Salat", "ingredientName": "Ackersalat" }], "times": [] },
+      { "text": "Eier 7 Minuten kochen, kalt abschrecken, pellen und halbieren.", "references": [{ "word": "Eier", "groupName": "Salat", "ingredientName": "Eier" }], "times": [{ "phrase": "7 Minuten", "seconds": 420 }] },
+      { "text": "Brot in kleine Würfel schneiden und in einer Pfanne in Butter rundum goldbraun und knusprig rösten: das sind die Kracherle.", "references": [{ "word": "Brot", "groupName": "Kracherle", "ingredientName": "Bauernbrot" }, { "word": "Butter", "groupName": "Kracherle", "ingredientName": "Butter" }], "times": [] },
+      { "text": "Speck in derselben Pfanne knusprig auslassen.", "references": [{ "word": "Speck", "groupName": "Kracherle", "ingredientName": "Speck" }], "times": [] },
+      { "text": "Essig, Wasser, Senf, Zucker, Salz und Pfeffer verrühren, dann das Öl unterschlagen.", "references": [{ "word": "Essig", "groupName": "Dressing", "ingredientName": "Weißweinessig" }, { "word": "Wasser", "groupName": "Dressing", "ingredientName": "Wasser" }, { "word": "Senf", "groupName": "Dressing", "ingredientName": "Senf" }, { "word": "Zucker", "groupName": "Dressing", "ingredientName": "Zucker" }, { "word": "Pfeffer", "groupName": "Dressing", "ingredientName": "Pfeffer" }, { "word": "Öl", "groupName": "Dressing", "ingredientName": "Öl" }], "times": [] },
+      { "text": "Zwiebel in feine Ringe schneiden.", "references": [{ "word": "Zwiebel", "groupName": "Salat", "ingredientName": "rote Zwiebel" }], "times": [] },
+      { "text": "Ackersalat mit dem Dressing anmachen, mit Zwiebelringen, Speck, Kracherle und Eiern anrichten und sofort servieren.", "references": [{ "word": "Ackersalat", "groupName": "Salat", "ingredientName": "Ackersalat" }, { "word": "Speck", "groupName": "Kracherle", "ingredientName": "Speck" }, { "word": "Eiern", "groupName": "Salat", "ingredientName": "Eier" }], "times": [] }
+    ]
+  },
+  {
     "title": "Sauerbraten",
     "description": "Traditionell gebeizter Rinderbraten: drei bis fünf Tage in Essig, Rotwein und Gewürzen eingelegt, lange geschmort und mit einer süßsauren Lebkuchensauce serviert.",
     "servings": 4,
@@ -159,6 +208,52 @@
     ]
   },
   {
+    "title": "Schwäbischer Wurstsalat mit Knauzenwecken",
+    "description": "Fein geschnittene Lyoner mit Zwiebeln, Essiggurken und Radieschen in einer würzigen Essig-Öl-Marinade, dazu knusprige Knauzenwecken zum Vesper.",
+    "servings": 4,
+    "prepMinutes": 20,
+    "cookMinutes": 0,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["schwäbisch", "vesper"],
+    "ingredientGroups": [
+      {
+        "name": "Wurstsalat",
+        "ingredients": [
+          { "quantity": 500, "unit": "g", "name": "Lyoner", "note": "am Stück" },
+          { "quantity": 2, "unit": "Stück", "name": "rote Zwiebeln", "note": null },
+          { "quantity": 4, "unit": "Stück", "name": "Essiggurken", "note": null },
+          { "quantity": 1, "unit": "Bund", "name": "Radieschen", "note": null },
+          { "quantity": 1, "unit": "Bund", "name": "Schnittlauch", "note": null }
+        ]
+      },
+      {
+        "name": "Marinade",
+        "ingredients": [
+          { "quantity": 4, "unit": "EL", "name": "Weißweinessig", "note": null },
+          { "quantity": 4, "unit": "EL", "name": "Gurkenwasser", "note": "aus dem Glas" },
+          { "quantity": 1, "unit": "TL", "name": "Senf", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null },
+          { "quantity": 4, "unit": "EL", "name": "Öl", "note": null }
+        ]
+      },
+      {
+        "name": "Dazu",
+        "ingredients": [
+          { "quantity": 4, "unit": "Stück", "name": "Knauzenwecken", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Lyoner häuten und in feine Streifen schneiden.", "references": [{ "word": "Lyoner", "groupName": "Wurstsalat", "ingredientName": "Lyoner" }], "times": [] },
+      { "text": "Zwiebeln in dünne Ringe, Essiggurken und Radieschen in Scheiben schneiden.", "references": [{ "word": "Zwiebeln", "groupName": "Wurstsalat", "ingredientName": "rote Zwiebeln" }, { "word": "Essiggurken", "groupName": "Wurstsalat", "ingredientName": "Essiggurken" }, { "word": "Radieschen", "groupName": "Wurstsalat", "ingredientName": "Radieschen" }], "times": [] },
+      { "text": "Essig, Gurkenwasser, Senf, Salz und Pfeffer verrühren und das Öl unterschlagen.", "references": [{ "word": "Essig", "groupName": "Marinade", "ingredientName": "Weißweinessig" }, { "word": "Gurkenwasser", "groupName": "Marinade", "ingredientName": "Gurkenwasser" }, { "word": "Senf", "groupName": "Marinade", "ingredientName": "Senf" }, { "word": "Pfeffer", "groupName": "Marinade", "ingredientName": "Pfeffer" }, { "word": "Öl", "groupName": "Marinade", "ingredientName": "Öl" }], "times": [] },
+      { "text": "Wurst, Zwiebeln, Gurken und Radieschen mit der Marinade mischen und mindestens 30 Minuten durchziehen lassen.", "references": [{ "word": "Wurst", "groupName": "Wurstsalat", "ingredientName": "Lyoner" }, { "word": "Zwiebeln", "groupName": "Wurstsalat", "ingredientName": "rote Zwiebeln" }, { "word": "Gurken", "groupName": "Wurstsalat", "ingredientName": "Essiggurken" }, { "word": "Radieschen", "groupName": "Wurstsalat", "ingredientName": "Radieschen" }], "times": [{ "phrase": "30 Minuten", "seconds": 1800 }] },
+      { "text": "Schnittlauch in Röllchen schneiden, über den Wurstsalat streuen und mit frischen Knauzenwecken servieren.", "references": [{ "word": "Schnittlauch", "groupName": "Wurstsalat", "ingredientName": "Schnittlauch" }, { "word": "Knauzenwecken", "groupName": "Dazu", "ingredientName": "Knauzenwecken" }], "times": [] }
+    ]
+  },
+  {
     "title": "Käsespätzle",
     "description": "Schwäbische Spätzle mit reichlich Bergkäse überbacken und mit knusprigen Röstzwiebeln serviert.",
     "servings": 4,
@@ -197,16 +292,16 @@
   },
   {
     "title": "Schweineschnitzel mit Bratkartoffeln",
-    "description": "Knusprig panierte Schnitzel mit klassischen Bratkartoffeln, schnell gemacht für den Alltag.",
+    "description": "Knusprig panierte Schnitzel mit klassischen Bratkartoffeln und einem frischen Tomatensalat, schnell gemacht für den Alltag.",
     "servings": 4,
-    "prepMinutes": 15,
+    "prepMinutes": 20,
     "cookMinutes": 15,
     "sourceUrl": null,
     "sourceName": null,
     "tags": ["schnell", "fleisch"],
     "ingredientGroups": [
       {
-        "name": null,
+        "name": "Schnitzel",
         "ingredients": [
           { "quantity": 4, "unit": "Stück", "name": "Schweineschnitzel", "note": null },
           { "quantity": 100, "unit": "g", "name": "Mehl", "note": null },
@@ -214,58 +309,82 @@
           { "quantity": 100, "unit": "g", "name": "Semmelbrösel", "note": null },
           { "quantity": 3, "unit": "EL", "name": "Öl", "note": null },
           { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null },
-          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null }
+        ]
+      },
+      {
+        "name": "Bratkartoffeln",
+        "ingredients": [
           { "quantity": 800, "unit": "g", "name": "Kartoffeln", "note": null },
           { "quantity": 2, "unit": "EL", "name": "Butterschmalz", "note": null },
           { "quantity": 1, "unit": "Stück", "name": "Zwiebel", "note": null }
         ]
+      },
+      {
+        "name": "Tomatensalat",
+        "ingredients": [
+          { "quantity": 500, "unit": "g", "name": "Tomaten", "note": null },
+          { "quantity": 1, "unit": "Stück", "name": "Zwiebel", "note": null },
+          { "quantity": 2, "unit": "EL", "name": "Weißweinessig", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Öl", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Zucker", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null }
+        ]
       }
     ],
     "steps": [
-      { "text": "Kartoffeln kochen, abkühlen lassen, pellen und in Scheiben schneiden.", "references": [{ "word": "Kartoffeln", "groupName": null, "ingredientName": "Kartoffeln" }], "times": [] },
-      { "text": "Schnitzel salzen und pfeffern, dann in Mehl, verquirltem Ei und Semmelbröseln panieren.", "references": [{ "word": "Schnitzel", "groupName": null, "ingredientName": "Schweineschnitzel" }, { "word": "Mehl", "groupName": null, "ingredientName": "Mehl" }, { "word": "Ei", "groupName": null, "ingredientName": "Ei" }, { "word": "Semmelbröseln", "groupName": null, "ingredientName": "Semmelbrösel" }], "times": [] },
-      { "text": "Schnitzel in Öl von beiden Seiten goldbraun braten.", "references": [{ "word": "Schnitzel", "groupName": null, "ingredientName": "Schweineschnitzel" }, { "word": "Öl", "groupName": null, "ingredientName": "Öl" }], "times": [] },
-      { "text": "Kartoffelscheiben und Zwiebel in Butterschmalz knusprig braten.", "references": [{ "word": "Zwiebel", "groupName": null, "ingredientName": "Zwiebel" }, { "word": "Butterschmalz", "groupName": null, "ingredientName": "Butterschmalz" }], "times": [] },
-      { "text": "Schnitzel und Bratkartoffeln zusammen anrichten.", "references": [{ "word": "Schnitzel", "groupName": null, "ingredientName": "Schweineschnitzel" }], "times": [] }
+      { "text": "Kartoffeln kochen, abkühlen lassen, pellen und in Scheiben schneiden.", "references": [{ "word": "Kartoffeln", "groupName": "Bratkartoffeln", "ingredientName": "Kartoffeln" }], "times": [] },
+      { "text": "Schnitzel salzen und pfeffern, dann in Mehl, verquirltem Ei und Semmelbröseln panieren.", "references": [{ "word": "Schnitzel", "groupName": "Schnitzel", "ingredientName": "Schweineschnitzel" }, { "word": "Mehl", "groupName": "Schnitzel", "ingredientName": "Mehl" }, { "word": "Ei", "groupName": "Schnitzel", "ingredientName": "Ei" }, { "word": "Semmelbröseln", "groupName": "Schnitzel", "ingredientName": "Semmelbrösel" }], "times": [] },
+      { "text": "Schnitzel in Öl von beiden Seiten goldbraun braten.", "references": [{ "word": "Schnitzel", "groupName": "Schnitzel", "ingredientName": "Schweineschnitzel" }, { "word": "Öl", "groupName": "Schnitzel", "ingredientName": "Öl" }], "times": [] },
+      { "text": "Kartoffelscheiben und Zwiebel in Butterschmalz knusprig braten.", "references": [{ "word": "Zwiebel", "groupName": "Bratkartoffeln", "ingredientName": "Zwiebel" }, { "word": "Butterschmalz", "groupName": "Bratkartoffeln", "ingredientName": "Butterschmalz" }], "times": [] },
+      { "text": "Für den Tomatensalat Tomaten in Scheiben und Zwiebel in feine Ringe schneiden, mit Essig, Öl, Zucker und Salz anmachen und kurz ziehen lassen.", "references": [{ "word": "Tomaten", "groupName": "Tomatensalat", "ingredientName": "Tomaten" }, { "word": "Zwiebel", "groupName": "Tomatensalat", "ingredientName": "Zwiebel" }, { "word": "Essig", "groupName": "Tomatensalat", "ingredientName": "Weißweinessig" }, { "word": "Öl", "groupName": "Tomatensalat", "ingredientName": "Öl" }, { "word": "Zucker", "groupName": "Tomatensalat", "ingredientName": "Zucker" }], "times": [] },
+      { "text": "Schnitzel mit Bratkartoffeln und Tomatensalat anrichten.", "references": [{ "word": "Schnitzel", "groupName": "Schnitzel", "ingredientName": "Schweineschnitzel" }], "times": [] }
     ]
   },
   {
-    "title": "Kartoffelpuffer mit Apfelmus",
-    "description": "Knusprige Kartoffelpuffer mit selbstgemachtem Apfelmus, ein schneller Klassiker aus der Pfanne.",
+    "title": "Spargel mit Kratzete und Schinken",
+    "description": "Weißer Spargel mit zerrupftem Pfannkuchen nach badischer Art, dazu Schwarzwälder Schinken und zerlassene Butter.",
     "servings": 4,
-    "prepMinutes": 20,
-    "cookMinutes": 20,
+    "prepMinutes": 25,
+    "cookMinutes": 30,
     "sourceUrl": null,
     "sourceName": null,
-    "tags": ["vegetarisch", "schnell"],
+    "tags": ["frühling", "klassiker"],
     "ingredientGroups": [
       {
-        "name": "Puffer",
+        "name": "Spargel",
         "ingredients": [
-          { "quantity": 1, "unit": "kg", "name": "Kartoffeln", "note": null },
-          { "quantity": 1, "unit": "Stück", "name": "Zwiebel", "note": null },
-          { "quantity": 2, "unit": "Stück", "name": "Ei", "note": null },
-          { "quantity": 3, "unit": "EL", "name": "Mehl", "note": null },
+          { "quantity": 2, "unit": "kg", "name": "weißer Spargel", "note": null },
           { "quantity": 1, "unit": "TL", "name": "Salz", "note": null },
-          { "quantity": 100, "unit": "ml", "name": "Öl", "note": "zum Braten" }
+          { "quantity": 1, "unit": "TL", "name": "Zucker", "note": null }
         ]
       },
       {
-        "name": "Apfelmus",
+        "name": "Kratzete",
         "ingredients": [
-          { "quantity": 500, "unit": "g", "name": "Äpfel", "note": null },
-          { "quantity": 50, "unit": "ml", "name": "Wasser", "note": null },
-          { "quantity": 2, "unit": "EL", "name": "Zucker", "note": null },
-          { "quantity": 1, "unit": "Prise", "name": "Zimt", "note": null }
+          { "quantity": 200, "unit": "g", "name": "Mehl", "note": null },
+          { "quantity": 300, "unit": "ml", "name": "Milch", "note": null },
+          { "quantity": 4, "unit": "Stück", "name": "Eier", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Butter", "note": null }
+        ]
+      },
+      {
+        "name": "Dazu",
+        "ingredients": [
+          { "quantity": 250, "unit": "g", "name": "Schwarzwälder Schinken", "note": "dünn geschnitten" },
+          { "quantity": 100, "unit": "g", "name": "Butter", "note": null },
+          { "quantity": 1, "unit": "Bund", "name": "Schnittlauch", "note": null }
         ]
       }
     ],
     "steps": [
-      { "text": "Kartoffeln und Zwiebel schälen und fein reiben.", "references": [{ "word": "Kartoffeln", "groupName": "Puffer", "ingredientName": "Kartoffeln" }, { "word": "Zwiebel", "groupName": "Puffer", "ingredientName": "Zwiebel" }], "times": [] },
-      { "text": "Mit Ei, Mehl und Salz zu einem Teig vermengen.", "references": [{ "word": "Ei", "groupName": "Puffer", "ingredientName": "Ei" }, { "word": "Mehl", "groupName": "Puffer", "ingredientName": "Mehl" }, { "word": "Salz", "groupName": "Puffer", "ingredientName": "Salz" }], "times": [] },
-      { "text": "Portionsweise in heißem Öl zu flachen Puffern braten, bis sie knusprig sind.", "references": [{ "word": "Öl", "groupName": "Puffer", "ingredientName": "Öl" }], "times": [] },
-      { "text": "Äpfel schälen, würfeln und mit Wasser und Zucker weich kochen.", "references": [{ "word": "Äpfel", "groupName": "Apfelmus", "ingredientName": "Äpfel" }, { "word": "Wasser", "groupName": "Apfelmus", "ingredientName": "Wasser" }, { "word": "Zucker", "groupName": "Apfelmus", "ingredientName": "Zucker" }], "times": [] },
-      { "text": "Apfelmus mit Zimt abschmecken und zu den Kartoffelpuffern servieren.", "references": [{ "word": "Zimt", "groupName": "Apfelmus", "ingredientName": "Zimt" }], "times": [] }
+      { "text": "Spargel schälen und die holzigen Enden abschneiden.", "references": [{ "word": "Spargel", "groupName": "Spargel", "ingredientName": "weißer Spargel" }], "times": [] },
+      { "text": "Mehl, Milch, Eier und Salz zu einem glatten Teig verrühren und 15 Minuten quellen lassen.", "references": [{ "word": "Mehl", "groupName": "Kratzete", "ingredientName": "Mehl" }, { "word": "Milch", "groupName": "Kratzete", "ingredientName": "Milch" }, { "word": "Eier", "groupName": "Kratzete", "ingredientName": "Eier" }, { "word": "Salz", "groupName": "Kratzete", "ingredientName": "Salz" }], "times": [{ "phrase": "15 Minuten", "seconds": 900 }] },
+      { "text": "Spargel in reichlich kochendem Wasser mit Salz und Zucker je nach Dicke 12 Minuten garen.", "references": [{ "word": "Spargel", "groupName": "Spargel", "ingredientName": "weißer Spargel" }, { "word": "Salz", "groupName": "Spargel", "ingredientName": "Salz" }, { "word": "Zucker", "groupName": "Spargel", "ingredientName": "Zucker" }], "times": [{ "phrase": "12 Minuten", "seconds": 720 }] },
+      { "text": "Den Teig in heißer Butter zu einem dicken Pfannkuchen backen, wenden und mit zwei Gabeln in mundgerechte Stücke reißen; die Stücke rundum goldbraun braten.", "references": [{ "word": "Butter", "groupName": "Kratzete", "ingredientName": "Butter" }], "times": [] },
+      { "text": "Die übrige Butter in einem kleinen Topf zerlassen und den Schnittlauch in Röllchen schneiden.", "references": [{ "word": "Butter", "groupName": "Dazu", "ingredientName": "Butter" }, { "word": "Schnittlauch", "groupName": "Dazu", "ingredientName": "Schnittlauch" }], "times": [] },
+      { "text": "Spargel abtropfen lassen und mit Kratzete, Schinken und der zerlassenen Butter anrichten, mit Schnittlauch bestreuen.", "references": [{ "word": "Spargel", "groupName": "Spargel", "ingredientName": "weißer Spargel" }, { "word": "Schinken", "groupName": "Dazu", "ingredientName": "Schwarzwälder Schinken" }, { "word": "Schnittlauch", "groupName": "Dazu", "ingredientName": "Schnittlauch" }], "times": [] }
     ]
   },
   {
@@ -299,6 +418,41 @@
       { "text": "Linsen und Brühe zugeben und aufkochen.", "references": [{ "word": "Linsen", "groupName": null, "ingredientName": "Linsen" }, { "word": "Brühe", "groupName": null, "ingredientName": "Gemüsebrühe" }], "times": [] },
       { "text": "Zugedeckt etwa 40 Minuten köcheln, bis die Linsen weich sind.", "references": [{ "word": "Linsen", "groupName": null, "ingredientName": "Linsen" }], "times": [{ "phrase": "40 Minuten", "seconds": 2400 }] },
       { "text": "Mit Essig, Salz und Pfeffer abschmecken.", "references": [{ "word": "Essig", "groupName": null, "ingredientName": "Essig" }, { "word": "Salz", "groupName": null, "ingredientName": "Salz" }, { "word": "Pfeffer", "groupName": null, "ingredientName": "Pfeffer" }], "times": [] }
+    ]
+  },
+  {
+    "title": "Kürbissuppe",
+    "description": "Samtige Suppe aus Hokkaido mit Schale, mit Sahne verfeinert und mit gerösteten Kernen und Kürbiskernöl serviert.",
+    "servings": 4,
+    "prepMinutes": 15,
+    "cookMinutes": 30,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["suppe", "vegetarisch", "herbst"],
+    "ingredientGroups": [
+      {
+        "name": null,
+        "ingredients": [
+          { "quantity": 1, "unit": "kg", "name": "Hokkaido-Kürbis", "note": null },
+          { "quantity": 1, "unit": "Stück", "name": "Zwiebel", "note": null },
+          { "quantity": 1, "unit": "Stück", "name": "Knoblauchzehe", "note": null },
+          { "quantity": 2, "unit": "EL", "name": "Butter", "note": null },
+          { "quantity": 800, "unit": "ml", "name": "Gemüsebrühe", "note": null },
+          { "quantity": 100, "unit": "ml", "name": "Sahne", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Muskat", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Kürbiskerne", "note": null },
+          { "quantity": 1, "unit": "EL", "name": "Kürbiskernöl", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Hokkaido waschen, halbieren, entkernen und mit der Schale in grobe Würfel schneiden.", "references": [{ "word": "Hokkaido", "groupName": null, "ingredientName": "Hokkaido-Kürbis" }], "times": [] },
+      { "text": "Zwiebel und Knoblauch würfeln und in Butter glasig dünsten.", "references": [{ "word": "Zwiebel", "groupName": null, "ingredientName": "Zwiebel" }, { "word": "Knoblauch", "groupName": null, "ingredientName": "Knoblauchzehe" }, { "word": "Butter", "groupName": null, "ingredientName": "Butter" }], "times": [] },
+      { "text": "Kürbis zugeben, kurz mitdünsten, mit Brühe ablöschen und zugedeckt etwa 20 Minuten weich köcheln.", "references": [{ "word": "Kürbis", "groupName": null, "ingredientName": "Hokkaido-Kürbis" }, { "word": "Brühe", "groupName": null, "ingredientName": "Gemüsebrühe" }], "times": [{ "phrase": "20 Minuten", "seconds": 1200 }] },
+      { "text": "Suppe fein pürieren, Sahne einrühren und mit Muskat, Salz und Pfeffer abschmecken.", "references": [{ "word": "Sahne", "groupName": null, "ingredientName": "Sahne" }, { "word": "Muskat", "groupName": null, "ingredientName": "Muskat" }, { "word": "Pfeffer", "groupName": null, "ingredientName": "Pfeffer" }], "times": [] },
+      { "text": "Kürbiskerne ohne Fett rösten und die Suppe mit den Kernen und einigen Tropfen Kürbiskernöl servieren.", "references": [{ "word": "Kürbiskerne", "groupName": null, "ingredientName": "Kürbiskerne" }, { "word": "Kürbiskernöl", "groupName": null, "ingredientName": "Kürbiskernöl" }], "times": [] }
     ]
   },
   {
@@ -404,6 +558,53 @@
     ]
   },
   {
+    "title": "Saure Bohnen mit Salzkartoffeln und Rauchfleisch",
+    "description": "Grüne Bohnen in einer dunklen, säuerlichen Brenne, dazu Salzkartoffeln und Rauchfleisch: ein schwäbisches Sommeressen.",
+    "servings": 4,
+    "prepMinutes": 20,
+    "cookMinutes": 40,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["schwäbisch", "fleisch"],
+    "ingredientGroups": [
+      {
+        "name": "Bohnen",
+        "ingredients": [
+          { "quantity": 800, "unit": "g", "name": "grüne Bohnen", "note": null },
+          { "quantity": 1, "unit": "Bund", "name": "Bohnenkraut", "note": null },
+          { "quantity": 1, "unit": "TL", "name": "Salz", "note": null }
+        ]
+      },
+      {
+        "name": "Brenne",
+        "ingredients": [
+          { "quantity": 3, "unit": "EL", "name": "Schweineschmalz", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Mehl", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Weißweinessig", "note": null },
+          { "quantity": 1, "unit": "TL", "name": "Zucker", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Pfeffer", "note": null }
+        ]
+      },
+      {
+        "name": "Dazu",
+        "ingredients": [
+          { "quantity": 400, "unit": "g", "name": "Rauchfleisch", "note": "gegart, am Stück" },
+          { "quantity": 1, "unit": "kg", "name": "Kartoffeln", "note": "festkochend" },
+          { "quantity": 1, "unit": "TL", "name": "Salz", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Bohnen putzen und in mundgerechte Stücke brechen.", "references": [{ "word": "Bohnen", "groupName": "Bohnen", "ingredientName": "grüne Bohnen" }], "times": [] },
+      { "text": "Bohnen mit dem Bohnenkraut in Salzwasser etwa 12 Minuten bissfest garen, abgießen und dabei einen halben Liter Kochwasser auffangen.", "references": [{ "word": "Bohnen", "groupName": "Bohnen", "ingredientName": "grüne Bohnen" }, { "word": "Bohnenkraut", "groupName": "Bohnen", "ingredientName": "Bohnenkraut" }], "times": [{ "phrase": "12 Minuten", "seconds": 720 }] },
+      { "text": "Kartoffeln schälen und in Salzwasser etwa 20 Minuten gar kochen.", "references": [{ "word": "Kartoffeln", "groupName": "Dazu", "ingredientName": "Kartoffeln" }], "times": [{ "phrase": "20 Minuten", "seconds": 1200 }] },
+      { "text": "Rauchfleisch in Scheiben schneiden und ein Drittel davon fein würfeln.", "references": [{ "word": "Rauchfleisch", "groupName": "Dazu", "ingredientName": "Rauchfleisch" }], "times": [] },
+      { "text": "Für die Brenne das Schmalz in einem Topf schmelzen, das Mehl darin unter Rühren dunkelbraun rösten und mit Bohnenwasser und Essig ablöschen; glatt rühren und 5 Minuten köcheln lassen.", "references": [{ "word": "Schmalz", "groupName": "Brenne", "ingredientName": "Schweineschmalz" }, { "word": "Mehl", "groupName": "Brenne", "ingredientName": "Mehl" }, { "word": "Essig", "groupName": "Brenne", "ingredientName": "Weißweinessig" }], "times": [{ "phrase": "5 Minuten", "seconds": 300 }] },
+      { "text": "Bohnen und Rauchfleischwürfel in die Sauce geben, mit Zucker, Salz und Pfeffer süßsauer abschmecken und die Rauchfleischscheiben obenauf darin erwärmen.", "references": [{ "word": "Bohnen", "groupName": "Bohnen", "ingredientName": "grüne Bohnen" }, { "word": "Zucker", "groupName": "Brenne", "ingredientName": "Zucker" }, { "word": "Pfeffer", "groupName": "Brenne", "ingredientName": "Pfeffer" }], "times": [] },
+      { "text": "Die sauren Bohnen mit Rauchfleisch und Salzkartoffeln servieren.", "references": [{ "word": "Rauchfleisch", "groupName": "Dazu", "ingredientName": "Rauchfleisch" }], "times": [] }
+    ]
+  },
+  {
     "title": "Rote Grütze mit Vanillesoße",
     "description": "Fruchtige rote Grütze aus gemischten Beeren mit cremiger Vanillesoße als süßer Abschluss.",
     "servings": 4,
@@ -438,6 +639,52 @@
       { "text": "Grütze abkühlen lassen.", "references": [], "times": [] },
       { "text": "Milch mit dem Mark der Vanilleschote erhitzen, Eigelb mit Zucker schaumig schlagen und unterrühren.", "references": [{ "word": "Milch", "groupName": "Vanillesoße", "ingredientName": "Milch" }, { "word": "Vanilleschote", "groupName": "Vanillesoße", "ingredientName": "Vanilleschote" }, { "word": "Eigelb", "groupName": "Vanillesoße", "ingredientName": "Eigelb" }, { "word": "Zucker", "groupName": "Vanillesoße", "ingredientName": "Zucker" }], "times": [] },
       { "text": "Vanillesoße unter Rühren bei kleiner Hitze cremig binden, ohne kochen zu lassen, und zur Grütze servieren.", "references": [], "times": [] }
+    ]
+  },
+  {
+    "title": "Zwetschgenkuchen vom Blech",
+    "description": "Lockerer Hefeteig, dicht an dicht mit Zwetschgen belegt und mit Zimtzucker bestreut, für die Kaffeetafel im Spätsommer.",
+    "servings": 12,
+    "prepMinutes": 40,
+    "cookMinutes": 30,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["süß", "kuchen", "herbst"],
+    "ingredientGroups": [
+      {
+        "name": "Hefeteig",
+        "ingredients": [
+          { "quantity": 500, "unit": "g", "name": "Mehl", "note": null },
+          { "quantity": 250, "unit": "ml", "name": "Milch", "note": "lauwarm" },
+          { "quantity": 42, "unit": "g", "name": "Hefe", "note": "frisch" },
+          { "quantity": 75, "unit": "g", "name": "Zucker", "note": null },
+          { "quantity": 75, "unit": "g", "name": "Butter", "note": "weich" },
+          { "quantity": 1, "unit": "Stück", "name": "Ei", "note": null },
+          { "quantity": 1, "unit": "Prise", "name": "Salz", "note": null }
+        ]
+      },
+      {
+        "name": "Belag",
+        "ingredients": [
+          { "quantity": 2, "unit": "kg", "name": "Zwetschgen", "note": null },
+          { "quantity": 3, "unit": "EL", "name": "Zucker", "note": null },
+          { "quantity": 1, "unit": "TL", "name": "Zimt", "note": null }
+        ]
+      },
+      {
+        "name": "Dazu",
+        "ingredients": [
+          { "quantity": 200, "unit": "ml", "name": "Sahne", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Hefe in der lauwarmen Milch mit einem Teelöffel Zucker auflösen.", "references": [{ "word": "Hefe", "groupName": "Hefeteig", "ingredientName": "Hefe" }, { "word": "Milch", "groupName": "Hefeteig", "ingredientName": "Milch" }, { "word": "Zucker", "groupName": "Hefeteig", "ingredientName": "Zucker" }], "times": [] },
+      { "text": "Mit Mehl, dem übrigen Zucker, Butter, Ei und Salz zu einem glatten Teig kneten und zugedeckt 1 Stunde gehen lassen.", "references": [{ "word": "Mehl", "groupName": "Hefeteig", "ingredientName": "Mehl" }, { "word": "Zucker", "groupName": "Hefeteig", "ingredientName": "Zucker" }, { "word": "Butter", "groupName": "Hefeteig", "ingredientName": "Butter" }, { "word": "Ei", "groupName": "Hefeteig", "ingredientName": "Ei" }], "times": [{ "phrase": "1 Stunde", "seconds": 3600 }] },
+      { "text": "Den Teig auf einem gefetteten Blech ausrollen und noch einmal 15 Minuten gehen lassen.", "references": [], "times": [{ "phrase": "15 Minuten", "seconds": 900 }] },
+      { "text": "Die Zwetschgen entsteinen, einschneiden und dachziegelartig dicht an dicht auf den Teig setzen.", "references": [{ "word": "Zwetschgen", "groupName": "Belag", "ingredientName": "Zwetschgen" }], "times": [] },
+      { "text": "Im vorgeheizten Ofen bei 200 °C etwa 30 Minuten backen.", "references": [], "times": [{ "phrase": "30 Minuten", "seconds": 1800 }] },
+      { "text": "Zucker mit Zimt mischen, über den noch warmen Kuchen streuen und mit geschlagener Sahne servieren.", "references": [{ "word": "Zucker", "groupName": "Belag", "ingredientName": "Zucker" }, { "word": "Zimt", "groupName": "Belag", "ingredientName": "Zimt" }, { "word": "Sahne", "groupName": "Dazu", "ingredientName": "Sahne" }], "times": [] }
     ]
   },
   {

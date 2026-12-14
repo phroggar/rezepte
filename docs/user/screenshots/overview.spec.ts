@@ -3,9 +3,10 @@ import { isMobile, offerInstall, prepare, shot } from './helpers';
 
 test('overview', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
-	// Card titles are the only level-3 headings, and the demo seeds 12
-	// recipes while the list page size is 24, so the whole grid is on screen.
-	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(12);
+	// Card titles are the only level-3 headings, and the demo seeds 30
+	// recipes (13 English, then 17 German) while the list page size is 24,
+	// so the first page is full.
+	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(24);
 	await shot(page, 'overview');
 });
 
@@ -46,13 +47,13 @@ test('command-palette', async ({ page }, testInfo) => {
 	// afterNavigate, and the navigation the login started can still finish
 	// after the URL already reads `/` - which shut the palette under the
 	// screenshot and left an empty overview on the picture.
-	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(12);
+	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(24);
 	await page.keyboard.press('ControlOrMeta+k');
 	await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
-	// A word in one title and three ingredient lists: the palette marks it
-	// in the title and names the ingredient under the other three.
+	// A word in one title and two ingredient lists: the palette marks it
+	// in the title and names the ingredient under the other two.
 	await page.keyboard.type('beef');
-	await expect(page.getByRole('option', { name: /^Toad in the Hole\s*, Ingredient/ })).toBeVisible();
+	await expect(page.getByRole('option', { name: /^Shepherd's Pie\s*, Ingredient/ })).toBeVisible();
 	await shot(page, 'command-palette');
 });
 
@@ -105,7 +106,7 @@ test('filters', async ({ page }, testInfo) => {
 
 test('tag-suggestions', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
-	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(12);
+	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(24);
 	// "s" opens the index wide: the tags starting with it first, then the
 	// ones that merely contain it, each with its count.
 	await page.getByLabel('Search recipes').fill('s');
@@ -115,10 +116,9 @@ test('tag-suggestions', async ({ page }, testInfo) => {
 
 test('active-filters', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
-	// Bangers and Mash (45 min) and Toad in the Hole (50 min) are the meat
-	// dishes done within the hour.
+	// Bangers and Mash (45 min) is the one meat dish done within the hour.
 	await page.goto('/?tags=meat&maxMinutes=60');
-	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(2);
+	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(1);
 	await shot(page, 'active-filters');
 });
 
@@ -136,7 +136,7 @@ test('no-results', async ({ page }, testInfo) => {
 
 test('person-card', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
-	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(12);
+	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(24);
 	await page.getByRole('button', { name: /Added by/ }).first().click();
 	await expect(page.getByRole('link', { name: /Recipes by/ })).toBeVisible();
 	await shot(page, 'person-card');

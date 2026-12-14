@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/s-frei/rezepte/service/internal/db"
 	"github.com/s-frei/rezepte/service/internal/ingredient"
 	"github.com/s-frei/rezepte/service/internal/recipe"
 )
@@ -175,8 +176,8 @@ func TestListPantryOnlyRecipesWithAChip(t *testing.T) {
 			t.Fatalf("%s: %+v", c.Title, c.Pantry)
 		}
 	}
-	// Every sample but the dessert has an onion.
-	if p.Total != len(p.Items) || p.Total != 11 {
+	// Every sample but the two desserts and the asparagus has one of them.
+	if p.Total != len(p.Items) || p.Total != 14 {
 		t.Fatalf("total %d, items %d", p.Total, len(p.Items))
 	}
 }
@@ -218,7 +219,7 @@ func TestListPantryExplicitSortKeepsOrder(t *testing.T) {
 		}
 		titles = append(titles, c.Title)
 	}
-	if !slices.IsSortedFunc(titles, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }) {
+	if !slices.IsSortedFunc(titles, func(a, b string) int { return strings.Compare(db.Fold(a), db.Fold(b)) }) {
 		t.Fatalf("titles %v", titles)
 	}
 	if p.Pantry == nil || p.Pantry.Sections != nil {
@@ -292,7 +293,7 @@ func TestListPantryTickedEcho(t *testing.T) {
 func TestListWithoutIngredientsUnchanged(t *testing.T) {
 	svc := seedAll(t)
 	p := listPantry(t, svc, recipe.ListParams{Ingredients: []string{" ", ""}})
-	if p.Pantry != nil || p.Total != 12 {
+	if p.Pantry != nil || p.Total != 17 {
 		t.Fatalf("page pantry = %+v, total %d", p.Pantry, p.Total)
 	}
 	for _, c := range p.Items {
@@ -317,7 +318,7 @@ func TestListPantryHugePage(t *testing.T) {
 // way an older version could have stored it.
 func TestListPantrySkipsBlankIngredients(t *testing.T) {
 	svc, uid := setup(t)
-	in := loadFixtures(t)[9] // Kartoffelsalat
+	in := loadFixtures(t)[12] // Kartoffelsalat
 	in.IngredientGroups[0].Ingredients = append(in.IngredientGroups[0].Ingredients, recipe.Ingredient{Name: "Platzhalter"})
 	if _, err := svc.Create(context.Background(), uid, in); err != nil {
 		t.Fatal(err)

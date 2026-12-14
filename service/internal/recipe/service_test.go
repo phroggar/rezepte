@@ -25,8 +25,8 @@ func loadFixtures(t *testing.T) []recipe.Input {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(in) != 12 {
-		t.Fatalf("fixtures = %d, want 12", len(in))
+	if len(in) != 17 {
+		t.Fatalf("fixtures = %d, want 17", len(in))
 	}
 	return in
 }
@@ -121,7 +121,7 @@ func TestCreateAndReadBack(t *testing.T) {
 func TestSlugCollisionGetsNumbered(t *testing.T) {
 	ctx := context.Background()
 	svc, uid := setup(t)
-	in := loadFixtures(t)[7] // Frikadellen
+	in := loadFixtures(t)[10] // Frikadellen
 	a, _ := svc.Create(ctx, uid, in)
 	b, err := svc.Create(ctx, uid, in)
 	if err != nil {

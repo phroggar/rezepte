@@ -10,13 +10,19 @@ import (
 )
 
 func TestSamplesPerLocale(t *testing.T) {
+	// German has its own set; every other language reads the English one.
+	want := map[user.Locale]int{"de": 17}
 	for _, l := range user.Locales {
 		in, err := recipe.Samples(l)
 		if err != nil {
 			t.Fatalf("Samples(%q): %v", l, err)
 		}
-		if len(in) != 12 {
-			t.Errorf("Samples(%q) returned %d recipes, want 12", l, len(in))
+		n, ok := want[l]
+		if !ok {
+			n = 13
+		}
+		if len(in) != n {
+			t.Errorf("Samples(%q) returned %d recipes, want %d", l, len(in), n)
 		}
 		for i, r := range in {
 			if strings.TrimSpace(r.Title) == "" {

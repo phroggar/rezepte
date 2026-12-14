@@ -34,7 +34,7 @@ func TestListPaginates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Total != 12 || len(p.Items) != 5 || p.Page != 2 {
+	if p.Total != 17 || len(p.Items) != 5 || p.Page != 2 {
 		t.Fatalf("page = %+v", p)
 	}
 	if p.Items[0].Tags == nil {
@@ -136,7 +136,7 @@ func TestSearchMatchesIngredientsAndTags(t *testing.T) {
 		t.Fatalf("ingredient search: %+v", p.Items)
 	}
 	p, _ = svc.List(context.Background(), recipe.ListParams{Query: "schwäbisch", Page: 1, Limit: 24})
-	if p.Total != 2 {
+	if p.Total != 5 {
 		t.Fatalf("tag search: %+v", p.Items)
 	}
 }
@@ -144,7 +144,7 @@ func TestSearchMatchesIngredientsAndTags(t *testing.T) {
 func TestFilterByTagAndCombined(t *testing.T) {
 	svc := seedAll(t)
 	p, _ := svc.List(context.Background(), recipe.ListParams{Tags: []string{"fleisch"}, Page: 1, Limit: 24})
-	if p.Total != 5 {
+	if p.Total != 6 {
 		t.Fatalf("fleisch = %d", p.Total)
 	}
 	p, _ = svc.List(context.Background(), recipe.ListParams{Tags: []string{"fleisch"}, Query: "schnitzel", Page: 1, Limit: 24})
@@ -573,7 +573,7 @@ func TestTagsWithCounts(t *testing.T) {
 	if err != nil || len(tags) == 0 {
 		t.Fatalf("tags: %v %v", tags, err)
 	}
-	if tags[0].Name != "fleisch" || tags[0].Count != 5 {
+	if tags[0].Name != "fleisch" || tags[0].Count != 6 {
 		t.Fatalf("first tag = %+v", tags[0])
 	}
 }

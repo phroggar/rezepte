@@ -107,6 +107,11 @@ var memberRecipes = map[string][]int{
 	"mila":  {2, 10},
 }
 
+// adminFavorites lists the samples (by index, as in memberMarks) the admin
+// stars, so every demo shows the favorite's star on the overview: photo
+// cards with a short title, a long one and a tall cover, and one text card.
+var adminFavorites = []int{1, 4, 7, 10}
+
 // sampleComment is one demo comment on a recipe. author is a
 // username (AdminUser for the demo person); ago places it in the past so the
 // diary shows "today", "yesterday" and a weekday. Sample 0's two are timed
@@ -140,7 +145,7 @@ var memberComments = []sampleComment{
 		"en": "Yes, add an extra sausage and some mushrooms. Different, but good.",
 	}, 0},
 	{2, "jonas", 3 * 24 * time.Hour, map[user.Locale]string{
-		"de": "Die Soße ist mir zu dünn geworden, wie lange lässt du sie einkochen?",
+		"de": "Das Dressing ist mir zu sauer geworden, wie viel Essig nimmst du?",
 		"en": "My sauce came out too thin, how long do you reduce it?",
 	}, 0},
 	{3, "jonas", 2*24*time.Hour + 5*time.Hour, map[user.Locale]string{
@@ -148,15 +153,15 @@ var memberComments = []sampleComment{
 		"en": "Made a double batch, nothing was left after one evening.",
 	}, 0},
 	{2, "mila", 2*24*time.Hour + 4*time.Hour, map[user.Locale]string{
-		"de": "Gut zehn Minuten, bis sie am Löffel hängen bleibt.",
+		"de": "Drei Esslöffel, aber mit zwei Löffeln Wasser gestreckt, dann wird es milder.",
 		"en": "A good ten minutes, until it coats the spoon.",
 	}, 0},
 	{0, "jonas", 14*time.Hour + 45*time.Minute, map[user.Locale]string{
 		"de": "Ich habe die Kapern erst zum Schluss in die Soße gegeben, das gibt den letzten Pfiff.",
 		"en": "Ours needed 10 more minutes in the oven, otherwise the crust stays pale.",
-	}, 3},
+	}, 2},
 	{3, "mila", 2 * time.Hour, map[user.Locale]string{
-		"de": "Beim nächsten Mal nehme ich etwas weniger Käse, die Röstzwiebeln bringen schon genug Würze mit.",
+		"de": "Beim nächsten Mal lasse ich ihn einen Tag länger in der Beize, dann wird er noch mürber.",
 		"en": "Next time I'll go lighter on the salt, the malt vinegar adds enough already.",
 	}, 0},
 }
@@ -226,6 +231,22 @@ var sampleTokens = []sampleToken{
 	},
 }
 
+// foreignOwners names, per sample set, the member who owns it when it is
+// seeded beside the instance's own set (otherSet), so a demo shows both
+// languages: the German demo gives the English recipes to jonas, the English
+// one the German recipes to mila. That member's account reads the language
+// of the recipes they own.
+var foreignOwners = map[user.Locale]string{"en": "jonas", "de": "mila"}
+
+// otherSet is the sample set seeded below locale's own: English beside
+// German, German beside every other language.
+func otherSet(locale user.Locale) user.Locale {
+	if locale == "de" {
+		return user.BaseLocale
+	}
+	return "de"
+}
+
 // ErrNoUsers is returned when no user exists to own the sample recipes.
 var ErrNoUsers = errors.New("demo: no user to own the sample recipes")
 
@@ -233,8 +254,9 @@ var ErrNoUsers = errors.New("demo: no user to own the sample recipes")
 type Summary struct {
 	Recipes int
 	Images  int
-	// RecipeIDs are the created recipes in sample order, the overview's
-	// order from the top, for SeedMembers to mark.
+	// RecipeIDs are the created recipes of locale's own set in sample
+	// order, the overview's order from the top, for SeedMembers to mark;
+	// the other set's recipes are not among them.
 	RecipeIDs []string
 	// Members are the members AddMembers created, for SeedMembers to mark
 	// and share as.
@@ -251,8 +273,10 @@ type Summary struct {
 
 // Seed creates the sample recipes in locale's language, owned by the user
 // named owner (or the first user by name when no such user exists) except
-// for those memberRecipes gives to one of members, and
-// uploads their images below imageDir. When any sample of the set has
+// for those memberRecipes gives to one of members, then the otherSet's
+// recipes, untranslated and older, owned by its foreignOwners member when
+// that is one of members (else by owner), and uploads their images below
+// imageDir. When any sample of the set has
 // embedded photos, every sample gets its own photos, the first as cover, and
 // a sample without photos stays without an image. A set with no photos at
 // all gets a placeholder for each of its first imagedRecipes samples. It is
@@ -278,6 +302,12 @@ func Seed(ctx context.Context, conn *sql.DB, imageDir, owner string, members []u
 	if err != nil {
 		return Summary{}, err
 	}
+	native := len(samples)
+	foreign, err := recipe.Samples(otherSet(locale))
+	if err != nil {
+		return Summary{}, err
+	}
+	samples = append(samples, foreign...)
 	sets := make([][][]byte, len(samples))
 	withPhotos := false
 	for i, s := range samples {
@@ -292,7 +322,12 @@ func Seed(ctx context.Context, conn *sql.DB, imageDir, owner string, members []u
 	}
 	for _, m := range members {
 		for _, i := range memberRecipes[m.Username] {
-			if i < len(authors) {
+			if i < native {
+				authors[i] = m
+			}
+		}
+		if m.Username == foreignOwners[otherSet(locale)] {
+			for i := native; i < len(authors); i++ {
 				authors[i] = m
 			}
 		}
@@ -301,9 +336,9 @@ func Seed(ctx context.Context, conn *sql.DB, imageDir, owner string, members []u
 		samples[lockedSample].EditPolicy = recipe.PolicyLocked
 	}
 	images := image.NewService(conn, imageDir)
-	sum := Summary{RecipeIDs: make([]string, len(samples)), Members: members, Now: now, ImageDir: imageDir}
+	sum := Summary{RecipeIDs: make([]string, native), Members: members, Now: now, ImageDir: imageDir}
 	// The overview sorts by updated_at desc: seeding back to front puts the
-	// first sample on top.
+	// first sample on top and the other set below the own.
 	for i := len(samples) - 1; i >= 0; i-- {
 		a := authors[i]
 		stamp := now.Add(-sampleAge - time.Duration(i)*time.Minute)
@@ -315,7 +350,9 @@ func Seed(ctx context.Context, conn *sql.DB, imageDir, owner string, members []u
 			return sum, fmt.Errorf("create sample %q: %w", samples[i].Title, err)
 		}
 		sum.Recipes++
-		sum.RecipeIDs[i] = r.ID
+		if i < native {
+			sum.RecipeIDs[i] = r.ID
+		}
 		if withPhotos {
 			var uploaded []recipe.Image
 			for n, data := range sets[i] {
@@ -358,18 +395,57 @@ var samplePhotoLinks = map[string]struct {
 	phrase string
 	photo  int
 }{
-	"kaesespaetzle": {1, "vom Brett ins kochende Salzwasser schaben", 2},
-	"sausage-rolls": {3, "brush the tops", 2},
+	"koenigsberger-klopse":                             {2, "gar ziehen lassen", 2},
+	"ackersalat-mit-kracherle":                         {2, "in Butter rundum goldbraun und knusprig rösten", 2},
+	"sauerbraten":                                      {2, "mit der kalten Beize ganz bedecken", 2},
+	"kaesespaetzle":                                    {1, "vom Brett ins kochende Salzwasser schaben", 2},
+	"schweineschnitzel-mit-bratkartoffeln":             {2, "von beiden Seiten goldbraun braten", 1},
+	"spargel-mit-kratzete-und-schinken":                {3, "mit zwei Gabeln in mundgerechte Stücke reißen", 2},
+	"kuerbissuppe":                                     {0, "mit der Schale in grobe Würfel schneiden", 1},
+	"flammkuchen":                                      {3, "mit dem Speck auf dem Belag verteilen", 2},
+	"saure-bohnen-mit-salzkartoffeln-und-rauchfleisch": {4, "das Mehl darin unter Rühren dunkelbraun rösten", 1},
+	"rote-gruetze-mit-vanillesosse":                    {0, "Beeren zugeben und kurz mitkochen", 1},
+	"zwetschgenkuchen-vom-blech":                       {3, "dachziegelartig dicht an dicht auf den Teig setzen", 1},
+	"shepherd-s-pie":                                   {4, "top with the mash", 1},
+	"full-english-breakfast":                           {2, "fry the tomatoes and eggs alongside", 1},
+	"oven-fish-and-chips":                              {3, "Dip the fish fillets in the batter", 1},
+	"macaroni-cheese":                                  {2, "stir in the cheddar and mustard powder", 1},
+	"ploughman-s-lunch":                                {3, "pack everything into a basket", 1},
+	"pea-and-mint-soup":                                {1, "stir in the mint leaves", 1},
+	"sausage-rolls":                                    {3, "brush the tops", 2},
+	"lemon-drizzle-cake":                               {4, "pour over the drizzle", 1},
+	"eton-mess":                                        {1, "Whip the cream to soft peaks", 1},
 }
 
-// sampleFocus is the cover focus of the samples whose upright cover has its
-// dish low in the frame, by slug, so the recipe page and the plan's squares
-// show the dish rather than the table. Set under the same clock as the
-// uploads, it is part of writing the sample. The other upright covers stay
-// centered, for someone to try the focus dialog on.
+// sampleFocus is the cover focus of every photo sample, by slug, set by
+// hand in the focus editor so the dish shows above the title, on the
+// recipe page's cover and in the plan's squares. Set under the same clock
+// as the uploads, it is part of writing the sample.
 var sampleFocus = map[string]recipe.ImageFocus{
-	"kartoffelpuffer-mit-apfelmus": {X: 0.5, Y: 0.63},
-	"sticky-toffee-pudding":        {X: 0.5, Y: 0.66},
+	"eton-mess":                     {X: 0.46, Y: 0.64},
+	"lemon-drizzle-cake":            {X: 0.42, Y: 0.62},
+	"sausage-rolls":                 {X: 0.49, Y: 0.57},
+	"pea-and-mint-soup":             {X: 0.5, Y: 0.64},
+	"ploughman-s-lunch":             {X: 0.55, Y: 0.58},
+	"macaroni-cheese":               {X: 0.48, Y: 0.54},
+	"beef-and-ale-stew":             {X: 0.44, Y: 0.5},
+	"shepherd-s-pie":                {X: 0.48, Y: 0.62},
+	"oven-fish-and-chips":           {X: 0.47, Y: 0.6},
+	"full-english-breakfast":        {X: 0.5, Y: 0.6},
+	"maultaschen-in-der-bruehe":     {X: 0.51, Y: 0.48},
+	"rote-gruetze-mit-vanillesosse": {X: 0.45, Y: 0.61},
+	"saure-bohnen-mit-salzkartoffeln-und-rauchfleisch": {X: 0.49, Y: 0.62},
+	"zwetschgenkuchen-vom-blech":                       {X: 0.5, Y: 0.58},
+	"flammkuchen":                                      {X: 0.44, Y: 0.45},
+	"kuerbissuppe":                                     {X: 0.51, Y: 0.59},
+	"kaesespaetzle":                                    {X: 0.5, Y: 0.51},
+	"schweineschnitzel-mit-bratkartoffeln":             {X: 0.35, Y: 0.63},
+	"spargel-mit-kratzete-und-schinken":                {X: 0.5, Y: 0.57},
+	"schwaebischer-wurstsalat-mit-knauzenwecken":       {X: 0.45, Y: 0.49},
+	"sauerbraten":                                      {X: 0.44, Y: 0.59},
+	"ackersalat-mit-kracherle":                         {X: 0.51, Y: 0.58},
+	"rinderrouladen":                                   {X: 0.51, Y: 0.45},
+	"koenigsberger-klopse":                             {X: 0.5, Y: 0.62},
 }
 
 func linkSamplePhoto(ctx context.Context, recipes *recipe.Service, actor user.User, r recipe.Recipe, uploaded []recipe.Image) error {
@@ -428,8 +504,9 @@ func findOwner(ctx context.Context, users *user.Service, username string) (user.
 	return list[0], nil
 }
 
-// AddMembers creates Members, plus Invited, in locale's language, before
-// Seed, so the samples in memberRecipes can be theirs, and gives the admin
+// AddMembers creates Members, plus Invited, in locale's language (the
+// foreignOwners member in the otherSet's), before Seed, so the samples in
+// memberRecipes and the other set can be theirs, and gives the admin
 // its demo display name. The admin and every member get a confirmed sample
 // email (name@example.com), so forgot password works in the demo; changing
 // it in the profile shows the unconfirmed state, and Mailpit catches the
@@ -455,12 +532,16 @@ func AddMembers(ctx context.Context, conn *sql.DB, locale user.Locale, logger *s
 	}
 	var members []user.User
 	add := func(name, password string) error {
+		lang := locale
+		if name == foreignOwners[otherSet(locale)] {
+			lang = otherSet(locale)
+		}
 		m, err := users.Create(ctx, user.CreateParams{
 			Username:    name,
 			Password:    password,
 			Role:        user.RoleUser,
 			DisplayName: displayName(locale, name),
-			Locale:      locale,
+			Locale:      lang,
 		})
 		if errors.Is(err, user.ErrUsernameTaken) {
 			logger.Info("demo: member name taken, not seeding it", "user", name)
@@ -595,6 +676,14 @@ func SeedMembers(ctx context.Context, conn *sql.DB, sum Summary, owner, issuer s
 			}
 		}
 	}
+	for _, i := range adminFavorites {
+		if i >= len(sum.RecipeIDs) {
+			continue
+		}
+		if err := recipes.SetFavorite(ctx, admin.ID, sum.RecipeIDs[i], true); err != nil {
+			return fmt.Errorf("star sample %d for the admin: %w", i, err)
+		}
+	}
 	if err := seedComments(ctx, conn, sum, admin); err != nil {
 		return err
 	}
@@ -724,7 +813,7 @@ var sampleLists = []sampleList{
 			"en": {"2 l milk", "coffee"},
 		},
 		checked: map[user.Locale][]string{
-			"de": {"Salz", "Mehl", "Muskat"},
+			"de": {"Salz", "Mehl", "Öl"},
 			"en": {"butter", "eggs", "self-raising flour"},
 		},
 		sharedWith: []sampleInvite{{"mila", true}},

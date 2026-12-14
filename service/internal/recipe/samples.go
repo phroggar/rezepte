@@ -17,12 +17,13 @@ import (
 // own set drops `recipes.<locale>.json` in beside the others and Samples finds
 // it, with no Go change. A language without one is not an error: it gets the
 // base locale's set, so translating the interface never requires writing
-// twelve recipes first.
+// a dozen recipes first.
 //
 //go:embed testdata/recipes.*.json
 var samples embed.FS
 
-// Samples returns the twelve sample recipes of one language, shared by the
+// Samples returns the sample recipes of one language (17 German, 13
+// English), in the demo overview's order from the top, shared by the
 // recipe tests, the frontend e2e suite and demo mode, falling back to the
 // base locale (user.BaseLocale) when locale has no set of its own. The sets
 // are different recipes rather than translations of each other: a demo

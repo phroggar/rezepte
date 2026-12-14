@@ -1,56 +1,25 @@
-# Schweineschnitzel mit Bratkartoffeln: demo photos
+# Schweineschnitzel mit Bratkartoffeln (Tomatensalat): demo photos
 
-AI-generated originals for the sample recipe "Schweineschnitzel mit Bratkartoffeln", kept exactly as the generator returned them. `1.jpg` is the cover.
+AI-generated (mcp-image, gemini-nano-banana-3, photo, balanced, 2K). 1 = 4:3 cover, no reference; 2 = 4:3 with 1.jpg as reference, then edited: breadcrumbs into a third dish, paper-lined plate left empty.
 
-## Settings
+## DE 7 · Schweineschnitzel mit Bratkartoffeln und Tomatensalat
 
-Every photo in this folder was generated with these settings. To make an adjusted version, reuse them and change only the prompt.
+**Story:** Mittagessen in der Wohnküche mit cremefarbener Fliesenwand. Das Schnitzel brät am Herd (Foto 2), gegessen wird am kleinen Küchentisch im selben Raum (Foto 1).
 
-| Setting       | Value                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| Tool          | `generate_image` of the [`mcp-image`](https://www.npmjs.com/package/mcp-image) MCP server, version 0.14.0 |
-| Provider      | `gemini` (server default)                                                                                 |
-| Model         | `gemini-3.1-flash-image`                                                                                  |
-| `quality`     | `balanced`                                                                                                |
-| `aspectRatio` | `4:3`                                                                                                     |
-| `imageSize`   | `2K` (returns 2400 × 1792 px)                                                                             |
-| Output        | JPEG                                                                                                      |
-| Generated     | 2026-09-24                                                                                                |
+### 1.jpg — Küchentisch in der Wohnküche, 4:3, Cover
 
-Photos 2 and 3 also pass `inputImagePath` pointing at `1.jpg` and `maintainCharacterConsistency: true`, so they keep the cover's table, light and tableware.
+> Homemade pork schnitzel served for lunch at the small kitchen table of a lived-in eat-in kitchen: one off-white stoneware plate with a golden-brown breaded schnitzel with a wavy, crisp crust, a lemon wedge on top, crisp golden fried potato slices with browned onion, and next to the plate a small bowl of tomato salad: bright red tomato wedges with thin white onion rings, chives and a glossy vinaigrette. The table has a pale cream top, NOT a brown wooden table; laid for two: a second plate just visible at the edge, fork and knife resting flat beside the plate, a glass of water, a used napkin, a few crumbs of breading. Behind, softly out of focus but clearly a kitchen: a wall of handmade cream-white glazed tiles with uneven glaze, the stove with the black frying pan the schnitzel came from, a crock of wooden spoons, a kitchen towel on the oven handle. Three-quarter angle from slightly above, clear midday daylight from a kitchen window, soft shadows. Style: realistic home cooking photography, natural fresh colors, golden yellow and tomato red clearly visible, homely and slightly imperfect, not clinical, not a bathroom, not glossy magazine, no sepia, no orange cast. Landscape 4:3 frame: plate and salad bowl centered, filling about half the frame, everything important inside the central square. Plain unbranded tableware and cookware. Each item appears once. No text, no labels, no hands, no people.
 
-## 1.jpg: cover
+### 2.jpg — Küche am Herd, 4:3, Zubereitung
+Schritt: 3 ("Schnitzel in Öl von beiden Seiten goldbraun braten"). Der Tomatensalat braucht einen eigenen neuen Schritt im Rezept.
+Purpose: preparation step: the schnitzel frying in the pan.
 
-**purpose**
+> A preparation step, at the STOVE of the same eat-in kitchen as the reference image, a little earlier the same midday. Do NOT show the laid table or the finished plate. The same black frying pan on the stove burner, three-quarter angle from slightly above: two breaded pork schnitzels frying in shimmering oil, one already turned and golden brown, small bubbles around the edges, a spatula resting on the pan rim. On the countertop beside the stove: the breading station with three shallow dishes (flour, beaten egg, breadcrumbs) with used traces and a fork lying flat in the egg dish, a plate lined with kitchen paper, a cut lemon, a bowl of bright red tomato wedges with onion rings waiting to be dressed, breadcrumbs scattered on the counter. Behind: the wall of handmade cream-white glazed tiles and the crock of wooden spoons from the reference. Same clear midday window daylight. Realistic home cooking photography in the middle of cooking, homely and slightly messy, natural fresh colors, not clinical, no sepia, no orange cast. Plain unbranded cookware. Each item appears once. No text, no labels, no brand names, no hands, no people.
 
-> Cover photo for a recipe in a home cookbook app, shown 4:3 on the detail page and center-cropped to a square on recipe cards
+## 1.jpg (final, replaces the plan's cover)
 
-**prompt**
+Owner feedback on the first cover: tomato salad sat in the background, and the table stood directly in front of the stove. Final cover generated WITHOUT reference, camera facing the window so the stove is behind the camera:
 
-> A homemade German Schweineschnitzel with Bratkartoffeln on a cream plate: a large, thin pork schnitzel with a golden, crisp, wavy breadcrumb coating, a wedge of lemon on top, next to a generous portion of pan-fried potato slices with crispy browned edges and soft fried onions, sprinkled with fresh parsley, and a small portion of cucumber salad for color. Style: realistic home cooking photography, rustic wooden table, soft natural side light from a window, warm muted tones, three-quarter overhead angle, shallow depth of field. The plate is small in the frame: it fills about 50% of the frame width, fully inside the frame with generous empty table on all sides so it survives a square center crop. No cutlery on the plate or in the air. Plain unbranded tableware. Each item appears once. No text, no labels, no hands, no people.
+> Lunch at the small dining table of a lived-in eat-in kitchen. The table stands against the window wall; the camera looks toward the window, so the stove and kitchen counter are behind the camera and NOT visible. Background, softly out of focus: a window with bright midday daylight and a potted herb on the sill, a white tiled wall section at the very edge with a simple wooden shelf holding a few plain jars and a stack of plates, so it still reads as a kitchen. The table: pale cream painted wood, NOT a brown wooden table. In the foreground, three-quarter angle from slightly above: one off-white stoneware plate with a golden-brown breaded pork schnitzel with a crisp wavy crust, a lemon wedge on top, and crisp golden fried potato slices with browned onion and parsley. Directly beside the plate, at the same distance from the camera and just as large and sharp: a wide off-white stoneware bowl generously filled with a bright, juicy tomato salad of red tomato wedges, thin white onion rings, chives and glossy vinaigrette, the red clearly the strongest color in the picture. Laid for two: a second plate at the edge of the frame, fork and knife resting flat, a glass of water, a used linen napkin, a few breading crumbs on the table. Side light from the window, soft shadows. Realistic home cooking photography, homely and slightly imperfect, natural fresh colors, not clinical, not glossy magazine, no sepia, no orange cast. Landscape 4:3 frame: plate and tomato bowl together in the center, filling about half the frame, everything important inside the central square. Plain unbranded tableware. Each item appears once. No text, no labels, no hands, no people.
 
-## 2.jpg: close-up
-
-Reference: `1.jpg`, `maintainCharacterConsistency: true`
-
-**purpose**
-
-> Second gallery photo (appetizing close-up detail) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Close-up of the Schweineschnitzel from the reference image, shot from a low side angle almost at plate height: the schnitzel cut through with a clean cut, one cut piece lying slightly apart on the plate, showing the thin, juicy, pale pork inside and the crisp golden breadcrumb coating puffed away from the meat, a squeeze of lemon glistening on it, a few crispy fried potato slices in sharp focus beside it. The rest of the plate, the cucumber salad and the window light fall into a soft, strongly blurred background. No cutlery in the shot. Same rustic wooden table and warm window light as the reference. Macro food photography, shallow depth of field, realistic home cooking, warm muted tones. No text, no hands, no people.
-
-## 3.jpg: preparation
-
-Reference: `1.jpg`, `maintainCharacterConsistency: true`
-
-**purpose**
-
-> Third gallery photo (preparation step) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Same rustic wooden table and the same soft window light as the reference image. A preparation step for Schweineschnitzel, seen from above at a steep overhead angle: the classic breading station in a row of three shallow plates, one with flour, one with beaten egg, one with golden breadcrumbs, a raw pork cutlet halfway through, lying in the breadcrumbs and partly coated. Next to the plates a plain black frying pan with shimmering oil and one schnitzel already frying golden in it. Only these items, each appearing once, with a little natural mess: a few stray breadcrumbs and a drip of egg on the table. Realistic home cooking photography, warm muted tones. Plain unbranded cookware. No text, no labels, no brand names, no hands, no people.
-
-The plates came out in a straight row on an empty table, which reads as staged.
+Rule learned: a served table must not stand in front of the stove; with a kitchen reference the model pulls the table to the stove, so generate the table shot without reference and face the window.

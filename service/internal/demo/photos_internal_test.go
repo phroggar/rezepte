@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -79,7 +80,54 @@ func TestSeedFallsBackToPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	if sum.Recipes != 12 || sum.Images != imagedRecipes {
-		t.Fatalf("summary = %+v, want 12 recipes and %d placeholders", sum, imagedRecipes)
+	if sum.Recipes != 30 || sum.Images != imagedRecipes {
+		t.Fatalf("summary = %+v, want 30 recipes and %d placeholders", sum, imagedRecipes)
+	}
+}
+
+// sampleFocus, samplePhotoLinks and adminFavorites name samples by slug or
+// index, so a renamed or dropped sample, or a rewritten step, would lose its
+// focus, its step photo or its star without a word.
+func TestSampleTablesMatchTheSamples(t *testing.T) {
+	steps := map[string][]recipe.Step{}
+	for _, loc := range []user.Locale{"de", "en"} {
+		samples, err := recipe.Samples(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range adminFavorites {
+			if i >= len(samples) {
+				t.Errorf("adminFavorites: %d is past the %d %s samples", i, len(samples), loc)
+			}
+		}
+		for _, s := range samples {
+			steps[recipe.Slugify(s.Title)] = s.Steps
+		}
+	}
+	for slug := range sampleFocus {
+		if _, ok := steps[slug]; !ok {
+			t.Errorf("sampleFocus: %q is no sample", slug)
+		}
+	}
+	for slug, l := range samplePhotoLinks {
+		st, ok := steps[slug]
+		if !ok {
+			t.Errorf("samplePhotoLinks: %q is no sample", slug)
+			continue
+		}
+		if l.step >= len(st) {
+			t.Errorf("samplePhotoLinks: %q has no step %d", slug, l.step)
+			continue
+		}
+		if !strings.Contains(st[l.step].Text, l.phrase) {
+			t.Errorf("samplePhotoLinks: step %d of %q lacks %q", l.step, slug, l.phrase)
+		}
+		got, err := photosFor(slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.photo >= len(got) {
+			t.Errorf("samplePhotoLinks: %q has %d photos, no photo %d", slug, len(got), l.photo)
+		}
 	}
 }

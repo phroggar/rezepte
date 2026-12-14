@@ -1,0 +1,17 @@
+# Kürbissuppe (Hokkaido): demo photos
+
+AI-generated (mcp-image, gemini-nano-banana-3, photo, balanced, 2K). 1 = 9:16 cover, no reference, bowl center at ~58% (focus Y 0.58); 2 = 4:3 kitchen with sauerbraten/3.jpg as reference (same home), prompt also says not to copy the marinade or beef.
+
+## DE 10 · Kürbissuppe (Hokkaido)
+
+**Story:** Herbstabend. Nachmittags wird der Hokkaido in der Küche zerlegt (Foto 2), abends steht die Suppe auf dem dunklen Esstisch im Lampenlicht (Foto 1). Gleiches Zuhause wie beim Sauerbraten.
+
+### 1.jpg — Esstisch abends, 9:16, Cover (Fokus Y≈0.63)
+
+> Homemade Hokkaido pumpkin soup served for supper on an autumn evening at a dining table: one deep off-white speckled stoneware bowl of smooth, vivid orange pumpkin soup with a swirl of cream, a thin drizzle of dark green pumpkin seed oil and a few roasted pumpkin seeds. The table is a dark slate-gray surface with a charcoal linen runner; laid for two: a second bowl of soup just visible at the edge, a spoon resting flat beside the bowl, a board with slices of dark rustic bread and crumbs, a small dish of roasted pumpkin seeds, a glass of water, a used napkin, one drop of soup on the table. Behind, softly out of focus: the soup pot with a ladle standing on a trivet at the far end of the table, the warm glow of a table lamp, a dark wall. Three-quarter angle from slightly above, warm low lamp light from one side against a cool dark background, deep soft shadows, cozy and lived-in. Style: realistic home cooking photography, natural rich colors, the soup clearly bright orange, homely, not glossy magazine, no sepia, NOT a rustic wooden table. Tall upright 9:16 frame: the bowl sits in the lower-middle of the frame (its center about 63% down), fully inside the frame, filling about two thirds of the frame width so it survives a square crop around it; lamp and dark background fill the upper part; only the dark table in the bottom fifth. Plain unbranded tableware and cookware. Each item appears once. No text, no labels, no hands, no people.
+
+### 2.jpg — Küche, 4:3, Zubereitung
+Schritt (Vorschlag): "Hokkaido waschen, halbieren, entkernen und mit der Schale in grobe Würfel schneiden."
+Purpose: preparation step: cutting up the Hokkaido pumpkin.
+
+> A preparation step, in the KITCHEN of the same home as the reference image, earlier that afternoon, in daylight. Do NOT show the dining table, the lamp, the table runner or any finished soup. A home kitchen countertop of dark gray stone along a wall of matte off-white tiles, daylight from a kitchen window at the side, the stove top at the edge of the frame with the empty soup pot waiting on it. On the countertop, three-quarter angle from slightly above: a large cutting board with one half of a deep orange Hokkaido pumpkin, skin on, hollowed out, and a heap of roughly cut pumpkin cubes with the orange skin still on; a spoon and a bowl with the scooped-out seeds and fibers, a large knife lying flat on the board, a peeled onion cut in half, a piece of ginger, a charcoal linen kitchen towel, a few pumpkin seeds and onion skins scattered on the stone. Realistic home cooking photography in the middle of preparation, homely and slightly messy, cool clear afternoon daylight, natural rich colors, the pumpkin clearly bright orange, not clinical, no sepia. Plain unbranded cookware. Each item appears once. No text, no labels, no brand names, no hands, no people.

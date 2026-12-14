@@ -1,58 +1,19 @@
 # Flammkuchen: demo photos
 
-AI-generated originals for the sample recipe "Flammkuchen", kept exactly as the generator returned them. `1.jpg` is the cover.
+AI-generated (mcp-image, gemini-nano-banana-3, photo, balanced, 2K). 1 = 4:3 cover, no reference; 2 = 4:3 with 1.jpg as reference; 3 = 4:3 kitchen prep (added beyond the plan, keeps 3 photos and separates it from the Wurstsalat garden scene), no reference, links to step 4.
 
-## Settings
+## DE 12 · Flammkuchen
 
-Every photo in this folder was generated with these settings. To make an adjusted version, reuse them and change only the prompt.
+**Story:** Später Nachmittag im Oktober, der Flammkuchen kommt aus dem Ofen direkt auf den Gartentisch, dazu Federweißer (Foto 1), dann das erste Stück (Foto 2). Kein Zubereitungsfoto.
 
-| Setting       | Value                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| Tool          | `generate_image` of the [`mcp-image`](https://www.npmjs.com/package/mcp-image) MCP server, version 0.14.0 |
-| Provider      | `gemini` (server default)                                                                                 |
-| Model         | `gemini-3.1-flash-image`                                                                                  |
-| `quality`     | `balanced`                                                                                                |
-| `aspectRatio` | `4:3`                                                                                                     |
-| `imageSize`   | `2K` (returns 2400 × 1792 px)                                                                             |
-| Output        | JPEG                                                                                                      |
-| Generated     | 2026-09-24                                                                                                |
+### 1.jpg — Gartentisch im Herbst, 4:3, Cover
 
-Photos 2 and 3 also pass `inputImagePath` pointing at `1.jpg` and `maintainCharacterConsistency: true`, so they keep the cover's table, light and tableware.
+> Homemade Alsatian Flammkuchen served outdoors on a garden table on a late October afternoon: one thin, oval flatbread on a wooden serving board, cream-white crème fraîche topping with crisp pink-red bacon strips and translucent onion rings, the thin edges blistered and browned, cut into pieces with one piece pulled slightly away. The table is weathered silver-gray wood, NOT a brown wooden table. Laid for two: two small plates, two simple glasses of cloudy pale yellow Federweißer (young wine), an unlabeled glass carafe of the same cloudy wine, a knife resting flat on the board, a used napkin, crumbs and a few flakes of crust on the table, two fallen yellow leaves. Behind, softly out of focus: an autumn garden with yellow and rust foliage and the back of a garden chair. Three-quarter angle from slightly above, low golden autumn sun from one side with long soft shadows, but neutral color balance. Style: realistic home cooking photography, natural fresh colors, cream, bacon red and golden crust clearly visible, homely and slightly imperfect, not glossy magazine, no sepia, no orange cast. Landscape 4:3 frame: the Flammkuchen is centered and fills about half the frame, everything important inside the central square. Plain unbranded tableware. Each item appears once. No text, no labels, no hands, no people.
 
-## 1.jpg: cover
+### 2.jpg — Gartentisch, 4:3, Nahaufnahme
 
-**purpose**
+> Close-up of the Flammkuchen from the reference image, at the same garden table, low angle almost at board height: one cut piece lifted slightly onto a small plate, its wafer-thin crisp base and blistered browned edge in sharp focus, cream-white crème fraîche, crisp pink-red bacon strips and soft translucent onion rings on top. Behind, strongly blurred: the rest of the Flammkuchen on its board, a glass of cloudy pale yellow Federweißer and the yellow autumn garden. Same weathered silver-gray wooden garden table and low autumn sun as the reference. Macro food photography, shallow depth of field, realistic home cooking, natural fresh colors, homely, no sepia, no orange cast. No text, no hands, no people.
 
-> Cover photo for a recipe in a home cookbook app, shown 4:3 on the detail page and center-cropped to a square on recipe cards
+### 3.jpg — Küche, 4:3, Zubereitung (Schritt 4)
 
-**prompt**
-
-> A homemade Alsatian Flammkuchen fresh from the oven on a rectangular wooden serving board: a very thin, crisp, rectangular base with blistered, charred golden edges, spread with white crème fraîche, topped with thin rings of soft onion and small crispy bacon cubes, a scattering of fresh chives, one strip already cut into pieces with a pizza wheel lying on the board. Style: realistic home cooking photography, rustic wooden table, soft natural side light from a window, warm muted tones, three-quarter overhead angle, shallow depth of field. The board is small in the frame: it fills about 55% of the frame width, fully inside the frame with generous empty table on all sides so it survives a square center crop. Plain unbranded tableware. Each item appears once. No text, no labels, no hands, no people.
-
-The board came out larger than asked; the square card crop trims it on both sides and a thin strip of the Flammkuchen on the left.
-
-## 2.jpg: close-up
-
-Reference: `1.jpg`, `maintainCharacterConsistency: true`
-
-A first attempt asked for a piece "lifted slightly on the edge of the board"; it came out folded up like a tent, showing only its underside. Keep every piece lying flat.
-
-**purpose**
-
-> Second gallery photo (appetizing close-up detail) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Close-up of the Flammkuchen from the reference image, shot from a low side angle almost at board height: two cut rectangular pieces lying flat on the wooden board, slightly apart from the rest, their cut edges facing the camera. In sharp focus: the paper-thin, crisp base with blistered, charred spots along its edge, the creamy white crème fraîche layer on top of it, glossy soft onion rings, crispy bacon cubes and bright green chives. The rest of the Flammkuchen and the window light fall into a soft, strongly blurred background. Every piece lies flat on the board, nothing is lifted, folded or standing up. No cutlery in the shot. Same rustic wooden table and warm window light as the reference. Macro food photography, shallow depth of field, realistic home cooking, warm muted tones. No text, no hands, no people.
-
-## 3.jpg: preparation
-
-Reference: `1.jpg`, `maintainCharacterConsistency: true`
-
-**purpose**
-
-> Third gallery photo (preparation step) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Same rustic wooden table and the same soft window light as the reference image. A preparation step for Flammkuchen, three-quarter overhead angle: a very thin, rolled-out rectangle of raw pale dough lying on baking paper on a dark metal baking tray, half of it already spread with white crème fraîche, a spoon resting in a small bowl of crème fraîche beside it. Next to the tray a board with a halved onion and thin raw onion rings, a small bowl of diced raw bacon, and a wooden rolling pin with a dusting of flour on the table. Only these items, each appearing once, with a little natural mess of flour. Realistic home cooking photography, warm muted tones. Plain unbranded cookware. No text, no labels, no brand names, no hands, no people.
+> A preparation step for Alsatian Flammkuchen, in the KITCHEN of a country home on an October afternoon, before baking. No garden table, no wine glasses, no baked Flammkuchen. On a pale wooden kitchen worktop: a dark baking tray lined with baking paper holding a thin rolled-out raw dough rectangle spread with crème fraîche, half scattered with raw onion rings and bacon strips; cutting board with onion and knife, bowl of bacon, crème fraîche bowl with spoon, floured rolling pin, pepper mill, linen towel; oven preheating behind, window with autumn foliage. No text, no hands, no people.

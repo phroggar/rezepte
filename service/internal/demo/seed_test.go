@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,11 +28,11 @@ func TestSeedUploadsEmbeddedPhotos(t *testing.T) {
 	cases := []struct {
 		locale   user.Locale
 		first    string   // the overview's first title
-		withSet  string   // a sample with three photos
+		withSet  string   // a sample with three photos and a landscape cover
 		withNone []string // the samples left without a photo
 	}{
-		{"en", "Shepherd's Pie", "shepherd-s-pie", []string{"leek-and-potato-soup", "coronation-chicken-sandwiches", "bangers-and-mash"}},
-		{"de", "Königsberger Klopse", "koenigsberger-klopse", []string{"linseneintopf", "kartoffelsalat", "frikadellen"}},
+		{"en", "Shepherd's Pie", "beef-and-ale-stew", []string{"leek-and-potato-soup", "coronation-chicken-sandwiches", "bangers-and-mash", "linseneintopf"}},
+		{"de", "Königsberger Klopse", "sauerbraten", []string{"linseneintopf", "kartoffelsalat", "frikadellen", "bangers-and-mash"}},
 	}
 	for _, c := range cases {
 		t.Run(string(c.locale), func(t *testing.T) {
@@ -53,8 +54,9 @@ func seedPhotos(t *testing.T, locale user.Locale, first, withSet string, withNon
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	if sum.Skipped || sum.Recipes != 12 || sum.Images != 29 {
-		t.Fatalf("summary = %+v, want 12 recipes, 29 images, not skipped", sum)
+	// Both sets, each with its photos: 17 German and 13 English recipes.
+	if sum.Skipped || sum.Recipes != 30 || sum.Images != 59 {
+		t.Fatalf("summary = %+v, want 30 recipes, 59 images, not skipped", sum)
 	}
 
 	recipes := recipe.NewService(conn, "")
@@ -96,12 +98,16 @@ func seedPhotos(t *testing.T, locale user.Locale, first, withSet string, withNon
 		}
 	}
 
-	page, err := recipes.List(ctx, recipe.ListParams{Page: 1, Limit: 1})
+	page, err := recipes.List(ctx, recipe.ListParams{Page: 1, Limit: 30})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 12 || len(page.Items) != 1 || page.Items[0].Title != first {
-		t.Fatalf("overview: total %d, first %q; want 12 and %q first", page.Total, page.Items[0].Title, first)
+	if page.Total != 30 || page.Items[0].Title != first {
+		t.Fatalf("overview: total %d, first %q; want 30 and %q first", page.Total, page.Items[0].Title, first)
+	}
+	// The other language's set follows the whole own one.
+	if n := len(sum.RecipeIDs); page.Items[n-1].ID != sum.RecipeIDs[n-1] || slices.Contains(sum.RecipeIDs, page.Items[n].ID) {
+		t.Fatalf("overview: item %d %q is not the first of the other set", n, page.Items[n].Title)
 	}
 }
 
@@ -123,8 +129,8 @@ func TestSeedIsIdempotent(t *testing.T) {
 	if !sum.Skipped || sum.Recipes != 0 || sum.Images != 0 {
 		t.Fatalf("second summary = %+v, want skipped and zero counts", sum)
 	}
-	if n, _ := recipe.NewService(conn, "").Count(ctx); n != 12 {
-		t.Fatalf("recipes after second seed = %d, want 12", n)
+	if n, _ := recipe.NewService(conn, "").Count(ctx); n != 30 {
+		t.Fatalf("recipes after second seed = %d, want 30", n)
 	}
 }
 
@@ -182,8 +188,13 @@ func TestSeedMembersMarkTheSamplesTasty(t *testing.T) {
 		if err != nil {
 			t.Fatalf("sign in as %s: %v", name, err)
 		}
-		if u.Role != user.RoleUser || u.Locale != "de" {
-			t.Fatalf("%s: role %s, locale %s; want user, de", name, u.Role, u.Locale)
+		// jonas owns the English set beside the German one and reads English.
+		want := user.Locale("de")
+		if name == "jonas" {
+			want = "en"
+		}
+		if u.Role != user.RoleUser || u.Locale != want {
+			t.Fatalf("%s: role %s, locale %s; want user, %s", name, u.Role, u.Locale, want)
 		}
 	}
 	recipes := recipe.NewService(conn, "")
@@ -404,8 +415,10 @@ func TestMembersWriteSomeSamples(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if perAuthor["demo"] != 8 || perAuthor["jonas"] != 2 || perAuthor["mila"] != 2 {
-		t.Fatalf("recipes per author = %v, want demo 8, jonas 2, mila 2", perAuthor)
+	// Of the 13 English samples Jonas and Mila wrote two each; Mila also owns
+	// the 17 German ones the English demo shows below them.
+	if perAuthor["demo"] != 9 || perAuthor["jonas"] != 2 || perAuthor["mila"] != 19 {
+		t.Fatalf("recipes per author = %v, want demo 9, jonas 2, mila 19", perAuthor)
 	}
 	var ownMarks int
 	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasty t JOIN recipes r ON r.id = t.recipe_id WHERE r.created_by = t.user_id`).Scan(&ownMarks); err != nil {
@@ -775,7 +788,7 @@ func TestSeedMembersWriteShoppingLists(t *testing.T) {
 			t.Errorf("%s at %d servings, want 4", e.Title, e.Servings)
 		}
 	}
-	if strings.Join(titles, ", ") != "Maultaschen in der Brühe" {
+	if strings.Join(titles, ", ") != "Flammkuchen" {
 		t.Errorf("entries = %v", titles)
 	}
 	free, checked := 0, map[string]bool{}
@@ -998,13 +1011,12 @@ func TestSeedPlans(t *testing.T) {
 func TestSeedSetsSampleFocus(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		locale   user.Locale
-		slug     string
-		focusY   float64
-		centered string
+		locale user.Locale
+		slug   string
+		focus  recipe.ImageFocus
 	}{
-		{"de", "kartoffelpuffer-mit-apfelmus", 0.63, "rote-gruetze-mit-vanillesosse"},
-		{"en", "sticky-toffee-pudding", 0.66, "lemon-drizzle-cake"},
+		{"de", "spargel-mit-kratzete-und-schinken", recipe.ImageFocus{X: 0.5, Y: 0.57}},
+		{"en", "eton-mess", recipe.ImageFocus{X: 0.46, Y: 0.64}},
 	}
 	for _, c := range cases {
 		t.Run(string(c.locale), func(t *testing.T) {
@@ -1022,21 +1034,13 @@ func TestSeedSetsSampleFocus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The cover's dish sits low in its upright photo; the seed keeps it in view.
-			if got := r.Images[0].Focus; got != (recipe.ImageFocus{X: 0.5, Y: c.focusY}) {
-				t.Errorf("%s cover focus = %+v, want {0.5 %v}", c.slug, got, c.focusY)
+			// The cover's dish sits off center in its upright photo; the seed keeps it in view.
+			if got := r.Images[0].Focus; got != c.focus {
+				t.Errorf("%s cover focus = %+v, want %+v", c.slug, got, c.focus)
 			}
 			// Setting it is part of writing the sample, not an edit.
 			if r.UpdatedBy.ID != r.CreatedBy.ID || !r.UpdatedAt.Equal(r.CreatedAt) {
 				t.Errorf("%s: updated %v by %s, want its creation stamp", c.slug, r.UpdatedAt, r.UpdatedBy.ID)
-			}
-			// The other upright cover is left centered for someone to try the dialog on.
-			other, err := recipes.BySlug(ctx, c.centered)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := other.Images[0].Focus; got != (recipe.ImageFocus{X: 0.5, Y: 0.5}) {
-				t.Errorf("%s cover focus = %+v, want centered", c.centered, got)
 			}
 		})
 	}

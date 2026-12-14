@@ -1,66 +1,18 @@
 # Lemon Drizzle Cake: demo photos
 
-AI-generated originals for the sample recipe "Lemon Drizzle Cake", kept exactly as the generator returned them. `1.jpg` is the cover, an upright photo; `4.jpg` is the landscape photo that was the cover before.
+AI-generated (mcp-image, gemini-nano-banana-3, photo, balanced, 2K). 1 = 3:4 cover, no reference, then one edit; 2 = 4:3 kitchen prep, no reference. Links to step 5.
 
-## Settings
+Deviation from the plan: pink-rose chintz porcelain with gold rim (not blue-and-white, to stay clear of the Zwetschgenkuchen look), living room with a dusty-rose armchair and bookshelf. Bridge: the pink-rose dessert plates stacked in the kitchen.
 
-Every photo in this folder was generated with these settings. To make an adjusted version, reuse them and change only the prompt.
+## 1.jpg (3:4 cover) — focus X 0.52 / Y 0.63 (cake center)
 
-| Setting       | Value                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| Tool          | `generate_image` of the [`mcp-image`](https://www.npmjs.com/package/mcp-image) MCP server, version 0.14.0 |
-| Provider      | `gemini` (server default)                                                                                 |
-| Model         | `gemini-3.1-flash-image`                                                                                  |
-| `quality`     | `balanced`                                                                                                |
-| `aspectRatio` | `4:3`                                                                                                     |
-| `imageSize`   | `2K` (returns 2400 × 1792 px)                                                                             |
-| Output        | JPEG                                                                                                      |
-| Generated     | 2026-09-24                                                                                                |
+> Homemade lemon drizzle cake on a Sunday afternoon tea table in a cosy English living room: a golden loaf cake on an oval white porcelain platter with a delicate pink rose chintz pattern and thin gold rim, its top covered with a crackled white sugar-lemon crust and fine strands of bright yellow lemon zest, three thick slices cut and leaning, showing a moist pale yellow crumb. A low round table covered with a pale cream linen tablecloth with soft creases, NOT a wooden table top visible; laid for tea: two matching pink-rose porcelain dessert plates, one with a slice of cake, two matching teacups of tea on saucers, a matching teapot, a small milk jug, cake forks resting flat, a cake knife resting flat on the platter, a fresh lemon cut in half, crumbs and a few sugar crystals on the cloth. Behind, softly out of focus: a dusty-rose upholstered armchair, a bookshelf and a window with a sheer white curtain. Three-quarter angle from slightly above, soft clear afternoon daylight from the window, gentle shadows. Style: realistic home baking photography, natural fresh colors, lemon yellow against cream and soft pink, homely and slightly imperfect, not glossy magazine, no sepia, no orange cast, NOT blue-and-white porcelain. Upright 3:4 frame: the cake platter sits in the lower-middle of the frame (its center about 60% down), fully inside the frame, filling about half the frame width; teapot and room fill the upper part. Each item appears once. No text, no labels, no hands, no people.
 
-Photos 2 and 3 also pass `inputImagePath` pointing at the landscape cover (now `4.jpg`) and `maintainCharacterConsistency: true`, so they keep the cover's table, light and tableware.
+Edit (culinary fix): the first render had thick opaque white icing dripping down the sides (a glaze, not a drizzle). Edited in place: "Edit this photo, keep everything else exactly the same … change only the topping: remove the thick opaque white icing and its drips; instead a thin, translucent, crackled crust of crunchy caster sugar soaked with lemon juice, sugar crystals visible, zest on top; sides plain golden-brown."
 
-## 1.jpg: cover
+## 2.jpg (4:3 prep, kitchen)
 
-Reference: `4.jpg`, `maintainCharacterConsistency: true`. Settings as above except `aspectRatio` `3:4`, which returns 1792 × 2400 px; the server reported the model as `gemini-nano-banana-2.1`. Generated 2026-11-23.
+> A preparation step for lemon drizzle cake in the KITCHEN of a cosy English home, late on a Sunday morning, in daylight. No tea table, no tablecloth, no teacups, no sliced cake. A pale cream countertop along a wall of cream-white tiles, daylight from a kitchen window; three-quarter angle from slightly above: a whole golden loaf cake, unsliced, still in its plain metal loaf tin lined with baking paper, standing on a wire cooling rack, its golden top pricked all over with small holes and glistening wet with freshly poured lemon-juice-and-caster-sugar drizzle, white sugar crystals starting to set into a thin crackly crust, a little syrup pooling along the paper. Beside it: a small bowl with the rest of the grainy sugar-and-lemon drizzle and a spoon in it, a wooden skewer lying flat, two squeezed lemon halves and a glass citrus juicer, a fine grater with zest on it, a folded oven cloth, a few sugar grains and drips on the counter, and a stack of two white porcelain dessert plates with a delicate pink rose chintz pattern and thin gold rim set aside for later. Realistic home baking photography in the middle of preparation, homely and slightly messy, clear daylight, natural fresh colors, clearly lemon yellow, not clinical, no sepia, no orange cast. Plain unbranded bakeware. Each item appears once. No text, no labels, no brand names, no hands, no people.
 
-**purpose**
-
-> Cover photo for a recipe in a home cookbook app; an upright phone photo that the app crops to 4:3, 4:5 and square, with the dish deliberately not centered
-
-**prompt**
-
-> Portrait version of the reference scene, as if the cook took the photo upright with a phone: one tall slice of the same lemon drizzle cake from the reference, cut from the loaf and standing on a small plate, its crackly white lemon sugar glaze dripping down the side, the rest of the loaf behind it slightly out of focus, on the same table in the same soft window light. Composition: tall upright frame; the slice and plate sit in the lower half of the frame, fully inside it; the upper part shows the blurred loaf and the bright window. Three-quarter angle, shallow depth of field, realistic home baking photography, warm muted tones. Plain unbranded tableware. Each item appears once. No text, no labels, no hands, no people.
-
-## 2.jpg: close-up
-
-Reference: `4.jpg`, `maintainCharacterConsistency: true`
-
-**purpose**
-
-> Second gallery photo (appetizing close-up detail) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Close-up of a single thick slice of the lemon drizzle cake from the reference image lying flat on a small cream plate, shot from a low side angle almost at plate height: the soft, moist, pale yellow crumb glistening with soaked-in lemon syrup, the crackly white lemon sugar crust along the top edge catching the light, a small dessert fork resting on the plate beside the slice with a bite-sized piece already cut off, a few crumbs. The loaf, the lemons and the window light fall into a soft, strongly blurred background. Same rustic wooden table and warm window light as the reference. Macro food photography, shallow depth of field, realistic home baking, light and fresh warm tones. No text, no hands, no people.
-
-## 3.jpg: preparation
-
-Reference: `4.jpg`, `maintainCharacterConsistency: true`
-
-**purpose**
-
-> Third gallery photo (preparation step) for a recipe in a home cookbook app, shown 4:3 in the gallery
-
-**prompt**
-
-> Same rustic wooden table and the same soft window light as the reference image. A preparation step for lemon drizzle cake, seen from above at a steep overhead angle: the freshly baked golden loaf still in its plain metal loaf tin lined with baking paper, its top pricked all over with a skewer, glossy wet lemon syrup already poured over it and soaking into the holes, a few sugar crystals not yet set. Beside the tin a small jug with the rest of the lemon juice and sugar syrup, a wooden skewer, squeezed lemon halves, a lemon zester with a little pile of zest and a small bowl of caster sugar. Realistic home baking photography, light and fresh warm tones. Plain unbranded tin and utensils. No text, no labels, no hands, no people.
-
-## 4.jpg: former cover
-
-**purpose**
-
-> Cover photo for a recipe in a home cookbook app, shown 4:3 on the detail page and center-cropped to a square on recipe cards
-
-**prompt**
-
-> A homemade lemon drizzle loaf cake on a cream plate: a golden loaf with a crackly, sparkling white crust of set lemon sugar on top, a few curls of fresh lemon zest, one thick slice cut and leaning against the loaf showing the soft, pale yellow, syrup-soaked crumb. Beside the plate a halved lemon and a whole lemon with a leaf. Style: realistic home baking photography, rustic wooden table, soft natural side light from a window, warm, light and fresh tones, three-quarter overhead angle, shallow depth of field. The plate is small in the frame: it fills about 50% of the frame width, fully inside the frame with generous empty table on all sides so it survives a square center crop. Plain unbranded tableware. No text, no labels, no hands, no people.
+## Step link
+2 links to step 5: "Prick the warm cake all over and pour over the drizzle, letting it soak in and set into a crust."

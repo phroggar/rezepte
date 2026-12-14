@@ -1039,7 +1039,7 @@ func TestPantryQueryParams(t *testing.T) {
 	h := newRecipeHandler(t)
 	cookie := loginCookie(t, h)
 	fx := loadFixtures(t)
-	if rec := doReq(h, http.MethodPost, "/api/v1/recipes", mustMarshal(t, fx[9]), cookie); rec.Code != http.StatusCreated {
+	if rec := doReq(h, http.MethodPost, "/api/v1/recipes", mustMarshal(t, fx[12]), cookie); rec.Code != http.StatusCreated {
 		t.Fatalf("create status %d: %s", rec.Code, rec.Body.String())
 	}
 	list := func(query url.Values) recipe.Page {

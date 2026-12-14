@@ -45,7 +45,7 @@
   },
   {
     "title": "Full English Breakfast",
-    "description": "A hearty fried breakfast of sausages, bacon, eggs and all the trimmings.",
+    "description": "A hearty fried breakfast of sausages, bacon, black pudding, eggs and all the trimmings.",
     "servings": 2,
     "prepMinutes": 10,
     "cookMinutes": 20,
@@ -58,6 +58,7 @@
         "ingredients": [
           { "quantity": 4, "unit": null, "name": "pork sausages", "note": null },
           { "quantity": 4, "unit": "rashers", "name": "bacon", "note": null },
+          { "quantity": 4, "unit": "slices", "name": "black pudding", "note": null },
           { "quantity": 2, "unit": null, "name": "eggs", "note": null },
           { "quantity": 1, "unit": "tin", "name": "baked beans", "note": null },
           { "quantity": 2, "unit": null, "name": "tomatoes", "note": "halved" },
@@ -71,7 +72,7 @@
     ],
     "steps": [
       { "text": "Fry the sausages in a splash of oil over medium heat until browned all over, about 12 minutes.", "references": [{ "word": "sausages", "groupName": null, "ingredientName": "pork sausages" }, { "word": "oil", "groupName": null, "ingredientName": "vegetable oil" }], "times": [{ "phrase": "12 minutes", "seconds": 720 }] },
-      { "text": "Add the bacon and mushrooms to the pan and fry until crisp and golden.", "references": [{ "word": "bacon", "groupName": null, "ingredientName": "bacon" }, { "word": "mushrooms", "groupName": null, "ingredientName": "mushrooms" }], "times": [] },
+      { "text": "Add the bacon, black pudding and mushrooms to the pan and fry until crisp and golden.", "references": [{ "word": "bacon", "groupName": null, "ingredientName": "bacon" }, { "word": "black pudding", "groupName": null, "ingredientName": "black pudding" }, { "word": "mushrooms", "groupName": null, "ingredientName": "mushrooms" }], "times": [] },
       { "text": "Push everything to one side of the pan and fry the tomatoes and eggs alongside.", "references": [{ "word": "tomatoes", "groupName": null, "ingredientName": "tomatoes" }, { "word": "eggs", "groupName": null, "ingredientName": "eggs" }], "times": [] },
       { "text": "Warm the baked beans through in a small saucepan.", "references": [{ "word": "baked beans", "groupName": null, "ingredientName": "baked beans" }], "times": [] },
       { "text": "Toast the bread.", "references": [{ "word": "bread", "groupName": null, "ingredientName": "bread" }], "times": [] },
@@ -300,41 +301,67 @@
     ]
   },
   {
-    "title": "Toad in the Hole",
-    "description": "Pork sausages baked in a crisp Yorkshire pudding batter that rises tall and crisp, served with onion gravy.",
-    "servings": 4,
+    "title": "Ploughman's Lunch",
+    "description": "A cold lunch of mature cheddar, ham, crusty bread, pickle and crisp apple, as good in a pub garden as packed for a picnic.",
+    "servings": 2,
     "prepMinutes": 15,
-    "cookMinutes": 35,
-    "sourceUrl": "https://www.example.com/toad-in-the-hole",
+    "cookMinutes": 0,
+    "sourceUrl": null,
     "sourceName": null,
-    "tags": ["oven", "meat"],
+    "tags": ["quick", "lunch"],
     "ingredientGroups": [
       {
-        "name": "Batter",
+        "name": null,
         "ingredients": [
-          { "quantity": 140, "unit": "g", "name": "plain flour", "note": null },
-          { "quantity": 4, "unit": null, "name": "eggs", "note": null },
-          { "quantity": 200, "unit": "ml", "name": "milk", "note": null },
-          { "quantity": 1, "unit": "pinch", "name": "salt", "note": null }
-        ]
-      },
-      {
-        "name": "Sausages and gravy",
-        "ingredients": [
-          { "quantity": 8, "unit": null, "name": "pork sausages", "note": null },
-          { "quantity": 2, "unit": "tbsp", "name": "vegetable oil", "note": null },
-          { "quantity": 1, "unit": null, "name": "onion", "note": "thinly sliced" },
-          { "quantity": 300, "unit": "ml", "name": "beef stock", "note": null },
-          { "quantity": 1, "unit": "tbsp", "name": "plain flour", "note": null }
+          { "quantity": 200, "unit": "g", "name": "mature cheddar", "note": null },
+          { "quantity": 4, "unit": "slices", "name": "ham", "note": null },
+          { "quantity": 1, "unit": null, "name": "small crusty loaf", "note": null },
+          { "quantity": 50, "unit": "g", "name": "butter", "note": null },
+          { "quantity": 4, "unit": "tbsp", "name": "brown pickle", "note": null },
+          { "quantity": 6, "unit": null, "name": "pickled onions", "note": null },
+          { "quantity": 2, "unit": null, "name": "apples", "note": null },
+          { "quantity": 2, "unit": "sticks", "name": "celery", "note": null }
         ]
       }
     ],
     "steps": [
-      { "text": "Whisk the flour, eggs, milk and salt into a smooth batter and rest for 20 minutes.", "references": [{ "word": "flour", "groupName": "Batter", "ingredientName": "plain flour" }, { "word": "eggs", "groupName": "Batter", "ingredientName": "eggs" }, { "word": "milk", "groupName": "Batter", "ingredientName": "milk" }], "times": [{ "phrase": "20 minutes", "seconds": 1200 }] },
-      { "text": "Put the oil and sausages in a roasting tin and roast at 220°C for 10 minutes until the oil is very hot.", "references": [{ "word": "oil", "groupName": "Sausages and gravy", "ingredientName": "vegetable oil" }, { "word": "sausages", "groupName": "Sausages and gravy", "ingredientName": "pork sausages" }], "times": [{ "phrase": "10 minutes", "seconds": 600 }] },
-      { "text": "Pour the batter around the sausages and return to the oven for 25 minutes until well risen and golden.", "references": [], "times": [{ "phrase": "25 minutes", "seconds": 1500 }] },
-      { "text": "Meanwhile, fry the onion until soft, stir in the flour, then add the stock and simmer into a gravy.", "references": [{ "word": "onion", "groupName": "Sausages and gravy", "ingredientName": "onion" }, { "word": "flour", "groupName": "Sausages and gravy", "ingredientName": "plain flour" }, { "word": "stock", "groupName": "Sausages and gravy", "ingredientName": "beef stock" }], "times": [] },
-      { "text": "Serve the toad in the hole straight from the tin with the onion gravy.", "references": [], "times": [] }
+      { "text": "Take the cheddar and butter out of the fridge a while before, so they come to room temperature.", "references": [{ "word": "cheddar", "groupName": null, "ingredientName": "mature cheddar" }, { "word": "butter", "groupName": null, "ingredientName": "butter" }], "times": [] },
+      { "text": "Cut the cheddar into a thick wedge and a few slices, quarter and core the apples and slice the loaf.", "references": [{ "word": "cheddar", "groupName": null, "ingredientName": "mature cheddar" }, { "word": "apples", "groupName": null, "ingredientName": "apples" }, { "word": "loaf", "groupName": null, "ingredientName": "small crusty loaf" }], "times": [] },
+      { "text": "Cut the celery into short sticks and fold the ham slices.", "references": [{ "word": "celery", "groupName": null, "ingredientName": "celery" }, { "word": "ham", "groupName": null, "ingredientName": "ham" }], "times": [] },
+      { "text": "For a picnic, wrap the cheese and ham, spoon the pickle into a jar and pack everything into a basket with a board and a knife.", "references": [{ "word": "pickle", "groupName": null, "ingredientName": "brown pickle" }], "times": [] },
+      { "text": "Lay everything out on a board with the butter, pickle and pickled onions, and let everyone build their own plate.", "references": [{ "word": "butter", "groupName": null, "ingredientName": "butter" }, { "word": "pickled onions", "groupName": null, "ingredientName": "pickled onions" }], "times": [] }
+    ]
+  },
+  {
+    "title": "Pea and Mint Soup",
+    "description": "A bright green spring soup of sweet peas and fresh mint, ready in twenty minutes.",
+    "servings": 4,
+    "prepMinutes": 10,
+    "cookMinutes": 15,
+    "sourceUrl": null,
+    "sourceName": null,
+    "tags": ["vegetarian", "soup", "quick"],
+    "ingredientGroups": [
+      {
+        "name": null,
+        "ingredients": [
+          { "quantity": 25, "unit": "g", "name": "butter", "note": null },
+          { "quantity": 1, "unit": null, "name": "onion", "note": "chopped" },
+          { "quantity": 1, "unit": "cloves", "name": "garlic", "note": "crushed" },
+          { "quantity": 500, "unit": "g", "name": "frozen peas", "note": null },
+          { "quantity": 750, "unit": "ml", "name": "vegetable stock", "note": null },
+          { "quantity": 1, "unit": "bunch", "name": "mint", "note": "leaves picked" },
+          { "quantity": 4, "unit": "tbsp", "name": "crème fraîche", "note": null },
+          { "quantity": 1, "unit": "pinch", "name": "salt", "note": null },
+          { "quantity": 1, "unit": "pinch", "name": "pepper", "note": null }
+        ]
+      }
+    ],
+    "steps": [
+      { "text": "Melt the butter and gently cook the onion and garlic for 5 minutes until soft.", "references": [{ "word": "butter", "groupName": null, "ingredientName": "butter" }, { "word": "onion", "groupName": null, "ingredientName": "onion" }, { "word": "garlic", "groupName": null, "ingredientName": "garlic" }], "times": [{ "phrase": "5 minutes", "seconds": 300 }] },
+      { "text": "Add the peas and stock, bring to the boil and simmer for 3 minutes, then stir in the mint leaves.", "references": [{ "word": "peas", "groupName": null, "ingredientName": "frozen peas" }, { "word": "stock", "groupName": null, "ingredientName": "vegetable stock" }, { "word": "mint", "groupName": null, "ingredientName": "mint" }], "times": [{ "phrase": "3 minutes", "seconds": 180 }] },
+      { "text": "Blend until smooth and season with salt and pepper.", "references": [{ "word": "pepper", "groupName": null, "ingredientName": "pepper" }], "times": [] },
+      { "text": "Serve with a swirl of crème fraîche, a few whole peas and small mint leaves on top.", "references": [{ "word": "crème fraîche", "groupName": null, "ingredientName": "crème fraîche" }], "times": [] }
     ]
   },
   {
@@ -437,42 +464,30 @@
     ]
   },
   {
-    "title": "Sticky Toffee Pudding",
-    "description": "A rich date sponge in a caramel sauce, served warm as the definitive British dessert.",
-    "servings": 6,
-    "prepMinutes": 20,
-    "cookMinutes": 40,
+    "title": "Eton Mess",
+    "description": "Crushed meringue, whipped cream and ripe strawberries folded together for a summer afternoon.",
+    "servings": 4,
+    "prepMinutes": 15,
+    "cookMinutes": 0,
     "sourceUrl": null,
     "sourceName": null,
-    "tags": ["sweet", "dessert", "winter-dessert"],
+    "tags": ["sweet", "dessert", "summer-dessert"],
     "ingredientGroups": [
       {
-        "name": "Sponge",
+        "name": null,
         "ingredients": [
-          { "quantity": 200, "unit": "g", "name": "pitted dates", "note": "chopped" },
-          { "quantity": 250, "unit": "ml", "name": "water", "note": null },
-          { "quantity": 1, "unit": "tsp", "name": "bicarbonate of soda", "note": null },
-          { "quantity": 75, "unit": "g", "name": "butter", "note": null },
-          { "quantity": 150, "unit": "g", "name": "soft brown sugar", "note": null },
-          { "quantity": 2, "unit": null, "name": "eggs", "note": null },
-          { "quantity": 175, "unit": "g", "name": "self-raising flour", "note": null }
-        ]
-      },
-      {
-        "name": "Toffee sauce",
-        "ingredients": [
-          { "quantity": 100, "unit": "g", "name": "butter", "note": null },
-          { "quantity": 200, "unit": "g", "name": "soft brown sugar", "note": null },
-          { "quantity": 200, "unit": "ml", "name": "double cream", "note": null }
+          { "quantity": 500, "unit": "g", "name": "strawberries", "note": null },
+          { "quantity": 1, "unit": "tbsp", "name": "caster sugar", "note": null },
+          { "quantity": 300, "unit": "ml", "name": "double cream", "note": null },
+          { "quantity": 4, "unit": null, "name": "meringue nests", "note": null }
         ]
       }
     ],
     "steps": [
-      { "text": "Simmer the dates in the water for 5 minutes, then stir in the bicarbonate of soda and set aside to cool slightly.", "references": [{ "word": "dates", "groupName": "Sponge", "ingredientName": "pitted dates" }, { "word": "water", "groupName": "Sponge", "ingredientName": "water" }, { "word": "bicarbonate of soda", "groupName": "Sponge", "ingredientName": "bicarbonate of soda" }], "times": [{ "phrase": "5 minutes", "seconds": 300 }] },
-      { "text": "Cream the butter and sugar, beat in the eggs, then fold in the flour and the date mixture.", "references": [{ "word": "butter", "groupName": "Sponge", "ingredientName": "butter" }, { "word": "sugar", "groupName": "Sponge", "ingredientName": "soft brown sugar" }, { "word": "eggs", "groupName": "Sponge", "ingredientName": "eggs" }, { "word": "flour", "groupName": "Sponge", "ingredientName": "self-raising flour" }], "times": [] },
-      { "text": "Pour the batter into a greased baking dish and bake at 180°C for 30 minutes until risen and firm.", "references": [], "times": [{ "phrase": "30 minutes", "seconds": 1800 }] },
-      { "text": "Melt the butter, sugar and cream together for the sauce, stirring until smooth and glossy.", "references": [{ "word": "butter", "groupName": "Toffee sauce", "ingredientName": "butter" }, { "word": "sugar", "groupName": "Toffee sauce", "ingredientName": "soft brown sugar" }, { "word": "cream", "groupName": "Toffee sauce", "ingredientName": "double cream" }], "times": [] },
-      { "text": "Pour half the sauce over the warm pudding and serve the rest alongside.", "references": [], "times": [] }
+      { "text": "Hull the strawberries, quarter half of them and toss those with the sugar.", "references": [{ "word": "strawberries", "groupName": null, "ingredientName": "strawberries" }, { "word": "sugar", "groupName": null, "ingredientName": "caster sugar" }], "times": [] },
+      { "text": "Whip the cream to soft peaks, crush the other half of the strawberries with a fork and break the meringues into rough pieces.", "references": [{ "word": "cream", "groupName": null, "ingredientName": "double cream" }, { "word": "strawberries", "groupName": null, "ingredientName": "strawberries" }, { "word": "meringues", "groupName": null, "ingredientName": "meringue nests" }], "times": [] },
+      { "text": "Gently fold the meringue, crushed strawberries and cream together, leaving ripples of red.", "references": [{ "word": "cream", "groupName": null, "ingredientName": "double cream" }], "times": [] },
+      { "text": "Spoon into glasses, top with the quartered strawberries and serve at once.", "references": [{ "word": "strawberries", "groupName": null, "ingredientName": "strawberries" }], "times": [] }
     ]
   }
 ]

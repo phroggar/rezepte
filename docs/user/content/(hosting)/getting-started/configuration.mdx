@@ -137,7 +137,7 @@ The level is colored only in a terminal, so files and journald get plain text.
 rezepte --demo
 ```
 
-Fills an empty data directory with twelve sample recipes, most with photos, in the language of `REZEPTE_LOCALE` (English where there is no sample set). On an instance that already has recipes, it does nothing and starts normally.
+Fills an empty data directory with sample recipes, most with photos: first those in the language of `REZEPTE_LOCALE` (English where there is no sample set), below them the German or English ones, untranslated. On an instance that already has recipes, it does nothing and starts normally.
 
 If `REZEPTE_ADMIN_PASSWORD` is unset, it also creates these accounts and prints their logins:
 

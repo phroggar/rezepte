@@ -1,6 +1,6 @@
 ---
 title: Demo mode
-description: A flag that fills an empty instance with the twelve sample recipes and their embedded photos, or Go-rendered placeholders where a set has none
+description: A flag that fills an empty instance with both sample sets, the own language on top, their embedded photos, or Go-rendered placeholders where a set has none
 ---
 
 `rezepte --demo` fills an empty instance with sample recipes, their photos and a small household, so screenshots have realistic data and manual testing has something to click through. The flag is declared in `service/cmd/rezepte/main.go`; everything it seeds lives in `service/internal/demo/`.
@@ -22,11 +22,12 @@ description: A flag that fills an empty instance with the twelve sample recipes 
 
 **Idempotence is a recipe count.** `Seed` calls `recipe.Service.Count` first; any recipe means `Summary{Skipped: true}` and nothing written. A second `--demo` run and a run against a populated directory are the same no-op.
 
-**The fixtures are embedded per locale.** `recipe.Samples(locale)` in `service/internal/recipe/samples.go` reads `service/internal/recipe/testdata/recipes.<locale>.json`, twelve recipes each for `de` and `en`.
+**The fixtures are embedded per locale.** `recipe.Samples(locale)` in `service/internal/recipe/samples.go` reads `service/internal/recipe/testdata/recipes.<locale>.json`: 17 recipes for `de`, 13 for `en`, in the overview's order.
 
-- `REZEPTE_LOCALE` picks the set; a locale without a file gets the English one (`user.BaseLocale`). Each set is its own recipes, not a translation.
-- e2e reads the fixtures directly (`loadFixture` in `frontend/e2e/helpers.ts`).
-- `Seed` creates the set back to front, so the first sample tops the overview's `updated_at` order.
+- `REZEPTE_LOCALE` picks the own set; a locale without a file gets the English one.
+- **Both sets are seeded.** Below the own set, dated older, `Seed` writes `otherSet(locale)`, untranslated, owned by its `foreignOwners` member, whose account reads that language. `Summary.RecipeIDs` holds only the own set, so everything seeded by index stays on it.
+- e2e (`loadFixture` in `frontend/e2e/helpers.ts`) and the service tests key off fixture indexes, so reordering a set moves what they test.
+- `Seed` creates back to front, so the first sample tops the overview's `updated_at` order.
 - The recipes belong to the user `findOwner` resolves (`REZEPTE_ADMIN_USER`, else the first user by username, else `ErrNoUsers`), except the samples members wrote.
 
 ### Credentials and logins
@@ -37,13 +38,13 @@ description: A flag that fills an empty instance with the twelve sample recipes 
 
 ### The demo household
 
-**`seed.go` holds the household; a feature that wants demo data adds it there.** Then every demo, screenshot run and hand-over has it. The file's tables (`memberRecipes`, `memberMarks`, `memberShares`, `sampleTokens`, `memberComments`, `sampleLists`, the plan tables) are the inventory; this page states only the rules they follow.
+**`seed.go` holds the household; a feature that wants demo data adds it there.** Then every demo, screenshot run and hand-over has it. The file's tables (`memberRecipes`, `memberMarks`, `adminFavorites`, `memberShares`, `sampleTokens`, `memberComments`, `sampleLists`, the plan tables) are the inventory; this page states only the rules they follow.
 
 **The household exists only on the published credentials.** `seedDemo` runs `demo.AddMembers`, `SeedMembers` and `SeedAvatars` only when `useDemoDefaults` substituted. The member passwords are as public as `demo1234`, and an operator who set a password gets no accounts they did not ask for. `AddMembers` creates nobody on an instance with recipes, and leaves a taken name to its holder.
 
 - **People.** `demo.Members` (`mila`, `jonas`) are plain users with confirmed `<username>@example.com` addresses; `demo.Invited` (`noah`) has only an open setup link. Display names (`displayNames`) never equal the login name, so a surface printing the wrong field is caught.
-- **Across people.** Members wrote some samples and Mila locked one (`lockedSample`, see [Editing rights](/features/editing-rights)); marks, comments, lists and plans cross between people, so features showing one person's doing to another are on screen from the start.
-- **Writes go through the services** (`SetTasty`, `shopping.Service`, `mealplan.Service`, `auth.TokenService`) under the seed's clock, with no notifier, so no mail or push goes out.
+- **Across people.** Members wrote some samples and Mila locked one (`lockedSample`, see [Editing rights](/features/editing-rights)); marks, comments, lists, plans and the admin's favorites cross people, so features showing one person's doing to another are on screen from the start.
+- **Writes go through the services** (`SetTasty`, `SetFavorite`, `shopping.Service`, `mealplan.Service`, `auth.TokenService`) under the seed's clock, with no notifier, so no mail or push goes out.
 - **Public links** need sharing on, so `SeedMembers` switches it on as the owner, creates the links and switches it off again: the demo starts with sharing off and its links paused, like every instance. Under an admin who is not the owner, members get no links.
 - **jonas is pre-linked to Dex.** `--demo-oidc-issuer=<issuer>` (passed by `mise/tasks/demo.sh` per `RZP_DEMO_OIDC=dex|stub|off`) links jonas to the subject Dex issues him; `dexSubject` in `service/internal/demo/identity.go` hand-encodes Dex's protobuf-then-base64url `sub`. The flag only links; the provider is saved through the settings API. [Test OIDC sign-in](/howtos/test-oidc) owns the Dex accounts.
 - **Comments** raise each writer's watermark to their own comment, so a member signing in sees only later comments as new. A photo attached to a comment skips `TouchRecipe`, so the recipe keeps its stamp. [Recipe comments](/features/recipe-comments) owns the dot.
@@ -55,7 +56,8 @@ The tests in `service/internal/demo/seed_test.go` (`TestSeedMembersWriteTheKitch
 **Both sample sets carry AI-generated photos, embedded in the binary.** `service/internal/demo/photos/<locale>/<slug>/<n>.jpg` is found by slug (`recipe.Slugify` of the title) and uploaded in number order through `image.Service.Upload`, so `1.jpg` becomes the cover.
 
 - A sample, its uploads, step links (`samplePhotoLinks`) and focus points (`sampleFocus`) share one clock, so no sample shows a "Last edited" line.
-- Some samples have no photos and some upright covers on purpose, so every card state stays visible.
+- Every cooking photo is linked from its step; every off-center cover has a focus point.
+- Some samples have no photos and covers run from 16:9 to 9:16, so every card state stays visible.
 - **`TestEveryPhotoSetBelongsToASample`** fails when a set's slug matches no sample or its numbers have gaps, because a renamed sample would lose its photos silently.
 
 **The embedded photos are derived; the originals live in Git LFS.** `assets/demo-photos/<locale>/<slug>/` holds each photo as the generator returned it, with a `prompts.md` recording generator, settings and every prompt. `.lfsconfig` keeps the folder out of every clone ([Toolchain](/architecture/toolchain)). `mise run demo-photos` runs `demo-photos:pull`, then `service/cmd/demo-photos` scales the originals and rewrites `service/internal/demo/photos`, dropping sets whose originals are gone. Its output depends only on the originals, so a rerun changes no byte.
@@ -91,7 +93,6 @@ Keeping the untouched originals makes a new size or crop a rerun, not a new gene
 - **A temporary data directory built into the flag.** `demo.sh` makes and removes one in three lines.
 - **Downloading the photos at seed time, or embedding the originals.** The first needs the network and may change bytes; the second multiplies the binary for pixels the gallery never shows.
 - **Mapping photo sets to samples in Go.** The folder's slug already names its sample; a list would be a second place to keep in step.
-- **A picture for every demo person.** The fallback would never be on screen, and a manual test would first have to remove one.
 - **Playwright-rendered placeholders, or seeding through the API from a script.** One needs a browser at seed time; the other reimplements the fixtures in TypeScript and needs more than the binary.
 
 ## Limits

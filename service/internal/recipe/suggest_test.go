@@ -66,7 +66,7 @@ func TestIngredientSuggestions(t *testing.T) {
 	}
 
 	s := suggestionNames(suggest(t, svc, "sch", 50))
-	if len(s) == 0 || s[0] != "Schweineschnitzel" || slices.Contains(s, "Butterschmalz") {
+	if len(s) == 0 || s[0] != "Schnittlauch" || slices.Contains(s, "Butterschmalz") {
 		t.Fatalf("sch = %v", s)
 	}
 }
