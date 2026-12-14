@@ -1,12 +1,13 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import {
 	createUser,
-	login,
+	frames,
 	openDialog,
 	openImport,
 	signedInAs,
+	signIn,
 	tinyPng,
 	uniqueToken
 } from './helpers';
@@ -27,27 +28,24 @@ const KEY = `sk-test-${uniqueToken()}`;
 
 // What the fake saw, by path: the Authorization header of each request.
 const seen: { path: string; auth: string }[] = [];
-// When /slow last tried to answer.
-let slowAnswered = 0;
-// /hold answers once this is called.
+// /hold answers once `release` is called; `hold()` arms it anew.
 let release = () => {};
-let held = new Promise<void>((done) => (release = done));
+let held = Promise.resolve();
+function hold() {
+	held = new Promise<void>((done) => (release = done));
+}
 let provider: Server;
 let base = '';
 
 // /joke answers with a joke, /apple reads the test image, /blind answers
-// without having looked, /refuse turns the key down, /slow jokes late,
-// /broke and /gateway fail inside the stream, without and with a code.
+// without having looked, /refuse turns the key down, /hold jokes once
+// released, /broke and /gateway fail inside the stream, without and with a code.
 test.beforeAll(async () => {
 	provider = createServer((req, res) => {
 		seen.push({ path: req.url ?? '', auth: req.headers.authorization ?? '' });
 		req.resume();
 		req.on('end', async () => {
 			if (req.url?.startsWith('/hold/')) await held;
-			if (req.url?.startsWith('/slow/')) {
-				await new Promise((done) => setTimeout(done, 1500));
-				slowAnswered = Date.now();
-			}
 			if (req.url?.startsWith('/refuse/')) {
 				res.writeHead(401, { 'Content-Type': 'application/json' });
 				res.end(JSON.stringify({ error: { message: 'Incorrect API key provided' } }));
@@ -80,14 +78,33 @@ test.beforeAll(async () => {
 	base = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
 });
 
-test.afterAll(async ({ browser }) => {
+test.afterAll(() => {
 	release();
 	provider.close();
-	// Leave the instance without models, as the other files expect it.
-	const page = await browser.newPage();
-	await login(page);
-	for (const kind of ['text', 'image']) await page.request.delete(`/api/v1/settings/ai/${kind}`);
-	await page.close();
+});
+
+/** Removes both models: each test starts and ends without any, as the other files expect. */
+async function clearModels(page: Page) {
+	for (const kind of ['text', 'image']) {
+		const response = await page.request.delete(`/api/v1/settings/ai/${kind}`);
+		expect(response.ok(), `DELETE /api/v1/settings/ai/${kind}`).toBe(true);
+	}
+}
+
+/** Saves a model through the API, as a test's first step. */
+async function saveModel(page: Page, kind: 'text' | 'image', data: object) {
+	const response = await page.request.put(`/api/v1/settings/ai/${kind}`, { data });
+	expect(response.ok(), `PUT /api/v1/settings/ai/${kind}`).toBe(true);
+}
+
+test.beforeEach(async ({ page }) => {
+	await signIn(page);
+	await clearModels(page);
+});
+
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await clearModels(page);
 });
 
 /** Every API response body the page receives, to look for the key in. */
@@ -101,7 +118,6 @@ function recordBodies(page: Page): string[] {
 }
 
 test('only the owner has Settings → AI', async ({ page, browser }) => {
-	await login(page);
 	await page.goto('/settings/ai');
 	await expect(page.getByRole('heading', { name: 'Text model' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'AI', exact: true })).toBeVisible();
@@ -111,7 +127,7 @@ test('only the owner has Settings → AI', async ({ page, browser }) => {
 		await createUser(page, { username, role });
 		const context = await browser.newContext();
 		const other = await context.newPage();
-		await login(other, username);
+		await signIn(other, username);
 		await other.goto('/settings');
 		await expect(other.getByRole('link', { name: 'Notifications' })).toBeVisible();
 		await expect(other.getByRole('link', { name: 'AI', exact: true })).toHaveCount(0);
@@ -123,7 +139,6 @@ test('only the owner has Settings → AI', async ({ page, browser }) => {
 });
 
 test('a keyless model is tested before it is saved', async ({ page }) => {
-	await login(page);
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Text model' });
 	const dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
@@ -140,7 +155,6 @@ test('a keyless model is tested before it is saved', async ({ page }) => {
 });
 
 test('an error inside the stream names its code, or none', async ({ page }) => {
-	await login(page);
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Text model' });
 	const dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
@@ -160,13 +174,20 @@ test('an error inside the stream names its code, or none', async ({ page }) => {
 test('a test still running when the dialog closes never shows in the next opening', async ({
 	page
 }) => {
-	await login(page);
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Text model' });
+	hold();
+	// The first test's request ends, answered or aborted.
+	const ended = new Promise<void>((done) => {
+		const end = (request: Request) => {
+			if (request.url().endsWith('/api/v1/settings/ai/text/test')) done();
+		};
+		page.on('requestfinished', end);
+		page.on('requestfailed', end);
+	});
 	let dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
-	await dialog.getByLabel('Base URL').fill(`${base}/slow/v1`);
+	await dialog.getByLabel('Base URL').fill(`${base}/hold/v1`);
 	await dialog.getByLabel('Model ID').fill('qwen3:4b');
-	const started = Date.now();
 	await dialog.getByRole('button', { name: 'Test connection' }).click();
 	await expect(dialog.getByText('Asking qwen3:4b for a joke')).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Stop test' })).toBeFocused();
@@ -175,9 +196,10 @@ test('a test still running when the dialog closes never shows in the next openin
 
 	dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
 	await dialog.getByLabel('Base URL').fill(`${base}/blind/v1`);
-	// The provider has answered the first test by now; its joke must not land.
-	await expect.poll(() => slowAnswered > started, { timeout: 10_000 }).toBe(true);
-	await page.waitForTimeout(300);
+	// The provider answers the first test now; its joke must not land.
+	release();
+	await ended;
+	await frames(page);
 	await expect(testResult(dialog)).toHaveText('');
 	await expect(dialog.getByText('Asking qwen3:4b for a joke')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -185,7 +207,6 @@ test('a test still running when the dialog closes never shows in the next openin
 
 test('a saved key is never shown and goes only to its own address', async ({ page }) => {
 	const bodies = recordBodies(page);
-	await login(page);
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Text model' });
 	let dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
@@ -236,15 +257,14 @@ test('a saved key is never shown and goes only to its own address', async ({ pag
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(imageCard).toContainText('Key set');
-	await page.request.delete('/api/v1/settings/ai/image');
 
+	// eslint-disable-next-line no-restricted-syntax -- one read of a negative check, after the card settled on "Key set"
 	expect(await page.content()).not.toContain(KEY);
 	expect(bodies.length).toBeGreaterThan(0);
 	expect(bodies.filter((body) => body.includes(KEY))).toEqual([]);
 });
 
 test('an image model that does not look at the picture is named', async ({ page }) => {
-	await login(page);
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Image model' });
 	const dialog = await openDialog(page, card.getByRole('button', { name: 'Set up' }));
@@ -263,18 +283,21 @@ test('an image model that does not look at the picture is named', async ({ page 
 });
 
 test('the import dialog names the saved models', async ({ page }) => {
-	await login(page);
+	await saveModel(page, 'text', { name: 'Qwen', baseUrl: `${base}/joke/v1`, model: 'qwen3:4b' });
+	await saveModel(page, 'image', { name: '', baseUrl: `${base}/apple/v1`, model: 'qwen3:4b' });
+	await page.goto('/');
 	await openImport(page);
 	const d = dialog(page);
 	await d.getByRole('radio', { name: 'Photo' }).click();
 	await pick(page, [{ name: 'page.png', mimeType: 'image/png', buffer: tinyPng([240, 230, 210]) }]);
-	// Saved above: the text model named Qwen, the image model without a name.
+	// The text model named Qwen, the image model without a name.
 	await expect(d.getByRole('radio', { name: /The photo/ })).toContainText(/qwen3:4b\s*local/);
 	await expect(d.getByRole('radio', { name: /Only the text/ })).toContainText(/Qwen\s*local/);
 });
 
 test('Remove clears a model', async ({ page }) => {
-	await login(page);
+	await saveModel(page, 'text', { name: 'Qwen', baseUrl: `${base}/joke/v1`, model: 'qwen3:4b' });
+	await saveModel(page, 'image', { name: '', baseUrl: `${base}/apple/v1`, model: 'qwen3:4b' });
 	await page.goto('/settings/ai');
 	// The image model first: while it is set, the text card shows it.
 	for (const name of ['Image model', 'Text model']) {
@@ -294,7 +317,6 @@ test('Remove clears a model', async ({ page }) => {
 test('without a text model the image model reads the text and lends its connection', async ({
 	page
 }) => {
-	await login(page);
 	const save = (kind: string, data: object) =>
 		page.request.put(`/api/v1/settings/ai/${kind}`, { data });
 	await save('image', { name: 'Claude', baseUrl: `${base}/joke/v1`, model: 'vision', key: KEY });
@@ -342,17 +364,12 @@ test('without a text model the image model reads the text and lends its connecti
 	expect(
 		(await save('image', { baseUrl: `${base}/joke/v1`, model: 'vision', scans: 6 })).status()
 	).toBe(422);
-	await page.request.delete('/api/v1/settings/ai/image');
 });
 
 test('a model whose provider refused the answer format says refines go without it', async ({
 	page
 }) => {
-	await login(page);
-	const put = await page.request.put('/api/v1/settings/ai/text', {
-		data: { baseUrl: `${base}/joke/v1`, model: 'qwen3:4b' }
-	});
-	expect(put.ok()).toBe(true);
+	await saveModel(page, 'text', { baseUrl: `${base}/joke/v1`, model: 'qwen3:4b' });
 	// The service learns a refusal only from a refine; the page shows what it reports.
 	await page.route('**/api/v1/settings/ai', async (route) => {
 		const response = await route.fetch();
@@ -370,34 +387,31 @@ test('a model whose provider refused the answer format says refines go without i
 });
 
 test('a model card names its last failure until the model is saved again', async ({ page }) => {
-	await login(page);
 	const model = { baseUrl: `${base}/refuse/v1`, model: 'qwen3:4b' };
-	expect((await page.request.put('/api/v1/settings/ai/text', { data: model })).ok()).toBe(true);
+	await saveModel(page, 'text', model);
 	// A real task on the model fails: the provider turns the key down.
 	const write = await page.request.post('/api/v1/shopping-lists/preview', {
 		data: { text: 'milk and bread', ai: true }
 	});
 	expect(write.status()).toBe(502);
+	// "Now" is the failure's own instant, never the real seconds since.
+	const { text } = await (await page.request.get('/api/v1/settings/ai')).json();
+	await page.clock.setFixedTime(new Date(text.lastFailure.at));
 	await page.goto('/settings/ai');
 	const card = page.getByRole('region', { name: 'Text model' });
 	await expect(card).toContainText('Last failure: AI declined (401) · now');
 	await expect(page.getByRole('region', { name: 'Image model' })).not.toContainText('Last failure');
-	expect((await page.request.put('/api/v1/settings/ai/text', { data: model })).ok()).toBe(true);
+	await saveModel(page, 'text', model);
 	await page.reload();
 	await expect(card).not.toContainText('Last failure');
-	await page.request.delete('/api/v1/settings/ai/text');
 });
 
 test("one member's scan turns another's open refine busy and its own other tab's capsule on, live", async ({
 	page,
 	browser
 }) => {
-	held = new Promise<void>((done) => (release = done));
-	await login(page);
-	const put = await page.request.put('/api/v1/settings/ai/text', {
-		data: { baseUrl: `${base}/hold/v1`, model: 'qwen3:4b' }
-	});
-	expect(put.ok()).toBe(true);
+	hold();
+	await saveModel(page, 'text', { baseUrl: `${base}/hold/v1`, model: 'qwen3:4b' });
 	// Two accounts of their own: the owner's pages in other files never see these jobs.
 	const [scanner, waiter] = [`scan${uniqueToken()}`, `wait${uniqueToken()}`];
 	for (const username of [scanner, waiter]) await createUser(page, { username, role: 'user' });
@@ -427,5 +441,4 @@ test("one member's scan turns another's open refine busy and its own other tab's
 	await expect(capsule(tab)).toHaveCount(0);
 	await member.context.close();
 	await own.context.close();
-	await page.request.delete('/api/v1/settings/ai/text');
 });

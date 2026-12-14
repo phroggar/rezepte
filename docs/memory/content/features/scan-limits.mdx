@@ -29,7 +29,7 @@ Each of the owner's models runs a bounded number of AI tasks at once, and a memb
 
 **A dialog whose Scan button is disabled sends no start request, so only the push lets the member through without a reload.** The import and refine dialogs read `scanJobs.room`, which the stream keeps live ([The job list](/features/photo-scan-run#the-job-list)). The stream sends a `: ping` every `pingEvery`, as a job's watch does.
 
-**`AppShell` opens the stream with `scanJobs.follow` while signed in, off `/s/…`, and closes it while the tab is hidden**, so a hidden tab holds none of the browser's six connections per host. The browser reconnects on its own, as for [Live updates](/features/live-updates#the-client). The e2e stubs answer it with `scansStream` (`e2e/scan-helpers.ts`), which reconnects within 100 ms, so a changed stub reaches the page as a push would.
+**`AppShell` opens the stream with `scanJobs.follow` while signed in, off `/s/…`, and closes it while the tab is hidden**, so a hidden tab holds none of the browser's six connections per host. The browser reconnects on its own, as for [Live updates](/features/live-updates#the-client). The e2e stubs answer it with `scansFeed` (`e2e/scan-helpers.ts`): a new connection gets the state at once. Its reconnect waits until the test calls `push()`, as the service's next event would, so the page never reconnects in a loop.
 
 ## Why it is this way
 

@@ -13,7 +13,7 @@ A member photographs up to four pages of a printed recipe, and Rezepte turns the
 - `ScanCard`'s scroll box fires `scroll` for scrolls nobody made ([The scan screen](#the-scan-screen)).
 - `document.activeElement` is not reactive: the refocus effects read `run.phase` ([The scan screen](#the-scan-screen)).
 - The capsule takes its job only from the first update after it mounted ([The capsule and the push](#the-capsule-and-the-push)).
-- A scan stub needs `serviceWorkers: 'block'` and must answer `…/scans/events` and `…/scans/room` too ([Testing](#testing)).
+- A scan stub must answer `…/scans/events` and `…/scans/room` too ([Testing](#testing)).
 
 </Callout>
 
@@ -79,7 +79,7 @@ The start's `429` covers a race.
 
 ### Testing
 
-**`scan.test.ts` stubs the scan job only with `serviceWorkers: 'block'`**, since WebKit's service worker answers before `page.route` sees a request. A stub must answer `…/scans/events` with `scansStream`, or the form has no room, and `…/scans/room` for the read after a `429`, or the form takes the job list for the room. The stubbed streams are generated ([The event stream](/features/scan-jobs#the-event-stream)). `scan-capsule.test.ts` resumes a paused `page.clock` before measuring, since the capsule flies in on the page's clock.
+**`scan.test.ts` stubs the scan job through `page.route`**, which sees every request because the config blocks service workers ([Stubbing a request](/conventions/e2e-techniques#stubbing-a-request)). A stub must answer `…/scans/events` through `scansFeed`, or the form has no room, and `…/scans/room` for the read after a `429`, or the form takes the job list for the room. The stubbed streams are generated ([The event stream](/features/scan-jobs#the-event-stream)). `scan-capsule.test.ts` resumes a paused `page.clock` before measuring, since the capsule flies in on the page's clock.
 
 ## Why it is this way
 
