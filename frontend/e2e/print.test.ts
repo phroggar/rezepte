@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { RecipeInput } from '../src/lib/api/recipes';
 import {
 	createRecipe,
+	frames,
 	login,
 	observePrints,
 	openRecipeMenu,
@@ -61,11 +62,13 @@ async function expectPrinted(page: Page, testInfo: TestInfo, print: () => Promis
 		const popup = page.waitForEvent('popup');
 		await print();
 		await expect.poll(async () => (await popup).url()).toMatch(/^blob:/);
+		// The tab has the PDF; the page itself printed nothing.
+		await frames(page);
+		expect(await prints(page)).toEqual([]);
 	} else {
 		await print();
 		await expect.poll(() => prints(page)).toEqual(['frame']);
 	}
-	expect(await prints(page)).not.toContain('page');
 }
 
 test('the menu prints the PDF with the remembered options at the page servings', async ({
@@ -99,15 +102,18 @@ test('the menu prints the PDF with the remembered options at the page servings',
 	expect(JSON.stringify(bodies[0].recipes)).toContain('"display":"200"');
 });
 
-test('Ctrl+P prints the PDF, not the page', async ({ page }, testInfo) => {
-	test.skip(isPhone(testInfo), 'a keyboard shortcut');
-	await observePrints(page);
-	const bodies = pdfRequests(page);
-	await openRecipe(page);
-	const apple = await page.evaluate(() => /Mac/.test(navigator.platform));
-	await expectPrinted(page, testInfo, () => page.keyboard.press(apple ? 'Meta+P' : 'Control+P'));
-	expect(bodies).toHaveLength(1);
-});
+test(
+	'Ctrl+P prints the PDF, not the page',
+	{ tag: '@desktop-only' },
+	async ({ page }, testInfo) => {
+		await observePrints(page);
+		const bodies = pdfRequests(page);
+		await openRecipe(page);
+		const apple = await page.evaluate(() => /Mac/.test(navigator.platform));
+		await expectPrinted(page, testInfo, () => page.keyboard.press(apple ? 'Meta+P' : 'Control+P'));
+		expect(bodies).toHaveLength(1);
+	}
+);
 
 test("the PDF tab's Print prints the PDF", async ({ page }, testInfo) => {
 	await observePrints(page);
@@ -136,11 +142,11 @@ test('a failed render says so and prints nothing', async ({ page }, testInfo) =>
 	await expect(page.getByText('The PDF could not be created.')).toBeVisible();
 	// The tab opened for it closes again.
 	if (popup) await expect.poll(async () => (await popup).isClosed()).toBe(true);
+	await frames(page);
 	expect(await prints(page)).toEqual([]);
 });
 
-test('a second print while one renders joins it', async ({ page }, testInfo) => {
-	test.skip(isPhone(testInfo), 'a keyboard shortcut');
+test('a second print while one renders joins it', { tag: '@desktop-only' }, async ({ page }) => {
 	await observePrints(page);
 	let release = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
@@ -149,6 +155,10 @@ test('a second print while one renders joins it', async ({ page }, testInfo) => 
 		await route.fallback();
 	});
 	const bodies = pdfRequests(page);
+	let finished = 0;
+	page.on('requestfinished', (request) => {
+		if (new URL(request.url()).pathname === '/api/v1/pdf') finished++;
+	});
 	await openRecipe(page);
 	await page.getByRole('button', { name: 'Pass on', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'Pass on recipe' });
@@ -158,13 +168,18 @@ test('a second print while one renders joins it', async ({ page }, testInfo) => 
 	const apple = await page.evaluate(() => /Mac/.test(navigator.platform));
 	await page.keyboard.press(apple ? 'Meta+P' : 'Control+P');
 	release();
+	await expect.poll(() => finished).toBe(1);
 	await expect.poll(() => prints(page)).toEqual(['frame']);
+	// Both prints were handled by then: one render, one print.
+	await frames(page);
 	expect(bodies).toHaveLength(1);
+	expect(finished).toBe(1);
+	expect(await prints(page)).toEqual(['frame']);
 });
 
 // Browser print of a sparse recipe (the share page's only print) leaves out
 // the empty lists, their headings with them, and every way into the editor.
-test('a sparse recipe prints without placeholders', async ({ page }) => {
+test('a sparse recipe prints without placeholders', { tag: '@desktop-only' }, async ({ page }) => {
 	await login(page);
 	const created = await createRecipe(page, {
 		...bread(`Print sparse ${uniqueToken()}`),

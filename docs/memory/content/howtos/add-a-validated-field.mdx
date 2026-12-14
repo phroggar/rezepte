@@ -89,10 +89,10 @@ The field pattern itself (line, count, bubble, scroll inset, jump bar and when e
 
 ## The field gallery
 
-**Every validated field is photographed and measured by the `gallery` block in `frontend/e2e/field-limits.test.ts`**, run on its own. A field moved onto the pattern gets an entry there. It walks each field's states at seven widths, light and dark, in German. It is skipped unless `GALLERY=1` and writes the pictures and an `index.html` to `GALLERY_DIR`.
+**Every validated field is photographed and measured by `frontend/e2e/field-gallery.ts`**, run on its own. A field moved onto the pattern gets an entry there. It walks each field's states at seven widths, light and dark, in German. The file is no `*.test.ts`: only the `gallery` project runs it, which `GALLERY=1` adds to the config. It writes the pictures and an `index.html` to `GALLERY_DIR`.
 
 ```sh
-GALLERY=1 GALLERY_DIR=<dir> mise run e2e -- field-limits --grep "gallery editor at" --project desktop --workers=1
+GALLERY=1 GALLERY_DIR=<dir> mise run e2e -- field-gallery --grep "gallery editor at" --project gallery --workers=1
 ```
 
 - **Run one area per run with one worker**; the whole gallery at several workers runs out of memory.

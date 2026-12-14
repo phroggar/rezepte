@@ -107,7 +107,9 @@ test('the password change marks nothing, every field is needed', async ({ page }
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Change password' }).click();
 	const current = page.getByLabel('Current password');
-	await expect(page.locator('[data-required-mark]')).toHaveCount(0);
+	// The dialog is up before its fields are searched for a mark.
+	await expect(current).toBeVisible();
+	await expect(page.getByRole('dialog').locator('[data-required-mark]')).toHaveCount(0);
 
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(current).toHaveAttribute('aria-invalid', 'true');

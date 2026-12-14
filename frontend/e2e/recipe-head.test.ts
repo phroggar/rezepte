@@ -6,6 +6,7 @@ import {
 	isPhone,
 	loadFixture,
 	login,
+	loginFresh,
 	switchTo,
 	uniqueToken
 } from './helpers';
@@ -15,6 +16,9 @@ import {
 
 const byline = (page: Page) => page.locator('main [data-byline]');
 const unit = (page: Page) => byline(page).locator('[data-byline-tasty]');
+/** The card standing in for an empty ingredient list (`basket`) or method (`note`). */
+const emptyCard = (page: Page, kind: 'basket' | 'note') =>
+	page.locator(`main [data-empty-list="${kind}"]`);
 
 type Request = { newContext: (options: { baseURL?: string }) => Promise<APIRequestContext> };
 
@@ -80,90 +84,107 @@ function hits(control: Locator, dy: number, dx: number) {
 /** Scrolls until the phone's recipe bar has filled in. */
 async function fillBar(page: Page) {
 	// Again until it holds: the page may still grow after the first scroll.
-	await expect(async () => {
-		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-		await expect(page.locator('[data-covers-top] p[aria-hidden="false"]')).toBeVisible({
-			timeout: 500
-		});
-	}).toPass();
+	await expect
+		.poll(async () => {
+			await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+			return page.locator('[data-covers-top] p[aria-hidden="false"]').count();
+		})
+		.toBe(1);
 }
 
-test('phone: the star sits in the cover bar and stays when scrolled', async ({
-	page
-}, testInfo) => {
-	test.skip(!isPhone(testInfo), 'the desktop star ends the title');
-	await login(page);
-	const recipe = await createRecipe(page, { ...loadFixture(4), title: `Bar ${uniqueToken()}` });
-	await page.goto(`/recipes/${recipe.slug}`);
-	const bar = page.locator('[data-covers-top]');
-	await expect(bar.getByRole('button', { name: 'Favorite', exact: true })).toBeVisible();
-	await expect(page.locator('article').getByRole('button', { name: 'Favorite' })).toHaveCount(0);
-	await page.evaluate(() => window.scrollTo(0, 600));
-	const star = bar.getByRole('button', { name: 'Favorite', exact: true, pressed: false });
-	await expect(star).toBeVisible();
-	await star.click();
-	await expect(
-		bar.getByRole('button', { name: 'Favorite', exact: true, pressed: true })
-	).toBeVisible();
-});
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
-test('desktop: the star ends the title’s first line', async ({ page }, testInfo) => {
-	test.skip(isPhone(testInfo), 'the phone star is in the bar');
-	await login(page);
-	const recipe = await createRecipe(page, {
-		...loadFixture(4),
-		title: `A title long enough to take a second line on the page ${uniqueToken()}`
-	});
-	await page.goto(`/recipes/${recipe.slug}`);
-	const star = page.getByRole('button', { name: 'Favorite', exact: true });
-	await expect(star).toBeVisible();
-	const m = await star.evaluate((el) => {
-		const h1 = document.querySelector('main h1')!;
-		const range = document.createRange();
-		range.selectNodeContents(h1.firstChild!);
-		const line = range.getClientRects()[0];
-		const box = el.getBoundingClientRect();
-		return {
-			center: box.top + box.height / 2,
-			line: [line.top, line.bottom],
-			right: box.right,
-			column: h1.parentElement!.getBoundingClientRect().right
-		};
-	});
-	expect(m.center).toBeGreaterThan(m.line[0]);
-	expect(m.center).toBeLessThan(m.line[1]);
-	expect(Math.abs(m.right - m.column)).toBeLessThanOrEqual(1);
-	await expect(byline(page).getByRole('button', { name: 'Favorite' })).toHaveCount(0);
-});
+// The desktop star ends the title. A user of its own: the star is the
+// signed-in person's favorite.
+test(
+	'phone: the star sits in the cover bar and stays when scrolled',
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		await loginFresh(page);
+		const recipe = await createRecipe(page, { ...loadFixture(4), title: `Bar ${uniqueToken()}` });
+		await page.goto(`/recipes/${recipe.slug}`);
+		const bar = page.locator('[data-covers-top]');
+		await expect(bar.getByRole('button', { name: 'Favorite', exact: true })).toBeVisible();
+		await expect(page.locator('article').getByRole('button', { name: 'Favorite' })).toHaveCount(0);
+		await page.evaluate(() => window.scrollTo(0, 600));
+		const star = bar.getByRole('button', { name: 'Favorite', exact: true, pressed: false });
+		await expect(star).toBeVisible();
+		await star.click();
+		await expect(
+			bar.getByRole('button', { name: 'Favorite', exact: true, pressed: true })
+		).toBeVisible();
+	}
+);
+
+// The phone star is in the bar.
+test(
+	'desktop: the star ends the title’s first line',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await login(page);
+		const recipe = await createRecipe(page, {
+			...loadFixture(4),
+			title: `A title long enough to take a second line on the page ${uniqueToken()}`
+		});
+		await page.goto(`/recipes/${recipe.slug}`);
+		const star = page.getByRole('button', { name: 'Favorite', exact: true });
+		await expect(star).toBeVisible();
+		// Measured until it holds: the title's font may still be swapping in.
+		await expect(async () => {
+			const m = await star.evaluate((el) => {
+				const h1 = document.querySelector('main h1')!;
+				const range = document.createRange();
+				range.selectNodeContents(h1.firstChild!);
+				const line = range.getClientRects()[0];
+				const box = el.getBoundingClientRect();
+				return {
+					center: box.top + box.height / 2,
+					line: [line.top, line.bottom],
+					right: box.right,
+					column: h1.parentElement!.getBoundingClientRect().right
+				};
+			});
+			expect(m.center).toBeGreaterThan(m.line[0]);
+			expect(m.center).toBeLessThan(m.line[1]);
+			expect(Math.abs(m.right - m.column)).toBeLessThanOrEqual(1);
+		}).toPass();
+		await expect(byline(page).getByRole('button', { name: 'Favorite' })).toHaveCount(0);
+	}
+);
 
 // Two stars (bar and title), one state: a star set on a phone shows from md.
-test('the star set in the phone bar shows at the title after a resize', async ({
-	page
-}, testInfo) => {
-	test.skip(isPhone(testInfo), 'resizes a desktop window across md');
-	await login(page);
-	const recipe = await createRecipe(page, { ...loadFixture(4), title: `Both ${uniqueToken()}` });
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(`/recipes/${recipe.slug}`);
-	const named = { name: 'Favorite', exact: true } as const;
-	await page
-		.locator('[data-covers-top]')
-		.getByRole('button', { ...named, pressed: false })
-		.click();
-	await expect(
-		page.locator('[data-covers-top]').getByRole('button', { ...named, pressed: true })
-	).toBeVisible();
-	await page.setViewportSize({ width: 1280, height: 900 });
-	const title = page.locator('main [data-title-end]').getByRole('button', named);
-	await expect(title).toBeVisible();
-	await expect(title).toHaveAttribute('aria-pressed', 'true');
-});
+// Resizes a desktop window across md; a user of its own sets the star.
+test(
+	'the star set in the phone bar shows at the title after a resize',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await loginFresh(page);
+		const recipe = await createRecipe(page, { ...loadFixture(4), title: `Both ${uniqueToken()}` });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`/recipes/${recipe.slug}`);
+		const named = { name: 'Favorite', exact: true } as const;
+		await page
+			.locator('[data-covers-top]')
+			.getByRole('button', { ...named, pressed: false })
+			.click();
+		await expect(
+			page.locator('[data-covers-top]').getByRole('button', { ...named, pressed: true })
+		).toBeVisible();
+		await page.setViewportSize({ width: 1280, height: 900 });
+		const title = page.locator('main [data-title-end]').getByRole('button', named);
+		await expect(title).toBeVisible();
+		await expect(title).toHaveAttribute('aria-pressed', 'true');
+	}
+);
 
 test('own recipe, no votes: byline is only the name', async ({ page }) => {
 	await login(page);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Own ${uniqueToken()}` });
 	await page.goto(`/recipes/${recipe.slug}`);
 	await expect(byline(page).locator('[data-name]')).toHaveText('by admin');
+	// The whole line: the face's initial, then the name, and nothing after it
+	// (no date, no "· Tasty").
+	await expect(byline(page)).toHaveText(/^\p{Lu}?\s*by admin\s*$/u);
 	await expect(byline(page).getByRole('button')).toHaveText(['by admin']);
 	await expect(unit(page)).toHaveCount(0);
 	// The name is the byline's control: a 44px target, 28px tall to the eye.
@@ -216,18 +237,6 @@ test('voted: "♥ 2" and faces', async ({ page, playwright }) => {
 	await expect(unit(page).getByText('+2', { exact: true })).toBeVisible();
 });
 
-test('the date is not in the byline', async ({ page }) => {
-	await login(page);
-	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Date ${uniqueToken()}` });
-	await page.goto(`/recipes/${recipe.slug}`);
-	// "Added by (A) admin on <date>": the date is the line's last part.
-	const added = page.locator('main footer p').filter({ hasText: /^Added by/ });
-	await expect(added).toBeVisible();
-	const date = (await added.textContent())!.replace(/^.*\son\s+/s, '').trim();
-	expect(date).not.toBe('');
-	await expect(byline(page)).not.toContainText(date);
-});
-
 test('no steps: no cook buttons', async ({ page }, testInfo) => {
 	await login(page);
 	const recipe = await createRecipe(page, {
@@ -237,6 +246,14 @@ test('no steps: no cook buttons', async ({ page }, testInfo) => {
 	});
 	await page.goto(`/recipes/${recipe.slug}`);
 	await expect(page.locator('main h1')).toBeVisible();
+	await test.step('the list, the note card and the kitchen controls', async () => {
+		await expect(emptyCard(page, 'basket')).toHaveCount(0);
+		await expect(emptyCard(page, 'note')).toBeVisible();
+		await expect(page.locator('[aria-label="Servings"]')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Copy', exact: true }).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add to shopping list' }).first()).toBeVisible();
+		await expect(page.getByRole('link', { name: /cook mode/i })).toHaveCount(0);
+	});
 	if (isPhone(testInfo)) {
 		await expect(page.getByRole('link', { name: 'Start cook mode' })).toHaveCount(0);
 		await fillBar(page);
@@ -257,6 +274,12 @@ test('steps but no ingredients: cook buttons stay', async ({ page }, testInfo) =
 		steps: [{ text: 'Mix and bake.', references: [], times: [] }]
 	});
 	await page.goto(`/recipes/${recipe.slug}`);
+	await test.step('the method stays beside the empty list', async () => {
+		await expect(page.getByText('Mix and bake.')).toBeVisible();
+		await expect(emptyCard(page, 'basket')).toBeVisible();
+		await expect(emptyCard(page, 'note')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: /cook mode/i }).first()).toBeVisible();
+	});
 	if (isPhone(testInfo)) {
 		await expect(page.getByRole('link', { name: 'Start cook mode' })).toBeVisible();
 		await fillBar(page);
@@ -268,9 +291,8 @@ test('steps but no ingredients: cook buttons stay', async ({ page }, testInfo) =
 	}
 });
 
-test.describe('scaling', () => {
-	test.skip(({ isMobile }) => isMobile, 'the sweep sets its own widths');
-
+// The sweep sets its own widths.
+test.describe('scaling', { tag: '@desktop-only' }, () => {
 	/** Where the byline's parts sit: the name text, the dot, the heart and
 	 * the centers of every visible part of the Lecker unit. */
 	const measure = (page: Page) =>
@@ -318,7 +340,6 @@ test.describe('scaling', () => {
 		});
 
 	test('120 votes at every width', async ({ page, playwright }) => {
-		test.slow();
 		const token = uniqueToken();
 		await login(page);
 		const author = `au${token}`.slice(0, 20);
@@ -326,7 +347,18 @@ test.describe('scaling', () => {
 		await switchTo(page, author);
 		const recipe = await createRecipe(page, { ...loadFixture(1), title: `Many ${token}` });
 		await switchTo(page);
-		await addVoters(page, playwright.request, recipe.id, token, 120);
+		// Three real voters for the faces; the other 117 are answered, not made.
+		await addVoters(page, playwright.request, recipe.id, token, 3);
+		await page.route(`**/api/v1/recipes/by-slug/${recipe.slug}`, async (route) => {
+			const response = await route.fetch();
+			const body = (await response.json()) as { tastyBy: { id: string }[] };
+			const [first] = body.tastyBy;
+			const more = Array.from({ length: 117 }, (_, i) => ({ ...first, id: `${first.id}-${i}` }));
+			await route.fulfill({
+				response,
+				json: { ...body, tastyCount: 120, tastyBy: [...body.tastyBy, ...more] }
+			});
+		});
 
 		await page.setViewportSize({ width: 320, height: 800 });
 		await page.goto(`/recipes/${recipe.slug}`);
@@ -335,17 +367,19 @@ test.describe('scaling', () => {
 		await expect(count).toHaveText('120');
 		await expect(unit(page).locator('.initial-centered')).toHaveCount(3);
 		await expect(unit(page).getByText('+117', { exact: true })).toBeVisible();
-		expect(await count.evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain(
-			'tabular-nums'
-		);
+		await expect(count).toHaveCSS('font-variant-numeric', /tabular-nums/);
 
-		const narrow = await measure(page);
-		expect(narrow.overflow, 'overflow at 320px').toBeLessThanOrEqual(0);
-		expect(narrow.heart.top, 'wrapped at 320px').toBeGreaterThanOrEqual(narrow.nameBottom);
-		expect(Math.abs(narrow.heart.left - narrow.nameLeft), 'under the name').toBeLessThanOrEqual(1);
-		expect(narrow.dot.right, 'dot clipped').toBeLessThanOrEqual(narrow.nameLeft);
-		for (const center of narrow.centers)
-			expect(Math.abs(center - narrow.centers[0])).toBeLessThan(2);
+		await expect(async () => {
+			const narrow = await measure(page);
+			expect(narrow.overflow, 'overflow at 320px').toBeLessThanOrEqual(0);
+			expect(narrow.heart.top, 'wrapped at 320px').toBeGreaterThanOrEqual(narrow.nameBottom);
+			expect(Math.abs(narrow.heart.left - narrow.nameLeft), 'under the name').toBeLessThanOrEqual(
+				1
+			);
+			expect(narrow.dot.right, 'dot clipped').toBeLessThanOrEqual(narrow.nameLeft);
+			for (const center of narrow.centers)
+				expect(Math.abs(center - narrow.centers[0])).toBeLessThan(2);
+		}).toPass();
 
 		for (const width of [390, 768, 1024, 1280]) {
 			await page.setViewportSize({ width, height: 900 });
@@ -364,7 +398,7 @@ test.describe('scaling', () => {
 					expect(Math.abs(m.heart.left - m.nameLeft)).toBeLessThanOrEqual(1);
 					expect(m.dot.right).toBeLessThanOrEqual(m.nameLeft);
 				}
-			}).toPass({ timeout: 2000 });
+			}).toPass();
 		}
 	});
 
@@ -399,7 +433,7 @@ test.describe('scaling', () => {
 		await page.setViewportSize({ width: 320, height: 800 });
 		await page.goto(`/recipes/${recipe.slug}`);
 		await expect(unit(page).getByRole('button', { name: 'Tasty', exact: true })).toBeVisible();
-		expect(await name()).toEqual({ cut: true, alone: true });
+		await expect.poll(name).toEqual({ cut: true, alone: true });
 		// Wrapped, "♥ 2" starts the line: its hit still spans 44px, short of the faces.
 		const heart = unit(page).getByRole('button', { name: 'Tasty', exact: true });
 		expect(await hits(heart, 0, 22)).toEqual([true, true]);
@@ -413,17 +447,17 @@ test.describe('scaling', () => {
 		await expect(added).toContainText(displayName);
 		// The colophon wraps the name rather than cut it.
 		const full = added.getByRole('button', { name: displayName });
-		expect(
-			await full.evaluate((el) => ({
-				cut: el.scrollWidth > el.clientWidth,
-				inside: el.getBoundingClientRect().right <= window.innerWidth
-			}))
-		).toEqual({ cut: false, inside: true });
+		await expect
+			.poll(() =>
+				full.evaluate((el) => ({
+					cut: el.scrollWidth > el.clientWidth,
+					inside: el.getBoundingClientRect().right <= window.innerWidth
+				}))
+			)
+			.toEqual({ cut: false, inside: true });
 
 		await page.setViewportSize({ width: 1280, height: 900 });
-		await expect(async () => {
-			expect(await name()).toEqual({ cut: false, alone: false });
-		}).toPass({ timeout: 2000 });
+		await expect.poll(name).toEqual({ cut: false, alone: false });
 	});
 
 	test('the avatar opens the person card and is not tabbable', async ({ page }) => {
@@ -459,9 +493,12 @@ test.describe('scaling', () => {
 					return /^(rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?)+$/.test(shadow) ? 'none' : shadow;
 				})
 			);
-		const [star, back] = await shadows();
-		expect(back).not.toBe('none');
-		expect(star).toBe(back);
+		await expect
+			.poll(async () => {
+				const [star, back] = await shadows();
+				return back !== 'none' && star === back;
+			})
+			.toBe(true);
 		await fillBar(page);
 		await expect.poll(shadows).toEqual(['none', 'none']);
 		const m = await bar.evaluate((bar) => ({

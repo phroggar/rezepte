@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createRecipe, loadFixture, login, uniqueToken } from './helpers';
+import { createRecipe, loadFixture, signIn, uniqueToken } from './helpers';
 
 test.beforeEach(async ({ page }) => {
-	await login(page);
+	await signIn(page);
 });
 
 // The credit line is the paragraph that starts with the prefix; found by
@@ -52,16 +52,18 @@ test('a long name wraps on a phone instead of widening the page', async ({ page 
 	await page.setViewportSize({ width: 360, height: 780 });
 	await open(page, { sourceName: 'Kochbuch '.repeat(22).trim(), sourceUrl: null });
 	await expect(credit(page)).toBeVisible();
-	const width = await page.evaluate(() => document.documentElement.scrollWidth);
-	expect(width).toBeLessThanOrEqual(360);
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+		.toBeLessThanOrEqual(360);
 });
 
 test('a name without spaces, a pasted URL say, still wraps on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 780 });
 	await open(page, { sourceName: `https://www.example.test/${'x'.repeat(170)}`, sourceUrl: null });
 	await expect(credit(page)).toBeVisible();
-	const width = await page.evaluate(() => document.documentElement.scrollWidth);
-	expect(width).toBeLessThanOrEqual(360);
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+		.toBeLessThanOrEqual(360);
 });
 
 test('the editor keeps its prefix in front of what is typed', async ({ page }) => {
@@ -75,9 +77,11 @@ test('the editor keeps its prefix in front of what is typed', async ({ page }) =
 	await expect(name).toHaveAccessibleDescription(/Adapted from/);
 
 	// Typed text starts after the prefix, never under it.
-	const padding = await name.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
-	const prefixWidth = (await prefix.boundingBox())!.width;
-	expect(padding).toBeGreaterThan(prefixWidth);
+	await expect(async () => {
+		const padding = await name.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+		const prefixWidth = (await prefix.boundingBox())!.width;
+		expect(padding).toBeGreaterThan(prefixWidth);
+	}).toPass();
 
 	await name.fill('Aunt Erika');
 	await page

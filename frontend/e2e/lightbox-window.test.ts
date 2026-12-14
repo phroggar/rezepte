@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { createRecipe, loadFixture, login, tinyPng, uniqueToken, uploadImage } from './helpers';
+import {
+	createRecipe,
+	frames,
+	loadFixture,
+	login,
+	tinyPng,
+	uniqueToken,
+	uploadImage
+} from './helpers';
 
 // Headless Chromium hides its scrollbars; this test needs the classic ones a
 // desktop with a mouse shows, so it has a file of its own (launch options
@@ -23,14 +31,20 @@ test('the lightbox covers the whole window and the page stays put', async ({ pag
 	await page.getByRole('button', { name: 'Open photo 1 of 1' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
+	// The scroll lock lands with the dialog: settled, the page has not moved.
+	await frames(page);
 	expect(await mainLeft()).toBe(before);
-	const box = await dialog.evaluate((el) => {
-		const { left, width } = el.getBoundingClientRect();
-		return { left, width };
-	});
-	expect(box).toEqual({ left: 0, width: 1280 });
+	await expect
+		.poll(() =>
+			dialog.evaluate((el) => {
+				const { left, width } = el.getBoundingClientRect();
+				return { left, width };
+			})
+		)
+		.toEqual({ left: 0, width: 1280 });
 
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
+	await frames(page);
 	expect(await mainLeft()).toBe(before);
 });

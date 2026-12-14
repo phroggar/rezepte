@@ -177,7 +177,7 @@ export function pageTransition(navigation: OnNavigate): Promise<void> | undefine
  * so it renders last; it gets no transition of its own. SvelteKit's bug is
  * sveltejs/kit#17492, fixed by sveltejs/kit#17302; once a release carries
  * that, `held` can go, and `back while the recipe still opens shows the list`
- * in e2e/recipes.test.ts says whether the fix alone holds.
+ * in e2e/recipes-overview.test.ts says whether the fix alone holds.
  */
 let held: Promise<void> | null = null;
 

@@ -1,16 +1,18 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+	addDiaryEntry,
 	addDiaryPhoto,
 	createRecipe,
-	addDiaryEntry,
 	createUser,
+	frames,
+	isPhone,
 	loadFixture,
 	login,
-	longPress,
+	type Refusal,
+	signIn,
 	switchTo,
 	tinyPng,
-	uniqueToken,
-	type Refusal
+	uniqueToken
 } from './helpers';
 
 const diary = (page: Page) => page.getByRole('tabpanel', { name: /^Comments/ });
@@ -27,11 +29,30 @@ async function openRecipe(page: Page, slug: string) {
 	expect((await seen).status()).toBe(204);
 }
 
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
+/**
+ * Creates people of the test's own, signed in as the worker's admin, then
+ * signs the first of them in.
+ */
+async function people(page: Page, ...accounts: Parameters<typeof createUser>[1][]) {
+	await signIn(page);
+	for (const account of accounts) await createUser(page, account);
+	await page.context().clearCookies();
+	await login(page, accounts[0].username);
+}
+
 test('members talk in the comments and the author sees the dot', async ({ page }, testInfo) => {
 	const token = uniqueToken();
-	const mara = `mara${token}`.slice(0, 20);
-	await login(page);
-	await createUser(page, { username: mara, role: 'user' });
+	// The author, the member and the admin are the test's own: the dot and
+	// the seen marks are per person, and admin's would leak into other tests.
+	const [author, mara, boss] = ['ann', 'mara', 'boss'].map((n) => `${n}${token}`.slice(0, 20));
+	await people(
+		page,
+		{ username: author, role: 'user' },
+		{ username: mara, role: 'user' },
+		{ username: boss, role: 'admin' }
+	);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Diary ${token}` });
 
 	// A member writes on somebody else's recipe, then edits it in place.
@@ -44,15 +65,15 @@ test('members talk in the comments and the author sees the dot', async ({ page }
 	page.on('request', count);
 	await page.goto(`/recipes/${recipe.slug}`);
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	expect(seenCalls).toBe(0);
 	await diaryTab(page).click();
 	await expect(diary(page).getByText('No comments yet')).toBeVisible();
+	await frames(page);
 	expect(seenCalls).toBe(0);
 	page.off('request', count);
 	await expect(diaryTab(page)).toHaveAccessibleName(/No comments yet/);
 	// With a keyboard Shift+Enter breaks the line and Enter writes the entry;
 	// on a touch screen Enter breaks the line and the send button writes.
-	const touch = testInfo.project.name === 'mobile';
+	const touch = isPhone(testInfo);
 	const composer = diary(page).getByPlaceholder('What did you notice?');
 	await composer.fill('Capers only');
 	// An IME's Enter only confirms its composition: nothing is written (a
@@ -94,7 +115,7 @@ test('members talk in the comments and the author sees the dot', async ({ page }
 
 	// The recipe's author sees the dot on the card until opening the diary;
 	// the tab carries it too, and drops it once opened - once a visit.
-	await switchTo(page, 'admin');
+	await switchTo(page, author);
 	await page.goto(`/?q=${token}`);
 	await expect(dot(page)).toBeVisible();
 	await page.goto(`/recipes/${recipe.slug}`);
@@ -108,6 +129,7 @@ test('members talk in the comments and the author sees the dot', async ({ page }
 	await page.getByRole('tab', { name: 'Method' }).click();
 	await diaryTab(page).click();
 	await expect(diary(page)).toBeVisible();
+	await frames(page);
 	expect(seenCalls).toBe(0);
 	page.off('request', count);
 	await page.goto(`/?q=${token}`);
@@ -122,11 +144,15 @@ test('members talk in the comments and the author sees the dot', async ({ page }
 	await expect(diaryTab(page)).toHaveAccessibleName(/2 comments/);
 
 	// An admin deletes somebody else's entry, after confirming.
+	await switchTo(page, boss);
+	await page.goto(`/recipes/${recipe.slug}`);
+	await diaryTab(page).click();
 	await diary(page)
 		.getByRole('listitem')
 		.filter({ hasText: 'mushy' })
 		.getByRole('button', { name: 'Comment options' })
 		.click();
+	await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
@@ -143,42 +169,43 @@ test('members talk in the comments and the author sees the dot', async ({ page }
 	await expect(dot(page)).toHaveCount(0);
 });
 
-test('a tablet sets a long ingredient list in two columns, a short one in one', async ({
-	page
-}) => {
-	const token = uniqueToken();
-	await page.setViewportSize({ width: 720, height: 1000 });
-	await login(page);
-	const fixture = loadFixture(1);
-	const long = await createRecipe(page, { ...fixture, title: `Columns ${token}` });
-	const short = await createRecipe(page, {
-		...fixture,
-		title: `Column ${token}`,
-		ingredientGroups: [
-			{ name: null, ingredients: fixture.ingredientGroups[0].ingredients.slice(0, 3) }
-		],
-		// The steps name ingredients the short list no longer has.
-		steps: fixture.steps.map((step) => ({ ...step, references: [] }))
-	});
-	const lefts = async () =>
-		new Set(
-			await page
-				.getByRole('checkbox')
-				.evaluateAll((boxes) => boxes.map((b) => Math.round(b.getBoundingClientRect().left)))
-		).size;
+test(
+	'a tablet sets a long ingredient list in two columns, a short one in one',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const token = uniqueToken();
+		await page.setViewportSize({ width: 720, height: 1000 });
+		await login(page);
+		const fixture = loadFixture(1);
+		const long = await createRecipe(page, { ...fixture, title: `Columns ${token}` });
+		const short = await createRecipe(page, {
+			...fixture,
+			title: `Column ${token}`,
+			ingredientGroups: [
+				{ name: null, ingredients: fixture.ingredientGroups[0].ingredients.slice(0, 3) }
+			],
+			// The steps name ingredients the short list no longer has.
+			steps: fixture.steps.map((step) => ({ ...step, references: [] }))
+		});
+		const lefts = async () =>
+			new Set(
+				await page
+					.getByRole('checkbox')
+					.evaluateAll((boxes) => boxes.map((b) => Math.round(b.getBoundingClientRect().left)))
+			).size;
 
-	await page.goto(`/recipes/${long.slug}`);
-	await expect(page.getByRole('checkbox').first()).toBeVisible();
-	expect(await lefts()).toBe(2);
-	// Checking off works in the right column too.
-	const last = page.getByRole('checkbox').last();
-	await last.click();
-	await expect(last).toBeChecked();
+		await page.goto(`/recipes/${long.slug}`);
+		await expect.poll(lefts).toBe(2);
+		// Checking off works in the right column too.
+		const last = page.getByRole('checkbox').last();
+		await last.click();
+		await expect(last).toBeChecked();
 
-	await page.goto(`/recipes/${short.slug}`);
-	await expect(page.getByRole('checkbox').first()).toBeVisible();
-	expect(await lefts()).toBe(1);
-});
+		await page.goto(`/recipes/${short.slug}`);
+		await expect(page.getByRole('heading', { level: 1, name: `Column ${token}` })).toBeVisible();
+		await expect.poll(lefts).toBe(1);
+	}
+);
 
 const png = (name: string, tint: [number, number, number]) => ({
 	name,
@@ -186,7 +213,7 @@ const png = (name: string, tint: [number, number, number]) => ({
 	buffer: tinyPng(tint)
 });
 
-test('members attach photos to comments', async ({ page }) => {
+test('members attach photos to comments', { tag: '@desktop-only' }, async ({ page }) => {
 	const token = uniqueToken();
 	await login(page);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Photo diary ${token}` });
@@ -294,140 +321,153 @@ const entries = (page: Page) =>
 		.getByRole('listitem')
 		.filter({ has: page.getByRole('button', { name: 'Comment options' }) });
 
-// 422 as well: an upload's own refusal (a photo too small, say) must not be
-// read as the comment's, which would unstage the photos that went up.
-for (const status of [500, 422]) {
-	test(`a failed upload (${status}) marks its tile and the retry sends only that photo`, async ({
-		page,
-		isMobile
-	}) => {
-		await freshDiary(page, 'Retry');
-		const pending = diary(page).getByRole('list', { name: 'Photos in this comment' });
+// One test, both statuses. 422 as well: an upload's own refusal (a photo
+// too small, say) must not be read as the comment's, which would unstage
+// the photos that went up.
+test(
+	'a failed upload (500 or 422) marks its tile and the retry sends only that photo',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		for (const status of [500, 422]) {
+			await test.step(`a failed upload (${status})`, async () => {
+				await freshDiary(page, 'Retry');
+				const pending = diary(page).getByRole('list', { name: 'Photos in this comment' });
 
-		// The fourth photo takes the picker away; its tile's remove button takes the focus.
-		await diary(page)
-			.getByLabel('Add photos')
-			.setInputFiles([1, 2, 3, 4].map((n) => png(`${n}.png`, [n * 50, 90, 90])));
-		await expect(pending.getByRole('button', { name: 'Remove photo 4' })).toBeFocused();
-		await pending.getByRole('button', { name: 'Remove photo 4' }).click();
-		await pending.getByRole('button', { name: 'Remove photo 3' }).click();
-		await expect(pending.getByRole('listitem')).toHaveCount(2);
+				// The fourth photo takes the picker away; its tile's remove button takes the focus.
+				await diary(page)
+					.getByLabel('Add photos')
+					.setInputFiles([1, 2, 3, 4].map((n) => png(`${n}.png`, [n * 50, 90, 90])));
+				await expect(pending.getByRole('button', { name: 'Remove photo 4' })).toBeFocused();
+				await pending.getByRole('button', { name: 'Remove photo 4' }).click();
+				await pending.getByRole('button', { name: 'Remove photo 3' }).click();
+				await expect(pending.getByRole('listitem')).toHaveCount(2);
 
-		let uploads = 0;
-		await page.route('**/comment-images', (route) => {
-			uploads++;
-			return uploads === 2 ? route.fulfill({ status, json: { error: 'boom' } }) : route.fallback();
-		});
-		await diary(page).getByPlaceholder('Something about your photo?').fill('Two shots');
-		await diary(page).getByRole('button', { name: 'Send' }).click();
-		const failed = pending.getByRole('button', { name: /could not be uploaded/ });
-		await expect(failed).toHaveCount(1);
-		await expect(
-			pending
-				.getByRole('listitem')
-				.nth(1)
-				.getByRole('button', { name: /^Photo 2 could not/ })
-		).toBeVisible();
-		await expect(
-			diary(page)
-				.getByRole('alert')
-				.getByText(`Photo 2 could not be uploaded. ${isMobile ? 'Tap' : 'Click'} it to try again.`)
-		).toBeVisible();
-		expect(uploads).toBe(2);
+				let uploads = 0;
+				await page.route('**/comment-images', (route) => {
+					uploads++;
+					return uploads === 2
+						? route.fulfill({ status, json: { error: 'boom' } })
+						: route.fallback();
+				});
+				await diary(page).getByPlaceholder('Something about your photo?').fill('Two shots');
+				await diary(page).getByRole('button', { name: 'Send' }).click();
+				const failed = pending.getByRole('button', { name: /could not be uploaded/ });
+				await expect(failed).toHaveCount(1);
+				await expect(
+					pending
+						.getByRole('listitem')
+						.nth(1)
+						.getByRole('button', { name: /^Photo 2 could not/ })
+				).toBeVisible();
+				await expect(
+					diary(page)
+						.getByRole('alert')
+						.getByText('Photo 2 could not be uploaded. Click it to try again.')
+				).toBeVisible();
+				expect(uploads).toBe(2);
 
-		await diary(page).getByRole('button', { name: 'Send' }).click();
-		await expect(entries(page).getByRole('button', { name: 'Open photo 2 of 2' })).toBeVisible();
-		expect(uploads).toBe(3);
-	});
-}
-
-test('a comment refused for a gone photo reloads the diary and uploads it again', async ({
-	page
-}) => {
-	const recipe = await freshDiary(page, 'Gone');
-	let uploads = 0;
-	page.on('request', (r) => {
-		if (r.url().endsWith('/comment-images')) uploads++;
-	});
-	// The first comment lands, but its answer says a photo is gone: the
-	// reloaded list shows it once, and the photo goes up again.
-	let posts = 0;
-	await page.route(
-		(url) => url.pathname === `/api/v1/recipes/${recipe.id}/comments`,
-		async (route) => {
-			if (route.request().method() !== 'POST' || ++posts > 1) return route.fallback();
-			await route.fetch();
-			return route.fulfill({
-				status: 422,
-				contentType: 'application/problem+json',
-				json: {
-					title: 'Unprocessable Entity',
-					status: 422,
-					errors: [{ location: 'body.imageIds', code: 'unknown_photo' }] satisfies Refusal[]
-				}
+				await diary(page).getByRole('button', { name: 'Send' }).click();
+				await expect(
+					entries(page).getByRole('button', { name: 'Open photo 2 of 2' })
+				).toBeVisible();
+				expect(uploads).toBe(3);
+				await page.unroute('**/comment-images');
 			});
 		}
-	);
-	await diary(page)
-		.getByLabel('Add photos')
-		.setInputFiles(png('one.png', [200, 120, 40]));
-	const field = diary(page).getByPlaceholder('Something about your photo?');
-	await field.fill('Once more');
-	const reloaded = page.waitForResponse(
-		(r) => r.url().includes(`/comments?recipeId=${recipe.id}`) && r.request().method() === 'GET'
-	);
-	await diary(page).getByRole('button', { name: 'Send' }).click();
-	await expect(
-		page.getByText('Your comment could not be saved. It is still here, so send it again.')
-	).toBeVisible();
-	await reloaded;
-	await expect(entries(page)).toHaveCount(1);
-	await expect(field).toHaveValue('Once more');
-	expect(uploads).toBe(1);
+	}
+);
 
-	await diary(page).getByRole('button', { name: 'Send' }).click();
-	await expect(entries(page)).toHaveCount(2);
-	expect(uploads).toBe(2);
-});
-
-test('a comment refused for its text shows why on the field and keeps its photos', async ({
-	page
-}) => {
-	const recipe = await freshDiary(page, 'Refused');
-	await page.route(
-		(url) => url.pathname === `/api/v1/recipes/${recipe.id}/comments`,
-		(route) =>
-			route.request().method() !== 'POST'
-				? route.fallback()
-				: route.fulfill({
+test(
+	'a comment refused for a gone photo reloads the diary and uploads it again',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const recipe = await freshDiary(page, 'Gone');
+		let uploads = 0;
+		page.on('request', (r) => {
+			if (r.url().endsWith('/comment-images')) uploads++;
+		});
+		// The first comment lands, but its answer says a photo is gone: the
+		// reloaded list shows it once, and the photo goes up again.
+		let posts = 0;
+		await page.route(
+			(url) => url.pathname === `/api/v1/recipes/${recipe.id}/comments`,
+			async (route) => {
+				if (route.request().method() !== 'POST' || ++posts > 1) return route.fallback();
+				await route.fetch();
+				return route.fulfill({
+					status: 422,
+					contentType: 'application/problem+json',
+					json: {
+						title: 'Unprocessable Entity',
 						status: 422,
-						contentType: 'application/problem+json',
-						json: {
-							title: 'Unprocessable Entity',
-							status: 422,
-							errors: [{ location: 'body.body', code: 'invalid_characters' }] satisfies Refusal[]
-						}
-					})
-	);
-	await diary(page)
-		.getByLabel('Add photos')
-		.setInputFiles(png('one.png', [200, 120, 40]));
-	const field = diary(page).getByPlaceholder('Something about your photo?');
-	await field.fill('Hidden\u200bspace');
-	await diary(page).getByRole('button', { name: 'Send' }).click();
-	await expect(diary(page).locator('[data-field-bubble]')).toContainText(
-		'Some characters cannot be saved'
-	);
-	await expect(field).toHaveAttribute('aria-invalid', 'true');
-	await expect(field).toHaveValue('Hidden\u200bspace');
-	await expect(composerPhotos(page).getByRole('listitem')).toHaveCount(1);
-	await expect(
-		page.getByText('Your comment could not be saved. It is still here, so send it again.')
-	).toHaveCount(0);
+						errors: [{ location: 'body.imageIds', code: 'unknown_photo' }] satisfies Refusal[]
+					}
+				});
+			}
+		);
+		await diary(page)
+			.getByLabel('Add photos')
+			.setInputFiles(png('one.png', [200, 120, 40]));
+		const field = diary(page).getByPlaceholder('Something about your photo?');
+		await field.fill('Once more');
+		const reloaded = page.waitForResponse(
+			(r) => r.url().includes(`/comments?recipeId=${recipe.id}`) && r.request().method() === 'GET'
+		);
+		await diary(page).getByRole('button', { name: 'Send' }).click();
+		await expect(
+			page.getByText('Your comment could not be saved. It is still here, so send it again.')
+		).toBeVisible();
+		await reloaded;
+		await expect(entries(page)).toHaveCount(1);
+		await expect(field).toHaveValue('Once more');
+		expect(uploads).toBe(1);
 
-	await field.fill('Hiddenspace');
-	await expect(diary(page).locator('[data-field-bubble]')).toHaveCount(0);
-});
+		await diary(page).getByRole('button', { name: 'Send' }).click();
+		await expect(entries(page)).toHaveCount(2);
+		expect(uploads).toBe(2);
+	}
+);
+
+test(
+	'a comment refused for its text shows why on the field and keeps its photos',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const recipe = await freshDiary(page, 'Refused');
+		await page.route(
+			(url) => url.pathname === `/api/v1/recipes/${recipe.id}/comments`,
+			(route) =>
+				route.request().method() !== 'POST'
+					? route.fallback()
+					: route.fulfill({
+							status: 422,
+							contentType: 'application/problem+json',
+							json: {
+								title: 'Unprocessable Entity',
+								status: 422,
+								errors: [{ location: 'body.body', code: 'invalid_characters' }] satisfies Refusal[]
+							}
+						})
+		);
+		await diary(page)
+			.getByLabel('Add photos')
+			.setInputFiles(png('one.png', [200, 120, 40]));
+		const field = diary(page).getByPlaceholder('Something about your photo?');
+		await field.fill('Hidden\u200bspace');
+		await diary(page).getByRole('button', { name: 'Send' }).click();
+		await expect(diary(page).locator('[data-field-bubble]')).toContainText(
+			'Some characters cannot be saved'
+		);
+		await expect(field).toHaveAttribute('aria-invalid', 'true');
+		await expect(field).toHaveValue('Hidden\u200bspace');
+		await expect(composerPhotos(page).getByRole('listitem')).toHaveCount(1);
+		await expect(
+			page.getByText('Your comment could not be saved. It is still here, so send it again.')
+		).toHaveCount(0);
+
+		await field.fill('Hiddenspace');
+		await expect(diary(page).locator('[data-field-bubble]')).toHaveCount(0);
+	}
+);
 
 /** The composer's photos, apart from the posted comments' collages. */
 const composerPhotos = (page: Page) =>
@@ -488,39 +528,49 @@ async function postedWidths(page: Page, recipeId: string, body: string) {
 	return comments.find((c) => c.body === body)!.images.map((i) => i.width);
 }
 
-test('reorders picked photos and posts them in that order', async ({ page }) => {
-	const recipe = await freshDiary(page, 'Collage');
-	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
-	const cells = composerPhotos(page).getByRole('listitem');
-	await expect(cells).toHaveCount(3);
-	await expect(cells.first().locator('img')).toHaveAttribute('width', '64');
+test(
+	'reorders picked photos and posts them in that order',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const recipe = await freshDiary(page, 'Collage');
+		await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
+		const cells = composerPhotos(page).getByRole('listitem');
+		await expect(cells).toHaveCount(3);
+		await expect(cells.first().locator('img')).toHaveAttribute('width', '64');
 
-	await diary(page).getByPlaceholder('Something about your photo?').fill('Wide first');
+		await diary(page).getByPlaceholder('Something about your photo?').fill('Wide first');
 
-	// Photo 3 onto the large cell: it grows into it, the others move along.
-	await drag(page, cells.nth(2), cells.nth(0));
-	// Send at once, in the drop's own moment: the sortable eats only the
-	// drop's click, never the next press.
-	const send = (await diary(page).getByRole('button', { name: 'Send' }).boundingBox())!;
-	await page.mouse.click(send.x + send.width / 2, send.y + send.height / 2);
-	const entry = entries(page).filter({ hasText: 'Wide first' });
-	await expect(entry.getByRole('button', { name: 'Open photo 3 of 3' })).toBeVisible();
-	// The large cell is photo 3, posted as it was shown.
-	await expect(entry.locator('img').first()).toHaveAttribute('width', '96');
-	expect(await postedWidths(page, recipe.id, 'Wide first')).toEqual([96, 64, 64]);
+		// Photo 3 onto the large cell: it grows into it, the others move along.
+		await drag(page, cells.nth(2), cells.nth(0));
+		// Send at once, in the drop's own moment: the sortable eats only the
+		// drop's click, never the next press.
+		const send = (await diary(page).getByRole('button', { name: 'Send' }).boundingBox())!;
+		await page.mouse.click(send.x + send.width / 2, send.y + send.height / 2);
+		const entry = entries(page).filter({ hasText: 'Wide first' });
+		await expect(entry.getByRole('button', { name: 'Open photo 3 of 3' })).toBeVisible();
+		// The large cell is photo 3, posted as it was shown.
+		await expect(entry.locator('img').first()).toHaveAttribute('width', '96');
+		expect(await postedWidths(page, recipe.id, 'Wide first')).toEqual([96, 64, 64]);
 
-	await page.reload();
-	await diaryTab(page).click();
-	await expect(entries(page).locator('img').first()).toHaveAttribute('width', '96');
-});
+		await page.reload();
+		await diaryTab(page).click();
+		await expect(entries(page).locator('img').first()).toHaveAttribute('width', '96');
+	}
+);
 
-test('moves a picked photo by Alt+Arrow', async ({ page }) => {
+test('moves a picked photo by Alt+Arrow', { tag: '@desktop-only' }, async ({ page }) => {
 	await freshDiary(page, 'Keys');
 	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
 	const cells = composerPhotos(page).getByRole('listitem');
 	await expect(cells.nth(2).locator('img')).toHaveAttribute('width', '96');
 	const widths = () =>
 		cells.locator('img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('width')));
+	// Alt+Left is the browser's Back: the window sees whether it was kept from it.
+	await page.evaluate(() =>
+		addEventListener('keydown', (e) =>
+			document.body.setAttribute('data-kept', `${e.key} ${e.defaultPrevented}`)
+		)
+	);
 
 	await composerPhotos(page).getByRole('button', { name: 'Open photo 2 of 3' }).focus();
 	await page.keyboard.press('Alt+ArrowRight');
@@ -530,43 +580,66 @@ test('moves a picked photo by Alt+Arrow', async ({ page }) => {
 	// Already first: nothing moves.
 	await composerPhotos(page).getByRole('button', { name: 'Open photo 1 of 3' }).focus();
 	await page.keyboard.press('Alt+ArrowLeft');
-	await page.waitForTimeout(300);
+	await expect(page.locator('body')).toHaveAttribute('data-kept', 'ArrowLeft true');
+	await frames(page);
 	expect(await widths()).toEqual(['64', '96', '64']);
 });
 
-test('a press on a picked photo’s remove button never picks the photo up', async ({ page }) => {
-	await freshDiary(page, 'Remove press');
-	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
-	const cells = composerPhotos(page).getByRole('listitem');
-	await expect(cells).toHaveCount(3);
-	const widths = () =>
-		cells.locator('img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('width')));
-	const before = await widths();
+test(
+	'a press on a picked photo’s remove button never picks the photo up',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await freshDiary(page, 'Remove press');
+		await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
+		const cells = composerPhotos(page).getByRole('listitem');
+		await expect(cells).toHaveCount(3);
+		const widths = () =>
+			cells.locator('img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('width')));
+		const before = await widths();
 
-	await drag(page, diary(page).getByRole('button', { name: 'Remove photo 3' }), cells.nth(0));
+		await drag(page, diary(page).getByRole('button', { name: 'Remove photo 3' }), cells.nth(0));
 
-	await expect(composerPhotos(page).locator('[data-lifted]')).toHaveCount(0);
-	expect(await widths()).toEqual(before);
-});
+		// The release is handled once the mouse is up; a lifted photo would sit on the first cell.
+		await expect(composerPhotos(page).locator('[data-lifted]')).toHaveCount(0);
+		await frames(page);
+		expect(await widths()).toEqual(before);
+	}
+);
 
-test('a long press on a picked photo selects nothing and opens no menu', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(!isMobile, 'Chrome’s long-press is a touch gesture');
-	await freshDiary(page, 'Long press');
-	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
-	const cells = composerPhotos(page).getByRole('listitem');
-	await expect(cells).toHaveCount(3);
-	await cells.nth(1).scrollIntoViewIfNeeded();
+// Chrome's own long press (~650ms) selects the nearest word and opens the
+// image's menu, but only Chromium on macOS fires it under CDP: the test
+// sends its `selectstart` and `contextmenu` while the finger holds the photo.
+test(
+	'a long press on a picked photo selects nothing and opens no menu',
+	{ tag: '@mobile-only' },
+	async ({ page, isMobile }) => {
+		await freshDiary(page, 'Long press');
+		await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
+		const cells = composerPhotos(page).getByRole('listitem');
+		await expect(cells).toHaveCount(3);
+		await cells.nth(1).scrollIntoViewIfNeeded();
+		const b = (await cells.nth(1).boundingBox())!;
 
-	const { selection, prevented, unprevented, lifted } = await longPress(page, cells.nth(1));
+		const finger = await hold(page, isMobile, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+		const kept = await cells
+			.nth(1)
+			.locator('img')
+			.evaluate((img) =>
+				['selectstart', 'contextmenu'].map((type) => {
+					const event = new Event(type, { bubbles: true, cancelable: true });
+					img.dispatchEvent(event);
+					return `${type} ${event.defaultPrevented}`;
+				})
+			);
+		await finger.up();
 
-	expect(lifted).toBe(true);
-	expect(prevented).not.toEqual([]);
-	expect(selection).toBe('');
-	expect(unprevented).toEqual([]);
-});
+		expect(kept).toEqual(['selectstart true', 'contextmenu true']);
+		// Settled after the finger's lift: a selection it started would stand now.
+		await frames(page);
+		// eslint-disable-next-line no-restricted-syntax -- read once after the frames: nothing selects later
+		expect(await page.evaluate(() => String(getSelection()))).toBe('');
+	}
+);
 
 test('retrying a failed photo posts the comment', async ({ page, isMobile }) => {
 	await freshDiary(page, 'Tap retry');
@@ -591,40 +664,47 @@ test('retrying a failed photo posts the comment', async ({ page, isMobile }) => 
 	expect(uploads).toBe(4);
 });
 
-test('reorders the photos of a posted comment when editing', async ({ page }) => {
-	const recipe = await freshDiary(page, 'Edit order');
-	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes().slice(0, 2));
-	await diary(page).getByPlaceholder('Something about your photo?').fill('Two of them');
-	await diary(page).getByRole('button', { name: 'Send' }).click();
-	const entry = entries(page);
-	await expect(entry.getByRole('button', { name: 'Open photo 2 of 2' })).toBeVisible();
-	await expect(entry.getByText('edited')).toHaveCount(0);
+test(
+	'reorders the photos of a posted comment when editing',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const recipe = await freshDiary(page, 'Edit order');
+		await diary(page).getByLabel('Add photos').setInputFiles(threeShapes().slice(0, 2));
+		await diary(page).getByPlaceholder('Something about your photo?').fill('Two of them');
+		await diary(page).getByRole('button', { name: 'Send' }).click();
+		const entry = entries(page);
+		await expect(entry.getByRole('button', { name: 'Open photo 2 of 2' })).toBeVisible();
+		await expect(entry.getByText('edited')).toHaveCount(0);
 
-	await entry.getByRole('button', { name: 'Comment options' }).click();
-	await page.getByRole('menuitem', { name: 'Edit' }).click();
-	const form = diary(page)
-		.getByRole('listitem')
-		.filter({ has: page.getByRole('textbox', { name: 'Your comment' }) });
-	const cells = form.getByRole('list', { name: 'Photos in this comment' }).getByRole('listitem');
-	await expect(cells.first().locator('img')).toHaveAttribute('height', '64');
-	await drag(page, cells.nth(1), cells.nth(0));
-	await form.getByRole('button', { name: 'Save' }).click();
+		await entry.getByRole('button', { name: 'Comment options' }).click();
+		await page.getByRole('menuitem', { name: 'Edit' }).click();
+		const form = diary(page)
+			.getByRole('listitem')
+			.filter({ has: page.getByRole('textbox', { name: 'Your comment' }) });
+		const cells = form.getByRole('list', { name: 'Photos in this comment' }).getByRole('listitem');
+		await expect(cells.first().locator('img')).toHaveAttribute('height', '64');
+		await drag(page, cells.nth(1), cells.nth(0));
+		await form.getByRole('button', { name: 'Save' }).click();
 
-	await expect(entry.getByText('edited')).toBeVisible();
-	await expect(entry.locator('img').first()).toHaveAttribute('height', '96');
-	await page.reload();
-	await diaryTab(page).click();
-	await expect(entries(page).locator('img').first()).toHaveAttribute('height', '96');
-	await expect(entries(page).getByText('edited')).toBeVisible();
-	expect(await postedWidths(page, recipe.id, 'Two of them')).toEqual([64, 64]);
-});
+		await expect(entry.getByText('edited')).toBeVisible();
+		await expect(entry.locator('img').first()).toHaveAttribute('height', '96');
+		await page.reload();
+		await diaryTab(page).click();
+		await expect(entries(page).locator('img').first()).toHaveAttribute('height', '96');
+		await expect(entries(page).getByText('edited')).toBeVisible();
+		expect(await postedWidths(page, recipe.id, 'Two of them')).toEqual([64, 64]);
+	}
+);
 
-/** Picks up what is at `at`: a mouse press, or on a phone a finger held until the sortable lifts. */
+/**
+ * Picks up what is at `at`: a mouse press (it lifts on the first move), or on
+ * a phone a finger held until the photo carries `[data-lifted]`.
+ */
 async function hold(page: Page, isMobile: boolean, at: { x: number; y: number }) {
 	const cdp = isMobile ? await page.context().newCDPSession(page) : null;
 	if (cdp) {
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-		await page.waitForTimeout(400);
+		await expect(composerPhotos(page).locator('[data-lifted]')).toHaveCount(1);
 	} else {
 		await page.mouse.move(at.x, at.y);
 		await page.mouse.down();
@@ -643,56 +723,41 @@ async function hold(page: Page, isMobile: boolean, at: { x: number; y: number })
 }
 
 /**
- * Drags photo `from` onto photo `to` of the composer (both counted from 1) at
- * a person's pace, a finger on a phone, and records every frame from the
- * press until the slides have settled: the composer box's top, the page's
- * scroll and each new order of the photos, as their positions before the drag.
+ * Drags photo `from` onto photo `to` of the composer (both counted from 1), a
+ * finger on a phone, and lets go over the middle of `to`.
  */
-async function recordDrag(page: Page, isMobile: boolean, from: number, to: number) {
-	const list = composerPhotos(page);
-	const cells = list.getByRole('listitem');
+async function dragPhoto(page: Page, isMobile: boolean, from: number, to: number) {
+	const cells = composerPhotos(page).getByRole('listitem');
 	const [a, b] = [await cells.nth(from - 1).boundingBox(), await cells.nth(to - 1).boundingBox()];
-	await list.evaluate((ul) => {
-		const keys = [...ul.children].map((li) => (li as HTMLElement).dataset.sortableKey);
-		const order = () =>
-			[...ul.children]
-				.map((li) => keys.indexOf((li as HTMLElement).dataset.sortableKey) + 1)
-				.join('');
-		const box = ul.closest('form')!.firstElementChild!;
-		const rec = { tops: [] as number[], scrolls: [] as number[], orders: [order()], on: true };
-		(window as unknown as { rec: typeof rec }).rec = rec;
-		new MutationObserver(() => {
-			if (order() !== rec.orders.at(-1)) rec.orders.push(order());
-		}).observe(ul, { childList: true });
-		const frame = () => {
-			rec.tops.push(box.getBoundingClientRect().top);
-			rec.scrolls.push(scrollY);
-			if (rec.on) requestAnimationFrame(frame);
-		};
-		requestAnimationFrame(frame);
-	});
 	const [x0, y0] = [a!.x + a!.width / 2, a!.y + a!.height / 2];
 	const [x1, y1] = [b!.x + b!.width / 2, b!.y + b!.height / 2];
 	const at = (i: number) => ({ x: x0 + ((x1 - x0) * i) / 20, y: y0 + ((y1 - y0) * i) / 20 });
 	const finger = await hold(page, isMobile, at(0));
-	// 20ms apart: the neighbors' slides run while the pointer moves on.
-	for (let i = 1; i <= 20; i++) {
-		await finger.move(at(i));
-		await page.waitForTimeout(20);
-	}
+	for (let i = 1; i <= 20; i++) await finger.move(at(i));
 	await finger.up();
-	await page.waitForTimeout(500);
-	return page.evaluate(() => {
-		const rec = (
-			window as unknown as {
-				rec: { on: boolean; tops: number[]; scrolls: number[]; orders: string[] };
-			}
-		).rec;
-		rec.on = false;
-		const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
-		return { top: spread(rec.tops), scroll: spread(rec.scrolls), orders: rec.orders };
-	});
 }
+
+/** The composer's photos in their order, as their places before the drag ('213'). */
+async function photoOrder(page: Page) {
+	const keys = await composerPhotos(page)
+		.getByRole('listitem')
+		.evaluateAll((items) => items.map((li) => (li as HTMLElement).dataset.sortableKey));
+	return () =>
+		composerPhotos(page)
+			.getByRole('listitem')
+			.evaluateAll(
+				(items, keys) =>
+					items.map((li) => keys.indexOf((li as HTMLElement).dataset.sortableKey) + 1).join(''),
+				keys
+			);
+}
+
+/** Where the composer's box stands in the window and how far the page is scrolled. */
+const composerPlace = (page: Page) =>
+	composerPhotos(page).evaluate((ul) => ({
+		top: ul.closest('form')!.firstElementChild!.getBoundingClientRect().top,
+		scroll: scrollY
+	}));
 
 /** Opens a fresh diary with `count` picked photos, scrolled to the page's end, where the composer is. */
 async function composerAtPageEnd(page: Page, count: number) {
@@ -712,40 +777,39 @@ async function composerAtPageEnd(page: Page, count: number) {
 
 // The page's end is where a phone's page jumped: a face hanging past the
 // right edge for one layout widened Chrome's layout viewport, which lowered
-// the scroll for good.
-for (const [count, from, to, order] of [
-	[2, 1, 2, '21'],
-	[3, 1, 2, '213']
+// the scroll for good. The app's clip hides such an overhang from the
+// scroll; without it (`clip` off), the lifted photo must still never be laid
+// out at its old slot's place, where the move to the right left it hanging
+// past the edge.
+for (const [count, from, to, order, clip] of [
+	[2, 1, 2, '21', true],
+	[3, 1, 2, '213', true],
+	[2, 1, 2, '21', false]
 ] as const) {
-	test(`dragging photo ${from} of ${count} onto ${to} at the page's end keeps the composer still`, async ({
+	test(`dragging photo ${from} of ${count} onto ${to} at the page's end keeps the composer still${clip ? '' : ', unclipped'}`, async ({
 		page,
 		isMobile
 	}) => {
 		await composerAtPageEnd(page, count);
+		if (!clip) await page.addStyleTag({ content: '[data-app] { overflow-x: visible !important }' });
+		const before = await composerPlace(page);
+		const photos = await photoOrder(page);
 
-		const { top, scroll, orders } = await recordDrag(page, isMobile, from, to);
+		await dragPhoto(page, isMobile, from, to);
 
-		expect({ top, scroll }).toEqual({ top: 0, scroll: 0 });
-		expect(orders.at(-1)).toBe(order);
+		await expect(composerPhotos(page).locator('[data-lifted]')).toHaveCount(0);
+		await expect.poll(photos).toBe(order);
+		await frames(page);
+		expect(await composerPlace(page)).toEqual(before);
 	});
 }
-
-// The app's clip hides an overhang from the scroll; without it, the lifted
-// photo must still never be laid out at its old slot's place, where the move
-// to the right left it hanging past the edge for one layout.
-test('a lifted photo follows its new slot within the same layout', async ({ page, isMobile }) => {
-	await composerAtPageEnd(page, 2);
-	await page.addStyleTag({ content: '[data-app] { overflow-x: visible !important }' });
-
-	const { top, scroll, orders } = await recordDrag(page, isMobile, 1, 2);
-
-	expect({ top, scroll }).toEqual({ top: 0, scroll: 0 });
-	expect(orders.at(-1)).toBe('21');
-});
 
 // The approved collage design: the held photo takes the size of the cell
 // under it, so it shows whether it lands large or small.
 test('a held photo grows and shrinks with the cell it is over', async ({ page, isMobile }) => {
+	// The lift and the × hidden while it resizes are motion: reduced, the
+	// photo keeps the cell's size and nothing resizes.
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await composerAtPageEnd(page, 3);
 	const cells = composerPhotos(page).getByRole('listitem');
 	const box = async (n: number) => (await cells.nth(n).boundingBox())!;
@@ -764,10 +828,11 @@ test('a held photo grows and shrinks with the cell it is over', async ({ page, i
 		.poll(async () => (await face.boundingBox())!.width)
 		.toBeCloseTo(large.width * 1.06, 0);
 
-	// While it shrinks, its × would shrink with it: what the × showed as the shrinking began.
+	// While it shrinks, its × would shrink with it: what the × showed as the
+	// shrinking began, recorded as it happened.
 	await composerPhotos(page).evaluate((ul) => {
 		const seen: string[] = [];
-		(window as unknown as { seen: string[] }).seen = seen;
+		Object.assign(window, { seen });
 		new MutationObserver(() => {
 			const x = ul.querySelector('[data-lifted][data-resizing] button[data-remove]');
 			if (x) seen.push(getComputedStyle(x).opacity);
@@ -775,31 +840,56 @@ test('a held photo grows and shrinks with the cell it is over', async ({ page, i
 	});
 	await finger.move(middle(small));
 	await expect
-		.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen))
-		.toEqual(['0']);
+		.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen[0] ?? null))
+		.toBe('0');
 	await expect
-		.poll(async () => (await face.boundingBox())!.width, { timeout: 2000 })
+		.poll(async () => (await face.boundingBox())!.width)
 		.toBeCloseTo(small.width * 1.06, 0);
+	// Once it rests, its × is back.
 	await expect(remove).toHaveCSS('opacity', '1');
 	await finger.up();
 });
 
 // Neighbors sliding through the pointer are not where it is: the order
-// changes once, when the photo enters the slot it goes to.
+// changes once, when the photo enters the slot it goes to. With every slide
+// held where it starts, in the `motion` project; here the order at rest.
 for (const [from, to, order] of [
 	[4, 1, '4123'],
 	[2, 4, '1342']
 ] as const) {
 	test(`dragging photo ${from} of 4 onto ${to} moves it once`, async ({ page, isMobile }) => {
 		await composerAtPageEnd(page, 4);
+		const list = composerPhotos(page);
+		const cells = list.getByRole('listitem');
+		// Every new order, as the photos' places before the drag.
+		await list.evaluate((ul) => {
+			const keys = [...ul.children].map((li) => (li as HTMLElement).dataset.sortableKey);
+			const order = () =>
+				[...ul.children]
+					.map((li) => keys.indexOf((li as HTMLElement).dataset.sortableKey) + 1)
+					.join('');
+			const orders = [order()];
+			(window as unknown as { orders: string[] }).orders = orders;
+			new MutationObserver(() => {
+				if (order() !== orders.at(-1)) orders.push(order());
+			}).observe(ul, { childList: true });
+		});
+		const [a, b] = [await cells.nth(from - 1).boundingBox(), await cells.nth(to - 1).boundingBox()];
+		const at = (i: number) => ({
+			x: a!.x + a!.width / 2 + ((b!.x - a!.x) * i) / 20,
+			y: a!.y + a!.height / 2 + ((b!.y - a!.y) * i) / 20
+		});
+		const finger = await hold(page, isMobile, at(0));
+		for (let i = 1; i <= 20; i++) await finger.move(at(i));
+		await finger.up();
 
-		const { orders } = await recordDrag(page, isMobile, from, to);
-
-		expect(orders).toEqual(['1234', order]);
+		await expect
+			.poll(() => page.evaluate(() => (window as unknown as { orders: string[] }).orders))
+			.toEqual(['1234', order]);
 	});
 }
 
-test('pastes photos into the composer up to four', async ({ page }) => {
+test('pastes photos into the composer up to four', { tag: '@desktop-only' }, async ({ page }) => {
 	await freshDiary(page, 'Paste');
 	const field = diary(page).getByPlaceholder('What did you notice?');
 	await pasteImages(field, [5]);
@@ -808,7 +898,7 @@ test('pastes photos into the composer up to four', async ({ page }) => {
 	await expect(diary(page).getByLabel('Add photos')).toBeDisabled();
 });
 
-test('two quick pastes stop at four photos', async ({ page }) => {
+test('two quick pastes stop at four photos', { tag: '@desktop-only' }, async ({ page }) => {
 	await freshDiary(page, 'Paste twice');
 	// Both land before either file is decoded: the limit counts the first.
 	await pasteImages(diary(page).getByPlaceholder('What did you notice?'), [3, 3]);
@@ -816,7 +906,7 @@ test('two quick pastes stop at four photos', async ({ page }) => {
 	await expect(page.getByText('Up to 4 photos per comment')).toBeVisible();
 });
 
-test('shows a picked photo large before sending', async ({ page }) => {
+test('shows a picked photo large before sending', { tag: '@desktop-only' }, async ({ page }) => {
 	const recipe = await freshDiary(page, 'Preview');
 	await diary(page).getByLabel('Add photos').setInputFiles(threeShapes());
 	await composerPhotos(page).getByRole('button', { name: 'Open photo 2 of 3' }).click();
@@ -829,7 +919,7 @@ test('shows a picked photo large before sending', async ({ page }) => {
 	await expect(dialog.getByRole('button', { name: 'Add to recipe photos' })).toHaveCount(0);
 });
 
-test('an edit cannot be canceled while it saves', async ({ page }) => {
+test('an edit cannot be canceled while it saves', { tag: '@desktop-only' }, async ({ page }) => {
 	const recipe = await freshDiary(page, 'Edit busy');
 	await addDiaryPhoto(page, recipe.id, 'Before', tinyPng());
 	await page.reload();
@@ -868,107 +958,114 @@ test('an edit cannot be canceled while it saves', async ({ page }) => {
 	expect(patches).toBe(1);
 });
 
-test('the author adds a comment photo to the recipe photos', async ({ page, browser }) => {
-	const token = uniqueToken();
-	const ben = `ben${token}`.slice(0, 20);
-	await login(page);
-	await createUser(page, { username: ben, role: 'user' });
-	// Open on purpose: editing-rights.test.ts locks the instance for a
-	// while, and on Default the member below could then add no photo.
-	const recipe = await createRecipe(page, {
-		...loadFixture(1),
-		title: `Gallery ${token}`,
-		editPolicy: 'open'
-	});
-	const recipeImages = async () =>
-		(
-			(await (await page.request.get(`/api/v1/recipes/${recipe.id}`)).json()) as {
-				images: unknown[];
-			}
-		).images.length;
-	expect(await recipeImages()).toBe(0);
+test(
+	'the author adds a comment photo to the recipe photos',
+	{ tag: '@desktop-only' },
+	async ({ page, browser }) => {
+		const token = uniqueToken();
+		const ben = `ben${token}`.slice(0, 20);
+		await login(page);
+		await createUser(page, { username: ben, role: 'user' });
+		// Open on purpose: editing-rights.test.ts locks the instance for a
+		// while, and on Default the member below could then add no photo.
+		const recipe = await createRecipe(page, {
+			...loadFixture(1),
+			title: `Gallery ${token}`,
+			editPolicy: 'open'
+		});
+		const recipeImages = async () =>
+			(
+				(await (await page.request.get(`/api/v1/recipes/${recipe.id}`)).json()) as {
+					images: unknown[];
+				}
+			).images.length;
+		expect(await recipeImages()).toBe(0);
 
-	await page.goto(`/recipes/${recipe.slug}`);
-	await diaryTab(page).click();
-	await diary(page)
-		.getByLabel('Add photos')
-		.setInputFiles(png('one.png', [200, 120, 40]));
-	await diary(page).getByPlaceholder('Something about your photo?').fill('Look at this');
-	await diary(page).getByRole('button', { name: 'Send' }).click();
-	await diary(page).getByRole('button', { name: 'Open photo 1 of 1' }).click();
+		await page.goto(`/recipes/${recipe.slug}`);
+		await diaryTab(page).click();
+		await diary(page)
+			.getByLabel('Add photos')
+			.setInputFiles(png('one.png', [200, 120, 40]));
+		await diary(page).getByPlaceholder('Something about your photo?').fill('Look at this');
+		await diary(page).getByRole('button', { name: 'Send' }).click();
+		await diary(page).getByRole('button', { name: 'Open photo 1 of 1' }).click();
 
-	const dialog = page.getByRole('dialog');
-	// Only the recipe reloads: the cover shows, the comments stay as they were.
-	let listed = 0;
-	page.on('request', (r) => {
-		if (r.url().includes('/comments?recipeId=')) listed++;
-	});
-	await dialog.getByRole('button', { name: 'Add to recipe photos' }).click();
-	await expect(page.getByText('Added to the recipe photos')).toBeVisible();
-	const done = dialog.getByRole('button', { name: 'In the recipe photos' });
-	await expect(done).toBeDisabled();
-	// The disabled button dropped the focus; Close took it.
-	await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-	expect(await recipeImages()).toBe(1);
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('img', { name: `Cover photo of Gallery ${token}` })).toBeVisible();
-	expect(listed).toBe(0);
+		const dialog = page.getByRole('dialog');
+		// Only the recipe reloads: the cover shows, the comments stay as they were.
+		let listed = 0;
+		page.on('request', (r) => {
+			if (r.url().includes('/comments?recipeId=')) listed++;
+		});
+		await dialog.getByRole('button', { name: 'Add to recipe photos' }).click();
+		await expect(page.getByText('Added to the recipe photos')).toBeVisible();
+		const done = dialog.getByRole('button', { name: 'In the recipe photos' });
+		await expect(done).toBeDisabled();
+		// The disabled button dropped the focus; Close took it.
+		await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+		expect(await recipeImages()).toBe(1);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('img', { name: `Cover photo of Gallery ${token}` })).toBeVisible();
+		expect(listed).toBe(0);
 
-	// A member who marked the recipe tasty adds a photo too: the reload of the
-	// photos keeps their circle.
-	const benContext = await browser.newContext();
-	try {
-		const benPage = await benContext.newPage();
-		await login(benPage, ben);
-		await addDiaryPhoto(benPage, recipe.id, 'Mine too', tinyPng([40, 120, 200]));
-		await benPage.goto(`/recipes/${recipe.slug}`);
-		await benPage.getByRole('button', { name: 'Tasty', exact: true, pressed: false }).click();
-		const circle = benPage.getByRole('button', { name: `Tasty for: ${ben}` });
-		await expect(circle).toBeVisible();
-		await benPage.getByRole('tab', { name: /^Comments/ }).click();
-		await diary(benPage)
-			.getByRole('listitem')
-			.filter({ hasText: 'Mine too' })
-			.getByRole('button', { name: 'Open photo 1 of 1' })
-			.click();
-		await benPage.getByRole('dialog').getByRole('button', { name: 'Add to recipe photos' }).click();
-		await expect(
-			benPage.getByRole('dialog').getByRole('button', { name: 'In the recipe photos' })
-		).toBeVisible();
-		await benPage.keyboard.press('Escape');
-		await expect(circle).toBeVisible();
-		await expect(
-			benPage.getByRole('button', { name: 'Tasty', exact: true, pressed: true })
-		).toBeVisible();
-	} finally {
-		await benContext.close();
+		// A member who marked the recipe tasty adds a photo too: the reload of the
+		// photos keeps their circle.
+		const benContext = await browser.newContext();
+		try {
+			const benPage = await benContext.newPage();
+			await login(benPage, ben);
+			await addDiaryPhoto(benPage, recipe.id, 'Mine too', tinyPng([40, 120, 200]));
+			await benPage.goto(`/recipes/${recipe.slug}`);
+			await benPage.getByRole('button', { name: 'Tasty', exact: true, pressed: false }).click();
+			const circle = benPage.getByRole('button', { name: `Tasty for: ${ben}` });
+			await expect(circle).toBeVisible();
+			await benPage.getByRole('tab', { name: /^Comments/ }).click();
+			await diary(benPage)
+				.getByRole('listitem')
+				.filter({ hasText: 'Mine too' })
+				.getByRole('button', { name: 'Open photo 1 of 1' })
+				.click();
+			await benPage
+				.getByRole('dialog')
+				.getByRole('button', { name: 'Add to recipe photos' })
+				.click();
+			await expect(
+				benPage.getByRole('dialog').getByRole('button', { name: 'In the recipe photos' })
+			).toBeVisible();
+			await benPage.keyboard.press('Escape');
+			await expect(circle).toBeVisible();
+			await expect(
+				benPage.getByRole('button', { name: 'Tasty', exact: true, pressed: true })
+			).toBeVisible();
+		} finally {
+			await benContext.close();
+		}
+
+		// A member on a locked recipe may look, not add. Locked on its own, not
+		// through the shared default: that switch is the instance's, and
+		// flipping it here would trip editing-rights.test.ts running beside.
+		const locked = await createRecipe(page, {
+			...loadFixture(1),
+			title: `Locked ${token}`,
+			editPolicy: 'locked'
+		});
+		await addDiaryPhoto(page, locked.id, 'Nice', tinyPng());
+		const memberContext = await browser.newContext();
+		try {
+			const member = await memberContext.newPage();
+			await login(member, ben);
+			await member.goto(`/recipes/${locked.slug}`);
+			await member.getByRole('tab', { name: /^Comments/ }).click();
+			await expect(diary(member).getByText('Nice')).toBeVisible();
+			await diary(member).getByRole('button', { name: 'Open photo 1 of 1' }).click();
+			await expect(member.getByRole('dialog')).toBeVisible();
+			await expect(
+				member.getByRole('dialog').getByRole('button', { name: 'Add to recipe photos' })
+			).toHaveCount(0);
+		} finally {
+			await memberContext.close();
+		}
 	}
-
-	// A member on a locked recipe may look, not add. Locked on its own, not
-	// through the shared default: that switch is the instance's, and
-	// flipping it here would trip editing-rights.test.ts running beside.
-	const locked = await createRecipe(page, {
-		...loadFixture(1),
-		title: `Locked ${token}`,
-		editPolicy: 'locked'
-	});
-	await addDiaryPhoto(page, locked.id, 'Nice', tinyPng());
-	const memberContext = await browser.newContext();
-	try {
-		const member = await memberContext.newPage();
-		await login(member, ben);
-		await member.goto(`/recipes/${locked.slug}`);
-		await member.getByRole('tab', { name: /^Comments/ }).click();
-		await expect(diary(member).getByText('Nice')).toBeVisible();
-		await diary(member).getByRole('button', { name: 'Open photo 1 of 1' }).click();
-		await expect(member.getByRole('dialog')).toBeVisible();
-		await expect(
-			member.getByRole('dialog').getByRole('button', { name: 'Add to recipe photos' })
-		).toHaveCount(0);
-	} finally {
-		await memberContext.close();
-	}
-});
+);
 
 // A comment notification, its toast and the comment mail all link to
 // ?tab=comments: the page opens there scrolled to the comments, not on the
@@ -990,50 +1087,66 @@ test('?tab=comments scrolls to the comments', async ({ page }) => {
 			})
 		)
 		.toBe(true);
-	// Without the parameter the page opens at its top.
+	// Without the parameter the page opens at its top, settled once the tab
+	// that the parameter would scroll to stands (its panel stays closed).
 	await page.goto(`/recipes/${recipe.slug}`);
-	await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+	await expect(diaryTab(page)).toBeVisible();
+	await frames(page);
+	// eslint-disable-next-line no-restricted-syntax -- read once after the tab stood: a scroll to it would have run
+	expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
-test("the composer stays neutral when focused, the writer's mark beside it", async ({ page }) => {
-	await login(page);
-	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { color: string };
-	const recipe = await createRecipe(page, { ...loadFixture(0), title: `Paper ${uniqueToken()}` });
-	await page.goto(`/recipes/${recipe.slug}`);
-	await diaryTab(page).click();
-	const field = diary(page).getByRole('textbox', { name: 'What did you notice?' });
-	// The box that carries the field and the send button.
-	const box = field.locator('xpath=ancestor::div[contains(@class, "rounded-3xl")][1]');
-	const paper = () =>
-		box.evaluate((el, color) => {
-			const probe = document.createElement('span');
-			probe.style.backgroundColor = `var(--color-user-${color})`;
-			document.body.append(probe);
-			const want = getComputedStyle(probe).backgroundColor;
-			probe.remove();
-			return getComputedStyle(el).backgroundColor === want;
-		}, me.color);
-	// The mark, its letter or picture, stands left of the box.
-	const mark = box.locator('xpath=preceding-sibling::span//span[@aria-hidden="true"]');
-	await expect(mark).toBeVisible();
-	expect((await mark.boundingBox())!.x).toBeLessThan((await box.boundingBox())!.x);
-	expect(await paper()).toBe(false);
-	await field.focus();
-	// Focus is the primary outline; the writer's color arrives with the sent entry.
-	await expect(box).toHaveCSS('outline-style', 'solid');
-	expect(await paper()).toBe(false);
-	// Sending stays the action color.
-	await field.fill('Less salt next time');
-	await expect(diary(page).getByRole('button', { name: 'Send' })).toHaveClass(/bg-primary/);
-});
+/** Whether `el`'s background is the paper of the person color `color`. */
+const onPaper = (el: Locator, color: string) =>
+	el.evaluate((el, color) => {
+		const probe = document.createElement('span');
+		probe.style.backgroundColor = `var(--color-user-${color})`;
+		document.body.append(probe);
+		const want = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return getComputedStyle(el).backgroundColor === want;
+	}, color);
 
-test("every comment sits on its writer's paper", async ({ page }) => {
+test(
+	"the composer stays neutral when focused, the writer's mark beside it",
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const writer = `paper${uniqueToken()}`.slice(0, 20);
+		await people(page, { username: writer, role: 'user', color: 'plum' });
+		const recipe = await createRecipe(page, { ...loadFixture(0), title: `Paper ${uniqueToken()}` });
+		await page.goto(`/recipes/${recipe.slug}`);
+		await diaryTab(page).click();
+		const field = diary(page).getByRole('textbox', { name: 'What did you notice?' });
+		// The box that carries the field and the send button.
+		const box = diary(page).locator('[data-limit-box]', {
+			has: page.getByRole('textbox', { name: 'What did you notice?' })
+		});
+		// The mark, its letter or picture, stands left of the box.
+		const mark = diary(page).locator('span:has(+ [data-limit-box]) [aria-hidden="true"]');
+		await expect(mark).toBeVisible();
+		await expect
+			.poll(async () => (await mark.boundingBox())!.x < (await box.boundingBox())!.x)
+			.toBe(true);
+		expect(await onPaper(box, 'plum')).toBe(false);
+		await field.focus();
+		// Focus is the primary outline; the writer's color arrives with the sent entry.
+		await expect(box).toHaveCSS('outline-style', 'solid');
+		await frames(page);
+		expect(await onPaper(box, 'plum')).toBe(false);
+		// Sending stays the action color.
+		await field.fill('Less salt next time');
+		await expect(diary(page).getByRole('button', { name: 'Send' })).toHaveClass(/bg-primary/);
+	}
+);
+
+test("every comment sits on its writer's paper", { tag: '@desktop-only' }, async ({ page }) => {
 	const token = uniqueToken();
-	const mara = `mara${token}`.slice(0, 20);
-	await login(page);
-	const admin = (await (await page.request.get('/api/v1/auth/me')).json()) as { color: string };
-	const color = admin.color === 'plum' ? 'teal' : 'plum';
-	await createUser(page, { username: mara, role: 'user', color });
+	const [author, mara] = ['ann', 'mara'].map((n) => `${n}${token}`.slice(0, 20));
+	await people(
+		page,
+		{ username: author, role: 'user', color: 'teal' },
+		{ username: mara, role: 'user', color: 'plum' }
+	);
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Papers ${token}` });
 	await addDiaryEntry(page, recipe.id, 'From the author');
 	await switchTo(page, mara);
@@ -1042,16 +1155,7 @@ test("every comment sits on its writer's paper", async ({ page }) => {
 	await diaryTab(page).click();
 	const paper = (body: string) =>
 		diary(page).getByRole('listitem').filter({ hasText: body }).locator('.diary-paper');
-	const onPaper = (body: string, tone: string) =>
-		paper(body).evaluate((el, tone) => {
-			const probe = document.createElement('span');
-			probe.style.backgroundColor = `var(--color-user-${tone})`;
-			document.body.append(probe);
-			const want = getComputedStyle(probe).backgroundColor;
-			probe.remove();
-			return getComputedStyle(el).backgroundColor === want;
-		}, tone);
 	// The viewer's own entry and somebody else's, each in its writer's color.
-	await expect.poll(() => onPaper('From a member', color)).toBe(true);
-	await expect.poll(() => onPaper('From the author', admin.color)).toBe(true);
+	await expect.poll(() => onPaper(paper('From a member'), 'plum')).toBe(true);
+	await expect.poll(() => onPaper(paper('From the author'), 'teal')).toBe(true);
 });

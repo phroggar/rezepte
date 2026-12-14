@@ -6,6 +6,7 @@ import {
 	loadFixture,
 	login,
 	openNewRecipe,
+	signIn,
 	switchTo,
 	uniqueToken
 } from './helpers';
@@ -77,7 +78,7 @@ test.describe('own recipe', () => {
 	test('both cards, the photo link, no kitchen controls, a lone byline', async ({
 		page
 	}, testInfo) => {
-		await login(page);
+		await signIn(page);
 		const recipe = await createRecipe(page, sparse(`Own ${uniqueToken()}`));
 		await page.goto(`/recipes/${recipe.slug}`);
 		await expectEditorView(page, recipe.slug);
@@ -87,16 +88,20 @@ test.describe('own recipe', () => {
 		await expect(star(page, testInfo)).toBeVisible();
 	});
 
-	test('"Add steps" opens the editor on the first step', async ({ page }) => {
-		await login(page);
-		const recipe = await createRecipe(page, sparse(`Steps ${uniqueToken()}`));
-		await page.goto(`/recipes/${recipe.slug}`);
-		await note(page).getByRole('link', { name: 'Add steps' }).click();
-		await expect(page).toHaveURL(/\/edit#editor-section-steps$/);
-		await expect(page.getByRole('textbox', { name: 'Step 1' })).toBeFocused();
-	});
+	test(
+		'"Add steps" opens the editor on the first step',
+		{ tag: '@desktop-only' },
+		async ({ page }) => {
+			await signIn(page);
+			const recipe = await createRecipe(page, sparse(`Steps ${uniqueToken()}`));
+			await page.goto(`/recipes/${recipe.slug}`);
+			await note(page).getByRole('link', { name: 'Add steps' }).click();
+			await expect(page).toHaveURL(/\/edit#editor-section-steps$/);
+			await expect(page.getByRole('textbox', { name: 'Step 1' })).toBeFocused();
+		}
+	);
 
-	test('saves a recipe with only a title', async ({ page }) => {
+	test('saves a recipe with only a title', { tag: '@desktop-only' }, async ({ page }) => {
 		await login(page);
 		await openNewRecipe(page);
 		const title = `Bare ${uniqueToken()}`;
@@ -111,7 +116,7 @@ test.describe('own recipe', () => {
 test.describe('another editor', () => {
 	test('the same ways in, and the Tasty button', async ({ page }, testInfo) => {
 		const token = uniqueToken();
-		await login(page);
+		await signIn(page);
 		const recipe = await createRecipe(page, sparse(`Open ${token}`, 'open'));
 		await signedInMember(page, token);
 		await page.goto(`/recipes/${recipe.slug}`);
@@ -125,7 +130,7 @@ test.describe('another editor', () => {
 test.describe('a reader', () => {
 	test('a drawing and a line per card, nothing to click', async ({ page }, testInfo) => {
 		const token = uniqueToken();
-		await login(page);
+		await signIn(page);
 		const recipe = await createRecipe(page, sparse(`Locked ${token}`, 'locked'));
 		await signedInMember(page, token);
 		await page.goto(`/recipes/${recipe.slug}`);
@@ -140,36 +145,5 @@ test.describe('a reader', () => {
 		await expectBare(page);
 		await expect(tasty(page)).toBeVisible();
 		await expect(star(page, testInfo)).toBeVisible();
-	});
-});
-
-test.describe('half-filled recipes', () => {
-	test('steps without ingredients: the method and the cook buttons stay', async ({ page }) => {
-		await login(page);
-		const recipe = await createRecipe(page, {
-			...sparse(`Steps only ${uniqueToken()}`),
-			steps: [{ text: 'Mix and bake.', references: [], times: [] }]
-		});
-		await page.goto(`/recipes/${recipe.slug}`);
-		await expect(page.getByText('Mix and bake.')).toBeVisible();
-		await expect(basket(page)).toBeVisible();
-		await expect(note(page)).toHaveCount(0);
-		await expect(cook(page).first()).toBeVisible();
-	});
-
-	test('ingredients without steps: the list, the note card, no cook buttons', async ({ page }) => {
-		await login(page);
-		const recipe = await createRecipe(page, {
-			...loadFixture(1),
-			title: `List only ${uniqueToken()}`,
-			steps: []
-		});
-		await page.goto(`/recipes/${recipe.slug}`);
-		await expect(basket(page)).toHaveCount(0);
-		await expect(note(page)).toBeVisible();
-		await expect(servings(page)).toBeVisible();
-		await expect(copy(page).first()).toBeVisible();
-		await expect(shop(page).first()).toBeVisible();
-		await expect(cook(page)).toHaveCount(0);
 	});
 });

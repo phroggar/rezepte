@@ -206,7 +206,10 @@
 		? 'max-md:relative max-md:z-10 max-md:-mx-5 max-md:-mt-6 max-md:rounded-t-3xl max-md:bg-background max-md:px-5 max-md:pt-6'
 		: ''} grid grid-cols-[minmax(0,1fr)] gap-8 min-[840px]:grid-cols-[minmax(300px,400px)_minmax(420px,1fr)] min-[840px]:gap-x-10 min-[840px]:gap-y-12 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)]"
 >
-	<div class="flex flex-col min-[840px]:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+	<div
+		data-head-column
+		class="flex flex-col min-[840px]:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1"
+	>
 		{#if recipe.tags.length > 0 || kicker}
 			<div class="flex flex-wrap items-center gap-2">
 				{#each recipe.tags as tag (tag)}
