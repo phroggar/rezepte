@@ -4,7 +4,9 @@ import { deflateSync } from 'node:zlib';
 import {
 	expect,
 	test,
+	type APIResponse,
 	type Browser,
+	type Cookie,
 	type Locator,
 	type Page,
 	type TestInfo
@@ -49,79 +51,98 @@ export async function pinLocale(page: Page, locale: 'en' | 'de' = 'en'): Promise
 }
 
 /**
- * Logs in as the instance owner `admin`, or as any bootstrapped user. Pins
- * English first, so the login form itself (no account signed in yet, nothing
- * to read a stored locale from) renders in English whatever cookie an
- * earlier German account left behind - `getByLabel` below needs the English
- * labels to find the fields.
- *
- * This pin does not survive login on its own: the login response sets
- * PARAGLIDE_LOCALE from the account's own stored locale. It does not have
- * to: `mise run e2e` starts an instance with the default locale, English, so
- * every account the suite creates without naming a locale - `admin`
- * included - agrees with the pin. `locale.test.ts` is where accounts say
- * otherwise.
- *
- * The right password signs in through the API, not the form: `page.request`
- * shares the context's cookie jar, so the session cookie the response sets
- * signs the page in, and the test skips the form, the sheet and the full
- * load after it, in nearly every test. auth.test.ts and smoke.test.ts drive
- * the form itself. Any other password, or a refused right one, goes through
- * the form, so a test that expects the error still reads it there.
- *
- * A dev-password login that succeeds also asserts it landed on `/`, so a
- * test does not repeat that line; a refused one is the caller's to judge.
+ * The worker's own `admin` session, signed in once and handed to every later
+ * test of the worker (playwright.dev/docs/auth, "Authenticate once per
+ * worker"). A worker is one process, so this is worker-scoped, and a worker
+ * restarted after a failure signs in again. Every worker shares the instance
+ * owner, so isolation comes from the tests: one that signs out, switches
+ * users, writes admin's own state or sends a wrong password uses a user of
+ * its own (`createFreshUser`, `loginFresh`). A sign-out missed anyway costs
+ * only a sign-in: the cache is checked and healed on a 401.
  */
-export async function login(page: Page, username = 'admin', password = devPassword(username)) {
+let adminCookies: Cookie[] | undefined;
+
+/**
+ * How long a sign-in asks again while the service answers 429 or 503, and
+ * how often. The workers' first sign-ins of `admin` race the throttle (it
+ * counts an attempt when it begins and locks a name at the fifth in flight),
+ * and the first success unlocks it again, so the lock's Retry-After (30 s)
+ * is ignored. A 503 is the password hasher's full queue.
+ */
+const SIGN_IN_INTERVALS = [250, 500, 1_000];
+const SIGN_IN_BUDGET = 15_000;
+
+/**
+ * Signs `username` in with its development password, through the API, and
+ * does not navigate: for a test whose next step is its own `page.goto`.
+ * `page.request` shares the context's cookie jar, so the session cookie the
+ * response sets signs the page in. Pins English first: `mise run e2e` starts
+ * an instance with English as the default, so every account the suite creates
+ * without naming a locale agrees with the pin (`locale.test.ts` is where
+ * accounts say otherwise). A refusal other than 429 or 503 fails here, with
+ * its status: a test about a refused sign-in uses `signInByForm`.
+ *
+ * `admin` in a context without a session reuses the worker's session; a
+ * context that already holds one signs in for real, so the device's account
+ * list grows as it would.
+ */
+export async function signIn(page: Page, username = 'admin'): Promise<void> {
 	await pinLocale(page, 'en');
-	if (password === devPassword(username)) {
-		for (let attempt = 0; attempt < 6; attempt++) {
-			const res = await page.request.post('/api/v1/auth/login', { data: { username, password } });
-			if (res.ok()) {
-				await page.goto('/');
-				await expect(page).toHaveURL('/');
-				await page.getByRole('main').waitFor();
-				return;
-			}
-			// The throttle race described below, answered with 429.
-			if (res.status() !== 429) break;
-			await page.waitForTimeout(250 * (attempt + 1));
-		}
+	const context = page.context();
+	const fresh = !(await context.cookies()).some((c) => c.name.startsWith('rezepte_'));
+	if (username === 'admin' && fresh && adminCookies) {
+		await context.addCookies(adminCookies);
+		const me = await page.request.get('/api/v1/auth/me');
+		if (me.ok()) return;
+		// A test before this one signed the worker's admin out.
+		expect(me.status(), 'GET /api/v1/auth/me with the worker’s admin session').toBe(401);
+		adminCookies = undefined;
+		await context.clearCookies({ name: /^rezepte_/ });
 	}
-	// The login throttle counts an attempt when it begins, so the workers of
-	// one run signing `admin` in at the same moment lock the name before the
-	// first of them succeeds - and that success unlocks it again. A lock on
-	// the right password is that race and nothing else, so it is tried again
-	// once the others are through; any other outcome is the caller's to judge.
-	const retries = password === devPassword(username) ? 5 : 0;
-	for (let attempt = 0; ; attempt++) {
-		await page.goto('/login');
-		await openLoginSheet(page);
-		await page.getByLabel('Username').fill(username);
-		await page.getByLabel('Password').fill(password);
-		await page.getByRole('button', { name: 'Sign in' }).click();
-		if (attempt >= retries) return;
-		const alert = page.getByRole('alert');
-		const outcome = await Promise.race([
-			page
-				.waitForURL((url) => url.pathname !== '/login')
-				.then(
-					() => 'in' as const,
-					() => 'timeout' as const
-				),
-			alert.waitFor().then(
-				() => 'alert' as const,
-				() => 'timeout' as const
-			)
-		]);
-		if (outcome === 'in') {
-			await expect(page).toHaveURL('/');
-			await page.getByRole('main').waitFor();
-			return;
-		}
-		if (outcome !== 'alert' || !(await alert.textContent())?.startsWith('Too many')) return;
-		await page.waitForTimeout(250 * (attempt + 1));
-	}
+	let response: APIResponse | undefined;
+	await expect(async () => {
+		response = await page.request.post('/api/v1/auth/login', {
+			data: { username, password: devPassword(username) }
+		});
+		expect([429, 503], 'the throttle race or a busy password hasher').not.toContain(
+			response.status()
+		);
+	}).toPass({ intervals: SIGN_IN_INTERVALS, timeout: SIGN_IN_BUDGET });
+	expect(
+		response!.ok(),
+		`POST /api/v1/auth/login as ${username}: ${response!.status()} ${await response!.text()}`
+	).toBe(true);
+	if (username === 'admin' && fresh)
+		adminCookies = (await context.cookies()).filter((c) => c.name.startsWith('rezepte_'));
+}
+
+/**
+ * Signs `username` in (`signIn`) and opens the overview, returning once
+ * `main` renders, so a test does not repeat that.
+ */
+export async function login(page: Page, username = 'admin') {
+	await signIn(page, username);
+	await page.goto('/');
+	await expect(page).toHaveURL('/');
+	await page.getByRole('main').waitFor();
+}
+
+/**
+ * Signs in through the form on /login with any password, for a test about the
+ * form or a refusal; returns on the click, so the caller reads the outcome.
+ * Never `admin`: a wrong attempt counts toward the name's lock, and every
+ * worker shares that account and its session. Use a user of the test's own
+ * (`createFreshUser`) or a name nobody has.
+ */
+export async function signInByForm(page: Page, username: string, password: string) {
+	if (username === 'admin')
+		throw new Error('signInByForm: a user of the test’s own, never the shared admin');
+	await pinLocale(page, 'en');
+	await page.goto('/login');
+	await openLoginSheet(page);
+	await page.getByLabel('Username').fill(username);
+	await page.getByLabel('Password').fill(password);
+	await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
 /**
@@ -150,7 +171,9 @@ export async function openLoginSheet(page: Page) {
 	// change can still show the old page, so one look can miss a cover that
 	// mounts a moment later, and the form then stays hidden behind it.
 	await expect(async () => {
+		// eslint-disable-next-line no-restricted-syntax -- one look per toPass attempt; the retry decides
 		if (await cover.isVisible()) await cover.getByRole('button', { name: 'Sign in' }).click();
+		// eslint-disable-next-line no-restricted-syntax -- the inner budget of a toPass retry, which retries past it
 		await expect(page.getByLabel('Username', { exact: true })).toBeVisible({ timeout: 1000 });
 	}).toPass();
 }
@@ -265,11 +288,14 @@ export async function openNewRecipe(page: Page) {
 	// The phone's "+" opens a sheet with two ways to a new recipe. An empty
 	// overview's own "New recipe" link comes first in the page and goes
 	// straight to the editor, while the bottom nav is still on screen - so
-	// whether a sheet is coming is read from what happens, not from the nav.
-	await expect(async () => {
-		if (await write.isVisible()) await write.click();
-		await expect(page).toHaveURL(/\/recipes\/new$/, { timeout: 1_000 });
-	}).toPass();
+	// whether a sheet is coming is read from what happens, not from the nav:
+	// the sheet's button or the editor's title field, whichever settles.
+	const title = page.getByRole('textbox', { name: 'Title', exact: true });
+	await expect(write.or(title)).toBeVisible();
+	// eslint-disable-next-line no-restricted-syntax -- the assertion above settled which of the two shows
+	if (await write.isVisible()) await write.click();
+	await expect(page).toHaveURL(/\/recipes\/new$/);
+	await expect(title).toBeVisible();
 }
 
 /** Opens the import dialog (desktop) or sheet (phone) through the viewport's own entry point. */
@@ -277,6 +303,7 @@ export async function openImport(page: Page) {
 	const topBar = page.getByRole('banner').getByRole('button', { name: 'Import', exact: true });
 	const bottomNav = page.getByRole('button', { name: 'New', exact: true });
 	await topBar.or(bottomNav).first().click();
+	// eslint-disable-next-line no-restricted-syntax -- the click above settled which of the two entry points the viewport has
 	if (await bottomNav.isVisible()) {
 		await page
 			.getByRole('dialog')
@@ -289,6 +316,7 @@ export async function openImport(page: Page) {
 	const failed = page.getByText('The import did not work. Please try again.');
 	await expect(dialog.or(failed)).toBeVisible();
 	await expect(failed, 'the import form failed to load (import_error toast)').toBeHidden({
+		// eslint-disable-next-line no-restricted-syntax -- one look: the toast is either there now or never
 		timeout: 1
 	});
 	await expect(dialog).toBeVisible();
@@ -303,8 +331,57 @@ export async function openImport(page: Page) {
  */
 export const cards = (page: Page) => page.getByRole('main').getByRole('heading', { level: 3 });
 
-/** An ISO timestamp `days` before now. */
-export const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+/**
+ * An ISO timestamp `days` before `now`, the instant the test pins the page
+ * clock to (`page.clock.setFixedTime(now)`), so the page counts from it too.
+ */
+export const daysAgo = (days: number, now: Date) =>
+	new Date(now.getTime() - days * 86_400_000).toISOString();
+
+/**
+ * Resolves after `n` animation frames inside the page: frame-bound, never
+ * time-bound. Legal only after a signal that the action was handled (the
+ * control's new state, an awaited response), before a negative check or a
+ * measure of the settled page.
+ */
+export const frames = (page: Page, n = 2) =>
+	page.evaluate(async (n) => {
+		for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+	}, n);
+
+/**
+ * Answers whether single sign-on is on, so /login renders the same on a
+ * laptop as on CI, where Dex runs and `oidc.test.ts` switches it while other
+ * workers render the page: without `name` there is no "Continue with" button.
+ * Call it before the first navigation to /login. A `page.route` stub: on
+ * WebKit it needs service workers blocked, or the app's worker answers first.
+ */
+export async function stubOidc(page: Page, name?: string) {
+	await page.route('**/api/v1/auth/oidc', (route) =>
+		route.fulfill({ json: name ? { enabled: true, name } : { enabled: false } })
+	);
+}
+
+// Assertion budgets above the config's default, each named after what is
+// slow; never a number at the call site, never a budget below the default.
+/** A mail through the service's queue into Mailpit. */
+export const MAIL = 20_000;
+/** A scan's reading of a page, OCR in the browser. */
+export const OCR = 30_000;
+/** A toast's own lifetime (Sonner's 4 s) and its exit, before it is gone. */
+export const TOAST = 15_000;
+/**
+ * Drawing the share card into a PNG. Linux WebKit paints on the CPU and draws
+ * the card once more per picture in it (modern-screenshot's Safari decode
+ * fix): 0.7 to 5.4 s measured at one CPU, where Chromium takes under one.
+ */
+export const DRAW = 20_000;
+/**
+ * The overview's card glide, a view transition over every card near the
+ * screen. Linux WebKit paints it on the CPU: 11 to 12 s measured at one CPU
+ * for 24 cards, where macOS WebKit takes under one.
+ */
+export const GLIDE = 30_000;
 
 /** The stored sign-in configuration, without the connection counts other specs change in parallel. */
 export function configured({ source, issuer, clientId, secretSet, name }: Record<string, unknown>) {
@@ -760,55 +837,6 @@ export async function openWordCard(
 }
 
 /**
- * Holds a finger on `target` for 1.2s through Chrome's own gesture pipeline,
- * so its long-press fires (selection, context menu) as on a phone. Raw
- * `Input.dispatchTouchEvent` sequences never trigger it. Returns what got
- * selected, which `selectstart`/`contextmenu` reached the document with and
- * without their default prevented, and whether an item got lifted - so a
- * test can tell a guarded long-press from one that never fired.
- *
- * Skips on Linux: Chromium there runs the gesture's touches but fires
- * neither `selectstart` nor `contextmenu` for it, so there is nothing to
- * guard against, and CI runs these tests on Linux. They guard on macOS.
- */
-export async function longPress(
-	page: Page,
-	target: Locator
-): Promise<{ selection: string; prevented: string[]; unprevented: string[]; lifted: boolean }> {
-	test.skip(
-		process.platform === 'linux',
-		'Linux Chromium fires no long-press selectstart or contextmenu'
-	);
-	await page.evaluate(() => {
-		const w = window as unknown as { prevented: string[]; unprevented: string[]; lifted: boolean };
-		[w.prevented, w.unprevented, w.lifted] = [[], [], false];
-		for (const type of ['selectstart', 'contextmenu'])
-			document.addEventListener(type, (e) =>
-				(e.defaultPrevented ? w.prevented : w.unprevented).push(
-					`${type} on ${(e.target as Element).tagName}`
-				)
-			);
-		new MutationObserver(() => {
-			if (document.querySelector('[data-lifted]')) w.lifted = true;
-		}).observe(document.body, { subtree: true, attributeFilter: ['data-lifted'] });
-	});
-	const box = (await target.boundingBox())!;
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('Input.synthesizeTapGesture', {
-		x: Math.round(box.x + box.width / 2),
-		y: Math.round(box.y + box.height / 2),
-		duration: 1200,
-		tapCount: 1,
-		gestureSourceType: 'touch'
-	});
-	await cdp.detach();
-	return page.evaluate(() => {
-		const w = window as unknown as { prevented: string[]; unprevented: string[]; lifted: boolean };
-		return { selection: String(getSelection()), ...w };
-	});
-}
-
-/**
  * Clicks `trigger` and returns the dialog called `name` once focus sits inside
  * it. Bits UI focuses a dialog's first field a frame after it opens, and
  * `fill` focuses, then types: a fill of a later field that frame lands in
@@ -910,13 +938,24 @@ export type Refusal = {
 	pageText?: string;
 };
 
-/** A person of the test's own: the projects run at once on one instance. */
-export async function loginFresh(page: Page) {
+/**
+ * Creates a person of the test's own, as `admin` through the API, and leaves
+ * the context signed out; returns the username. For a test that signs out,
+ * switches users, writes the account's own state or sends a wrong password.
+ */
+export async function createFreshUser(page: Page): Promise<string> {
 	const username = `fresh${uniqueToken()}`.slice(0, 20);
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username, role: 'user' });
 	await page.context().clearCookies();
+	return username;
+}
+
+/** Signs a person of the test's own in (`createFreshUser`); returns the username. */
+export async function loginFresh(page: Page): Promise<string> {
+	const username = await createFreshUser(page);
 	await login(page, username);
+	return username;
 }
 
 /** The id of the signed-in person's own plan. */
@@ -957,3 +996,25 @@ export function footGaps(dialog: Locator, button: string) {
 		];
 	}, button);
 }
+
+/** How many columns the overview's cards fill, once they stopped moving. */
+export async function columnCount(page: Page) {
+	let last = '';
+	await expect
+		.poll(async () => {
+			const now = JSON.stringify(
+				await page
+					.getByRole('main')
+					.getByRole('article')
+					.evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().left))
+			);
+			const same = now === last;
+			last = now;
+			return same;
+		})
+		.toBe(true);
+	return new Set(JSON.parse(last) as number[]).size;
+}
+
+/** The editor's photo tiles, in their order. */
+export const tiles = (page: Page) => page.locator('#editor-section-images li[data-sortable-key]');

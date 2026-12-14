@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test';
+import { MAIL } from './helpers';
 
 export const mailpitUrl = process.env.MAILPIT_URL ?? '';
 export const mailpitSmtpHost = process.env.MAILPIT_SMTP_HOST ?? 'localhost';
@@ -21,7 +22,7 @@ export async function latestMailTo(request: APIRequestContext, address: string) 
 				subject = found.messages[0]?.Subject ?? '';
 				return id;
 			},
-			{ timeout: 10_000 }
+			{ timeout: MAIL }
 		)
 		.not.toBe('');
 	const msg = await (await request.get(`${mailpitUrl}/api/v1/message/${id}`)).json();
