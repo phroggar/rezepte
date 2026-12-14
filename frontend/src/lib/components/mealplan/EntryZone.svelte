@@ -266,6 +266,7 @@
 				{#if isShadow(entry)}
 					<div
 						aria-hidden="true"
+						data-drop-slot
 						style:height="{slot}px"
 						class="visible rounded-xl border-2 border-dashed border-primary/60 bg-accent/40"
 					></div>

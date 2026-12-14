@@ -50,7 +50,7 @@ description: One plan's days at every width, the page's address, the add sheet a
 
 **Every change is optimistic through `PlanState.apply`.** `placeEntry` (`#lib/mealplan/entries.ts`) renumbers both days as the server will; a refused change puts the plan back, and a 404 for the entry refetches. Adding waits for the server, which names the entry.
 
-**A moved or removed card takes its ⋯ with it, so `WeekView` hands the focus on** (`focusAfter`): to the card's ⋯ in its new day, the next card's ⋯, or the day's "+". Driving the entry menu in e2e follows [the Bits menu rule](/conventions/testing#bits-menus).
+**A moved or removed card takes its ⋯ with it, so `WeekView` hands the focus on** (`focusAfter`): to the card's ⋯ in its new day, the next card's ⋯, or the day's "+". Driving the entry menu in e2e follows [the Bits menu rule](/conventions/e2e-techniques#bits-menus).
 
 **A tap on a recipe entry opens `/recipes/<slug>?servings=<n>`.** `servingsParam` keeps it as the reader's choice and drops it from the address, or a reload would undo a later change.
 
