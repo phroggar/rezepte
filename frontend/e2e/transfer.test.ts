@@ -4,16 +4,18 @@ import { unzipSync } from 'fflate';
 import type { RecipeInput } from '../src/lib/api/recipes';
 import type { PdfRequest } from '../src/lib/recipe/pdf-document';
 import {
+	createFreshUser,
 	createRecipe,
-	createUser,
 	loadFixture,
 	login,
 	openImport,
-	signOut,
 	tinyPng,
 	uniqueToken,
 	uploadImage
 } from './helpers';
+
+// Stubs that await `route.fetch()` must not outlive the page.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 test('an exported recipe comes back with its photos after an import', async ({ page }) => {
 	await login(page);
@@ -84,12 +86,8 @@ test('the import waits for the recipe list before it takes a file', async ({ pag
 	await expect(page.getByLabel('Choose a file')).toHaveCount(1);
 });
 
-test('a member sees neither the page nor the zip import link', async ({ page }, testInfo) => {
-	await login(page);
-	const username = `member${uniqueToken()}`;
-	await createUser(page, { username, role: 'user' });
-	await signOut(page, testInfo);
-	await login(page, username);
+test('a member sees neither the page nor the zip import link', async ({ page }) => {
+	await login(page, await createFreshUser(page));
 	// The import dialog is for everyone; its zip-file row is for admins.
 	await openImport(page);
 	await expect(page.getByRole('link', { name: 'Import a zip file' })).toHaveCount(0);
@@ -226,27 +224,27 @@ test('without PDF rendering the Export card has no As PDF', async ({ page }) => 
 // Against the real renderer: the files the service sends back.
 test('As PDF downloads one cookbook PDF', async ({ page }) => {
 	await login(page);
-	await tickThreeForPdf(page);
-	await page.getByRole('button', { name: 'As PDF' }).click();
-	const downloading = page.waitForEvent('download');
-	await page.getByRole('dialog').getByRole('button', { name: 'Create PDF' }).click();
-	const download = await downloading;
-	expect(download.suggestedFilename()).toMatch(/^rezepte-\d{4}-\d{2}-\d{2}\.pdf$/);
-	expect(
-		readFileSync(await download.path())
-			.subarray(0, 4)
-			.toString()
-	).toBe('%PDF');
-});
-
-test('As PDF downloads a zip with one PDF per recipe', async ({ page }) => {
-	await login(page);
 	const titles = await tickThreeForPdf(page);
-	await page.getByRole('button', { name: 'As PDF' }).click();
 	const dialog = page.getByRole('dialog');
-	await dialog.getByRole('radio', { name: 'One per recipe (.zip)' }).click();
-	const downloading = page.waitForEvent('download');
-	await dialog.getByRole('button', { name: 'Create PDF' }).click();
-	const entries = unzipSync(readFileSync(await (await downloading).path()));
-	expect(Object.keys(entries).sort()).toEqual(titles.map((t) => `${t}.pdf`).sort());
+	await test.step('one cookbook PDF', async () => {
+		await page.getByRole('button', { name: 'As PDF' }).click();
+		const downloading = page.waitForEvent('download');
+		await dialog.getByRole('button', { name: 'Create PDF' }).click();
+		const download = await downloading;
+		expect(download.suggestedFilename()).toMatch(/^rezepte-\d{4}-\d{2}-\d{2}\.pdf$/);
+		expect(
+			readFileSync(await download.path())
+				.subarray(0, 4)
+				.toString()
+		).toBe('%PDF');
+		await expect(dialog).toBeHidden();
+	});
+	await test.step('a zip with one PDF per recipe', async () => {
+		await page.getByRole('button', { name: 'As PDF' }).click();
+		await dialog.getByRole('radio', { name: 'One per recipe (.zip)' }).click();
+		const downloading = page.waitForEvent('download');
+		await dialog.getByRole('button', { name: 'Create PDF' }).click();
+		const entries = unzipSync(readFileSync(await (await downloading).path()));
+		expect(Object.keys(entries).sort()).toEqual(titles.map((t) => `${t}.pdf`).sort());
+	});
 });

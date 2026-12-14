@@ -92,7 +92,8 @@ test('Copy link hands out a previewing link and renews it when the tab comes bac
 	// A fake clock, so the page can be moved past the link's lifetime
 	// without its renewal timer firing first. Installed before the first
 	// navigation, as a clock installed later misses the page's timers.
-	await page.clock.install();
+	const now = Date.now();
+	await page.clock.install({ time: now });
 	await login(page);
 	const title = `Copied ${uniqueToken()}`;
 	const recipe = await createRecipe(page, { ...loadFixture(0), title });
@@ -118,7 +119,7 @@ test('Copy link hands out a previewing link and renews it when the tab comes bac
 
 		// Twenty minutes later the tab becomes visible again: the page renews
 		// its stale 15-minute link before anyone copies it.
-		await page.clock.setSystemTime(Date.now() + 20 * 60_000);
+		await page.clock.setSystemTime(now + 20 * 60_000);
 		const renewed = page.waitForResponse((r) => r.url().endsWith(`/${recipe.id}/share-link`));
 		await page.evaluate(() => {
 			Object.defineProperty(document, 'visibilityState', {
@@ -139,10 +140,12 @@ test('Copy link hands out a previewing link and renews it when the tab comes bac
 });
 
 test('the owner switches link previews on and picks a lifetime', async ({ page }) => {
-	// One switch for the whole instance: only the desktop project flips it,
-	// and it goes back off whatever happens.
+	// One switch for the whole instance: only the desktop project flips it.
+	// It starts off at 15 minutes, never assumed, and goes back off whatever
+	// happens.
 	await login(page);
 	try {
+		await setLinkPreviews(page, false);
 		await page.goto('/settings/users');
 		await expect(page.getByRole('heading', { name: 'Link previews' })).toBeVisible();
 		const toggle = page.getByRole('switch', { name: 'Show recipes in link previews' });
@@ -155,8 +158,12 @@ test('the owner switches link previews on and picks a lifetime', async ({ page }
 		await expect(page.getByText('Link previews updated')).toBeVisible();
 		await expect(page.getByRole('radio', { name: '15 min' })).toBeChecked();
 
+		const saved = page.waitForResponse(
+			(r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/v1/settings'
+		);
 		await page.getByRole('radio', { name: '1 hour' }).click();
 		await expect(page.getByRole('radio', { name: '1 hour' })).toBeChecked();
+		await saved;
 		await page.reload();
 		await expect(page.getByRole('radio', { name: '1 hour' })).toBeChecked();
 	} finally {

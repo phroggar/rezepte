@@ -58,7 +58,7 @@
 			<p class="mt-2.5 text-body text-text-muted">{recipe.description}</p>
 		{/if}
 		{#if stocked || recipe.prepMinutes !== null || recipe.cookMinutes !== null}
-			<div class="mt-4 flex flex-wrap gap-1.5">
+			<div data-facts class="mt-4 flex flex-wrap gap-1.5">
 				{#if stocked}
 					<span class={pill}>
 						<Users class="size-3.5 text-primary" aria-hidden="true" />
