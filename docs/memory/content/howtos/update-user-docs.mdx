@@ -58,7 +58,7 @@ Before every release in the release worktree ([Release](/howtos/release)), and w
     mise run //docs/user:screenshots   # every PNG, README images, hero scenes, then the palette pass
     mise run //docs/user:film          # docs/user/public/film/demo-light.{mp4,jpg}
     ```
-    `screenshots` renders against its own `rezepte --demo` beside `mise run demo` ([Documentation sites](/architecture/docs#screenshots)), repaints `assets/readme/` and `docs/user/public/heroes/`, and quantizes new PNGs to a palette (`screenshots:compress`). `--grep <names>` renders some, serially; it matches part of a name, so `login` also catches `first-login`. The film is described on [the landing page](/architecture/docs-landing#the-product-film). If Chromium does not start, leave the files untouched and say so.
+    `screenshots` renders against its own `rezepte --demo` beside `mise run demo` ([Documentation sites](/architecture/docs#screenshots)), repaints `assets/readme/` and `docs/user/public/heroes/`, and quantizes new PNGs to a palette (`screenshots:compress`). `--grep <names>` renders some, serially; it matches part of a name, so `login` also catches `first-login`, and several names go as one regex, `--grep "switch|tag-suggestions"`: separate words are read as spec files and find no test. The film is described on [the landing page](/architecture/docs-landing#the-product-film). If Chromium does not start, leave the files untouched and say so.
 
     **A green `screenshots:check` proves little**: it passes anything under `maxDiffPixelRatio` (1%), and a word added beside a heading on a 1440x900 page stays below that.
 
