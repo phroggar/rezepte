@@ -5,6 +5,7 @@ import {
 	createUser,
 	frames,
 	isPhone,
+	fixtureCount,
 	loadFixture,
 	searchField,
 	signIn,
@@ -140,13 +141,13 @@ test.describe('ingredient search', () => {
 			releaseLater();
 		}
 	);
-	// The German recipes the service tests use, behind a tag of the test's
+	// Every German sample recipe, the demo's own, behind a tag of the test's
 	// own so other tests' recipes stay out of the grid, read by an account
-	// that reads German. Returns the tag.
-	async function kitchen(page: Page, count = 12): Promise<string> {
+	// that reads German; more than the set repeats it. Returns the tag.
+	async function kitchen(page: Page, count = fixtureCount('de')): Promise<string> {
 		const token = uniqueToken();
 		for (let i = 0; i < count; i++) {
-			const recipe = loadFixture(i % 12, 'de');
+			const recipe = loadFixture(i % fixtureCount('de'), 'de');
 			await createRecipe(page, { ...recipe, tags: [...recipe.tags, token] });
 		}
 		const username = `koch${token}`;
@@ -281,8 +282,8 @@ test.describe('ingredient search', () => {
 			const main = page.getByRole('main');
 			// Both chips used reads "with all", not "2 of 2".
 			await expect(main.getByRole('heading', { level: 2 })).toHaveText([
-				'Mit allen 2 Zutaten · 4 Treffer',
-				'Mit 1 von 2 Zutaten · 7 Treffer'
+				'Mit allen 2 Zutaten · 3 Treffer',
+				'Mit 1 von 2 Zutaten · 11 Treffer'
 			]);
 			const salad = card(page, 'Kartoffelsalat');
 			await expect(salad.getByRole('button', { name: '6 fehlen' })).toBeVisible();
@@ -326,7 +327,7 @@ test.describe('ingredient search', () => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 		const articles = page.getByRole('main').getByRole('article');
-		await expect(articles).toHaveCount(11);
+		await expect(articles).toHaveCount(14);
 		await page.evaluate(() => document.fonts.ready);
 		await frames(page);
 		const first = articles.first();
@@ -359,7 +360,7 @@ test.describe('ingredient search', () => {
 		async ({ page }) => {
 			const token = await kitchen(page);
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
-			await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+			await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 			const margin = await tail(page);
 			for (const title of ['Kartoffelsalat', 'Sauerbraten', 'Rinderrouladen', 'Frikadellen']) {
 				await card(page, title).getByRole('button', { name: /fehl/ }).click();
@@ -429,7 +430,7 @@ test.describe('ingredient search', () => {
 	test('a card let go of with Done stays in view when its re-sort fails', async ({ page }) => {
 		const token = await kitchen(page);
 		await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
-		await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+		await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 		const margin = await tail(page);
 		const name = await lastCard(page);
 		const box = card(page, name);
@@ -465,11 +466,11 @@ test.describe('ingredient search', () => {
 		const token = await kitchen(page);
 		const url = `/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`;
 		await page.goto(url);
-		await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+		await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 		const margin = await tail(page);
 		for (const title of ['Sauerbraten', 'Maultaschen in der Brühe', '']) {
 			await page.goto(url);
-			await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+			await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 			const atEnd = title === '';
 			const name = atEnd ? await lastCard(page) : title;
 			const box = card(page, name);
@@ -516,7 +517,7 @@ test.describe('ingredient search', () => {
 		'Done while more cards load keeps the page Load more asked for',
 		{ tag: '@desktop-only' },
 		async ({ page }) => {
-			const token = await kitchen(page, 28);
+			const token = await kitchen(page, 30);
 			await page.goto(`/?tags=${token}&ingredients=Zwiebel`);
 			const cards = page.getByRole('main').getByRole('article');
 			await expect(cards).toHaveCount(24);
@@ -548,7 +549,7 @@ test.describe('ingredient search', () => {
 			await page.getByRole('button', { name: 'Fertig' }).click();
 			await expect(page.getByRole('button', { name: 'Fertig' })).toHaveCount(0);
 			release();
-			await expect(cards).toHaveCount(26);
+			await expect(cards).toHaveCount(25);
 			await expect(page).toHaveURL(/[?&]page=2(&|$)/);
 		}
 	);
@@ -560,7 +561,7 @@ test.describe('ingredient search', () => {
 		'the address names only the pages on screen while more load',
 		{ tag: '@desktop-only' },
 		async ({ page }) => {
-			const token = await kitchen(page, 28);
+			const token = await kitchen(page, 30);
 			await page.goto(`/?tags=${token}&ingredients=Zwiebel`);
 			await expect(page.getByRole('main').getByRole('article')).toHaveCount(24);
 			let fail = () => {};
@@ -900,10 +901,10 @@ test.describe('ingredient search', () => {
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel&maxMinutes=30`);
 			const pills = general(page).locator('button[aria-pressed]');
 			// What the cards up to 30 minutes miss, then what all of them miss.
-			await expect(pills).toHaveCount(11);
+			await expect(pills).toHaveCount(19);
 			await page.getByRole('button', { name: /^Filter bis 30 Min.* entfernen$/ }).click();
 			await expect(page).not.toHaveURL(/maxMinutes=/);
-			await expect(pills).toHaveCount(49);
+			await expect(pills).toHaveCount(65);
 		}
 	);
 
@@ -963,18 +964,22 @@ test.describe('ingredient search', () => {
 			await page.evaluate(() => localStorage.setItem('rezepte-sort', 'title'));
 			await page.goto(`/?tags=${token}`);
 			const main = page.getByRole('main');
-			await expect(main.getByRole('article').first()).toHaveAccessibleName('Flammkuchen');
+			await expect(main.getByRole('article').first()).toHaveAccessibleName(
+				'Ackersalat mit Kracherle'
+			);
 			await expect(main.getByRole('heading', { level: 2 })).toHaveCount(0);
 
 			await addChip(page, 'zwieb', 'Zwiebel');
 			await expect(main.getByRole('heading', { level: 2 })).toHaveText([
-				/^Mit Zwiebeln? · 11 Treffer$/
+				/^Mit Zwiebeln? · 13 Treffer$/
 			]);
 			await expect(page).not.toHaveURL(/sort=/);
 
 			await page.getByRole('button', { name: /^Zwiebeln? entfernen$/ }).click();
 			await expect(main.getByRole('heading', { level: 2 })).toHaveCount(0);
-			await expect(main.getByRole('article').first()).toHaveAccessibleName('Flammkuchen');
+			await expect(main.getByRole('article').first()).toHaveAccessibleName(
+				'Ackersalat mit Kracherle'
+			);
 			await expect
 				.poll(() => page.evaluate(() => localStorage.getItem('rezepte-sort')))
 				.toBe('title');
@@ -1041,7 +1046,7 @@ test.describe('ingredient search', () => {
 			const token = await kitchen(page);
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 			const lines = page.getByRole('main').locator('[data-missing]');
-			await expect(lines).toHaveCount(11);
+			await expect(lines).toHaveCount(14);
 			for (const width of [1440, 360]) {
 				await page.setViewportSize({ width, height: 900 });
 				await expect
@@ -1067,15 +1072,15 @@ test.describe('ingredient search', () => {
 		// The star shows on a favorite only: every recipe is one here.
 		const listed = await page.request.get(`/api/v1/recipes?tags=${token}&limit=50`);
 		const { items } = (await listed.json()) as { items: { id: string }[] };
-		expect(items).toHaveLength(12);
+		expect(items).toHaveLength(fixtureCount('de'));
 		for (const { id } of items) await starRecipe(page, id);
 		await page.goto(`/?tags=${token}&ingredients=Zwiebel`);
 		const main = page.getByRole('main');
-		await expect(main.locator('[data-stamp]')).toHaveCount(11);
+		await expect(main.locator('[data-stamp]')).toHaveCount(13);
 		const id = await main.locator('[data-card]').first().getAttribute('data-card');
 		await uploadImage(page, id!, tinyPng([200, 120, 40], 400, 300));
 		await page.reload();
-		await expect(main.locator('[data-stamp]')).toHaveCount(11);
+		await expect(main.locator('[data-stamp]')).toHaveCount(13);
 		await expect(main.locator(`[data-card="${id}"] img`).first()).toBeVisible();
 		// Every card whose stamp or star is off its corner's center.
 		const off = () =>
@@ -1113,7 +1118,7 @@ test.describe('ingredient search', () => {
 			const token = await kitchen(page);
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 			const lines = page.getByRole('main').locator('[data-missing]');
-			await expect(lines).toHaveCount(11);
+			await expect(lines).toHaveCount(14);
 			await page.addStyleTag({
 				content: '[data-missing] { width: 9rem } [data-missing] b { letter-spacing: 0.4em }'
 			});
@@ -1138,7 +1143,7 @@ test.describe('ingredient search', () => {
 			const token = await kitchen(page);
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 			const lines = page.getByRole('main').locator('[data-used]');
-			await expect(lines).toHaveCount(11);
+			await expect(lines).toHaveCount(14);
 			for (const width of [320, 360]) {
 				await page.setViewportSize({ width, height: 800 });
 				await expect(card(page, 'Kartoffelsalat').locator('[data-used]')).toHaveText(

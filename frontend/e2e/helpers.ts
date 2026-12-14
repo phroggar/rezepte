@@ -244,6 +244,20 @@ const fixtures: Partial<Record<'en' | 'de', RecipeInput[]>> = {};
  * compound words - and says so where it does.
  */
 export function loadFixture(index: number, locale: 'en' | 'de' = 'en'): RecipeInput {
+	const set = recipeSet(locale);
+	const fixture = set[index];
+	if (!fixture) {
+		throw new Error(`no ${locale} recipe fixture at index ${index}`);
+	}
+	return structuredClone(fixture);
+}
+
+/** How many sample recipes `loadFixture` has in `locale`: the demo's set, which grows. */
+export function fixtureCount(locale: 'en' | 'de' = 'en'): number {
+	return recipeSet(locale).length;
+}
+
+function recipeSet(locale: 'en' | 'de'): RecipeInput[] {
 	let set = fixtures[locale];
 	if (set === undefined) {
 		const file = new URL(
@@ -252,11 +266,7 @@ export function loadFixture(index: number, locale: 'en' | 'de' = 'en'): RecipeIn
 		);
 		set = fixtures[locale] = JSON.parse(readFileSync(file, 'utf8')) as RecipeInput[];
 	}
-	const fixture = set[index];
-	if (!fixture) {
-		throw new Error(`no ${locale} recipe fixture at index ${index}`);
-	}
-	return structuredClone(fixture);
+	return set;
 }
 
 /**

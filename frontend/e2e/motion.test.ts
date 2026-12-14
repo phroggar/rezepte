@@ -5,6 +5,7 @@ import {
 	createRecipe,
 	createUser,
 	frames,
+	fixtureCount,
 	loadFixture,
 	login,
 	loginFresh,
@@ -527,11 +528,11 @@ test.describe('ingredient search', () => {
 		await watchGlides(page);
 	});
 
-	// The German recipes the service tests use, behind a tag of the test's
-	// own, read by an account that reads German. Returns the tag.
+	// Every German sample recipe, the demo's own, behind a tag of the
+	// test's own, read by an account that reads German. Returns the tag.
 	async function kitchen(page: Page): Promise<string> {
 		const token = uniqueToken();
-		for (let i = 0; i < 12; i++) {
+		for (let i = 0; i < fixtureCount('de'); i++) {
 			const recipe = loadFixture(i, 'de');
 			await createRecipe(page, { ...recipe, tags: [...recipe.tags, token] });
 		}
@@ -610,7 +611,7 @@ test.describe('ingredient search', () => {
 	test('a card let go of with Done glides down even when its re-sort fails', async ({ page }) => {
 		const token = await kitchen(page);
 		await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
-		await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+		await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 		const margin = await tail(page);
 		const name = await lastCard(page);
 		await tick(page, name);
@@ -639,11 +640,11 @@ test.describe('ingredient search', () => {
 		const token = await kitchen(page);
 		const url = `/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`;
 		await page.goto(url);
-		await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+		await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 		const margin = await tail(page);
 		for (const title of ['Sauerbraten', 'Maultaschen in der Brühe', '']) {
 			await page.goto(url);
-			await expect(page.getByRole('main').getByRole('article')).toHaveCount(11);
+			await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
 			const atEnd = title === '';
 			const name = atEnd ? await lastCard(page) : title;
 			const box = card(page, name);
