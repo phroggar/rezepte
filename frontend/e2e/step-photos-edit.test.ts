@@ -3,7 +3,8 @@ import type { Recipe, RecipeInput } from '#lib/api/recipes.js';
 import {
 	createRecipe,
 	expectSpotlight,
-	login,
+	frames,
+	signIn,
 	selectInStep,
 	tinyPng,
 	uniqueToken,
@@ -16,7 +17,7 @@ import {
 // uploading when the save goes out.
 
 test.beforeEach(async ({ page }) => {
-	await login(page);
+	await signIn(page);
 });
 
 const SCRAPE = 'Scrape the dough from the board into the boiling water.';
@@ -97,72 +98,71 @@ test('links the word at the caret to a photo of an edited recipe', async ({ page
 	]);
 });
 
-test('the phone picker marks its phrase and lights its step below the bar', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(!isMobile, 'the sheet and its spotlight are the phone path');
-	const long =
-		'Scrape the dough from the board into the boiling water in thin strips, a little at a time, stir once so the strips do not stick, and lift them out once they float.';
-	await editRecipeWithPhotos(page, 3, long);
-	const field = step(page, 1);
-	await field.focus();
-	await selectInStep(field, 'they float', 'word');
-	// Low on the screen, so the reveal lifts the step far, under the editor's bar.
-	await field.evaluate((element) =>
-		window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 30)
-	);
-	await page.getByRole('button', { name: 'Link photo', exact: true }).click();
-	await expect(page.getByRole('dialog')).toBeVisible();
+test(
+	'the phone picker marks its phrase and lights its step below the bar',
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		const long =
+			'Scrape the dough from the board into the boiling water in thin strips, a little at a time, stir once so the strips do not stick, and lift them out once they float.';
+		await editRecipeWithPhotos(page, 3, long);
+		const field = step(page, 1);
+		await field.focus();
+		await selectInStep(field, 'they float', 'word');
+		// Low on the screen, so the reveal lifts the step far, under the editor's bar.
+		await field.evaluate((element) =>
+			window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 30)
+		);
+		await page.getByRole('button', { name: 'Link photo', exact: true }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
 
-	// Marked in the step, not selected: no handles over the sheet.
-	await expect(field.locator('[data-photo-picking]')).toHaveText('they float');
-	expect(await page.evaluate(() => String(window.getSelection()))).toBe('');
-	await expectSpotlight(field);
+		// Marked in the step, not selected: no handles over the sheet.
+		await expect(field.locator('[data-photo-picking]')).toHaveText('they float');
+		await expect.poll(() => page.evaluate(() => String(window.getSelection()))).toBe('');
+		await expectSpotlight(field);
 
-	// Closed without a pick: the mark goes, nothing was linked.
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(field.locator('[data-photo-picking]')).toHaveCount(0);
-	await expect(field.locator('.photo-link')).toHaveCount(0);
-});
+		// Closed without a pick: the mark goes, nothing was linked.
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(field.locator('[data-photo-picking]')).toHaveCount(0);
+		await expect(field.locator('.photo-link')).toHaveCount(0);
+	}
+);
 
-test('the phone picker keeps its button above the bottom edge for a long phrase', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(!isMobile, 'the sheet is the phone path');
-	// Short enough that header, photo, strip and button outgrow the sheet: the
-	// photo shrinks and the button stays in the footer with its padding.
-	await page.setViewportSize({ width: 360, height: 560 });
-	const long =
-		'Scrape the dough from the board into the boiling water in thin strips, a little at a time';
-	await editRecipeWithPhotos(page, 3, `${long}, and lift them out once they float.`);
-	const field = step(page, 1);
-	await field.focus();
-	await selectInStep(field, long, 'word');
-	await page.getByRole('button', { name: 'Link photo', exact: true }).click();
-	const sheet = page.getByRole('dialog');
-	const button = sheet.getByRole('button', { name: 'Link photo 1', exact: true });
-	await expect(button).toBeVisible();
+test(
+	'the phone picker keeps its button above the bottom edge for a long phrase',
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		// Short enough that header, photo, strip and button outgrow the sheet: the
+		// photo shrinks and the button stays in the footer with its padding.
+		await page.setViewportSize({ width: 360, height: 560 });
+		const long =
+			'Scrape the dough from the board into the boiling water in thin strips, a little at a time';
+		await editRecipeWithPhotos(page, 3, `${long}, and lift them out once they float.`);
+		const field = step(page, 1);
+		await field.focus();
+		await selectInStep(field, long, 'word');
+		await page.getByRole('button', { name: 'Link photo', exact: true }).click();
+		const sheet = page.getByRole('dialog');
+		const button = sheet.getByRole('button', { name: 'Link photo 1', exact: true });
+		await expect(button).toBeVisible();
 
-	// The fly-in settled: the sheet rests on the bottom edge.
-	const bottom = async () => {
+		// The fly-in settled: the sheet rests on the bottom edge.
+		const bottom = async () => {
+			const box = (await sheet.boundingBox())!;
+			return box.y + box.height;
+		};
+		await expect.poll(bottom).toBeCloseTo(560, 0);
 		const box = (await sheet.boundingBox())!;
-		return box.y + box.height;
-	};
-	await expect.poll(bottom).toBeCloseTo(560, 0);
-	const box = (await sheet.boundingBox())!;
-	const action = (await button.boundingBox())!;
-	expect(action.y).toBeGreaterThanOrEqual(box.y);
-	expect(action.y + action.height).toBeLessThanOrEqual(box.y + box.height - 24);
-	// The header is clamped, the strip whole above the button.
-	const strip = (await sheet.getByRole('button', { name: '3 / 3', exact: true }).boundingBox())!;
-	expect(strip.y + strip.height).toBeLessThanOrEqual(action.y);
-});
+		const action = (await button.boundingBox())!;
+		expect(action.y).toBeGreaterThanOrEqual(box.y);
+		expect(action.y + action.height).toBeLessThanOrEqual(box.y + box.height - 24);
+		// The header is clamped, the strip whole above the button.
+		const strip = (await sheet.getByRole('button', { name: '3 / 3', exact: true }).boundingBox())!;
+		expect(strip.y + strip.height).toBeLessThanOrEqual(action.y);
+	}
+);
 
-test('links several selected words as one phrase', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the editor flow is covered on the phone by the test above');
+test('links several selected words as one phrase', { tag: '@desktop-only' }, async ({ page }) => {
 	const { recipe, ids } = await editRecipeWithPhotos(page);
 	await linkPhoto(page, 1, 'the boiling water', 'word', 2, 3);
 	await save(page);
@@ -171,226 +171,277 @@ test('links several selected words as one phrase', async ({ page, isMobile }) =>
 	]);
 });
 
-test('a new recipe links a photo that is only queued', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const title = `Queued link ${uniqueToken()}`;
-	await page.goto('/recipes/new');
-	await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
-	await page.getByLabel('Choose photos').setInputFiles([
-		{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng([200, 120, 40]) },
-		{ name: 'two.png', mimeType: 'image/png', buffer: tinyPng([40, 120, 200]) }
-	]);
-	await step(page, 1).click();
-	await page.keyboard.type(SCRAPE);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 2, 2);
-	const created = page.waitForResponse(
-		(response) =>
-			response.request().method() === 'POST' && response.url().endsWith('/api/v1/recipes')
-	);
-	await save(page);
+test(
+	'a new recipe links a photo that is only queued',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const title = `Queued link ${uniqueToken()}`;
+		await page.goto('/recipes/new');
+		await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+		await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
+		await page.getByLabel('Choose photos').setInputFiles([
+			{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng([200, 120, 40]) },
+			{ name: 'two.png', mimeType: 'image/png', buffer: tinyPng([40, 120, 200]) }
+		]);
+		await step(page, 1).click();
+		await page.keyboard.type(SCRAPE);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 2, 2);
+		const created = page.waitForResponse(
+			(response) =>
+				response.request().method() === 'POST' && response.url().endsWith('/api/v1/recipes')
+		);
+		await save(page);
 
-	const recipe = await stored(page, ((await (await created).json()) as Recipe).id);
-	expect(recipe.steps[0].photos).toEqual([{ phrase: 'Scrape', imageId: recipe.images[1].id }]);
-	await page.locator('[data-step-photo]').click();
-	await expect(page.getByRole('dialog').getByText('Photo 2 of 2')).toBeVisible();
-});
+		const recipe = await stored(page, ((await (await created).json()) as Recipe).id);
+		expect(recipe.steps[0].photos).toEqual([{ phrase: 'Scrape', imageId: recipe.images[1].id }]);
+		await page.locator('[data-step-photo]').click();
+		await expect(page.getByRole('dialog').getByText('Photo 2 of 2')).toBeVisible();
+	}
+);
 
-test('a new recipe whose links fail to save opens its editor, created once', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const title = `Links failed ${uniqueToken()}`;
-	await page.route('**/api/v1/recipes/*', (route) =>
-		route.request().method() === 'PUT'
-			? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
-			: route.continue()
-	);
-	let creates = 0;
-	page.on('request', (request) => {
-		if (request.method() === 'POST' && request.url().endsWith('/api/v1/recipes')) creates++;
-	});
-	await page.goto('/recipes/new');
-	await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
-	await page
-		.getByLabel('Choose photos')
-		.setInputFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
-	await step(page, 1).click();
-	await page.keyboard.type(SCRAPE);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 1, 1);
-	const created = page.waitForResponse(
-		(response) =>
-			response.request().method() === 'POST' && response.url().endsWith('/api/v1/recipes')
-	);
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
+test(
+	'a new recipe whose links fail to save opens its editor, created once',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const title = `Links failed ${uniqueToken()}`;
+		await page.route('**/api/v1/recipes/*', (route) =>
+			route.request().method() === 'PUT'
+				? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
+				: route.continue()
+		);
+		let creates = 0;
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && request.url().endsWith('/api/v1/recipes')) creates++;
+		});
+		await page.goto('/recipes/new');
+		await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title);
+		await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
+		await page
+			.getByLabel('Choose photos')
+			.setInputFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
+		await step(page, 1).click();
+		await page.keyboard.type(SCRAPE);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 1, 1);
+		const created = page.waitForResponse(
+			(response) =>
+				response.request().method() === 'POST' && response.url().endsWith('/api/v1/recipes')
+		);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-	await expect(
-		page.getByText('Saved, but the photo links in the steps could not be set.', { exact: false })
-	).toBeVisible();
-	const recipe = await stored(page, ((await (await created).json()) as Recipe).id);
-	// Its editor, where the author links again and saves.
-	await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
-	await expect(step(page, 1)).toHaveText(SCRAPE);
-	expect(creates).toBe(1);
-	expect(recipe.images).toHaveLength(1);
-	expect(recipe.steps[0].photos ?? []).toEqual([]);
-});
+		await expect(
+			page.getByText('Saved, but the photo links in the steps could not be set.', { exact: false })
+		).toBeVisible();
+		const recipe = await stored(page, ((await (await created).json()) as Recipe).id);
+		// Its editor, where the author links again and saves.
+		await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
+		await expect(step(page, 1)).toHaveText(SCRAPE);
+		expect(creates).toBe(1);
+		expect(recipe.images).toHaveLength(1);
+		expect(recipe.steps[0].photos ?? []).toEqual([]);
+	}
+);
 
-test('a new recipe whose linked photo fails to upload opens its editor', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	await page.route('**/api/v1/recipes/*/images', (route) =>
-		route.request().method() === 'POST' ? route.abort('failed') : route.continue()
-	);
-	await page.goto('/recipes/new');
-	await page
-		.getByRole('textbox', { name: 'Title', exact: true })
-		.fill(`Upload failed ${uniqueToken()}`);
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
-	await page
-		.getByLabel('Choose photos')
-		.setInputFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
-	await step(page, 1).click();
-	await page.keyboard.type(SCRAPE);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 1, 1);
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
+test(
+	'a new recipe whose linked photo fails to upload opens its editor',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await page.route('**/api/v1/recipes/*/images', (route) =>
+			route.request().method() === 'POST' ? route.abort('failed') : route.continue()
+		);
+		await page.goto('/recipes/new');
+		await page
+			.getByRole('textbox', { name: 'Title', exact: true })
+			.fill(`Upload failed ${uniqueToken()}`);
+		await page.getByRole('textbox', { name: 'Ingredient', exact: true }).fill('Flour');
+		await page
+			.getByLabel('Choose photos')
+			.setInputFiles([{ name: 'one.png', mimeType: 'image/png', buffer: tinyPng() }]);
+		await step(page, 1).click();
+		await page.keyboard.type(SCRAPE);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 1, 1);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-	await expect(
-		page.getByText('Saved, but the photo links in the steps could not be set.', { exact: false })
-	).toBeVisible();
-	await expect(page).toHaveURL(/\/recipes\/[^/]+\/edit$/);
-});
+		await expect(
+			page.getByText('Saved, but the photo links in the steps could not be set.', { exact: false })
+		).toBeVisible();
+		await expect(page).toHaveURL(/\/recipes\/[^/]+\/edit$/);
+	}
+);
 
-test('a removed photo whose delete fails says its link went', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const { recipe, ids } = await editRecipeWithPhotos(page);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
-	await page.route('**/api/v1/recipes/*/images/*', (route) =>
-		route.request().method() === 'DELETE'
-			? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
-			: route.continue()
-	);
-	await page.getByRole('button', { name: 'Photo 3 options' }).click();
-	await page.getByRole('menuitem', { name: 'Remove' }).click();
-	await save(page);
+test(
+	'a removed photo whose delete fails says its link went',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { recipe, ids } = await editRecipeWithPhotos(page);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
+		await page.route('**/api/v1/recipes/*/images/*', (route) =>
+			route.request().method() === 'DELETE'
+				? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
+				: route.continue()
+		);
+		await page.getByRole('button', { name: 'Photo 3 options' }).click();
+		await page.getByRole('menuitem', { name: 'Remove' }).click();
+		await save(page);
 
-	await expect(page.getByText('its link in the steps was removed', { exact: false })).toBeVisible();
-	const after = await stored(page, recipe.id);
-	expect(after.images.map((image) => image.id)).toEqual(ids);
-	expect(after.steps[0].photos ?? []).toEqual([]);
-});
+		await expect(
+			page.getByText('its link in the steps was removed', { exact: false })
+		).toBeVisible();
+		const after = await stored(page, recipe.id);
+		expect(after.images.map((image) => image.id)).toEqual(ids);
+		expect(after.steps[0].photos ?? []).toEqual([]);
+	}
+);
 
-test('a removal undone keeps the link, one not undone saves without it', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const { recipe, ids } = await editRecipeWithPhotos(page);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
+test(
+	'a removal undone keeps the link, one not undone saves without it',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await page.clock.install();
+		const { recipe, ids } = await editRecipeWithPhotos(page);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
 
-	await page.getByRole('button', { name: 'Photo 3 options' }).click();
-	await page.getByRole('menuitem', { name: 'Remove' }).click();
-	await expect(step(page, 1).locator('.photo-link')).toHaveCount(0);
-	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(step(page, 1).locator('.photo-link')).toHaveCount(1);
-	await save(page);
-	expect((await stored(page, recipe.id)).steps[0].photos).toEqual([
-		{ phrase: 'Scrape', imageId: ids[2] }
-	]);
+		// Paused from the removal to its Undo: the 7 s toast waits for a slow run.
+		await page.clock.pauseAt(Date.now() + 1000);
+		await page.getByRole('button', { name: 'Photo 3 options' }).click();
+		await page.getByRole('menuitem', { name: 'Remove' }).click();
+		await expect(step(page, 1).locator('.photo-link')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(step(page, 1).locator('.photo-link')).toHaveCount(1);
+		// The save's way to the recipe is a client navigation, which a paused clock stalls.
+		await page.clock.resume();
+		await save(page);
+		expect((await stored(page, recipe.id)).steps[0].photos).toEqual([
+			{ phrase: 'Scrape', imageId: ids[2] }
+		]);
 
-	await page.goto(`/recipes/${recipe.slug}/edit`);
-	await expect(step(page, 1).locator('.photo-link')).toHaveCount(1);
-	await page.getByRole('button', { name: 'Photo 3 options' }).click();
-	await page.getByRole('menuitem', { name: 'Remove' }).click();
-	await expect(step(page, 1).locator('.photo-link')).toHaveCount(0);
-	const put = page.waitForResponse(
-		(response) => response.request().method() === 'PUT' && response.url().endsWith(recipe.id)
-	);
-	await save(page);
-	expect((await put).status()).toBe(200);
-	const after = await stored(page, recipe.id);
-	expect(after.images.map((image) => image.id)).toEqual(ids.slice(0, 2));
-	expect(after.steps[0].photos ?? []).toEqual([]);
-});
+		await page.goto(`/recipes/${recipe.slug}/edit`);
+		await expect(step(page, 1).locator('.photo-link')).toHaveCount(1);
+		await page.getByRole('button', { name: 'Photo 3 options' }).click();
+		await page.getByRole('menuitem', { name: 'Remove' }).click();
+		await expect(step(page, 1).locator('.photo-link')).toHaveCount(0);
+		const put = page.waitForResponse(
+			(response) => response.request().method() === 'PUT' && response.url().endsWith(recipe.id)
+		);
+		await save(page);
+		expect((await put).status()).toBe(200);
+		const after = await stored(page, recipe.id);
+		expect(after.images.map((image) => image.id)).toEqual(ids.slice(0, 2));
+		expect(after.steps[0].photos ?? []).toEqual([]);
+	}
+);
 
-test('a failed save leaves a removal waiting for its undo undoable', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const { recipe, ids } = await editRecipeWithPhotos(page);
-	await page.route(`**/api/v1/recipes/${recipe.id}`, (route) =>
-		route.request().method() === 'PUT'
-			? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
-			: route.continue()
-	);
-	let deletes = 0;
-	page.on('request', (request) => {
-		if (request.method() === 'DELETE') deletes++;
-	});
-	await page.getByRole('button', { name: 'Photo 3 options' }).click();
-	await page.getByRole('menuitem', { name: 'Remove' }).click();
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByText('could not be saved', { exact: false }).first()).toBeVisible();
-	await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
+test(
+	'a failed save leaves a removal waiting for its undo undoable',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await page.clock.install();
+		const { recipe, ids } = await editRecipeWithPhotos(page);
+		// Paused: the removal's 7 s toast outlasts the failed save however slow the run.
+		await page.clock.pauseAt(Date.now() + 1000);
+		await page.route(`**/api/v1/recipes/${recipe.id}`, (route) =>
+			route.request().method() === 'PUT'
+				? route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500 } })
+				: route.continue()
+		);
+		let deletes = 0;
+		page.on('request', (request) => {
+			if (request.method() === 'DELETE') deletes++;
+		});
+		await page.getByRole('button', { name: 'Photo 3 options' }).click();
+		await page.getByRole('menuitem', { name: 'Remove' }).click();
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(page.getByText('could not be saved', { exact: false }).first()).toBeVisible();
+		await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
 
-	// The error stacks over the removal's toast; a hover spreads the stack.
-	await page.locator('[data-sonner-toast]').first().hover();
-	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(page.getByRole('button', { name: 'Photo 3 options' })).toBeVisible();
-	expect(deletes).toBe(0);
-	expect((await stored(page, recipe.id)).images.map((image) => image.id)).toEqual(ids);
-});
+		// The error stacks over the removal's toast; a hover spreads the stack.
+		await page.locator('[data-sonner-toast]').first().hover();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(page.getByRole('button', { name: 'Photo 3 options' })).toBeVisible();
+		// Frames wait on the paused clock: running it renders them.
+		await page.clock.runFor(100);
+		expect(deletes).toBe(0);
+		expect((await stored(page, recipe.id)).images.map((image) => image.id)).toEqual(ids);
+	}
+);
 
-test('a linked photo whose upload fails during the save stops it', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const { recipe } = await editRecipeWithPhotos(page, 2);
+/**
+ * Holds every photo upload until the test calls `release`; `reached` resolves
+ * once one arrived. `answer` decides what the held upload gets.
+ */
+async function holdUploads(page: Page, answer: 'abort' | 'continue') {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	let arrived = () => {};
+	const reached = new Promise<void>((resolve) => (arrived = resolve));
 	await page.route('**/api/v1/recipes/*/images', async (route) => {
 		if (route.request().method() !== 'POST') return route.continue();
-		await new Promise((done) => setTimeout(done, 1500));
-		await route.abort('failed');
+		arrived();
+		await held;
+		await (answer === 'abort' ? route.abort('failed') : route.continue());
 	});
-	let puts = 0;
-	page.on('request', (request) => {
-		if (request.method() === 'PUT' && request.url().endsWith(recipe.id)) puts++;
-	});
-	await page
-		.getByLabel('Choose photos')
-		.setInputFiles([{ name: 'late.png', mimeType: 'image/png', buffer: tinyPng([10, 200, 90]) }]);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
+	return { release, reached };
+}
+
+/** Saves while the upload is held: the save waits for it, sending nothing. */
+async function saveWhileHeld(page: Page, reached: Promise<void>, puts: () => number) {
+	await reached;
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Saving…', exact: true })).toBeVisible();
+	await frames(page);
+	expect(puts()).toBe(0);
+}
 
-	await expect(
-		page.getByText('The linked photo could not be uploaded. Retry it under Photos or remove it.')
-	).toBeVisible();
-	await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
-	expect(puts).toBe(0);
-});
+test(
+	'a linked photo whose upload fails during the save stops it',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { recipe } = await editRecipeWithPhotos(page, 2);
+		const upload = await holdUploads(page, 'abort');
+		let puts = 0;
+		page.on('request', (request) => {
+			if (request.method() === 'PUT' && request.url().endsWith(recipe.id)) puts++;
+		});
+		await page
+			.getByLabel('Choose photos')
+			.setInputFiles([{ name: 'late.png', mimeType: 'image/png', buffer: tinyPng([10, 200, 90]) }]);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
+		await saveWhileHeld(page, upload.reached, () => puts);
+		upload.release();
 
-test('a save waits for an upload still running and links its new id', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(isMobile, 'the save flow does not depend on the layout');
-	const { recipe } = await editRecipeWithPhotos(page, 2);
-	await page.route('**/api/v1/recipes/*/images', async (route) => {
-		if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 2000));
-		await route.continue();
-	});
-	await page
-		.getByLabel('Choose photos')
-		.setInputFiles([{ name: 'late.png', mimeType: 'image/png', buffer: tinyPng([10, 200, 90]) }]);
-	await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
-	await save(page);
+		await expect(
+			page.getByText('The linked photo could not be uploaded. Retry it under Photos or remove it.')
+		).toBeVisible();
+		await expect(page).toHaveURL(`/recipes/${recipe.slug}/edit`);
+		await frames(page);
+		expect(puts).toBe(0);
+	}
+);
 
-	const after = await stored(page, recipe.id);
-	expect(after.images).toHaveLength(3);
-	expect(after.steps[0].photos).toEqual([{ phrase: 'Scrape', imageId: after.images[2].id }]);
-});
+test(
+	'a save waits for an upload still running and links its new id',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { recipe } = await editRecipeWithPhotos(page, 2);
+		const upload = await holdUploads(page, 'continue');
+		let puts = 0;
+		page.on('request', (request) => {
+			if (request.method() === 'PUT' && request.url().endsWith(recipe.id)) puts++;
+		});
+		await page
+			.getByLabel('Choose photos')
+			.setInputFiles([{ name: 'late.png', mimeType: 'image/png', buffer: tinyPng([10, 200, 90]) }]);
+		await linkPhoto(page, 1, 'Scrape', 'caret', 3, 3);
+		await saveWhileHeld(page, upload.reached, () => puts);
+		upload.release();
+		await expect(page).toHaveURL(/\/recipes\/(?!new$)[^/]+$/);
 
-test('refuses a phrase overlapping a time', async ({ page, isMobile }) => {
-	test.skip(isMobile, 'the check does not depend on the layout');
+		const after = await stored(page, recipe.id);
+		expect(after.images).toHaveLength(3);
+		expect(after.steps[0].photos).toEqual([{ phrase: 'Scrape', imageId: after.images[2].id }]);
+	}
+);
+
+test('refuses a phrase overlapping a time', { tag: '@desktop-only' }, async ({ page }) => {
 	await editRecipeWithPhotos(page, 1);
 	// The caret in "minutes": the word around it is part of the stored time.
 	await selectInStep(step(page, 2), 'minutes', 'caret');
@@ -400,30 +451,30 @@ test('refuses a phrase overlapping a time', async ({ page, isMobile }) => {
 	await expect(step(page, 2).locator('.photo-link')).toHaveCount(0);
 });
 
-test('a time inside a photo phrase is neither proposed nor markable', async ({
-	page,
-	isMobile
-}) => {
-	test.skip(isMobile, 'the check does not depend on the layout');
-	const { recipe, ids } = await editRecipeWithPhotos(
-		page,
-		1,
-		'Scrape the dough into the water and boil 5 minutes.'
-	);
-	await expect(step(page, 1).locator('.time-proposal')).toHaveCount(1);
-	// The phrase is the proposed time itself: a selection across the proposal's edge
-	// spans two text nodes, which `selectInStep` does not reach.
-	await linkPhoto(page, 1, '5 minutes', 'word', 1, 1);
-	await expect(step(page, 1).locator('.time-proposal')).toHaveCount(0);
+test(
+	'a time inside a photo phrase is neither proposed nor markable',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { recipe, ids } = await editRecipeWithPhotos(
+			page,
+			1,
+			'Scrape the dough into the water and boil 5 minutes.'
+		);
+		await expect(step(page, 1).locator('.time-proposal')).toHaveCount(1);
+		// The phrase is the proposed time itself: a selection across the proposal's edge
+		// spans two text nodes, which `selectInStep` does not reach.
+		await linkPhoto(page, 1, '5 minutes', 'word', 1, 1);
+		await expect(step(page, 1).locator('.time-proposal')).toHaveCount(0);
 
-	await step(page, 1).focus();
-	await selectInStep(step(page, 1), '5 minutes', 'word');
-	await page.getByRole('button', { name: 'Mark as time' }).click();
-	await expect(
-		page.getByRole('status').filter({ hasText: 'This part of the step is already marked' })
-	).toHaveCount(1);
-	await save(page);
-	const saved = (await stored(page, recipe.id)).steps[0];
-	expect(saved.photos).toEqual([{ phrase: '5 minutes', imageId: ids[0] }]);
-	expect(saved.times ?? []).toEqual([]);
-});
+		await step(page, 1).focus();
+		await selectInStep(step(page, 1), '5 minutes', 'word');
+		await page.getByRole('button', { name: 'Mark as time' }).click();
+		await expect(
+			page.getByRole('status').filter({ hasText: 'This part of the step is already marked' })
+		).toHaveCount(1);
+		await save(page);
+		const saved = (await stored(page, recipe.id)).steps[0];
+		expect(saved.photos).toEqual([{ phrase: '5 minutes', imageId: ids[0] }]);
+		expect(saved.times ?? []).toEqual([]);
+	}
+);

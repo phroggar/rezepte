@@ -3,20 +3,23 @@ import {
 	addDiaryEntry,
 	createRecipe,
 	createUser,
+	frames,
 	loadFixture,
-	login,
+	loginFresh,
 	openFromPeopleList,
 	search,
 	setOwnAvatarViaApi,
+	signIn,
 	tinyPng,
+	TOAST,
 	uniqueToken
 } from './helpers';
 
 test('shows the picture in the profile and falls back when it fails', async ({ page }) => {
 	const name = `pic${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	const avatarId = await setOwnAvatarViaApi(page, tinyPng([30, 140, 90]));
 
 	await page.goto('/settings');
@@ -26,18 +29,21 @@ test('shows the picture in the profile and falls back when it fails', async ({ p
 
 	// A picture that cannot load must not leave a broken-image icon.
 	await page.route(`**/avatars/**`, (route) => route.fulfill({ status: 404 }));
+	const failed = page.waitForResponse((r) => r.url().includes('/avatars/') && r.status() === 404);
 	await page.reload();
-	await expect(page.locator(`img[src$="/${avatarId}.jpg"]:visible`)).toHaveCount(0);
+	await failed;
 	await expect(
 		page.getByText(name.charAt(0).toUpperCase(), { exact: true }).locator('visible=true').first()
 	).toBeVisible();
+	await frames(page);
+	await expect(page.locator(`img[src$="/${avatarId}.jpg"]:visible`)).toHaveCount(0);
 });
 
 test('crops and sets the own picture, then removes it', async ({ page }) => {
 	const name = `crop${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	await page.goto('/settings');
 
 	// Without a photo the camera on the circle opens the file picker at once.
@@ -80,13 +86,17 @@ test('crops and sets the own picture, then removes it', async ({ page }) => {
 
 test('a removed picture comes back with Undo, and goes once its toast closes', async ({ page }) => {
 	const name = `undo${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	const avatarId = await setOwnAvatarViaApi(page, tinyPng([90, 60, 200]));
+	// The toast's own timer, which holds the delete, runs on the page clock.
+	await page.clock.install();
 	await page.goto('/settings');
 	const img = page.locator(`img[src$="/${avatarId}.jpg"]:visible`).first();
 	await expect(img).toBeVisible();
+	// Paused: under load the Undo click may land seconds later, never past the toast.
+	await page.clock.pauseAt(Date.now() + 1000);
 	const deletes: string[] = [];
 	page.on('request', (r) => {
 		if (r.method() === 'DELETE' && r.url().includes('/auth/me/avatar')) deletes.push(r.url());
@@ -98,19 +108,25 @@ test('a removed picture comes back with Undo, and goes once its toast closes', a
 	await expect(img).toHaveCount(0);
 	await page.getByRole('button', { name: 'Undo' }).click();
 	await expect(img).toBeVisible();
+	// Sonner unmounts a dismissed toast on a short timer of its own.
+	await page.clock.runFor(1000);
 	await expect(page.getByText('Photo removed')).toBeHidden();
-	await page.waitForTimeout(300);
+	// Past the toast's lifetime: an Undo that left the delete armed sends it now.
+	await page.clock.fastForward(TOAST);
+	// Frames wait on the paused clock: running it renders them.
+	await page.clock.runFor(100);
 	expect(deletes).toEqual([]);
 
 	// Left alone, the toast closes and the delete goes out.
 	await page.getByRole('button', { name: 'Change photo' }).click();
 	await page.getByRole('menuitem', { name: 'Remove photo' }).click();
+	await expect(page.getByText('Photo removed')).toBeVisible();
 	const sent = page.waitForRequest(
-		(r) => r.method() === 'DELETE' && r.url().includes('/auth/me/avatar'),
-		{ timeout: 15_000 }
+		(r) => r.method() === 'DELETE' && r.url().includes('/auth/me/avatar')
 	);
 	// Off the toast, so hovering does not hold its timer.
 	await page.mouse.move(0, 0);
+	await page.clock.fastForward(TOAST);
 	await sent;
 	await page.reload();
 	await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
@@ -119,9 +135,9 @@ test('a removed picture comes back with Undo, and goes once its toast closes', a
 
 test('a second file is cropped by its own size', async ({ page }) => {
 	const name = `swap${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	await page.goto('/settings');
 	const input = page.locator('input[type=file]');
 	const dialog = page.getByRole('dialog', { name: 'Crop the photo' });
@@ -155,9 +171,9 @@ test('a second file is cropped by its own size', async ({ page }) => {
 
 test('the magnifiers zoom in steps and stop at the ends', async ({ page }) => {
 	const name = `zoom${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	await page.goto('/settings');
 	await page.locator('input[type=file]').setInputFiles({
 		name: 'square.png',
@@ -200,7 +216,7 @@ test('the magnifiers zoom in steps and stop at the ends', async ({ page }) => {
 });
 
 test('a file over 10 MB is refused before the dialog', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings');
 	await page.locator('input[type=file]').setInputFiles({
 		name: 'big.png',
@@ -213,8 +229,8 @@ test('a file over 10 MB is refused before the dialog', async ({ page }) => {
 
 test("the owner sets another account's picture", async ({ page }) => {
 	const name = `other${uniqueToken()}`.toLowerCase();
-	await login(page);
-	await createUser(page, { username: name, role: 'user' });
+	await signIn(page);
+	const user = await createUser(page, { username: name, role: 'user' });
 	await page.goto('/settings/users');
 	const row = page
 		.getByRole('region', { name: 'People' })
@@ -233,11 +249,12 @@ test("the owner sets another account's picture", async ({ page }) => {
 	const crop = page.getByRole('dialog', { name: 'Crop the photo' });
 	await crop.getByRole('button', { name: 'Save' }).click();
 	await expect(crop).toBeHidden();
+	await expect(head.locator(`img[src^="/avatars/${user.id}/"]`).first()).toBeVisible();
 });
 
 test('opens the author card from a recipe card and filters by author', async ({ page }) => {
 	const token = uniqueToken();
-	await login(page);
+	await signIn(page);
 	const recipe = await createRecipe(page, { ...loadFixture(0), title: `Card ${token}` });
 	await page.goto('/');
 	await search(page, token);
@@ -254,20 +271,26 @@ test('opens the author card from a recipe card and filters by author', async ({ 
 
 test('a picture fills its whole circle', async ({ page }) => {
 	const name = `fill${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	const avatarId = await setOwnAvatarViaApi(page, tinyPng([30, 140, 90]));
 
 	await page.goto('/settings');
 	const img = page.locator(`img[src$="/${avatarId}.jpg"]:visible`).first();
 	await expect(img).toBeVisible();
-	const pic = await img.boundingBox();
-	const circle = await img.locator('..').boundingBox();
-	expect(pic && circle).toBeTruthy();
-	expect(Math.abs(pic!.width - circle!.width)).toBeLessThan(0.5);
-	expect(Math.abs(pic!.height - circle!.height)).toBeLessThan(0.5);
-	expect(Math.abs(pic!.y + pic!.height - (circle!.y + circle!.height))).toBeLessThan(0.5);
+	// Width, height and bottom edge against the circle's, until the picture has its size.
+	await expect
+		.poll(async () => {
+			const pic = (await img.boundingBox())!;
+			const circle = (await img.locator('..').boundingBox())!;
+			return [
+				pic.width - circle.width,
+				pic.height - circle.height,
+				pic.y + pic.height - (circle.y + circle.height)
+			].every((d) => Math.abs(d) < 0.5);
+		})
+		.toBe(true);
 });
 
 /** The outline around the circle holding `img`, and the color it should have. */
@@ -290,9 +313,9 @@ function ring(img: Locator, tone: string) {
 
 test('a photo is ringed in its color from md up, a small mark is not', async ({ page }) => {
 	const name = `ring${uniqueToken()}`.toLowerCase();
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
-	await login(page, name);
+	await signIn(page, name);
 	const avatarId = await setOwnAvatarViaApi(page, tinyPng([30, 140, 90]));
 	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { color: string };
 	const tone = `--color-user-${me.color}-foreground`;
@@ -317,17 +340,18 @@ test('a photo is ringed in its color from md up, a small mark is not', async ({ 
 });
 
 test('a mark in a line of text grows with the text', async ({ page }) => {
-	await login(page);
+	// A recipe of a person of its own, whose mark nobody else changes.
+	const name = await loginFresh(page);
 	const recipe = await createRecipe(page, { ...loadFixture(0), title: `Grow ${uniqueToken()}` });
 	await page.goto(`/recipes/${recipe.slug}`);
 	// The colophon's "Added by" face: an `xs` mark beside the name.
 	const mark = page
-		.locator('footer button')
-		.filter({ hasText: 'Admin' })
+		.locator('main footer')
+		.getByRole('button', { name })
 		.locator('span[aria-hidden="true"]')
 		.first();
 	await expect(mark).toBeVisible();
-	expect((await mark.boundingBox())!.width).toBeCloseTo(20, 0);
+	await expect.poll(async () => Math.round((await mark.boundingBox())!.width)).toBe(20);
 	// Android's 200% font size grows px text: the circle follows its letter.
 	await page.addStyleTag({ content: ':root { --text-micro: 24px }' });
 	await expect.poll(async () => Math.round((await mark.boundingBox())!.width)).toBe(40);

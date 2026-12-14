@@ -3,7 +3,7 @@ import {
 	createRecipe,
 	createUser,
 	loadFixture,
-	login,
+	signIn,
 	personalPlanId,
 	search,
 	tinyPng,
@@ -27,13 +27,15 @@ async function expectBottomCrop(page: Page, id: string) {
 		.toMatch(/^50% 100%$/);
 }
 
-test('every place keeps the focus in view', async ({ page }, testInfo) => {
-	test.skip(testInfo.project.name !== 'desktop', 'sets both widths itself');
+test('every place keeps the focus in view', { tag: '@desktop-only' }, async ({ page }) => {
+	// The plan's today is the page's: pinned, and the entry's day built from it.
+	const now = new Date();
+	await page.clock.setFixedTime(now);
 	const username = `focus${uniqueToken()}`.slice(0, 20);
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username, role: 'user' });
 	await page.context().clearCookies();
-	await login(page, username);
+	await signIn(page, username);
 
 	const title = `Tall ${uniqueToken()}`;
 	const recipe = await createRecipe(page, { ...loadFixture(0), title });
@@ -56,8 +58,8 @@ test('every place keeps the focus in view', async ({ page }, testInfo) => {
 
 	// A meal on today's plan.
 	const planId = await personalPlanId(page);
-	const now = new Date();
-	const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+	// The page runs in UTC (the config's timezoneId).
+	const today = now.toISOString().slice(0, 10);
 	const planned = await page.request.post(`/api/v1/meal-plans/${planId}/entries`, {
 		data: { day: today, recipeId: recipe.id }
 	});
@@ -93,26 +95,29 @@ test('every place keeps the focus in view', async ({ page }, testInfo) => {
 	await expectBottomCrop(page, image.id);
 });
 
-test('each photo keeps its own focus, not the cover focus', async ({ page }, testInfo) => {
-	test.skip(testInfo.project.name !== 'desktop', 'sets both widths itself');
-	await login(page);
-	const recipe = await createRecipe(page, { ...loadFixture(0), title: `Two ${uniqueToken()}` });
-	const cover = await uploadImage(page, recipe.id, tinyPng([200, 120, 40], 90, 160));
-	const second = await uploadImage(page, recipe.id, tinyPng([40, 120, 200], 90, 160));
-	const focused = await page.request.patch(`/api/v1/recipes/${recipe.id}/images/${second.id}`, {
-		data: { focus: { x: 0.5, y: 0.9 } }
-	});
-	expect(focused.ok(), await focused.text()).toBe(true);
+test(
+	'each photo keeps its own focus, not the cover focus',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		await signIn(page);
+		const recipe = await createRecipe(page, { ...loadFixture(0), title: `Two ${uniqueToken()}` });
+		const cover = await uploadImage(page, recipe.id, tinyPng([200, 120, 40], 90, 160));
+		const second = await uploadImage(page, recipe.id, tinyPng([40, 120, 200], 90, 160));
+		const focused = await page.request.patch(`/api/v1/recipes/${recipe.id}/images/${second.id}`, {
+			data: { focus: { x: 0.5, y: 0.9 } }
+		});
+		expect(focused.ok(), await focused.text()).toBe(true);
 
-	// Desktop: the cover and its thumbnail stay centered, the second thumbnail follows its point.
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(`/recipes/${recipe.slug}`);
-	await expect.poll(() => position(page, second.id)).toBe('50% 100%');
-	await expect.poll(() => position(page, cover.id)).toBe('50% 50%');
+		// Desktop: the cover and its thumbnail stay centered, the second thumbnail follows its point.
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto(`/recipes/${recipe.slug}`);
+		await expect.poll(() => position(page, second.id)).toBe('50% 100%');
+		await expect.poll(() => position(page, cover.id)).toBe('50% 50%');
 
-	// Phone: the carousel's second photo, off screen until swiped to, has its own point too.
-	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto(`/recipes/${recipe.slug}`);
-	await expect.poll(() => position(page, second.id)).toBe('50% 100%');
-	await expect.poll(() => position(page, cover.id)).toBe('50% 50%');
-});
+		// Phone: the carousel's second photo, off screen until swiped to, has its own point too.
+		await page.setViewportSize({ width: 360, height: 800 });
+		await page.goto(`/recipes/${recipe.slug}`);
+		await expect.poll(() => position(page, second.id)).toBe('50% 100%');
+		await expect.poll(() => position(page, cover.id)).toBe('50% 50%');
+	}
+);
