@@ -77,13 +77,13 @@ test('forgot-password', async ({ page }, testInfo) => {
 });
 
 // Two people on one device: the demo admin signs in through the form, then
-// mila signs in over the API in the same context, so the device cookie lists
-// both and mila is the one cooking. Both sessions are ordinary ones that end
+// jonas signs in over the API in the same context, so the device cookie lists
+// both and jonas is the one cooking. Both sessions are ordinary ones that end
 // with the context.
 async function twoPeople(page: Page, testInfo: TestInfo) {
 	await prepare(page, testInfo, { login: true });
 	const res = await page.request.post('/api/v1/auth/login', {
-		data: { username: 'mila', password: devPassword('mila') }
+		data: { username: 'jonas', password: devPassword('jonas') }
 	});
 	expect(res.ok()).toBe(true);
 	await page.goto('/switch');

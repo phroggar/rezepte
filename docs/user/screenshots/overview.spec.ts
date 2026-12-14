@@ -107,10 +107,10 @@ test('filters', async ({ page }, testInfo) => {
 test('tag-suggestions', async ({ page }, testInfo) => {
 	await prepare(page, testInfo, { login: true });
 	await expect(page.getByRole('heading', { level: 3 })).toHaveCount(24);
-	// "s" opens the index wide: the tags starting with it first, then the
-	// ones that merely contain it, each with its count.
-	await page.getByLabel('Search recipes').fill('s');
-	await expect(page.getByRole('option', { name: /^sweet/ })).toBeVisible();
+	// "c" opens the index wide, mostly on the English set: the tags starting
+	// with it first, then the ones that merely contain it, each with its count.
+	await page.getByLabel('Search recipes').fill('c');
+	await expect(page.getByRole('option', { name: /^classic/ })).toBeVisible();
 	await shot(page, 'tag-suggestions');
 });
 
