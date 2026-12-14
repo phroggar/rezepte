@@ -97,7 +97,7 @@ opposite failure — split those.
 
 ## Tidy the branch before it lands
 
-**A branch gets its final shape in its worktree and lands on `develop` as a fast-forward.** Its rebased tip passes `mise run check` and the full `mise run e2e` once, not per commit ([Testing](/conventions/testing#which-run-when)); `git bisect skip` covers the rest. Each commit is still meant to stand on its own, because `check` runs before it is made. Until the merge, rewriting the branch is free and expected. Squash the fixups, fold regenerated artifacts into the commits that caused them, and leave each commit with a title that still makes sense in a year.
+**A branch gets its final shape in its worktree and lands on `develop` as a fast-forward.** Its rebased tip passes `mise run check` and the touched specs once, not per commit; the full e2e suite runs on GitHub ([End-to-end tests](/conventions/e2e-tests#which-run-when)). `git bisect skip` covers the rest. Each commit is still meant to stand on its own, because `check` runs before it is made. Until the merge, rewriting the branch is free and expected. Squash the fixups, fold regenerated artifacts into the commits that caused them, and leave each commit with a title that still makes sense in a year.
 
 **A branch lands only after the owner says yes to landing it, asked as a question of its own**; then the agent lands it itself. Review findings that take minutes to fix are fixed before landing, not deferred. The full sequence:
 
@@ -108,7 +108,7 @@ git commit --fixup=<sha>
 # in the worktree, before landing: fold the fixups onto the current develop
 # (no editor needed), then run the gates once on the tip
 GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash develop
-mise run check && mise run e2e
+mise run check && mise run e2e-ci e2e/<touched>.test.ts
 
 # in the main checkout, on a clean develop
 git merge --ff-only feat/<name>

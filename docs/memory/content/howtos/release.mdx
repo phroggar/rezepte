@@ -51,25 +51,12 @@ What each task checks and why is in [Releases](/architecture/releases#versions-a
   </Step>
   <Step>
 
-    ### Run the whole e2e suite
-
-    ```bash
-    mise run oidc:up && mise run mail:up
-    mise run e2e -- --retries 0
-    mise run oidc:down && mise run mail:down
-    ```
-
-    **Without Dex and Mailpit their specs skip, so a green run proves nothing about sign-in or mail.** Stop both in the release worktree before `release:finish`. Their compose project is named after the worktree's port offset; once the worktree is gone, only `docker compose -p rezepte-test-<port> down` finds them. A test that fails once has found something ([Testing](/conventions/testing)). When the release touches sign-in, a real Google account signs in once by hand ([Test OIDC sign-in](/howtos/test-oidc#when-a-release-touches-sign-in)).
-
-  </Step>
-  <Step>
-
     ### Finish the release
     ```bash
     mise run release:finish --dry-run   # every check but `check`, then the exact commands
     mise run release:finish
     ```
-    In the release worktree, with `gh` logged in: it asks for `develop`'s green `CI` run. It checks the page and `openapi.json`, runs `mise run check`, fast-forwards `develop` and `main`, signs the tag `vX.Y.Z` with your commit key and removes the worktree, all locally. If `develop` moved on, `git rebase develop` in the release worktree and run it again. A failure mid-way prints what already happened and the remaining commands, ready to paste.
+    In the release worktree, with `gh` logged in: it asks for `develop`'s green `CI` run, the only full e2e run a release gets. When the release touches sign-in, a real Google account signs in once by hand first ([Test OIDC sign-in](/howtos/test-oidc#when-a-release-touches-sign-in)). It checks the page and `openapi.json`, runs `mise run check`, fast-forwards `develop` and `main`, signs the tag `vX.Y.Z` with your commit key and removes the worktree, all locally. If `develop` moved on, `git rebase develop` in the release worktree and run it again. A failure mid-way prints what already happened and the remaining commands, ready to paste.
 
   </Step>
   <Step>

@@ -1,0 +1,87 @@
+---
+title: End-to-end tests
+description: What a Playwright test checks, how it waits, signs in and picks its projects, and which run when
+---
+
+<Callout type="warn" title="Traps">
+
+- A poll after an action that should change nothing passes on its first sample ([How a test waits](#how-a-test-waits)).
+- `contextOptions: { reducedMotion }` loses to the config's default ([Motion](#motion)).
+- A test that writes `admin`'s own state changes what every other worker sees ([Signing in](#signing-in)).
+- An instance-wide setting flipped outside its owning file leaks into parallel tests ([Instance-wide settings](#instance-wide-settings)).
+- `e2e-ci` refuses a run that names no spec file ([Which run when](#which-run-when)).
+
+</Callout>
+
+**Playwright specs in `frontend/e2e/` run against the built binary, one test per user-facing flow**, on the projects in `frontend/playwright.config.ts`. [Run the end-to-end tests](/howtos/run-e2e) owns running them; [E2E techniques](/conventions/e2e-techniques) holds how to drive menus, touch, stubs, a paused clock, layout, people and toasts. Helpers more than one spec needs live in `frontend/e2e/helpers.ts`.
+
+## What a test checks
+
+**A test checks what the user sees once the page has settled, never the motion on the way, and a test that can fail without a change in the app is a bug.** Tests that sampled positions frame by frame, waited on a scroll end or raced a toast passed on a fast Mac and failed on a loaded CI runner.
+
+- **Assert the end state** (text, state, the place where things rest) with web-first assertions that wait on their own.
+- **Find elements as the user does**: `getByRole`, `getByLabel`, `getByText` before CSS or structure.
+- **Each test stands alone**: its own data, no order between tests, no state of the shared `admin` ([Signing in](#signing-in)). The instance only grows during a run, so nothing a test asserts depends on how many people, tags or recipes other tests made: it asserts through the rows it owns (`[data-person="<own>"]`, a `uniqueToken()` search or tag).
+- **A test guards an outcome a user would miss.** One that only pins how something is built, or repeats another test, is deleted.
+
+## How a test waits
+
+**A test waits on a signal from the page, never on the clock.** The e2e block of `frontend/eslint.config.js` fails `check` on the fixed waits, longer timeouts, sleeping stubs, `networkidle`, `is*()` branches, one-shot reads, literal timeouts and `force` clicks the table replaces. A hit that is right as it is carries a disable comment with its reason.
+
+| To wait for | Do | Why |
+| --- | --- | --- |
+| a value after an action | `await expect(locator)…`, or `expect.poll` / `toPass` toward the value | a value read once and compared is read before the action landed |
+| nothing to happen, or a place to hold | the signal that the action was handled (a `page.waitForResponse` started before the action, the control's new state), then `await frames(page)` and one plain assertion | checked at once it passes too early, and a poll passes on its first sample |
+| a stubbed answer in a set order | hold it on a promise the test releases once it has seen the state it wants | a duration between two events is a race |
+| something to branch on | assert web-first what must be there, then branch | `isVisible()` and `count()` never wait |
+| time | `page.clock.setFixedTime` when only "now" matters; `install` and a paused clock for timers ([A paused page clock](/conventions/e2e-techniques#a-paused-page-clock)) | real seconds pass at the runner's speed |
+| a step that runs long | split the test at a scenario boundary, one test per case instead of a loop | a longer timeout hides the cost |
+| a slow thing the app does | the config's budgets, or a constant from `helpers.ts` that names it (`OCR`, `MAIL`, `TOAST`, `DRAW`) | a number at the call site hides why, and a budget below the default fails a loaded runner |
+
+**`frames(page, n = 2)` resolves after `n` animation frames inside the page**, so it is bound to frames, not time, and legal only after a handled signal.
+
+**One zone and one instant per test.** The config's `timezoneId` and the `TZ` that `mise/tasks/e2e.sh` exports are both `UTC`, so a laptop renders dates as CI does. A test that pins the page clock builds every date it stubs or asserts from that one instant (`const now = …`, `daysAgo(n, now)`), never from a second `Date`, and none at module level.
+
+## Projects and tags
+
+**A test picks its projects by tag, never by a skip in its body.** `desktop` runs every test but `@mobile-only`, and `mobile` every test but `@desktop-only`. The iPhone `webkit` project runs only `@webkit-phone` tests of its listed specs, the two masonry ones only `@webkit-phone` and `@webkit-desktop` tests of the overview's. `motion` is [Motion](#motion)'s. `@ocr` marks the real Tesseract reads; no project selects by it.
+
+- **A test without an `isMobile`, viewport or touch branch carries `@desktop-only`**: on `mobile` it would run the same steps again at a phone's width.
+- **A new spec file without a phone path goes on the `mobile` project's `testIgnore`**; one that grows a phone path comes off it, or its phone branch never runs.
+
+## Signing in
+
+**Sign in with `login` or `signIn` from `helpers.ts`.** Both post the development password ([Development credentials](/conventions/dev-credentials)) through `page.request`, which shares the context's cookies. `login` then opens the overview and returns once `main` renders; `signIn` leaves the navigation to the test. A `429` or `503` is asked again, since the workers' first sign-ins race the throttle; any other refusal fails with its status. A test about the form or a refusal uses `signInByForm`.
+
+**`admin` signs in once per worker**, and later tests of that worker reuse its cookies; a `401` from `/auth/me` signs in again, so a test that signed `admin` out costs the next one a sign-in. Every worker shares `admin`, so a test that writes `admin`'s own state (a favorite, the card size, the password, notifications) or sends a wrong password signs in as a person of its own (`createFreshUser`, `loginFresh`).
+
+## Motion
+
+**Every project but `motion` runs under `reducedMotion: 'reduce'`**, so a test checks where things come to rest, never how they get there. The app takes other code paths with motion on, so `motion` runs `e2e/motion.test.ts` alone, with motion on: a few everyday flows, and the motions the owner named product promises. A new promise needs the owner's word. A test elsewhere that checks a state only motion reaches turns it on for itself with `page.emulateMedia({ reducedMotion: 'no-preference' })` or `test.use({ reducedMotion: 'no-preference' })`, never `contextOptions`, which loses to the config's default.
+
+**A motion test asserts the animation the page declares, never painted frames.** It finds the animation (`getAnimations()`, or a view transition's `ready`), checks that its first keyframe is where the element was and its duration is above 0, awaits its `finished` inside the page, then checks the settled place. A slow renderer that paints no frame in between passes; a sampled path would not. It never pauses the page clock, which a Svelte transition would wait on.
+
+## Instance-wide settings
+
+Each instance-wide setting is flipped by one owning spec file only, listed with its rules on [Instance-wide settings in e2e](/conventions/instance-wide-settings).
+
+## Which run when
+
+**Before every commit `check` runs in full, with only the e2e specs that cover the change, through `mise run e2e-ci`. The full suite runs on GitHub, and locally only when the owner asks for it before a branch lands**. Then one `e2e-ci` call runs per slot in parallel, each with its own `--shard=i/n`, since a Mac running every spec outside the slots overloads itself and fails falsely. The mail and OIDC specs run apart, with Mailpit and Dex. `e2e-ci` refuses a run without a spec file ([Run it under CI load](/howtos/run-e2e#run-it-under-ci-load)). `check` does not regenerate `openapi.json` ([Regenerate the API reference](/howtos/regenerate-api-reference)).
+
+**A changed spec file is verified in one `e2e-ci` call, every set a fresh instance**: the whole file twice, the changed tests ten times, and tests that have failed on CI before twenty times.
+
+```bash
+mise run e2e-ci e2e/<file>.test.ts --repeat-each 2 \
+  --next e2e/<file>.test.ts -g '<changed titles>' --repeat-each 10
+```
+
+An owning file of an instance-wide setting or of a shared outside account (Dex's `mila`) takes no parallel `--repeat-each`: its copies fight over that one thing. Repeat it with `--workers 1`, or as sets: `mise run e2e-ci e2e/<file>.test.ts --next e2e/<file>.test.ts`. Repeats catch gross flakes only; a test that fails one run in fifty passes ten runs most of the time.
+
+**Find the touched specs by grepping `frontend/e2e/` for what the change reaches** (a route, a button's name), and run `smoke`, `auth` and `user-switch` beside them after a change to `helpers.ts`. **`check` is never narrowed by path**: a change that crosses folders would be missed.
+
+## A test that fails once
+
+**A test that fails once is fixed or explained before the branch lands, never rerun until green.** Locally nothing retries. Debug it from the trace in `frontend/test-results/` ([Races](/howtos/run-e2e#races)) and fix the test or the app, never with a wait or a retry, even when the branch never touched it. CI retries once and lists a test the retry saved in the job summary (`frontend/scripts/flaky-summary.ts`); that is the same finding as a failure. The failed attempt's trace is in the shard's `playwright-results-<n>` artifact.
+
+**A CI run is rerun only for a failure outside the test and the app**, such as a service container that did not start, and the rerun names that evidence.

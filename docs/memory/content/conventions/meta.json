@@ -1,1 +1,1 @@
-{"title": "Conventions", "pages": ["commits", "dev-credentials", "drag-and-drop", "github-actions", "go", "language", "svelte", "bits-ui", "testing", "go-tests", "instance-wide-settings", "user-docs"]}
+{"title": "Conventions", "pages": ["commits", "dev-credentials", "drag-and-drop", "github-actions", "go", "language", "svelte", "bits-ui", "testing", "e2e-tests", "e2e-techniques", "go-tests", "instance-wide-settings", "user-docs"]}

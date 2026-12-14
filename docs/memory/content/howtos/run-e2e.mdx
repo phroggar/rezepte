@@ -11,15 +11,14 @@ description: mise run e2e, its port, and how to read a failure or a race
 
 </Callout>
 
-The rules for writing a spec live in [Testing](/conventions/testing#end-to-end-tests); this page runs them.
+The rules for writing a spec live in [End-to-end tests](/conventions/e2e-tests); this page runs them.
 
 ## Run it
 
 ```bash
-mise run e2e                                  # the whole suite
-mise run e2e e2e/tokens.test.ts --grep 'revoke'   # arguments go to Playwright
-REZEPTE_E2E_PORT=8051 mise run e2e            # when something foreign holds the e2e port
-REZEPTE_LOG_LEVEL=debug mise run e2e          # log every request
+mise run e2e e2e/tokens.test.ts --grep 'revoke'                # arguments go to Playwright
+REZEPTE_E2E_PORT=8051 mise run e2e e2e/tokens.test.ts          # when something foreign holds the e2e port
+REZEPTE_LOG_LEVEL=debug mise run e2e e2e/tokens.test.ts        # log every request
 ```
 
 **`mise run e2e` builds the binary and starts it on its own port, `RZP_E2E_PORT`** (8050 at offset 0, `mise run ports` for this worktree), so it runs beside `mise run dev` and `mise run demo`. It runs on a temporary data directory with `REZEPTE_ADMIN_PASSWORD=admin1234` (`mise/tasks/e2e.sh`), and refuses a busy port.
@@ -30,7 +29,7 @@ REZEPTE_LOG_LEVEL=debug mise run e2e          # log every request
 
 **A request missing from the output may still have arrived**: the request log writes 2xx and 3xx at `debug`. The failing test's trace holds the browser's side.
 
-**Traces, screenshots and `error-context.md` of a failure land in a folder of the run's own, `frontend/test-results/<date-time>/`**, since Playwright empties its output folder when a run starts (`mise/tasks/e2e.sh`). A failure's trace outlives the reruns; `--last-failed` therefore needs `--output` with that folder.
+**Traces, screenshots and `error-context.md` of a failure land in a folder of the run's own, `frontend/test-results/<date-time>-<random>/`**, since Playwright empties its output folder when a run starts (`mise/tasks/e2e.sh`). The random part keeps two `e2e-ci` containers that start in one second apart. A failure's trace outlives the reruns; `--last-failed` therefore needs `--output` with that folder. Playwright started any other way, such as `mise run //frontend:e2e`, empties `frontend/test-results` itself, and a running `e2e-ci` container loses its mounted folder: every later set fails at `mktemp`.
 
 **A change that sends mail runs the suite with `mise run mail:up` first**; without Mailpit the mail spec skips locally ([Test mail](/howtos/test-mail#in-the-e2e-suite)). The OIDC specs need Dex the same way ([Test OIDC](/howtos/test-oidc)).
 
@@ -48,7 +47,7 @@ Faster iteration without a production build; `mise run dev` must be up.
 
 ## Races
 
-**Wait for the state; never read the page once right after an action.** CI runs four workers on four cores, where the browser is slower than on any laptop: `expect(await count()).toBe(1)` reads before the click landed, `await expect.poll(count).toBe(1)` waits. Every race found so far sat in the test or the page, never in the runner. The common shapes:
+**Wait for the state; never read the page once right after an action.** CI runs two workers per shard, where the browser is slower than on any laptop: `expect(await count()).toBe(1)` reads before the click landed, `await expect.poll(count).toBe(1)` waits. Every race found so far sat in the test or the page, never in the runner. The common shapes:
 
 - **A helper that branches on what the page looks like right after a click** takes the wrong branch when the click has already navigated. Wait for the state the branch depends on first.
 - **A helper that returns before what it started has finished** lets the next step race it: `signOut` returns only once the app has reached `/login`.
@@ -61,26 +60,26 @@ Faster iteration without a production build; `mise run dev` must be up.
 
 Three rules follow from those shapes:
 
-- **A test that runs out of time is split, not given a longer timeout.** A step that needs more than the 5s an `expect` waits, or a test that needs more than its 30s, is cut in two at a scenario boundary.
+- **A test that runs out of time is split, not given a longer timeout.** A step that needs more than the config's `expect` budget, or a test more than its own, is cut in two at a scenario boundary.
 - **A wall-clock budget on the app's answer measures the machine, not the app.** To prove that a click lands during an animation, stretch the animation in the test with `page.addStyleTag` and wait as long as usual.
 - **Two Playwright calls that must fall inside one short window run inside the page, a frame apart**, as closing and reopening a dialog during its fade does in `import.test.ts`.
 
 Fonts are never the cause of a CI-only failure: the app ships its own, Karla and Literata, so the runner's system fonts change nothing.
 
-### Catch one before CI does
+## Run it under CI load
 
 ```bash
-mise run e2e <file> -g <name> --repeat-each=40 --workers=14
+mise run e2e-ci e2e/<file>.test.ts --repeat-each 2 --next e2e/<file>.test.ts -g '<name>' --repeat-each 10
 ```
 
-**Run it under load and read `error-context.md` of a failed repeat**, which shows the page the test saw.
+**`mise run e2e-ci` runs specs in CI's Playwright image on one CPU, with two workers and no retries** (`mise/tasks/e2e-ci.sh`). It copies the working tree, tracked and untracked files that git does not ignore, into the container, since the host's `node_modules` and binary belong to another platform. Each set between `--next` runs `mise run e2e` on a fresh instance, all in one container with one tool install. How many runs a change needs is on [End-to-end tests](/conventions/e2e-tests#which-run-when).
 
-**To reproduce CI, run the `mcr.microsoft.com/playwright` image in Docker with `--workers 4` and the CPU capped** (`docker update --cpus 1.2 <container>`). Point the image's Playwright with `E2E_BASE_URL` at a `GOOS=linux` build of the binary started inside it. `workers: '100%'` counts the host's cores even under `--cpuset-cpus`, and too many browsers get the binary OOM-killed, which reads as `ECONNREFUSED` in every later test.
+**Containers wait for a slot**: one per two Docker CPUs, on a Mac only per two performance cores, and no more than the Docker VM's memory holds at 2 GiB each, so parallel calls never share a core. A failed run's trace and `error-context.md`, which shows the page the test saw, land in the host's `frontend/test-results/`. `CI` stays unset inside, so the mail and OIDC specs skip and only GitHub runs them.
 
 ## Find what is slow
 
 ```bash
-PLAYWRIGHT_JSON_OUTPUT_NAME=<file> mise run e2e --reporter=json
+PLAYWRIGHT_JSON_OUTPUT_NAME=<out> mise run e2e e2e/<file>.test.ts --reporter=json
 ```
 
-**Sum `.results[].duration` per test, file and project**, then look at the outliers. A test far above the median of about 2s is usually a fake clock ticking through minutes ([A paused page clock](/conventions/testing#a-paused-page-clock)) or an `expect` inside a loop. One `expect` on the collected failures costs nothing.
+**Sum `.results[].duration` per test and project**, then look at the outliers. A test far above the median of about 2s is usually a fake clock ticking through minutes ([A paused page clock](/conventions/e2e-techniques#a-paused-page-clock)) or an `expect` inside a loop. One `expect` on the collected failures costs nothing.

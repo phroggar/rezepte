@@ -1,0 +1,79 @@
+---
+title: E2E techniques
+description: How an e2e test drives menus, touch, stubs, a paused clock, layout measures, people and toasts
+---
+
+<Callout type="warn" title="Traps">
+
+- `isVisible()` never waits; a branch on it before the page rendered skips ([A paused page clock](#a-paused-page-clock)).
+- `page.clock` moves only the browser's time, never the server's ([A paused page clock](#a-paused-page-clock)).
+- `frames()` hangs on a paused clock ([A paused page clock](#a-paused-page-clock)).
+- A Bits menu focuses its first item twice ([Bits menus](#bits-menus)).
+- A mouse ignores `touch-action`, and a long press fires only on macOS ([Touch](#touch)).
+- WebKit's service worker answers before `page.route`, so the config blocks workers ([Stubbing a request](#stubbing-a-request)).
+- A stub inside `route.fetch()` at the end fails the teardown ([Stubbing a request](#stubbing-a-request)).
+- A box check passes text that spills out of its element ([Measuring layout](#measuring-layout)).
+- Display names repeat between test accounts ([Picking a person](#picking-a-person)).
+- A Sonner toast stack can stay expanded for good under Playwright ([Toasts](#toasts)).
+
+</Callout>
+
+How a test checks, waits, signs in and runs is on [End-to-end tests](/conventions/e2e-tests). This page holds the techniques for the parts of the app that need one.
+
+## Dialogs, language and navigation
+
+- **A test that fills a dialog field other than the first opens the dialog with `openDialog`**: Bits UI focuses the first field a frame late.
+- **`pinLocale` sets the language before the first navigation.** The account's stored language wins after sign-in, so a German page for the shared `admin` answers `GET /auth/me` through `page.route` with `locale: 'de'` (`update.test.ts`).
+- **A `leaveTo` from a page opened with `page.goto` starts the app over**: wait for `getByRole('main')` before the next key.
+- **A timing window under a second (a debounce) is driven inside the page on its own timers**, never with Playwright key presses, which arrive late on a loaded runner.
+- **Wait on the Owner group in the people list**, the one group every instance shows.
+
+## Bits menus
+
+**A Bits menu focuses its first item twice, the second time a frame after opening**, undoing a pick made before that frame. Wait for a focused `menuitem` and one frame first (`pickByKey` in `frontend/e2e/meal-plan.test.ts`).
+
+## Touch
+
+**A mouse pointer ignores `touch-action`, so a swipe or drag test sends real touches through CDP `Input.dispatchTouchEvent`** and carries `@mobile-only`.
+
+**A plain tap is `locator.tap()` or `page.touchscreen.tap`, never the long-press gesture.** On Linux `Input.synthesizeTapGesture` fires no click, so a tap made with it opens the target on a Mac and nothing on CI.
+
+**A long-press guard is tested by dispatching `selectstart` and `contextmenu` while the finger holds the item, then asserting `defaultPrevented`.** Chrome's own long press (`Input.synthesizeTapGesture` with a `duration`) fires them only on Chromium on macOS, never on CI's Linux, and touches held still fire none. Chromium knows no `-webkit-touch-callout`, so reading the style proves nothing.
+
+**A touch drag holds the finger until the item carries `[data-lifted]`, and drops over the middle of the slot.** A release near the window's edge lands in the band where the page scrolls, so the drop itself moves the page. The test asserts the order and the page's place once nothing carries `[data-lifted]`, never per frame (`e2e/images.test.ts`, `e2e/kitchen-diary.test.ts`).
+
+**Playwright's WebKit runs no iOS gesture recognizers, so no test can produce the click iOS sends after a long press on a link.** The mobile part of `frontend/e2e/meal-plan.test.ts` stands in for that click with a trusted click of its own. The drop's click guard runs out after a moment, so the test pauses `page.clock` before the finger lifts and resumes it after the click.
+
+**A soft keyboard is a viewport resize, and the page hears it a frame later.** A test sets the height, then waits `frames()` before the next resize (`keyboard` in `meal-plan.test.ts`); two resizes in one frame reach the page as one, and a keyboard that never came up cannot go.
+
+## Stubbing a request
+
+**The config blocks service workers for every test**: in WebKit the app's worker answers a request first, and a `page.route` stub never sees it. A test that needs the worker registered sets `serviceWorkers: 'allow'` in a describe of its own (`cook-timers.test.ts`, `notifications.test.ts`, `install.test.ts`).
+
+**A stub that awaits `route.fetch()` is dropped in `afterEach` with `unrouteAll({ behavior: 'ignoreErrors' })`**, or a fetch still running at the end fails the teardown (`shopping-lists.test.ts`).
+
+**A route pattern names the full API path**, as `**/api/v1/settings/update` does. A shorter pattern such as `**/update` also matches other requests that end the same way.
+
+## A paused page clock
+
+**A test that drives time installs `page.clock` before the first navigation and pauses it.** `runFor` moves it for spans up to about a quarter of an hour and renders every timer callback on the way. `fastForward` jumps beyond that and fires each due timer once. `frontend/e2e/cook-timers.test.ts` shows all of the rules below.
+
+- **Svelte transitions wait on a paused clock**, so such a file depends on the default reduced motion, where every duration is 0, and never runs in the `motion` project.
+- **A client-side link navigation stalls while the clock is paused.** Call `page.clock.resume()` before the click.
+- **`frames()` never returns on a paused clock**, since `requestAnimationFrame` waits for it. Such a test lets the page render with `page.clock.runFor(100)` (`avatars.test.ts`).
+- **A toast's timer runs on the paused clock too**: it stays up until the test moves the clock, and a dismissed one unmounts only after `runFor` (`images.test.ts`).
+- **A live update reaches the page up to 150 ms after its event** (`src/lib/live.ts`), so the test moves the clock inside its poll: `expect.poll(async () => { await page.clock.runFor(150); … })` (`shopping-lists.test.ts`).
+- **`isVisible()` answers at once and never waits.** A test that branches on it first waits with `expect(…).toBeVisible()` for what must be there.
+- **The server keeps the real date.** A test pinned to a fixed day reads by an explicit range, never what the server answers for "this week", or it fails once the real date leaves that week (`plan()` in `meal-plan.test.ts`).
+
+## Measuring layout
+
+**A test that checks where text lands measures the text through a `Range`, not its element's box**: a grid or flex cell keeps a clean box while its text spills out (`e2e/cooking.test.ts`). A `Range` measures the whole string, so clamp it to the nearest ancestor whose `overflow` is not `visible` for truncated or `sr-only` text (the "200% text" test in `e2e/person-page.test.ts`).
+
+## Picking a person
+
+**An e2e test picks a person by `@username`, never by display name.** Display names repeat ([Sharing a shopping list](/features/shopping-list-sharing#inviting-is-pick-then-send)).
+
+## Toasts
+
+**A Sonner stack expanded under a still mouse stays open, with every timer paused**: Sonner ignores a `mouseleave` at the same coordinates. Before clicking under it, hover a toast, move off and wait for the toasts to go (`settings.test.ts`).

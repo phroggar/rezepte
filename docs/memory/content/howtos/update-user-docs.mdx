@@ -69,7 +69,7 @@ Before every release in the release worktree ([Release](/howtos/release)), and w
     **Read every changed file under `docs/user/public/screenshots/`, `docs/user/public/heroes/` and `assets/readme/` with the Read tool**, never a browser extension, and compare it with the design system. Read each diff rather than committing the batch:
 
     - **A PNG can change for no reason of yours.** The screenshot suite retries a test once, and it loses one more often while another worktree's e2e runs.
-    - **A field can hold another field's text in a picture that looks right at a glance.** That happens when a spec types into a dialog before the dialog has its focus ([Testing](/conventions/testing#end-to-end-tests)).
+    - **A field can hold another field's text in a picture that looks right at a glance.** That happens when a spec types into a dialog before the dialog has its focus ([E2E techniques](/conventions/e2e-techniques#dialogs-language-and-navigation)).
     - **Watch the film once.** A scene that still runs can show a toast over a beat or a list scrolled to the wrong place.
     - **Check the landing page's tiles.** Each tile's `focus` and `zoom` were tuned to the picture as it was, so a changed picture can show the wrong part.
 

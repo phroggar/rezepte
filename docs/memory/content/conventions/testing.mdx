@@ -5,16 +5,6 @@ description: What to test and how, per package
 
 <Callout type="warn" title="Traps">
 
-- `isVisible()` never waits; a branch on it before the page rendered skips ([A paused page clock](#a-paused-page-clock)).
-- `page.clock` moves only the browser's time, never the server's ([A paused page clock](#a-paused-page-clock)).
-- A Bits menu focuses its first item twice ([Bits menus](#bits-menus)).
-- A mouse ignores `touch-action`, and a long press fires only on macOS ([Touch](#touch)).
-- WebKit's service worker answers before `page.route` ([Stubbing a request](#stubbing-a-request)).
-- A stub inside `route.fetch()` at the end fails the teardown ([Stubbing a request](#stubbing-a-request)).
-- An instance-wide setting flipped outside its owning file leaks into parallel tests ([Instance-wide settings](#instance-wide-settings)).
-- A box check passes text that spills out of its element ([Measuring layout](#measuring-layout)).
-- Display names repeat between test accounts ([Picking a person](#picking-a-person)).
-- A Sonner toast stack can stay expanded for good under Playwright ([Toasts](#toasts)).
 - `vi.mock('#lib/paraglide/messages.js')` changes nothing ([Frontend unit tests](#frontend-unit-tests)).
 - A green design gate does not mean the UI conforms ([Design gate](#design-gate)).
 
@@ -26,88 +16,7 @@ Go tests have a page of their own: [Go tests](/conventions/go-tests).
 
 ## End-to-end tests
 
-**Playwright specs in `frontend/e2e/` run against the built binary, one test per user-facing flow**, on a desktop project, a `mobile` project and WebKit projects for what needs Safari (`frontend/playwright.config.ts`). [Run the end-to-end tests](/howtos/run-e2e) owns running them.
-
-- **A new spec file without a phone path goes on the `mobile` project's `testIgnore`**; one that grows a phone path comes off it, or its phone branch never runs. Helpers more than one spec needs live in `frontend/e2e/helpers.ts`.
-- **Sign in with `login` from `helpers.ts`.** With the account's development password it posts the login through `page.request`, which shares the context's cookies, and returns once `main` renders; any other password goes through the form. It retries a `429` on the right password, a race between workers. Passwords come from `devPassword` ([Development credentials](/conventions/dev-credentials)).
-- **A test that fills a dialog field other than the first opens the dialog with `openDialog`**: Bits UI focuses the first field a frame late.
-- **`pinLocale` sets the language before the first navigation.** The account's stored language wins after sign-in, so a German page for the shared `admin` answers `GET /auth/me` through `page.route` with `locale: 'de'` (`update.test.ts`).
-- **A `leaveTo` from a page opened with `page.goto` starts the app over**: wait for `getByRole('main')` before the next key.
-- **A timing window under a second (a debounce) is driven inside the page on its own timers**, never with Playwright key presses, which arrive late on a loaded runner.
-- **The WebKit phone projects run at `deviceScaleFactor: 1`** (Linux WebKit paints on the CPU).
-- **A slow renderer must not fail a motion test**: Linux WebKit can paint nothing between a glide's ends, so a card also counts as moved when its `::view-transition-group` animation starts where the card was; a long test sets `test.setTimeout`.
-- **Wait on the Owner group in the people list**, the one group every instance shows.
-
-### Bits menus
-
-**A Bits menu focuses its first item twice, the second time a frame after opening**, undoing a pick made before that frame. Wait for a focused `menuitem` and one frame first (`pickByKey` in `frontend/e2e/meal-plan.test.ts`).
-
-### Touch
-
-**A mouse pointer ignores `touch-action`, so a swipe or drag test sends real touches through CDP `Input.dispatchTouchEvent`** and runs on the mobile project only.
-
-**A plain tap is `locator.tap()` or `page.touchscreen.tap`, never the long-press gesture.** On Linux `Input.synthesizeTapGesture` fires no click, so a tap made with it opens the target on a Mac and nothing on CI.
-
-**A long press needs `Input.synthesizeTapGesture` with a `duration` (`longPress` in `helpers.ts`)**; touches held still fire no `contextmenu`. The gesture fires only on Chromium on macOS, and `longPress` cannot move while it holds, so no test covers a long press plus drag. Chromium knows no `-webkit-touch-callout`: test a long-press guard by dispatching a `contextmenu`, not by reading the style.
-
-**A drag test records every frame's scroll and every order change, and drops over the middle of the slot.** A release near the window's edge lands in the band where the page scrolls, so the drop itself moves the page (`e2e/images.test.ts`, `e2e/kitchen-diary.test.ts`).
-
-**Playwright's WebKit runs no iOS gesture recognizers, so no test can produce the click iOS sends after a long press on a link.** The mobile part of `frontend/e2e/meal-plan.test.ts` stands in for that click with a trusted click of its own. It then waits on the page's `clicksHeard` counter, never on a sleep.
-
-### Stubbing a request
-
-**A spec that stubs an endpoint with `page.route` sets `test.use({ serviceWorkers: 'block' })`.** In WebKit the app's service worker answers the request first, and the stub never sees it.
-
-**A stub that awaits `route.fetch()` is dropped in `afterEach` with `unrouteAll({ behavior: 'ignoreErrors' })`**, or a fetch still running at the end fails the teardown (`shopping-lists.test.ts`).
-
-**A route pattern names the full API path**, as `**/api/v1/settings/update` does. A shorter pattern such as `**/update` also matches other requests that end the same way.
-
-### A paused page clock
-
-**A test that drives time installs `page.clock` before the first navigation and pauses it.** `runFor` moves it for spans up to about a quarter of an hour and renders every timer callback on the way. `fastForward` jumps beyond that and fires each due timer once. `frontend/e2e/cook-timers.test.ts` shows all of the rules below.
-
-- **Svelte transitions wait on a paused clock**, so the file runs under `reducedMotion: 'reduce'`, where every duration is 0.
-- **A client-side link navigation stalls while the clock is paused.** Call `page.clock.resume()` before the click.
-- **`isVisible()` answers at once and never waits.** A test that branches on it first waits with `expect(…).toBeVisible()` for what must be there.
-- **The server keeps the real date.** A test pinned to a fixed day reads by an explicit range, never what the server answers for "this week", or it fails once the real date leaves that week (`plan()` in `meal-plan.test.ts`).
-
-### Instance-wide settings
-
-Each instance-wide setting is flipped by one owning spec file only, listed on [Instance-wide settings in e2e](/conventions/instance-wide-settings).
-
-### Which run when
-
-**Before every commit `check` runs in full, with only the e2e specs that cover the change.** The full e2e runs once, on a branch's rebased tip before it lands. `check` does not regenerate `openapi.json` ([Regenerate the API reference](/howtos/regenerate-api-reference)).
-
-| When                  | `check`              | e2e                                                                                        |
-| --------------------- | -------------------- | ------------------------------------------------------------------------------------------ |
-| Before each commit    | full                 | the touched specs, plus `-- --only-changed=develop`                                        |
-| Before a branch lands | full, on the tip     | full, on the tip ([Tidy the branch](/conventions/commits#tidy-the-branch-before-it-lands)) |
-| Parallel agents       | each bundle as above | the controller runs the full suite once on the integrated branch                           |
-
-**Find the touched specs by grepping `frontend/e2e/` for what the change reaches** (a route, a button's name). `--only-changed` sees only specs and their imports, never app code, and a change to `frontend/e2e/helpers.ts` makes it select every spec.
-
-**`check` is never narrowed by path**: a change that crosses folders would be missed.
-
-### A test that fails once
-
-**A test that fails once is fixed or explained before the branch lands, never rerun until green.** Locally nothing retries. Rerun it alone with `--repeat-each` to tell a race from a broken change, then fix it ([Races](/howtos/run-e2e#races)), even when the branch never touched it. CI retries once and lists a test the retry saved as "flaky e2e tests" in the job summary (`frontend/scripts/flaky-summary.ts`); that is the same finding. The failed attempt's trace is in the shard's `playwright-results-<n>` artifact.
-
-### Asserting that nothing happens
-
-**A negative check first waits for a signal that the action was handled, then settles once with a short `waitForTimeout`.** Checked at once, it passes too early (`kitchen-diary.test.ts`).
-
-### Measuring layout
-
-**A test that checks where text lands measures the text through a `Range`, not its element's box**: a grid or flex cell keeps a clean box while its text spills out (`e2e/cooking.test.ts`). A `Range` measures the whole string, so clamp it to the nearest ancestor whose `overflow` is not `visible` for truncated or `sr-only` text (the "200% text" test in `e2e/person-page.test.ts`).
-
-### Picking a person
-
-**An e2e test picks a person by `@username`, never by display name.** Display names repeat ([Sharing a shopping list](/features/shopping-list-sharing#inviting-is-pick-then-send)).
-
-### Toasts
-
-**A Sonner stack expanded under a still mouse stays open, with every timer paused**: Sonner ignores a `mouseleave` at the same coordinates. Before clicking under it, hover a toast, move off and wait for the toasts to go (`settings.test.ts`).
+Playwright tests have a page of their own: [End-to-end tests](/conventions/e2e-tests).
 
 ## Design gate
 

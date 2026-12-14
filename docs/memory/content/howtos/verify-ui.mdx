@@ -58,7 +58,7 @@ const fits = input.getBoundingClientRect().width >= ctx.measureText(input.placeh
 - **No sideways scroll:** `document.documentElement.scrollWidth <= window.innerWidth`.
 - **Nothing truncated:** `scrollWidth <= clientWidth` on every text that matters.
 
-For stacking bugs, `document.elementFromPoint(x, y)` names what paints there, and `getComputedStyle` gives both sides' `zIndex`, `position` and `backdropFilter`. Text that spills is measured through a `Range` ([Measuring layout](/conventions/testing#measuring-layout)).
+For stacking bugs, `document.elementFromPoint(x, y)` names what paints there, and `getComputedStyle` gives both sides' `zIndex`, `position` and `backdropFilter`. Text that spills is measured through a `Range` ([Measuring layout](/conventions/e2e-techniques#measuring-layout)).
 
 ## Running a probe
 
@@ -96,8 +96,8 @@ await browser.close();
 **Headless Chromium lacks a few things the app depends on; a test that ignores the gap passes for the wrong reason.**
 
 - **No software keyboard.** Shrink the viewport after the tap, never before, since a phone focuses first and shrinks the view afterwards (`frontend/e2e/auth-sheet.test.ts`). Check a field against its scroll container's box, never with `toBeInViewport`, which counts a clipped element as in view. Scroll the container away first, and allow about 1px for rounding.
-- **No finger.** Touch, long press and taps go through CDP ([Touch](/conventions/testing#touch)).
-- **No real time.** Drive it with `page.clock` ([A paused page clock](/conventions/testing#a-paused-page-clock)).
+- **No finger.** Touch, long press and taps go through CDP ([Touch](/conventions/e2e-techniques#touch)).
+- **No real time.** Drive it with `page.clock` ([A paused page clock](/conventions/e2e-techniques#a-paused-page-clock)).
 - **No push.** `Notification.permission` reads `denied` and there is no `PushManager` subscription, so a push test stubs both with `page.addInitScript` (`frontend/e2e/cook-timers.test.ts`).
 - **WebKit renames downloads.** `suggestedFilename()` turns spaces into underscores, so a filename check on the `webkit` project turns them back (`frontend/e2e/share-pdf.test.ts`).
 
