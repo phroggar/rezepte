@@ -57,7 +57,7 @@ A cook taps a stored time in cook mode and a timer runs. Several can run at once
 
 ### Tests
 
-**The e2e suite drives a paused page clock** by the rules of [A paused page clock](/conventions/testing#a-paused-page-clock). `frontend/e2e/cook-timers.test.ts` pauses it once signed in; `fastForward` shows the same as ticking, since the dock reads the time left from the clock. Tests that follow a timer's link resume the clock before the click.
+**The e2e suite drives a paused page clock** by the rules of [A paused page clock](/conventions/e2e-techniques#a-paused-page-clock). `frontend/e2e/cook-timers.test.ts` pauses it once signed in; `fastForward` shows the same as ticking, since the dock reads the time left from the clock. Tests that follow a timer's link resume the clock before the click.
 
 ## Why it is this way
 
