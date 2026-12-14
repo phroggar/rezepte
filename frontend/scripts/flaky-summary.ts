@@ -1,6 +1,5 @@
 // Lists the e2e tests that failed once and passed on CI's retry in the job
-// summary, so a flake shows on the run's page instead of hiding in a green
-// log. Reads the JSON report playwright.config.ts writes on CI.
+// summary: failOnFlakyTests fails the job for them, and this says which. Reads the JSON report playwright.config.ts writes on CI.
 import { appendFile } from 'node:fs/promises';
 
 type Suite = {
@@ -31,7 +30,7 @@ if (import.meta.main) {
 	if (found.length && summary) {
 		await appendFile(
 			summary,
-			`### ${found.length} flaky e2e test(s)\n\nFailed once, passed on the retry:\n\n${found.map((f) => `- \`${f}\``).join('\n')}\n`
+			`### ${found.length} flaky e2e test(s) failed this job\n\nFailed once, passed on the retry. A flaky test fails the run; fix it, do not rerun.\n\n${found.map((f) => `- \`${f}\``).join('\n')}\n`
 		);
 	}
 	for (const f of found) console.log(`flaky: ${f}`);

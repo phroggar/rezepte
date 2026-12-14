@@ -14,6 +14,10 @@ set -euo pipefail
 PORT="${REZEPTE_E2E_PORT:-${RZP_E2E_PORT:?run this through mise: mise run e2e}}"
 RZP_PORT_HINT="stop that process, or run with REZEPTE_E2E_PORT=<other>"
 
+# UTC for the binary and Playwright alike, as on CI: the service counts
+# meal-plan weeks in its local zone, and the specs compute dates in Node.
+export TZ=UTC
+
 rzp_require_binary e2e
 rzp_require_free_port e2e "$PORT"
 rzp_make_data_dir
@@ -71,6 +75,8 @@ fi
 
 # Each run writes its failures (trace, screenshot) to a folder of its own:
 # Playwright empties its output folder at the start, so the next run would
-# take the trace of a failure that does not come back.
-cd frontend && env "${PW_MAIL_ENV[@]+"${PW_MAIL_ENV[@]}"}" E2E_BASE_URL="http://localhost:$PORT" \
-	bun run test:e2e --output "test-results/$(date +%Y%m%d-%H%M%S)" "$@"
+# take the trace of a failure that does not come back. mktemp, not the time
+# alone: e2e-ci containers share test-results and can start in one second.
+cd frontend && mkdir -p test-results && out="$(mktemp -d "test-results/$(date +%Y%m%d-%H%M%S)-XXXX")" &&
+	env "${PW_MAIL_ENV[@]+"${PW_MAIL_ENV[@]}"}" E2E_BASE_URL="http://localhost:$PORT" \
+		bun run test:e2e --output "$out" "$@"

@@ -79,7 +79,7 @@ jobs:
         run: git diff --exit-code
 
   e2e:
-    name: e2e (${{ matrix.shard }}/4)
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     # Playwright's image carries the browsers and every system library they
@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - name: "Check out the repository"
         uses: actions/checkout@v7
@@ -139,7 +139,7 @@ jobs:
           cache-key: e2e-container
 
       - name: "Build and run the Playwright end-to-end tests"
-        run: mise run e2e --shard=${{ matrix.shard }}/4
+        run: mise run e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: "List the flaky tests in the job summary"
         if: always()
@@ -153,5 +153,7 @@ jobs:
         if: always()
         with:
           name: playwright-results-${{ matrix.shard }}
-          path: frontend/test-results
+          path: |
+            frontend/test-results
+            frontend/playwright-results.json
           if-no-files-found: ignore
