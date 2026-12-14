@@ -53,7 +53,7 @@ A list's creator invites other people on the instance. An invitee accepts or dec
 
 **A dialog opening starts clean.** Opening drops any pick left from last time, so closing never invites. A send still running from an earlier opening writes nothing back, because `run` in `ShareDialog.svelte` counts the openings. Only picks still among the candidates count (`live`), so someone invited meanwhile from another device drops out of the send.
 
-**The share tests pick people by `@username`** ([Picking a person](/conventions/testing#picking-a-person)).
+**The share tests pick people by `@username`** ([Picking a person](/conventions/e2e-techniques#picking-a-person)).
 
 ## Why it is this way
 
