@@ -112,3 +112,9 @@ export function formatClock(ms: number): string {
 export function clampStep(step: number, count: number): number {
 	return Math.max(0, Math.min(step, count - 1));
 }
+
+/** The step index a cook-mode `?step=N` (1-based) opens: clamped, or the first step when missing or malformed. */
+export function stepFromParam(param: string | null, count: number): number {
+	const n = Number.parseInt(param ?? '', 10);
+	return Number.isFinite(n) ? clampStep(n - 1, count) : 0;
+}

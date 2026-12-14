@@ -30,3 +30,11 @@ export const refineDialog = $state<{
 
 /** The id every refine toast shares: the capsule closes it when its state changes. */
 export const REFINE_TOAST = 'refine';
+
+/**
+ * Whether the capsule's job (`id:state`, empty without one) moved on from
+ * `last`, so a refine toast about it gives way: never on the capsule's first
+ * sight of a job, which on a fresh page is the job the toast just named.
+ */
+export const capsuleMoved = (last: string, now: string) =>
+	last !== '' && now !== '' && now !== last;

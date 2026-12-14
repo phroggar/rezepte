@@ -263,6 +263,28 @@ describe('noticeCard', () => {
 		});
 	});
 
+	it('says a broken-off answer, a runaway one and its own error apart, keeping the note', () => {
+		const kept = ` ${m.refine_kept_note()}`;
+		// Broken off, never "no recipe".
+		expect(noticeCard('cut', null, on)).toEqual({
+			tone: 'alert',
+			title: m.validation_ai_cut_why(),
+			text: `${m.validation_ai_cut_how()}${kept}`
+		});
+		// A runaway answer asks for a shorter request, never "broke off".
+		expect(noticeCard('too-long', null, on)).toEqual({
+			tone: 'alert',
+			title: m.refine_too_long_title(),
+			text: `${m.refine_too_long_text()}${kept}`
+		});
+		// Rezepte's own error never blames the model.
+		expect(noticeCard('internal', null, on)).toEqual({
+			tone: 'alert',
+			title: m.refine_internal_title(),
+			text: `${m.refine_internal_text()}${kept}`
+		});
+	});
+
 	it('asks for a sharper note after an empty answer', () => {
 		expect(noticeCard('nothing', null, { ...on, photo: true, pages: 1 })!.text).toBe(
 			`${m.refine_nothing_text()} ${m.refine_kept_photo()}`

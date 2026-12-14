@@ -59,7 +59,7 @@ Apply writes a [refine](/features/recipe-refine)'s chosen changes into the edito
 
 ### Toasts and the entry
 
-**Going to the background raises no toast: the capsule appearing says it.** Every refine toast carries the id `REFINE_TOAST` (`recipe/refine-dialog.svelte.ts`), and `ScanCapsule` dismisses that id alone when it shows a job's next state. A failed refine's capsule names the reason and the recipe's title.
+**Going to the background raises no toast: the capsule appearing says it.** Every refine toast carries the id `REFINE_TOAST` (`recipe/refine-dialog.svelte.ts`), and `ScanCapsule` dismisses that id alone when it shows a job's next state (`capsuleMoved`). It never does on its first sight of a job: on a fresh page that is the job the toast just named. A failed refine's capsule names the reason and the recipe's title.
 
 **The entry is "Refine" with the AI sparkle, never "with AI": the sparkle says who helps.** On a desktop it is the list's "Add several" twin in the top bar's actions (`refineAction` through `shell.actions`): `Button`'s `ai` with `ListPlus` and the label; on a phone the sparkle in `EditorBar`, also listed in the contents sheet.
 

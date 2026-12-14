@@ -55,6 +55,7 @@
 	import { formatDay } from '#lib/recipe/format.js';
 	import { overviewViewState } from '#lib/recipe/overview-state.js';
 	import { ingredientKey } from '#lib/recipe/key.js';
+	import { holdPlace } from '#lib/recipe/hold.js';
 	import { ticksNamed } from '#lib/recipe/ticks.js';
 	import {
 		buildListQuery,
@@ -846,32 +847,18 @@
 	// on the page is read after every move the masonry writes and every
 	// frame while anything may be moving: from a tap, a key, or a size change
 	// in the row or the results, until a second has passed quietly. A loop
-	// for the whole focus read the layout every frame for minutes.
+	// for the whole focus read the layout every frame for minutes (`holdPlace`).
 	$effect(() => {
 		const id = focusedId;
 		if (id === null) return;
-		let y = cardY(id);
-		const hold = () => {
-			const now = cardY(id);
-			if (now !== null && y !== null && now !== y) {
-				window.scrollBy(0, now - y);
-			}
-			y = now;
-		};
-		let frame = 0;
-		let quiet = 0;
-		const loop = () => {
-			const was = y;
-			hold();
-			quiet = y === was ? quiet + 1 : 0;
-			frame = quiet < 60 ? requestAnimationFrame(loop) : 0;
-		};
-		const wake = () => {
-			quiet = 0;
-			if (!frame) frame = requestAnimationFrame(loop);
-		};
+		const { check, wake, stop } = holdPlace(
+			() => cardY(id),
+			(dy) => window.scrollBy(0, dy),
+			// Arrows: called as `frames.request`, the window's own throw ("Illegal invocation").
+			{ request: (f) => requestAnimationFrame(f), cancel: (h) => cancelAnimationFrame(h) }
+		);
 		wake();
-		const moves = new MutationObserver(hold);
+		const moves = new MutationObserver(check);
 		const card = document.querySelector(`main [data-card="${id}"]`);
 		if (card) moves.observe(card, { attributes: true, attributeFilter: ['style'] });
 		const sizes = new ResizeObserver(wake);
@@ -879,7 +866,7 @@
 		const events = ['pointerdown', 'click', 'keydown'] as const;
 		for (const name of events) window.addEventListener(name, wake, { capture: true });
 		return () => {
-			cancelAnimationFrame(frame);
+			stop();
 			moves.disconnect();
 			sizes.disconnect();
 			for (const name of events) window.removeEventListener(name, wake, { capture: true });

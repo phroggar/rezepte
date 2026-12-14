@@ -35,7 +35,7 @@ A cook reads a recipe on its detail page and cooks from `/recipes/[slug]/cook`, 
 
 ### The step in the URL
 
-**The step on screen is `?step=N` (1-based).** The page opens there through `clampStep`; a missing or invalid value means the first step. Every step change rewrites it with `replaceState` and no history entry, so a reload, a shared link and a timer's push all land on that step. Read it from `page.shallow?.url ?? page.url`: `replaceState` leaves `page.url` at the address the page loaded with ([Navigation](/conventions/svelte#navigation)). `back and forward return to the step the cook was on` holds it.
+**The step on screen is `?step=N` (1-based).** The page opens there through `stepFromParam` (`frontend/src/lib/recipe/timers.ts`), which clamps it; a missing or invalid value means the first step. Every step change rewrites it with `replaceState` and no history entry, so a reload, a shared link and a timer's push all land on that step. Read it from `page.shallow?.url ?? page.url`: `replaceState` leaves `page.url` at the address the page loaded with ([Navigation](/conventions/svelte#navigation)). `back and forward return to the step the cook was on` holds it.
 
 **Leaving goes back, not forward.** "Back to the recipe" and "Done" call `leaveTo` ([Interaction rules](/architecture/design-app-shell#leaving-a-finished-page)), so the browser's Back never drops the cook into cook mode again.
 

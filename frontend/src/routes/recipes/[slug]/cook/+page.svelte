@@ -29,7 +29,7 @@
 	import { DEFAULT_TYPE_SIZE, TYPE_SIZE_CLASSES, type TypeSize } from '#lib/recipe/type-size.js';
 	import { ScreenWakeLock } from '#lib/recipe/wake-lock.svelte.js';
 	import { unlockAudio } from '#lib/recipe/chime.js';
-	import { clampStep, cookPath, timerId, type Timer } from '#lib/recipe/timers.js';
+	import { clampStep, cookPath, stepFromParam, timerId, type Timer } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
 	import { imageUrl, type StepPhoto, type StepTime } from '#lib/api/recipes.js';
 	import { leaveTo } from '#lib/history.js';
@@ -58,8 +58,7 @@
 	}
 
 	function stepFromUrl(): number {
-		const n = Number.parseInt(stepParam() ?? '', 10);
-		return Number.isFinite(n) ? clampStep(n - 1, recipe.steps.length) : 0;
+		return stepFromParam(stepParam(), recipe.steps.length);
 	}
 
 	// Replaced, not pushed: paging steps is not a history entry of its own.

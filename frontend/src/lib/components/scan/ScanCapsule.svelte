@@ -8,7 +8,7 @@
 	import { fade, fly } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
 	import { openScan } from '#lib/import.svelte.js';
-	import { REFINE_TOAST } from '#lib/recipe/refine-dialog.svelte.js';
+	import { capsuleMoved, REFINE_TOAST } from '#lib/recipe/refine-dialog.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatClock } from '#lib/recipe/timers.js';
 	import { timers } from '#lib/recipe/timers.svelte.js';
@@ -67,7 +67,7 @@
 	let lastState = '';
 	$effect(() => {
 		const now = job ? `${job.id}:${job.state}` : '';
-		if (lastState && now && now !== lastState) toast.dismiss(REFINE_TOAST);
+		if (capsuleMoved(lastState, now)) toast.dismiss(REFINE_TOAST);
 		lastState = now;
 	});
 

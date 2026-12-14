@@ -8,6 +8,7 @@ import {
 	parseTimers,
 	remainingMs,
 	settle,
+	stepFromParam,
 	timerId,
 	type Timer
 } from './timers';
@@ -130,5 +131,15 @@ describe('clampStep', () => {
 		expect(clampStep(-1, 6)).toBe(0);
 		expect(clampStep(3, 6)).toBe(3);
 		expect(clampStep(3, 0)).toBe(0);
+	});
+});
+
+describe('stepFromParam', () => {
+	it('reads the 1-based ?step= as an index, clamped; anything else opens the first step', () => {
+		expect(stepFromParam('3', 6)).toBe(2);
+		expect(stepFromParam('99', 6)).toBe(5);
+		expect(stepFromParam('0', 6)).toBe(0);
+		expect(stepFromParam('abc', 6)).toBe(0);
+		expect(stepFromParam(null, 6)).toBe(0);
 	});
 });
