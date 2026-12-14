@@ -10,6 +10,7 @@ import {
 	codePoints,
 	excessStart,
 	parseNumber,
+	ruleLength,
 	sentLength,
 	shownProblem
 } from './check';
@@ -119,6 +120,14 @@ test('a length counts what is sent: the text without surrounding whitespace', ()
 	expect(check('abc \n', { maxLength: 3 })).toBeNull();
 	expect(check(' abcd ', { maxLength: 3 })).toMatchObject({ kind: 'tooLong', actual: 4 });
 	expect(sentLength('\u00a0é😀 ')).toBe(2);
+});
+
+test('a space after a title at its limit does not count, as the save trims it', () => {
+	const title = rules.recipe.title;
+	const max = title.maxLength!;
+	expect(check(`${'x'.repeat(max)} `, title)).toBeNull();
+	expect(ruleLength(`${'x'.repeat(max)} `, title)).toBe(max);
+	expect(check(`${'x'.repeat(max + 1)} `, title)).toMatchObject({ kind: 'tooLong' });
 });
 
 test('checkCount warns at the limit and refuses past it', () => {

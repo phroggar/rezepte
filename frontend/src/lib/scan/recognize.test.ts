@@ -11,7 +11,7 @@ let made: AbortSignal;
 vi.mock('./ocr.js', () => ({
 	createReader: async (signal: AbortSignal) => ((made = signal), { read, close })
 }));
-const { readPages, OCR_STALL_MS } = await import('./recognize');
+const { readPages, OCR_STALL_MS, SWEEP_MS } = await import('./recognize');
 
 const pages = [{ id: 'a' }, { id: 'b' }] as ScanPage[];
 const word: Word = { text: 'Ei', x: 0, y: 0, w: 1, h: 1, shown: true };
@@ -58,6 +58,37 @@ describe('readPages', () => {
 		await vi.advanceTimersByTimeAsync(1);
 		// The stalled page was never read: the reading says so.
 		expect(await pending).toEqual({ text: 'a', unreadable: true });
+	});
+
+	it('paced, each page keeps the stage for a whole sweep over its words, the last too', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+		// Each page takes two sweeps to read: its own sweep starts at its words.
+		read.mockImplementation(
+			(p) =>
+				new Promise((resolve) =>
+					setTimeout(
+						() => resolve({ text: p.id, words: [word], lines: [p.id], unreadable: false }),
+						2 * SWEEP_MS
+					)
+				)
+		);
+		const into: Reading = { page: -1, words: [], texts: [] };
+		let done = false;
+		void readPages(pages, new AbortController().signal, true, into).then(() => (done = true));
+		await vi.advanceTimersByTimeAsync(2 * SWEEP_MS);
+		expect(into.page).toBe(0);
+		expect(into.words).toEqual([[word]]);
+		await vi.advanceTimersByTimeAsync(SWEEP_MS - 1);
+		expect(into.page).toBe(0);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(into.page).toBe(1);
+		// The last page's words, then its sweep before the reading ends.
+		await vi.advanceTimersByTimeAsync(2 * SWEEP_MS);
+		expect(into.words).toEqual([[word], [word]]);
+		await vi.advanceTimersByTimeAsync(SWEEP_MS - 1);
+		expect(done).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(done).toBe(true);
 	});
 
 	it('stops on an aborted signal', async () => {

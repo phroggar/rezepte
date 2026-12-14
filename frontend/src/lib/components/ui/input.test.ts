@@ -97,6 +97,22 @@ describe('Input with a rule', () => {
 		expect(body).not.toContain('maxlength');
 	});
 
+	// The count grows out of the line at two thirds and turns primary at 90%.
+	it.each([
+		[19, 'idle', '11'],
+		[20, 'neutral', '10'],
+		[26, 'neutral', '4'],
+		[27, 'warn', '3'],
+		[30, 'warn', '0']
+	])('at %i of 30 the count is %s and reads %s', (n, state, left) => {
+		const { body } = render(Input, {
+			props: { id: 'n', label: 'Name', rule: { maxLength: 30 }, value: 'a'.repeat(n) }
+		});
+		expect(body).toMatch(
+			new RegExp(`data-limit-pill[^>]*data-state="${state}"[^>]*>\\s*${left}\\s*<`)
+		);
+	});
+
 	it('shows the bubble as soon as the value is over the limit', () => {
 		const body = limited('a😀'.repeat(6), 'Hint');
 		expect(body).toMatch(/data-limit-pill[^>]*data-state="over"/);

@@ -15,6 +15,11 @@ describe('applyRememberedSort', () => {
 		expect(applyRememberedSort(parseListQuery(url), url, 'title').sort).toBe('updated');
 	});
 
+	it('keeps a link that names the default order over a remembered one', () => {
+		const url = at('?sort=created');
+		expect(applyRememberedSort(parseListQuery(url), url, 'title').sort).toBe('created');
+	});
+
 	it('changes nothing without a remembered order', () => {
 		const url = at('');
 		expect(applyRememberedSort(parseListQuery(url), url, null)).toEqual(parseListQuery(url));
