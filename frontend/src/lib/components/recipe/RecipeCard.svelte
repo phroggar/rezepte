@@ -1,6 +1,16 @@
+<script module lang="ts">
+	// Each cover's last `--lift-room` and `--lightbox-h`, so a card mounted
+	// again (back to the list) has its length and ground from the first
+	// frame: the page change measures the card before `placeCover` runs, and
+	// a card that grew a moment later glid its photo to the wrong place
+	// (Firefox) and restored the scroll short. Keyed by the photo; a new
+	// width corrects it in the first pass.
+	const rooms: Record<string, { room: number; lightbox: string }> = {};
+</script>
+
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Clock from '@lucide/svelte/icons/clock';
 	import Heart from '@lucide/svelte/icons/heart';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,18 +22,16 @@
 	import { session } from '#lib/auth.svelte.js';
 	import { dedupeTextFinds, missingAfterTicks } from '#lib/recipe/finds.js';
 	import { formatMinutes } from '#lib/recipe/format.js';
-	import { cardRatio, objectFocus } from '#lib/images/focus.js';
+	import { CENTER, liftPhoto, MAX_LIFT_ZOOM, TILE_MAX, tileRatio } from '#lib/images/focus.js';
 	import { look, measuringCopy, watch } from '#lib/layout-pass.js';
 	import { coverMotifs, type Motif } from '#lib/recipe/motif.js';
 	import { tintFor } from '#lib/recipe/placeholder.js';
-	import { photoTint } from '#lib/recipe/photo-tint.js';
+	import StarIcon from '#lib/components/icons/StarIcon.svelte';
 	import AuthorInitials from './AuthorInitials.svelte';
 	import CoverArt from './CoverArt.svelte';
 	import SearchFinds from './SearchFinds.svelte';
-	import FavoriteStar from './FavoriteStar.svelte';
 	import PantryFinds from './PantryFinds.svelte';
 	import PantryStamp from './PantryStamp.svelte';
-	import TastyButton from './TastyButton.svelte';
 
 	let {
 		recipe,
@@ -32,7 +40,9 @@
 		ticked = [],
 		focused = false,
 		onfocuspantry,
-		highlightKey = null
+		highlightKey = null,
+		src,
+		onheight
 	}: {
 		recipe: RecipeCardData;
 		/** The drawing on a text card's cover, decided by the list so that
@@ -49,9 +59,18 @@
 		onfocuspantry?: () => void;
 		/** The ingredient the tick row's hovered pill names, marked in the missing line. */
 		highlightKey?: string | null;
+		/** The cover's address, for one not stored yet (the photo dialog's preview). */
+		src?: string;
+		/** The card's height without the room it grew (`liftRoom`), which
+		 * the photo dialog's preview adds its most to, so its slot holds
+		 * the tallest the card can grow to. */
+		onheight?: (px: number) => void;
 	} = $props();
 
 	const time = $derived(formatMinutes(recipe.totalMinutes));
+	// The card's time as a clock ("2:30 Std"), so it fits one line beside the
+	// marks on a phone's small tile; a screen reader still hears it whole.
+	const shortTime = $derived(formatMinutes(recipe.totalMinutes, true));
 	// `$props.id()` only runs as its own top-level declaration.
 	const uid = $props.id();
 	const titleId = `${uid}-title`;
@@ -59,10 +78,6 @@
 	// Handed to the initials' popover as its anchor, so the panel lines up
 	// with the card rather than with the two small circles inside it.
 	let cardEl = $state<HTMLElement | null>(null);
-
-	// The service refuses the author's own mark, so the author gets the
-	// count without a button to press.
-	const own = $derived(session.user?.id === recipe.createdBy.id);
 
 	// A cover that fails to load turns the card into a text card rather than
 	// leaving a broken picture. Keyed by the image id, so a new cover gets its
@@ -102,16 +117,9 @@
 	// browser already has (a way back from the recipe) is there at once and
 	// never fades. Keyed by the image id, as `failed` is.
 	let loaded = $state<string | null>(null);
-	// The photo's telling color, read once it has loaded, for the scrim
-	// (`.tinted`, photo-tint.ts). Keyed by the image id, as `loaded` is.
-	let tinted = $state<{ id: string | null; color: string | null }>({ id: null, color: null });
-	const photoColor = $derived(tinted.id === recipe.coverImageId ? tinted.color : null);
 	function seeLoaded(img: HTMLImageElement) {
 		if (img.complete && img.naturalWidth > 0) {
 			loaded = recipe.coverImageId;
-			// Once per image: a cached one calls this from the attachment and onload.
-			if (tinted.id !== recipe.coverImageId)
-				tinted = { id: recipe.coverImageId, color: photoTint(img) };
 		}
 	}
 
@@ -119,15 +127,142 @@
 	// the size that comes with the card, so the tile has its height before
 	// the picture loads and the grid places the card once. Square when the
 	// service does not know the size. On every width the tile keeps that
-	// shape up to 8:7, so a portrait photo stands tall and a landscape one
-	// lies a little wider, and the masonry keeps its loose rhythm; flatter
-	// tiles read as small beside the tall ones, and the scrim would cover most
-	// of the dish. A tall title grows the tile past
-	// its ratio rather than clipping.
-	const ratio = $derived(
-		recipe.coverWidth && recipe.coverHeight ? cardRatio(recipe.coverWidth / recipe.coverHeight) : 1
+	// shape up to 8:7 (`tileRatio`), so a portrait photo stands tall and a
+	// landscape one lies a little wider, and the masonry keeps its loose
+	// rhythm. Text past the photo's lower third lengthens the card below it
+	// (see the photo block).
+	const tile = $derived(
+		recipe.coverWidth && recipe.coverHeight ? tileRatio(recipe.coverWidth / recipe.coverHeight) : 1
 	);
-	const tileRatio = $derived(Math.min(ratio, 8 / 7));
+
+	// The title covers the lower part of the photo, so every card puts the
+	// photo's focus (the dish) in the middle of the open part above the
+	// title, zooming in by the least that gets it there and `MAX_LIFT_ZOOM`
+	// at most (`liftPhoto`): one rule for every card size. The photo is
+	// zoomed inside its own clipping box (`data-cover`), which a page change
+	// glides, so the glide never shows the zoomed photo spilling out of the
+	// card. The shade (`data-shade`) reaches from `--fade` above the title
+	// to the photo's foot, so its height follows the text; the room below
+	// (`--lift-room`, padding above the title) is left out, so a lengthened
+	// card's scrim starts no higher than any other's. When even
+	// `MAX_LIFT_ZOOM` leaves the dish under the title, the card grows by the
+	// rest (`--lift-room`, a third of the flattest tile at most, so a tall
+	// photo grows no more than a wide one) and the text moves down; the
+	// photo grows with the card (see the photo block).
+	// Read once: `placeCover` owns the room after the first frame.
+	const remembered = untrack(() =>
+		recipe.coverImageId && !src ? rooms[recipe.coverImageId] : undefined
+	);
+	let liftRoom = $state(untrack(() => remembered?.room ?? 0));
+	// A measure in the page's layout pass, which observes the title alone:
+	// its size never follows the room, while the photo's box and the text's
+	// grow with it, and an observed box this measure grows in its own pass is
+	// a "ResizeObserver loop". So a new room is written as state, which
+	// attaches afresh and places the photo again once the card has its new
+	// length, before the frame paints; so does a row of marks or tags that
+	// comes or goes (`marksDown`, `marksFit`, `tagsShown`) and moves the
+	// title without resizing it.
+	function placeCover(img: HTMLImageElement) {
+		void liftRoom;
+		void marksDown;
+		void marksFit;
+		void tagsShown;
+		// A cover without a stored size is placed by its own once loaded.
+		if (!recipe.coverWidth || !recipe.coverHeight) void loaded;
+		const focus = recipe.coverFocus ?? CENTER;
+		const imageRatio =
+			recipe.coverWidth && recipe.coverHeight
+				? recipe.coverWidth / recipe.coverHeight
+				: img.naturalWidth && img.naturalHeight
+					? img.naturalWidth / img.naturalHeight
+					: null;
+		const box = img.parentElement;
+		const article = img.closest('article');
+		const title = article?.querySelector('h3');
+		const text = article?.querySelector<HTMLElement>('[data-cover-over]');
+		return watch(() => {
+			// The used size, not `clientWidth`: that one is rounded, and a zoom
+			// placed in a box a fraction too small left a sliver at the foot.
+			const size = getComputedStyle(img);
+			const w = parseFloat(size.width) || 0;
+			const h = parseFloat(size.height) || 0;
+			// Offsets, not client rects: they ignore the hover's scale.
+			const shade =
+				box && text ? `${box.offsetTop + box.offsetHeight - text.offsetTop}px` : undefined;
+			// The room adds to the card's height exactly: it pads the text,
+			// and the text's row grows by it.
+			const height = article ? article.offsetHeight - liftRoom : 0;
+			const setShade = () => {
+				if (shade) box?.style.setProperty('--shade', shade);
+				if (height) onheight?.(height);
+			};
+			if (!w || !h || !imageRatio)
+				return {
+					write: () => {
+						setShade();
+						img.style.objectPosition = img.style.transform = img.style.transformOrigin = '';
+					}
+				};
+			// The tile's own height: the box grows past it with the card, while
+			// the room and the focus's place are worked out in the tile, so the
+			// growth never feeds itself and the crop stays the tile's.
+			const tileH = w / tile;
+			let top = tileH / 2;
+			let room = liftRoom;
+			if (title && box) {
+				// The title's place without the room, so the room is worked out
+				// from one fixed start and never feeds itself. Offsets too (both
+				// from the article): client rects would follow the hover's scale
+				// and a scaled-down card (the photo dialog's).
+				const titleTop = title.offsetTop - box.offsetTop - liftRoom;
+				top = Math.min(top, titleTop / 2);
+				const { rect } = liftPhoto(focus, imageRatio, w, tileH, top, MAX_LIFT_ZOOM);
+				const short = ((focus.y - rect.y) / rect.h) * tileH - top;
+				room = top < tileH / 2 && short > 1 ? Math.round(Math.min(2 * short, w / TILE_MAX / 3)) : 0;
+				top = Math.min(tileH / 2, (titleTop + room) / 2);
+			}
+			// A box grown past its tile keeps the dish where the tile shows it,
+			// zooming by the least that holds it there with the photo reaching
+			// the foot. The zoom stays within `MAX_LIFT_ZOOM` of the tile's plain
+			// cover, so at the cap the dish slides down instead. A tile-sized
+			// box gets the tile's crop. Placed in the box as it is: a new room
+			// places it again in the box it makes.
+			const tileCrop = liftPhoto(focus, imageRatio, w, tileH, top, MAX_LIFT_ZOOM).rect;
+			const { position, transform, origin } = liftPhoto(
+				focus,
+				imageRatio,
+				w,
+				h,
+				((focus.y - tileCrop.y) / tileCrop.h) * tileH,
+				(MAX_LIFT_ZOOM * Math.max(w, tileH * imageRatio)) / Math.max(w, h * imageRatio)
+			);
+			// A card longer than the box's cap runs on below the photo: its foot
+			// fades into the ground. The ground is painted only from where that
+			// fade starts; above, and on a card the photo fills, the card is
+			// lightbox (`.photo-card`), so its rounded corners show no seam of
+			// ground. A search's finds below sit on their own surface.
+			const fade = !!box?.parentElement && box.parentElement.offsetHeight > box.offsetHeight + 1;
+			const lightbox = fade && box ? `calc(${box.offsetHeight}px - 3rem)` : '100%';
+			return {
+				write: () => {
+					setShade();
+					img.style.objectPosition = position;
+					img.style.transform = transform;
+					img.style.transformOrigin = origin;
+					box?.toggleAttribute('data-fade', fade);
+					article?.style.setProperty('--lightbox-h', lightbox);
+					liftRoom = room;
+					// Not the photo dialog's preview: it has a width of its own.
+					if (!src && recipe.coverImageId) rooms[recipe.coverImageId] = { room, lightbox };
+				}
+			};
+		}, title ?? img);
+	}
+
+	// The heart is filled when the viewer stands behind the count: their own
+	// mark, or their own recipe, which only others can mark. An outline
+	// when the marks are only others' on somebody else's recipe.
+	const filled = $derived(recipe.tasty || session.user?.id === recipe.createdBy.id);
 
 	const tastyLabel = $derived(
 		recipe.tastyCount === 1
@@ -213,6 +348,22 @@
 	const summary = $derived(photo || hasFinds ? '' : recipe.summary);
 	// It hyphenates and is cut like the title.
 	let summaryCut = $state<string | null>(null);
+	// A phone's small tile leaves the subtitle out in CSS (`desk:grid`), so
+	// whether it shows is measured, as the tags' line is (`tagsShown`): a
+	// bare card's marks end the subtitle where it shows, else the title.
+	// Measured from the title, which always shows and whose width follows
+	// the card's across that change.
+	let summaryShown = $state(false);
+	const subtitled = $derived(!!summary && summaryShown);
+	function seeSummary(box: HTMLElement) {
+		return watch(
+			() => {
+				const shown = getComputedStyle(box).display !== 'none';
+				return { write: () => (summaryShown = shown) };
+			},
+			box.closest('article')?.querySelector('h3') ?? null
+		);
+	}
 	const subtitleType =
 		'line-clamp-2 font-display text-caption leading-snug text-pretty wrap-break-word hyphenate-words italic [grid-area:1/1] desk:text-body-sm';
 	const ink = $derived(
@@ -311,13 +462,13 @@
 	let marksShift = $state(0);
 	let marksPad = $state(0);
 	// The room on the title's layers, or on the subtitle's (see `body`).
-	const titlePad = $derived(bare && !summary && marksPad ? `${marksPad}px` : undefined);
-	const summaryPad = $derived(bare && summary && marksPad ? `${marksPad}px` : undefined);
+	const titlePad = $derived(bare && !subtitled && marksPad ? `${marksPad}px` : undefined);
+	const summaryPad = $derived(bare && subtitled && marksPad ? `${marksPad}px` : undefined);
 	function fitLastLine(text: HTMLElement) {
 		const marks = inlineMarks;
 		// Read, so a new text is measured even when its size stays.
 		void recipe.title;
-		void summary;
+		void subtitled;
 		// The marks stand at the last line's right end, clear of its last glyph.
 		const CLEAR = 6;
 		const lastLine = (layout: string, width: number, lineHeight: number) =>
@@ -368,7 +519,13 @@
 	// since they grow on their own (a tasty count from 9 to 10); reading
 	// `marksDown` attaches afresh once they have moved, to watch them where
 	// they are now.
+	// Where the author's and the editor's circles do not both fit beside the
+	// time, the author's shows alone (`authorOnly`) before the marks leave
+	// the line: on a 360px phone "2 Std 10 Min" and two circles did not fit.
+	// The editor's circle stays measurable (`data-editor`), so the choice is
+	// worked out from both widths and never flips back and forth.
 	let marksDown = $state(false);
+	let authorOnly = $state(false);
 	function fitMarks(line: HTMLElement) {
 		// Read, so the attachment runs again when the marks move or the tags
 		// line comes or goes: both make a new marks element to watch.
@@ -381,8 +538,24 @@
 				const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
 				// The marks' negative right margin (`desk:-mr-px`) gives room back.
 				const givenBack = marks ? -parseFloat(getComputedStyle(marks).marginRight) || 0 : 0;
-				const down = time + gap + (marks?.offsetWidth ?? 0) > line.clientWidth + givenBack;
-				return { write: () => (marksDown = down) };
+				const room = line.clientWidth + givenBack - time - gap;
+				const editor = marks?.querySelector<HTMLElement>('[data-editor]');
+				const shown = marks?.offsetWidth ?? 0;
+				const extra = editor
+					? editor.offsetWidth + (parseFloat(getComputedStyle(editor).marginLeft) || 0)
+					: 0;
+				const one = authorOnly ? shown : shown - extra;
+				// On a line of their own both fit again, so both show there.
+				// Beside the tags (desktop) the tags give way instead (`fitTags`).
+				const alone =
+					!!editor && !(tagsShown && tags.length > 0) && one + extra > room && one <= room;
+				const down = one + (alone ? 0 : extra) > room;
+				return {
+					write: () => {
+						authorOnly = alone;
+						marksDown = down;
+					}
+				};
 			},
 			line,
 			marks
@@ -391,18 +564,13 @@
 
 	// The drawing's band starts below the top corners' marks wherever the
 	// marks could reach over it: on a two-column phone always, since the
-	// star is always there and the narrow card centers the drawing under it;
-	// in the desktop look, whose wide side padding clears the star, only
-	// when the top-left corner holds a mark (see `corner`). A phone's corner
-	// holds one when the pantry stamp or a count is there, from md up also
-	// for the tasty button at 0. Exactly one class per width, so none of
-	// them compete.
+	// narrow card centers the drawing under the star's place, so a card
+	// keeps its height whether it is a favorite or not; in the desktop look,
+	// whose wide side padding clears the star, only when the top-left corner
+	// holds a mark (see `corner`): the pantry stamp or a count. Exactly one
+	// class per width, so none of them compete.
 	const marked = $derived(recipe.pantry !== undefined || recipe.tastyCount > 0);
-	const band = $derived(
-		`${marked ? 'max-md:desk:pt-12' : 'max-md:desk:pt-4.5'} ${
-			marked || !own ? 'md:pt-12' : 'md:pt-4.5'
-		}`
-	);
+	const band = $derived(marked ? 'desk:pt-12' : 'desk:pt-4.5');
 
 	// The cloth under a text card follows its tint: diagonal gingham,
 	// ticking or dots.
@@ -411,49 +579,54 @@
 
 <!--
 	The star and the tasty mark are one pair of chips, one in each top corner:
-	as tall as each other, concentric with their corners, on the same ground -
-	the card's surface, outlined on a text card and raised by a shadow over a
-	photo, where an outline read as a white rim (no blur: four backdrop
-	filters per photo card made long lists stutter on phones), so a set mark
-	keeps the primary in both themes.
+	as tall as each other, concentric with their corners, on the same ground.
+	Over a photo that ground is the card's own scrim (`photo-chip`), so the
+	marks read as part of the card rather than laid over it; on a text card
+	it is the surface, outlined and raised. Both only show what is: nothing
+	on a card writes, so a mis-tap while scrolling opens the recipe and
+	never sets a mark the household sees. The star and the heart are set on
+	the recipe page, the heart as a verdict after cooking.
 -->
 {#snippet star()}
-	<FavoriteStar id={recipe.id} active={recipe.favorite} card />
+	<span
+		data-card-star
+		role="img"
+		aria-label={m.recipe_favorite()}
+		class="flex size-6 items-center justify-center desk:size-7.5 roomy:size-9"
+	>
+		<StarIcon class="size-3.5 fill-primary text-primary desk:size-4.5 roomy:size-5" />
+	</span>
 {/snippet}
 
-<!-- The caller gives the chip its display and its place. -->
+<!-- The caller gives the chip its display and its place. A chip lets a
+     tap through to the card's link under it. -->
 {#snippet chip(extra: string, content: Snippet)}
 	<div
 		data-cover-chip
-		class="rounded-pill bg-surface text-text {photo
-			? 'shadow-chip'
-			: 'shadow-card ring-1 ring-border'} {extra}"
+		class="pointer-events-none rounded-pill {photo
+			? 'photo-chip'
+			: 'bg-surface text-text shadow-card ring-1 ring-border forced-colors:outline forced-colors:-outline-offset-1'} {extra}"
 	>
 		{@render content()}
 	</div>
 {/snippet}
 
-<!--
-	The tasty mark, mirroring the star. A phone shows it only once somebody
-	finds the recipe tasty, read-only and transparent to a tap, which opens
-	the recipe: the mark is a verdict given on the recipe page after cooking.
-	From md up it is the button, shown at 0 too so a member can set it,
-	unless the recipe is the viewer's own: then it is the count alone, from 1.
--->
+<!-- The tasty mark, mirroring the star: the count, once somebody finds the
+     recipe tasty, its heart filled or an outline (`filled`). -->
 {#snippet tastyCount()}
 	<span
 		title={tastyLabel}
-		class="inline-flex h-6 items-center gap-1 pr-2 pl-1.5 text-micro font-semibold whitespace-nowrap md:hidden desk:h-7.5 desk:pr-2.5 desk:text-caption roomy:h-9 roomy:gap-1.5 roomy:pr-3 roomy:pl-2 roomy:text-body-sm"
+		data-filled={filled || undefined}
+		class="inline-flex h-6 items-center gap-1 pr-2 pl-1.5 text-micro font-semibold whitespace-nowrap desk:h-7.5 desk:pr-2.5 desk:text-caption roomy:h-9 roomy:gap-1.5 roomy:pr-3 roomy:pl-2 roomy:text-body-sm"
 	>
 		<Heart
-			class="size-3.5 fill-primary text-primary desk:size-4.5 roomy:size-5"
+			class="size-3.5 desk:size-4.5 roomy:size-5 {filled
+				? 'fill-primary text-primary'
+				: 'text-text-muted'}"
 			aria-hidden="true"
 		/>
 		<span aria-hidden="true">{recipe.tastyCount}</span>
 		<span class="sr-only">{tastyLabel}</span>
-	</span>
-	<span class="hidden md:flex">
-		<TastyButton id={recipe.id} active={recipe.tasty} count={recipe.tastyCount} readonly={own} />
 	</span>
 {/snippet}
 
@@ -472,6 +645,7 @@
 				anchor={cardEl}
 				fresh={recipe.newComments}
 				scrim={photo}
+				{authorOnly}
 			/>
 		</div>
 	</div>
@@ -492,14 +666,15 @@
 
 <!-- The top-left corner, mirroring the star: in an ingredient search the
      pantry stamp (how much the recipe still needs; see PantryStamp), then
-     the tasty mark. Beside the stamp a phone's card has no room for the
-     mark, so there it shows from md up only. Before the link in the
-     document, so Tab reaches it first as the eye does; `z-10` lifts it over
-     the link's `::after`, which comes later; a phone's read-only mark lets
-     a tap through to it. -->
+     the tasty mark. A phone's two-column card has no room for the mark, nor
+     has a phone's card beside the stamp, so it shows in the desktop look
+     (`desk:`), beside the stamp from md up. Before the link in the
+     document, so Tab reaches the stamp first as the eye does; `z-10` lifts
+     the corner over the link's `::after`, which comes later, and the corner
+     lets a tap through to it everywhere but on the stamp. -->
 {#snippet corner()}
 	<div
-		class="absolute top-3 left-3 z-10 flex gap-1.5 max-md:pointer-events-none desk:top-3.75 desk:left-3.75 roomy:top-4 roomy:left-4"
+		class="pointer-events-none absolute top-3 left-3 z-10 flex gap-1.5 desk:top-3.75 desk:left-3.75 roomy:top-4 roomy:left-4"
 	>
 		{#if recipe.pantry}
 			<span data-cover-chip class="pointer-events-auto flex">
@@ -511,29 +686,20 @@
 				/>
 			</span>
 		{/if}
-		{#if !own || recipe.tastyCount > 0}
-			{@render chip(
-				`${recipe.tastyCount > 0 && !recipe.pantry ? 'flex' : 'hidden md:flex'} ${own ? 'pointer-events-none' : ''}`,
-				tastyCount
-			)}
+		{#if recipe.tastyCount > 0}
+			{@render chip(recipe.pantry ? 'hidden md:flex' : 'hidden desk:flex', tastyCount)}
 		{/if}
 	</div>
 {/snippet}
 
 <!-- On a search's results: where each word the title does not show was
-     found. Below the scrim on a photo card, on the surface. -->
-{#snippet findsBlock(onSurface: boolean)}
+     found. Below the photo on a photo card, on the elevated surface. -->
+{#snippet findsBlock()}
 	{#if recipe.pantry}
-		<PantryFinds
-			used={recipe.pantry.used}
-			{missing}
-			finds={recipe.match?.finds}
-			photo={onSurface}
-			{highlightKey}
-		/>
+		<PantryFinds used={recipe.pantry.used} {missing} finds={recipe.match?.finds} {highlightKey} />
 	{/if}
 	{#if finds.length > 0}
-		<SearchFinds {finds} photo={onSurface} pantry={recipe.pantry !== undefined} />
+		<SearchFinds {finds} pantry={recipe.pantry !== undefined} />
 	{/if}
 {/snippet}
 
@@ -574,7 +740,7 @@
 	     room for that, so they keep the corner's inset. -->
 	<div
 		class="grid grid-cols-1"
-		style:padding-bottom={bare && !summary && marksFit ? `${marksShift}px` : undefined}
+		style:padding-bottom={bare && !subtitled && marksFit ? `${marksShift}px` : undefined}
 	>
 		<h3
 			id={titleId}
@@ -583,8 +749,10 @@
 				(text) => (cut = text),
 				() => titlePad ?? '0px'
 			)}
-			{@attach (title) => (bare && !summary ? fitLastLine(title) : undefined)}
-			class="clamp-descenders {titleType} {cut === null ? ink : 'text-transparent'}"
+			{@attach (title) => (bare && !subtitled ? fitLastLine(title) : undefined)}
+			class="clamp-descenders {titleType} {cut === null
+				? ink
+				: 'text-transparent [text-shadow:none]'}"
 			style:padding-inline-end={titlePad}
 		>
 			<!-- The anchor must not be positioned itself, or its `::after` would
@@ -605,23 +773,26 @@
 			style:padding-inline-end={titlePad}
 			class="pointer-events-none -mb-[0.35em] pb-[0.35em] select-none forced-colors:hidden {titleType} {cut ===
 			null
-				? 'text-transparent'
+				? 'text-transparent [text-shadow:none]'
 				: `${ink} text-wrap!`}"
 		>
 			<span class="squiggle">{@render broken(cut ?? recipe.title)}</span>
 		</p>
-		{#if bare && !summary}
+		{#if bare && !subtitled}
 			{@render lastLineMarks()}
 		{/if}
 	</div>
 	<!-- A text card's subtitle, like a menu's line under the dish: the
 	     recipe's summary in the display face's italic, two lines at most. A
 	     photo card leaves it out, so the scrim does not grow over the dish,
-	     and so does a search's result, which shows its finds instead. A cut
+	     and so does a search's result, which shows its finds instead, and a
+	     phone's small tile (below `desk`), where it made a text card twice as
+	     tall as its photo neighbors. A cut
 	     subtitle is drawn like a cut title (see `watchCut`). -->
 	{#if summary}
 		<div
-			class="mt-1.5 grid grid-cols-1 desk:mt-2"
+			{@attach seeSummary}
+			class="mt-1.5 hidden grid-cols-1 desk:mt-2 desk:grid"
 			style:padding-bottom={bare && marksFit ? `${marksShift}px` : undefined}
 		>
 			<p
@@ -630,7 +801,7 @@
 					(text) => (summaryCut = text),
 					() => summaryPad ?? '0px'
 				)}
-				{@attach (text) => (bare ? fitLastLine(text) : undefined)}
+				{@attach (text) => (bare && subtitled ? fitLastLine(text) : undefined)}
 				style:padding-inline-end={summaryPad}
 				class="{subtitleType} {summaryCut === null ? 'text-text/80' : 'text-transparent'}"
 			>
@@ -646,13 +817,13 @@
 					{@render broken(summaryCut)}
 				</p>
 			{/if}
-			{#if bare}
+			{#if bare && subtitled}
 				{@render lastLineMarks()}
 			{/if}
 		</div>
 	{/if}
 	{#if !photo && hasFinds}
-		{@render findsBlock(false)}
+		{@render findsBlock()}
 	{/if}
 	<!-- The facts: the time, whole and with its clock - "2 Std 1…" would read
 	     as wrong data - and the marks at the right end of the last line, so
@@ -663,11 +834,16 @@
 		<div
 			{@attach fitMarks}
 			class="mt-1 flex items-center text-caption leading-snug desk:mt-1.5 desk:gap-2 {photo
-				? 'gap-2 text-lightbox-foreground'
+				? 'gap-1 text-lightbox-foreground'
 				: 'gap-1 text-accent-foreground'}"
 		>
 			<p data-time class="flex shrink-0 items-center gap-1 font-semibold whitespace-nowrap">
-				<Clock class="size-3.5 shrink-0" aria-hidden="true" />{time}
+				<Clock
+					class="size-3.5 shrink-0"
+					aria-hidden="true"
+				/>{#if shortTime === time}{time}{:else}<span aria-hidden="true">{shortTime}</span><span
+						class="sr-only">{time}</span
+					>{/if}
 			</p>
 			{#if !marksDown && !(tagsShown && tags.length > 0)}
 				<div class="ml-auto flex">{@render marks()}</div>
@@ -712,9 +888,10 @@
 <!--
 	The card is a stretched link, not a link wrapped around the card: the
 	anchor holds the title alone and grows an `::after` over the whole card
-	for the click target. Everything else - the star, the tasty button, the
-	author initials, the pantry stamp - is then a sibling of the link rather
-	than content inside it, which is what lets them be buttons at all
+	for the click target. Everything else - the author initials, the pantry
+	stamp, and the star and tasty marks shown over them - is then a sibling
+	of the link rather than content inside it, which is what lets the first
+	two be buttons at all
 	(interactive content inside an `<a>` is invalid HTML and a focus trap),
 	while Tab still finds one stop per interactive thing. Nothing between the
 	anchor and the article may be positioned, or the `::after` stretches
@@ -729,8 +906,8 @@
 
 	Hover and focus live on this wrapper through `has-[a:…]` and the
 	`card-hover` variant, not on the anchor, so an effect covers the whole
-	card while still answering to the link alone: pointing at the star or
-	the initials leaves the card at rest. Hovered, the card is picked up
+	card while still answering to the link alone: pointing at the initials
+	leaves the card at rest. Hovered, the card is picked up
 	like an index card off a pile: it rises, tips a little and its shadow
 	deepens, while the `squiggle` line draws itself under the title. Every
 	card tips the same way, and arriving and leaving are timed apart on
@@ -755,77 +932,96 @@
 -->
 <article
 	bind:this={cardEl}
+	style:--lift-room={liftRoom ? `${liftRoom}px` : undefined}
+	style:--lightbox-h={remembered?.lightbox}
 	data-card={recipe.id}
 	aria-labelledby={titleId}
-	class="group @container relative isolate origin-bottom overflow-hidden rounded-3xl shadow-card transition-[translate,rotate,box-shadow] duration-160 ease-out has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary {focused
+	class="group @container relative isolate origin-bottom overflow-hidden rounded-3xl shadow-card transition-[translate,rotate,box-shadow] duration-160 ease-out has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary dark:shadow-none {focused
 		? 'outline-2 outline-offset-2 outline-primary'
-		: ''} motion-reduce:transition-none card-hover:shadow-lift card-hover:delay-90 card-hover:duration-420 card-hover:ease-spring motion-safe:card-hover:-translate-y-1 motion-safe:card-hover:-rotate-[1.2deg] desk:rounded-4xl roomy:rounded-5xl {rise ===
+		: ''} motion-reduce:transition-none card-hover:shadow-lift card-hover:delay-90 card-hover:duration-420 card-hover:ease-spring motion-safe:card-hover:-translate-y-1 motion-safe:card-hover:-rotate-[1.2deg] dark:card-hover:shadow-none desk:rounded-4xl roomy:rounded-5xl {rise ===
 	null
 		? ''
 		: '[animation-delay:calc(var(--rise)*50ms)] motion-safe:animate-rise'} {photo
-		? `bg-(--scrim-base,var(--color-lightbox)) ${photoColor ? 'tinted' : ''}`
+		? 'photo-card'
 		: tintFor(recipe.id)}"
 	style:--rise={rise === null ? undefined : Math.min(rise, 8)}
-	style:--photo-color={photoColor ?? undefined}
 >
 	{@render corner()}
 	{#if photo}
-		<!-- Two rows: the photo's open part and the text. The photo spans
-		     both; the scrim takes the text's row and reaches `--fade` up into
-		     the photo, where its mask fades it in. A tall title grows the tile
-		     past its ratio rather than clipping. -->
+		<!-- Two rows: the photo's upper two thirds, and the text's row of at
+		     least its lower third. The photo spans both, its tile's height at
+		     least; the text sits at the foot and may cover that lower third at
+		     most. More text (a long title on a narrow card, tags) lengthens
+		     the card instead of covering the dish, and the photo grows with
+		     it to the card's foot, the dish held where the tile shows it
+		     (`placeCover`). It grows to 1.5 tile heights at most; past that
+		     rare cap it fades into the card's ground (`data-fade`).
+		     The photo darkens toward the text (`.scrim`, app.css), from
+		     `--fade` above it. -->
 		<div
-			class="grid aspect-(--tile) grid-cols-1 grid-rows-[minmax(4.5rem,1fr)_auto] bg-skeleton"
-			style:--tile={tileRatio}
+			class="grid grid-cols-1 grid-rows-[calc(100cqw/var(--tile)*2/3)_minmax(calc(100cqw/var(--tile)/3+var(--lift-room,0px)),auto)] [--fade:1.5rem] desk:[--fade:2.25rem]"
+			style:--tile={tile}
 		>
-			<img
-				src={imageUrl(recipe.id, recipe.coverImageId!, 'thumb')}
-				alt=""
+			<div
 				data-cover={recipe.slug}
-				loading="lazy"
-				decoding="async"
-				{@attach seeLoaded}
-				{@attach objectFocus(
-					() => ({
-						focus: recipe.coverFocus,
-						width: recipe.coverWidth,
-						height: recipe.coverHeight
-					}),
-					watch
-				)}
-				onload={(event) => seeLoaded(event.currentTarget as HTMLImageElement)}
-				onerror={() => (failed = recipe.coverImageId)}
-				class="col-start-1 row-span-2 row-start-1 size-full object-cover transition-[opacity,scale] duration-500 ease-out motion-reduce:transition-none motion-safe:card-hover:scale-[1.04] {loaded ===
-				recipe.coverImageId
-					? ''
-					: 'opacity-0'}"
-			/>
-			<!-- The scrim and the text in one box, which a page change slides
-			     in over the landing photo (`data-cover-over`, page-transition.ts).
-			     The text takes `z-1`: the scrim's mask makes it a stacking
-			     context, which paints over plain content after it. -->
+				class="relative col-start-1 row-span-2 row-start-1 max-h-[calc(100cqw/var(--tile)*1.5)] min-h-[calc(100cqw/var(--tile))] overflow-hidden bg-skeleton transition-[scale] duration-500 ease-out data-fade:[mask-image:linear-gradient(to_bottom,var(--color-lightbox)_calc(100%-3rem),transparent)] motion-reduce:transition-none motion-safe:card-hover:scale-[1.04]"
+			>
+				<img
+					src={src ?? imageUrl(recipe.id, recipe.coverImageId!, 'thumb')}
+					alt=""
+					loading="lazy"
+					decoding="async"
+					{@attach seeLoaded}
+					{@attach placeCover}
+					onload={(event) => seeLoaded(event.currentTarget as HTMLImageElement)}
+					onerror={() => (failed = recipe.coverImageId)}
+					class="absolute inset-0 size-full object-cover transition-opacity duration-500 ease-out motion-reduce:transition-none {loaded ===
+					recipe.coverImageId
+						? ''
+						: 'opacity-0'}"
+				/>
+				<!-- The shade multiplies the photo, so it darkens like a shadow and
+				     keeps the dish's contrast and colors, where a veil laid over
+				     it read milky. It lives in the photo's own box: a blend mode
+				     only mixes within its stacking context, and the text's box
+				     (`z-1`) is one of its own. -->
+				<div
+					data-shade
+					aria-hidden="true"
+					class="scrim absolute inset-x-0 bottom-0 h-[calc(var(--shade,calc(100%/3_+_var(--fade)))-var(--lift-room,0px))] mix-blend-multiply"
+				></div>
+			</div>
+			<!-- The text in a box of its own, which a page change slides in over
+			     the landing photo (`data-cover-over`, page-transition.ts). It
+			     takes `z-1` to paint over the photo's box, which its scale and
+			     mask make a stacking context. -->
 			<div
 				data-cover-over
-				class="z-1 col-start-1 row-start-2 -mt-(--fade) grid grid-cols-1 [--fade:2rem] desk:[--fade:3.5rem]"
+				class="z-1 col-start-1 row-start-2 -mt-(--fade) grid grid-cols-1 self-end"
 			>
-				<div aria-hidden="true" class="scrim [grid-area:1/1]"></div>
+				<!-- Shown only while the box glides on its own (see the <style>). -->
 				<div
-					class="z-1 px-3 pt-(--fade) pb-3 [grid-area:1/1] desk:px-4 desk:pb-3.75 roomy:pb-4 narrow-card:px-2.5"
+					data-scrim-stand-in
+					aria-hidden="true"
+					class="scrim mt-[var(--lift-room,0px)] [grid-area:1/1]"
+				></div>
+				<div
+					class="z-1 px-3 pt-[calc(var(--fade)+var(--lift-room,0px))] pb-3 [grid-area:1/1] [text-shadow:var(--scrim-text-shadow)] desk:px-4 desk:pb-3.75 roomy:pb-4 narrow-card:px-2.5"
 				>
 					{@render body()}
 				</div>
 			</div>
 		</div>
 		{#if hasFinds}
-			<div class="on-photo px-3 pt-1 pb-3 desk:px-4 desk:pb-4">
-				{@render findsBlock(true)}
+			<div class="bg-surface-elevated px-3 pt-2 pb-3 desk:px-4 desk:pb-4">
+				{@render findsBlock()}
 			</div>
 		{/if}
 	{:else}
 		<!-- The cover, one cloth from top to bottom: strong under the drawing,
 		     soft under the title, the drawing's band scalloped like a paper
 		     doily. The drawing is centered on the card, its band starting low
-		     enough on a phone to clear the star (measured; see the memory's
+		     enough on a phone to clear a favorite's star (measured; see the memory's
 		     design system). It never dominates the card: 64px tall on a
 		     phone, whatever the title; from md up a share of
 		     the card's width up to a ceiling, so cards of one size draw at one
@@ -846,96 +1042,22 @@
 			</div>
 		</div>
 	{/if}
-	<!-- The star mirrors the tasty mark in the opposite corner (see `chip`):
-	     a button on every width, since saving a recipe while scrolling is
-	     what the list is for. -->
-	{@render chip(
-		'absolute top-3 right-3 z-10 flex desk:top-3.75 desk:right-3.75 roomy:top-4 roomy:right-4',
-		star
-	)}
+	<!-- The star mirrors the tasty mark in the opposite corner (see `chip`),
+	     on a favorite only. -->
+	{#if recipe.favorite}
+		{@render chip(
+			'absolute top-3 right-3 z-10 flex desk:top-3.75 desk:right-3.75 roomy:top-4 roomy:right-4',
+			star
+		)}
+	{/if}
 </article>
 
 <style>
-	/* The scrim: a fade into the lightbox's near-black - the same in both themes -
-	   that holds at 70% or more from the title's top edge down, so the light
-	   type keeps 4.5:1 on the brightest photo: 7.3:1 plain, 5.5:1 with the
-	   strongest tint (`.tinted`, dark theme). Its fade above the title eases
-	   in and out (a smoothstep in stops): a linear ramp that stopped dead at
-	   the title read as a gray band across bright photos. */
-	.scrim {
-		background: linear-gradient(
-			to bottom,
-			transparent,
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 2%, transparent)
-				calc(var(--fade) * 0.1),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 7%, transparent)
-				calc(var(--fade) * 0.2),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 15%, transparent)
-				calc(var(--fade) * 0.3),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 25%, transparent)
-				calc(var(--fade) * 0.4),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 35%, transparent)
-				calc(var(--fade) * 0.5),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 45%, transparent)
-				calc(var(--fade) * 0.6),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 55%, transparent)
-				calc(var(--fade) * 0.7),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 63%, transparent)
-				calc(var(--fade) * 0.8),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 68%, transparent)
-				calc(var(--fade) * 0.9),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 70%, transparent) var(--fade),
-			color-mix(in srgb, var(--scrim-base, var(--color-lightbox)) 82%, transparent)
-		);
-	}
-
 	/* The drawing's band: a row of half discs hanging from its lower edge. */
 	.scallop {
 		mask:
 			linear-gradient(var(--color-lightbox) 0 0) top / 100% calc(100% - 5px) no-repeat,
 			radial-gradient(5px at 50% 0, var(--color-lightbox) 96%, transparent) bottom / 10px 5px
 				repeat-x;
-	}
-
-	/* The finds under a photo card's scrim sit on its near-black, which is
-	   the same in both themes, but they are set in the theme's tones (their
-	   components serve the text cards too). The dark theme's tones fit that
-	   ground; in light the theme's tones are remapped here to the lightbox
-	   ones the title uses, so the finds read as they do in dark. Twice, like
-	   the theme blocks in app.css: an explicit light choice, and "system" on
-	   a light system. */
-	:global(:root[data-theme='light']) .on-photo {
-		--color-text: var(--color-lightbox-foreground);
-		--color-text-muted: color-mix(in srgb, var(--color-lightbox-foreground) 65%, transparent);
-		--color-primary: var(--color-lightbox-primary);
-		--color-accent-foreground: color-mix(
-			in oklab,
-			var(--color-lightbox-primary) 45%,
-			var(--color-lightbox-foreground)
-		);
-		--color-success-foreground: color-mix(
-			in oklab,
-			var(--color-success) 70%,
-			var(--color-lightbox-foreground)
-		);
-		--color-handle: color-mix(in srgb, var(--color-lightbox-foreground) 25%, transparent);
-	}
-	@media not (prefers-color-scheme: dark) {
-		:global(:root:not([data-theme='dark'])) .on-photo {
-			--color-text: var(--color-lightbox-foreground);
-			--color-text-muted: color-mix(in srgb, var(--color-lightbox-foreground) 65%, transparent);
-			--color-primary: var(--color-lightbox-primary);
-			--color-accent-foreground: color-mix(
-				in oklab,
-				var(--color-lightbox-primary) 45%,
-				var(--color-lightbox-foreground)
-			);
-			--color-success-foreground: color-mix(
-				in oklab,
-				var(--color-success) 70%,
-				var(--color-lightbox-foreground)
-			);
-			--color-handle: color-mix(in srgb, var(--color-lightbox-foreground) 25%, transparent);
-		}
 	}
 </style>

@@ -27,12 +27,21 @@
 	--color-art-dish: var(--color-surface-elevated);
 	--color-art-noodle: color-mix(in srgb, var(--color-primary) 18%, var(--color-plan-soft));
 	--color-art-gloss: var(--color-surface-elevated);
-	/* How much of a photo's own color the scrim under a photo card's title
-	   takes, and its chroma cap (`.tinted` in RecipeCard): about two thirds on
-	   the light paper, where a full deep tint reads muddy beside cream, a
-	   little more in dark, where it glows. */
-	--photo-tint: 70%;
-	--photo-tint-chroma: 0.06;
+	/* The ground a photo card's scrim darkens to, the same on every card:
+	   on the light paper a warm brown, lighter than the lightbox's near-black,
+	   which sat heavy on the cream, so a card whose text runs past the photo
+	   reads as one warm piece; in dark the elevated surface, which keeps the
+	   card apart from the page. No color from the photo: a tint of the dish
+	   made each card a foreign body on the page. */
+	--scrim-ground: oklch(0.4 0.03 62);
+	--scrim-hold: 58%;
+	--scrim-foot: 100%;
+	--scrim-text-shadow:
+		0 1px 2px color-mix(in srgb, var(--color-text) 45%, transparent),
+		0 0 0.375rem color-mix(in srgb, var(--color-text) 30%, transparent);
+	/* How much of the scrim a photo card's chips are (`.photo-chip`): enough
+	   to carry their marks over a bright dish, little enough to show it. */
+	--photo-chip-alpha: 80%;
 	--color-border: #e3d7c3;
 	/* Lists that open over form fields (select, tag and unit suggestions).
 	   In light the shadow sets them apart; in dark it does not read, so the
@@ -115,6 +124,11 @@
 	--color-lightbox: #120e0b;
 	--color-lightbox-foreground: #ffffff;
 	--color-lightbox-primary: #d97a2b;
+	/* The cream that marks on a photo card's scrim are set in (`.photo-chip`,
+	   `.photo-disc`): warmer than the title's white, so the marks read as the
+	   card's own and not as a system overlay. Theme-independent like the
+	   lightbox. */
+	--color-photo-ink: #f4ede2;
 	--color-overlay: rgb(43 33 24 / 0.4);
 	/* Text set on a painting (the login's kitchen scene) sits on the
 	   painting's cream, not on the page, so like the lightbox pair these are
@@ -182,10 +196,6 @@
 	--inset-shadow-hole: inset 0 2px 4px rgb(80 50 20 / 0.12);
 	/* A recipe card picked up off the table: shadow-card, lifted further. */
 	--shadow-lift: 0 2px 4px rgb(80 50 20 / 0.06), 0 18px 36px -14px rgb(80 50 20 / 0.32);
-	/* A chip or an author's circle on a recipe card's photo, raised off it
-	   rather than outlined: black, since it lies on the photo, not on the
-	   paper, and so the same in both themes. */
-	--shadow-chip: 0 1px 2px rgb(0 0 0 / 0.3), 0 3px 8px -2px rgb(0 0 0 / 0.35);
 	/* A flat halo of amber around the signed-in person's mark while its
 	   menu is pointed at or open: says the mark is a control. */
 	--shadow-halo: 0 0 0 7px color-mix(in oklab, var(--color-primary) 22%, transparent);
@@ -439,8 +449,11 @@
  */
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--photo-tint: 85%;
-	--photo-tint-chroma: 0.07;
+	--photo-chip-alpha: 68%;
+	--scrim-ground: var(--color-surface-elevated);
+	--scrim-hold: 70%;
+	--scrim-foot: 82%;
+	--scrim-text-shadow: none;
 	--color-art-dish: color-mix(in srgb, var(--color-text) 6%, var(--color-popover));
 	--color-art-noodle: color-mix(in srgb, var(--color-primary) 40%, var(--color-popover));
 	--color-art-gloss: var(--color-text);
@@ -508,8 +521,11 @@
 	:root:not([data-theme='light']) {
 		color-scheme: dark;
 		/* identical to the :root[data-theme='dark'] block above */
-		--photo-tint: 85%;
-		--photo-tint-chroma: 0.07;
+		--photo-chip-alpha: 68%;
+		--scrim-ground: var(--color-surface-elevated);
+		--scrim-hold: 70%;
+		--scrim-foot: 82%;
+		--scrim-text-shadow: none;
 		--color-art-dish: color-mix(in srgb, var(--color-text) 6%, var(--color-popover));
 		--color-art-noodle: color-mix(in srgb, var(--color-primary) 40%, var(--color-popover));
 		--color-art-gloss: var(--color-text);
@@ -875,22 +891,113 @@
 }
 
 @layer components {
-	/* The scrim of a photo card (`.tinted`, RecipeCard) takes the photo's
-	   telling color (`--photo-color`, photo-tint.ts), at one dark lightness so the title keeps its contrast, its
-	   chroma capped and only a share of it mixed into the lightbox
-	   (`--photo-tint-chroma`, `--photo-tint`): on the light paper a
-	   full deep tint reads muddy, in dark it glows. No glow around the card: on
-	   pale photos (milk, dough, a gray table) the color is near neutral, and a
-	   glow in it drew a light seam along the card's edge. */
-	/* A browser without relative colors keeps the plain scrim: its invalid
-	   `--scrim-base` would paint no scrim at all. */
-	@supports (color: oklch(from red l c h)) {
-		.tinted {
-			--scrim-base: color-mix(
-				in oklab,
-				oklch(from var(--photo-color) 0.3 min(c, var(--photo-tint-chroma)) h) var(--photo-tint),
-				var(--color-lightbox)
-			);
+	/* A photo card is lightbox behind its photo and its ground only below
+	   (`--lightbox-h`, set by RecipeCard's `placeCover`): a rounded corner
+	   blends the card's own background into its photo's edge, and a ground
+	   lighter than the shaded photo drew a light seam there. Below the photo
+	   the ground is one flat `--scrim-ground`, which the scrim's foot meets;
+	   no `background-blend-mode`, which Firefox drew as a light hairline along
+	   the rounded edge. The text box's glide stand-in
+	   (`data-scrim-stand-in`) paints that ground through the scrim's ramp as a
+	   mask, so the glide back shows no second color. A hairline drawn over
+	   the photo (`--card-edge`) keeps the card apart from the page: a tenth
+	   of the text color in light, so a pale photo does not melt into the
+	   page, the border in dark. */
+	.photo-card {
+		background-color: var(--scrim-ground);
+		background-image: linear-gradient(var(--color-lightbox), var(--color-lightbox));
+		background-size:
+			100% var(--lightbox-h, 100%),
+			100% 100%;
+		background-repeat: no-repeat;
+		--card-edge: color-mix(in srgb, var(--color-text) 10%, transparent);
+		@variant dark {
+			--card-edge: var(--color-border);
+		}
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: 5;
+			border-radius: inherit;
+			box-shadow: inset 0 0 0 1px var(--card-edge);
+			pointer-events: none;
+		}
+	}
+	.photo-card [data-scrim-stand-in] {
+		background: var(--scrim-ground);
+		mask-image: var(--scrim-ramp);
+	}
+
+	/* A photo card's scrim (RecipeCard, and its preview in
+	   ImageFocusDialog), from `--fade` above the title to the foot. The card
+	   multiplies it onto the photo (`mix-blend-multiply`), so the photo
+	   darkens like a shadow and keeps its contrast, where a veil laid over
+	   it read milky. It holds at `--scrim-hold` from the title's top edge
+	   down: 70% in dark; light holds less, so the photo stays bright, and a
+	   soft shadow around the type (`--scrim-text-shadow`) keeps it readable
+	   on the brightest photo. The fade
+	   eases in and out (a smoothstep in stops): a linear ramp that stopped
+	   dead at the title read as a band across bright photos. */
+	.scrim {
+		--scrim-ramp: linear-gradient(
+			to bottom,
+			transparent,
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 2 / 70), transparent)
+				calc(var(--fade) * 0.1),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 7 / 70), transparent)
+				calc(var(--fade) * 0.2),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 15 / 70), transparent)
+				calc(var(--fade) * 0.3),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 25 / 70), transparent)
+				calc(var(--fade) * 0.4),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 35 / 70), transparent)
+				calc(var(--fade) * 0.5),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 45 / 70), transparent)
+				calc(var(--fade) * 0.6),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 55 / 70), transparent)
+				calc(var(--fade) * 0.7),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 63 / 70), transparent)
+				calc(var(--fade) * 0.8),
+			color-mix(in srgb, var(--scrim-ground) calc(var(--scrim-hold) * 68 / 70), transparent)
+				calc(var(--fade) * 0.9),
+			color-mix(in srgb, var(--scrim-ground) var(--scrim-hold), transparent) var(--fade),
+			color-mix(in srgb, var(--scrim-ground) var(--scrim-foot), transparent)
+		);
+		background: var(--scrim-ramp);
+	}
+
+	/* The marks on a photo card are made of its scrim (`--scrim-ground`): the chips its ground at `--photo-chip-alpha`, the author's disc
+	   that ground lit by the cream, both edged by a hairline of the cream. No
+	   drop shadow, which stained the photo around them, and no backdrop blur,
+	   which made long lists stutter on phones. Inside a chip the theme's muted
+	   text and primary are remapped to the lightbox's. The disc's
+	   hairline is an outline, drawn over an avatar's picture, which covers an
+	   inset shadow. Forced colors drop shadows, so there an outline in the
+	   system's text color keeps each mark's edge, inside it like the hairline. */
+	.photo-chip,
+	.photo-disc {
+		--photo-hairline: color-mix(in srgb, var(--color-photo-ink) 12%, transparent);
+		color: var(--color-photo-ink);
+	}
+	.photo-chip {
+		box-shadow: inset 0 0 0 1px var(--photo-hairline);
+		--color-primary: var(--color-lightbox-primary);
+		--color-text-muted: color-mix(in srgb, var(--color-photo-ink) 90%, transparent);
+		background-color: color-mix(in srgb, var(--scrim-ground) var(--photo-chip-alpha), transparent);
+	}
+	.photo-disc {
+		outline: 1px solid var(--photo-hairline);
+		outline-offset: -1px;
+		background-color: color-mix(in oklab, var(--color-photo-ink) 14%, var(--scrim-ground));
+	}
+	/* Forced colors drop every box-shadow, the card's hairline too. */
+	@media (forced-colors: active) {
+		.photo-card::after,
+		.photo-chip,
+		.photo-disc {
+			outline: 1px solid CanvasText;
+			outline-offset: -1px;
 		}
 	}
 
@@ -1198,8 +1305,24 @@ html[data-page-transition] [data-timer-indicator] {
 /* The card's photo shows at once on a page change: its fade-in on load
    (RecipeCard) would otherwise be pictured half done, and the photo glided
    back into the card see-through, the list showing through it. */
-html[data-page-transition] img[data-cover] {
+html[data-page-transition] [data-cover] > img {
 	transition: none;
+}
+
+/* A card's shade (`data-shade`, RecipeCard) multiplies its photo, so it
+   would glide with the photo into the recipe's cover: it leaves the
+   picture while the photo is named for the glide (`data-glide`,
+   page-transition.ts), and the text's box, named too, carries the plain
+   scrim instead (`data-scrim-stand-in`): a blend in a picture of its own
+   mixes with nothing. On a white pixel the two are the same. */
+[data-scrim-stand-in] {
+	display: none;
+}
+[data-cover-over][data-glide] > [data-scrim-stand-in] {
+	display: block;
+}
+[data-cover][data-glide] > [data-shade] {
+	display: none;
 }
 
 /* The recipe page's phone bar fades with the page, and so does the bottom

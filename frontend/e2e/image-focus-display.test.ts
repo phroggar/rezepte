@@ -27,6 +27,31 @@ async function expectBottomCrop(page: Page, id: string) {
 		.toMatch(/^50% 100%$/);
 }
 
+/**
+ * The overview card zooms its photo to lift the dish above the title
+ * (`liftPhoto`, 1.5x at most): the focus at `y` lies inside the photo's
+ * box rather than at a fixed `object-position`.
+ */
+async function expectFocusInCard(page: Page, id: string, y: number) {
+	const img = photo(page, id);
+	await expect(img).toBeVisible();
+	await expect
+		.poll(() =>
+			img.evaluate((el: HTMLImageElement, fy) => {
+				const style = getComputedStyle(el);
+				const [w, h] = [parseFloat(style.width), parseFloat(style.height)];
+				const ratio = el.naturalWidth / el.naturalHeight;
+				const ph = ratio > w / h ? h : w / ratio;
+				const top = parseFloat(style.objectPosition.split(' ')[1]);
+				const scale = parseFloat(el.style.transform.replace('scale(', '')) || 1;
+				const origin = parseFloat(style.transformOrigin.split(' ')[1]);
+				const at = origin + scale * (top + fy * ph - origin);
+				return at > 0 && at < el.parentElement!.offsetHeight;
+			}, y)
+		)
+		.toBe(true);
+}
+
 test('every place keeps the focus in view', { tag: '@desktop-only' }, async ({ page }) => {
 	// The plan's today is the page's: pinned, and the entry's day built from it.
 	const now = new Date();
@@ -49,7 +74,7 @@ test('every place keeps the focus in view', { tag: '@desktop-only' }, async ({ p
 		await page.setViewportSize({ width, height: 800 });
 		await page.goto('/');
 		await search(page, title);
-		await expectBottomCrop(page, image.id);
+		await expectFocusInCard(page, image.id, 0.9);
 
 		// The desktop cover at 1280, the phone carousel at 360.
 		await page.goto(`/recipes/${recipe.slug}`);

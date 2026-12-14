@@ -130,6 +130,15 @@ describe('formatMinutes', () => {
 	it('renders multiple hours with a remainder', () => {
 		expect(formatMinutes(125)).toBe('2 hr 5 min');
 	});
+
+	it('writes hours and minutes as a clock when compact', () => {
+		expect(formatMinutes(150, true)).toBe('2:30 hr');
+		expect(formatMinutes(125, true)).toBe('2:05 hr');
+		expect(formatMinutes(120, true)).toBe('2 hr');
+		expect(formatMinutes(30, true)).toBe('30 min');
+		locale = 'de';
+		expect(formatMinutes(1460, true)).toBe('24:20 Std');
+	});
 });
 
 describe('formatFactor', () => {

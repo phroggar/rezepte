@@ -18,7 +18,6 @@
 		active = $bindable(false),
 		count = $bindable(0),
 		readonly = false,
-		inline = false,
 		onchange
 	}: {
 		id: string;
@@ -27,12 +26,6 @@
 		/** Shows the count and cannot be pressed: the author's own recipe,
 		 * where the service refuses the mark. */
 		readonly?: boolean;
-		/** A word in the recipe byline: no ground, the heart and the count (or
-		 * the word "Tasty" before anyone marked it) in the line's text.
-		 * Otherwise it is the chip in a card's top-left corner from md up, as
-		 * tall as the star's in the opposite corner, without a ground of its
-		 * own: the card's chip (RecipeCard) lays it. */
-		inline?: boolean;
 		/** Called once a change has been saved, with the new state. */
 		onchange?: (active: boolean) => void;
 	} = $props();
@@ -79,31 +72,18 @@
 		}
 	}
 
-	// Inline, the line is text-sized: `HIT44` is the hit, grown sideways to
-	// 44px for "♥ 2": into the dot's 20px box on the left, and on the right
-	// to 2px short of the faces.
-	// On a card it is the star's twin in the other corner: 24px, 30px in
-	// the desktop look. Without a count it is a circle, as the star is; a
-	// pill's padding around a lone heart made it an oval.
-	const shown = $derived(readonly || count > 0);
-	const pill = $derived(
-		inline
-			? `${HIT44} gap-1.5 after:-right-1.5 after:-left-2.5 text-body text-text-muted [&_svg]:size-4.5`
-			: `h-6 gap-1 text-micro desk:h-7.5 desk:text-caption roomy:h-9 roomy:gap-1.5 roomy:text-body-sm [&_svg]:size-3.5 desk:[&_svg]:size-4.5 roomy:[&_svg]:size-5 ${
-					shown
-						? 'pr-2 pl-1.5 desk:pr-2.5 roomy:pr-3 roomy:pl-2'
-						: 'w-6 justify-center desk:w-7.5 roomy:w-9'
-				}`
-	);
+	// A word in the recipe byline (the card shows only the count, see
+	// RecipeCard): the heart and the count, or the word "Tasty" before
+	// anyone marked it, in the line's text. The line is text-sized: `HIT44`
+	// is the hit, grown sideways to 44px for "♥ 2": into the dot's 20px box
+	// on the left, and on the right to 2px short of the faces.
+	const pill = `${HIT44} gap-1.5 after:-right-1.5 after:-left-2.5 text-body text-text-muted [&_svg]:size-4.5`;
 </script>
 
 {#if readonly}
-	<span
-		title={countLabel}
-		class="inline-flex items-center rounded-pill {inline ? '' : 'font-semibold'} {pill}"
-	>
+	<span title={countLabel} class="inline-flex items-center rounded-pill {pill}">
 		<Heart class="fill-primary text-primary" aria-hidden="true" />
-		<span aria-hidden="true" class={inline ? 'font-semibold text-text' : ''}>{count}</span>
+		<span aria-hidden="true" class="font-semibold text-text">{count}</span>
 		<span class="sr-only">{countLabel}</span>
 	</span>
 {:else}
@@ -117,17 +97,12 @@
 		aria-label={m.recipe_tasty()}
 		aria-describedby={countId}
 		title={countLabel}
-		class="inline-flex items-center rounded-pill transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {inline
-			? 'hover:text-text'
-			: 'hover-tint font-semibold'} {pill}"
+		class="inline-flex items-center rounded-pill transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {pill}"
 	>
-		<HeartIcon
-			bind:this={heart}
-			class={active ? 'fill-primary text-primary' : inline ? '' : 'text-text-muted'}
-		/>
-		{#if shown}
-			<span aria-hidden="true" class={inline ? 'font-semibold text-text' : ''}>{count}</span>
-		{:else if inline}
+		<HeartIcon bind:this={heart} class={active ? 'fill-primary text-primary' : ''} />
+		{#if count > 0}
+			<span aria-hidden="true" class="font-semibold text-text">{count}</span>
+		{:else}
 			<span aria-hidden="true">{m.recipe_tasty()}</span>
 		{/if}
 		<span id={countId} class="sr-only">{countLabel}</span>

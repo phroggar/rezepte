@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** The page's column, which the overview's grid fills (the photo dialog measures a card in it). */
+	export const PAGE_COLUMN = 'mx-auto max-w-[1280px] px-5 md:px-8';
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
@@ -85,7 +90,7 @@
 />
 
 <TopBar />
-<main class="mx-auto max-w-[1280px] px-5 md:px-8 {bottom}">
+<main class="{PAGE_COLUMN} {bottom}">
 	{@render children()}
 </main>
 <TimerIndicator aboveNav={withNav} />

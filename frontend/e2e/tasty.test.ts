@@ -6,6 +6,7 @@ import {
 	frames,
 	loadFixture,
 	login,
+	starRecipe,
 	switchTo,
 	tinyPng,
 	uniqueToken,
@@ -24,9 +25,11 @@ test('a member marks somebody else’s recipe tasty and everyone sees it', async
 }) => {
 	const token = uniqueToken();
 	const mara = `mara${token}`.slice(0, 20);
+	const nia = `nia${token}`.slice(0, 20);
 
 	await login(page);
 	await createUser(page, { username: mara, role: 'user' });
+	await createUser(page, { username: nia, role: 'user' });
 	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Tasty ${token}` });
 
 	// The author has nothing to press, on the card or on the recipe page.
@@ -52,75 +55,85 @@ test('a member marks somebody else’s recipe tasty and everyone sees it', async
 		page.getByRole('button', { name: 'Tasty', exact: true, pressed: true })
 	).toBeVisible();
 
+	// The card shows the count and nothing to press, on every width; a
+	// phone's two-column card has no room for it.
+	const count = (page: Page) =>
+		page.getByRole('main').getByTitle('1 person finds this tasty').filter({ visible: true });
 	await page.goto(`/?q=${token}`);
 	await expect(cards(page)).toHaveText([`Tasty ${token}`]);
-	if (isMobile) {
-		// A phone card shows the count and nothing to press.
-		await expect(page.getByRole('button', { name: /tasty/i })).toHaveCount(0);
-		await expect(
-			page.getByRole('main').getByText('1 person finds this tasty').filter({ visible: true })
-		).toHaveCount(1);
-	} else {
-		const heart = page.getByRole('button', { name: 'Tasty', exact: true, pressed: true });
-		await heart.click();
-		await expect(
-			page.getByRole('button', { name: 'Tasty', exact: true, pressed: false })
-		).toBeVisible();
-		// The heart sits over the card's link and must not open the recipe.
-		await expect(page).toHaveURL(`/?q=${token}`);
-	}
+	await expect(page.getByRole('main').getByRole('button', { name: /tasty/i })).toHaveCount(0);
+	await expect(count(page)).toHaveCount(isMobile ? 0 : 1);
+	// The heart is filled for whoever gave the mark.
+	if (!isMobile) await expect(count(page)).toHaveAttribute('data-filled');
 
-	// The author sees the count too: on a phone mara's mark stands, on the
-	// desktop it was taken back.
+	// A member who did not mark it sees the count with an outline heart.
+	await switchTo(page, nia);
+	await page.goto(`/?q=${token}`);
+	await expect(cards(page)).toHaveText([`Tasty ${token}`]);
+	await expect(count(page)).toHaveCount(isMobile ? 0 : 1);
+	if (!isMobile) await expect(count(page)).not.toHaveAttribute('data-filled');
+
+	// The author sees the count too, filled: only others can mark it.
 	await switchTo(page, 'admin');
+	await page.goto(`/?q=${token}`);
+	await expect(cards(page)).toHaveText([`Tasty ${token}`]);
+	await expect(count(page)).toHaveCount(isMobile ? 0 : 1);
+	if (!isMobile) await expect(count(page)).toHaveAttribute('data-filled');
 	await page.goto(`/recipes/${recipe.slug}`);
 	await expect(
 		page.getByRole('button', { name: 'Favorite', exact: true, pressed: false })
 	).toBeVisible();
-	if (isMobile) {
-		await expect(page.getByRole('button', { name: `Tasty for: ${mara}` })).toBeVisible();
-	}
+	await expect(page.getByRole('button', { name: `Tasty for: ${mara}` })).toBeVisible();
 	await frames(page);
 	await expect(page.getByRole('button', { name: 'Tasty', exact: true })).toHaveCount(0);
-	if (!isMobile) {
-		await expect(page.getByRole('button', { name: /^Tasty for/ })).toHaveCount(0);
-	}
 });
 
-// The desktop card has a button there.
-test(
-	'a tap on the count of a phone card opens the recipe',
-	{ tag: '@mobile-only' },
-	async ({ page, browser }) => {
-		const token = uniqueToken();
-		const jo = `jo${token}`.slice(0, 20);
+// The count is display only on every width: a tablet from 768px shows the
+// desktop card under a finger, and a mis-tap must not write a mark.
+test('a tap on the count opens the recipe', async ({ page, browser, isMobile }) => {
+	const token = uniqueToken();
+	const jo = `jo${token}`.slice(0, 20);
+	const ky = `ky${token}`.slice(0, 20);
 
-		await login(page);
-		await createUser(page, { username: jo, role: 'user' });
-		const recipe = await createRecipe(page, { ...loadFixture(2), title: `Count ${token}` });
+	await login(page);
+	await createUser(page, { username: jo, role: 'user' });
+	await createUser(page, { username: ky, role: 'user' });
+	const recipe = await createRecipe(page, { ...loadFixture(2), title: `Count ${token}` });
 
-		// Marked through the API as jo, from a context of its own, so this page
-		// stays signed in as the author.
-		const other = await browser.newContext();
-		const joPage = await other.newPage();
-		await login(joPage, jo);
-		await markTasty(joPage, recipe.id);
-		await other.close();
+	// Marked through the API as jo, from a context of its own; ky, who could
+	// mark it but has not, is the one who taps.
+	const other = await browser.newContext();
+	const joPage = await other.newPage();
+	await login(joPage, jo);
+	await markTasty(joPage, recipe.id);
+	await other.close();
+	await switchTo(page, ky);
 
+	// A phone's two-column card has no room for the count; one per row shows it.
+	if (isMobile) await page.addInitScript(() => localStorage.setItem('rezepte-phone-columns', '1'));
+	// A tablet's width and a desktop's; a phone keeps its own.
+	for (const width of isMobile ? [null] : [900, 1280]) {
+		if (width) await page.setViewportSize({ width, height: 900 });
+		const at = width ? `${width}px` : 'phone';
 		await page.goto(`/?q=${token}`);
-		await expect(cards(page)).toHaveText([`Count ${token}`]);
-		// A real tap at the mark's center, not a click on the mark: the mark
-		// lets taps through, so the card's link under it is what takes it.
+		await expect(cards(page), at).toHaveText([`Count ${token}`]);
 		const mark = page
 			.getByRole('main')
 			.getByTitle('1 person finds this tasty')
 			.filter({ visible: true });
-		await expect(mark).toBeVisible();
-		// eslint-disable-next-line no-restricted-syntax -- the mark lets taps through; force taps its center
-		await mark.tap({ force: true });
-		await expect(page).toHaveURL(`/recipes/${recipe.slug}`);
+		await expect(mark, at).toBeVisible();
+		// eslint-disable-next-line no-restricted-syntax -- the mark lets taps and clicks through; force hits its center, where the card's link takes it
+		await (isMobile ? mark.tap({ force: true }) : mark.click({ force: true }));
+		await expect(page, at).toHaveURL(`/recipes/${recipe.slug}`);
+		// Nothing was marked on the way: ky's heart is still unpressed, jo's
+		// mark the only one.
+		await expect(
+			page.getByRole('button', { name: 'Tasty', exact: true, pressed: false }),
+			at
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: `Tasty for: ${jo}` }), at).toBeVisible();
 	}
-);
+});
 
 test(
 	'sorts the overview by the most tasty marks',
@@ -165,7 +178,7 @@ async function corners(page: Page, title: string) {
 		const mark = [...card.querySelectorAll<HTMLElement>('[title$="finds this tasty"]')]
 			.find((el) => el.checkVisibility())!
 			.getBoundingClientRect();
-		const star = card.querySelector('button[aria-label="Favorite"]')!.getBoundingClientRect();
+		const star = card.querySelector('[data-card-star]')!.getBoundingClientRect();
 		return {
 			tops: [mark.top - c.top, star.top - c.top],
 			heights: [mark.height, star.height],
@@ -182,8 +195,9 @@ async function corners(page: Page, title: string) {
 // 30px on the desktop's small and medium cards, 36px on its large ones and a
 // phone's single column), each concentric with the card's corner. The tasty
 // mark mirrors the star in the opposite top corner: same top, same height,
-// same inset, on both sides of md, where the card's look changes. The sweep
-// covers the phone widths itself.
+// same inset, wherever it shows: from md up, and on a phone's one column. A
+// phone's two-column card, in the phone look below md, leaves it out. The
+// sweep covers the phone widths itself.
 test(
 	'the author circle mirrors the star down the right edge',
 	{ tag: '@desktop-only' },
@@ -192,10 +206,14 @@ test(
 		await login(page);
 		const photo = await createRecipe(page, { ...loadFixture(3), title: `Photo ${token}` });
 		await uploadImage(page, photo.id, tinyPng([200, 120, 40], 400, 300));
-		await createRecipe(page, { ...loadFixture(3), title: `Text ${token}` });
+		const text = await createRecipe(page, { ...loadFixture(3), title: `Text ${token}` });
 		const bare = { ...loadFixture(2), prepMinutes: null, cookMinutes: null, tags: [] };
-		await createRecipe(page, { ...bare, title: `Bare ${token}` });
-		await createRecipe(page, { ...bare, title: `Bare plain ${token}`, description: '' });
+		const bareOne = await createRecipe(page, { ...bare, title: `Bare ${token}` });
+		const barePlain = await createRecipe(page, {
+			...bare,
+			title: `Bare plain ${token}`,
+			description: ''
+		});
 		// Edited by somebody else: two circles, the editor's overlapping the author's.
 		const pair = await createRecipe(page, { ...loadFixture(3), title: `Pair ${token}` });
 		await uploadImage(page, pair.id, tinyPng([90, 140, 60], 300, 400));
@@ -207,6 +225,8 @@ test(
 		await page.getByRole('textbox', { name: 'Title', exact: true }).fill(`Pair ${token} new`);
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(page).toHaveURL(`/recipes/${pair.slug}`);
+		// The star, the circles' reference, shows on a favorite only.
+		for (const { id } of [photo, text, bareOne, barePlain, pair]) await starRecipe(page, id);
 
 		await page.goto(`/?q=${token}`);
 		await expect(cards(page)).toHaveCount(5);
@@ -245,7 +265,15 @@ test(
 				const at = `${title} at ${width}px${size ? `, ${size}` : ''}${columns ? ', one column' : ''}`;
 				// The card settles over a frame or two after a resize: the tags
 				// line comes or goes, and the marks follow it.
-				if (title === `Photo ${token}`) {
+				if (title === `Photo ${token}` && width < 768 && !columns) {
+					await test.step(`a phone's two-column card leaves the tasty mark out, ${at}`, () =>
+						expect(
+							page
+								.getByRole('article', { name: title })
+								.getByTitle(/finds this tasty/)
+								.filter({ visible: true })
+						).toHaveCount(0));
+				} else if (title === `Photo ${token}`) {
 					await test.step(`the tasty mark mirrors the star across the top corners, ${at}`, () =>
 						expect(async () => {
 							const { tops, heights, insets } = await corners(page, title);
@@ -258,9 +286,7 @@ test(
 				await expect(async () => {
 					const m = await page.getByRole('article', { name: title }).evaluate((card) => {
 						const c = card.getBoundingClientRect();
-						const star = card
-							.querySelector('button[aria-label="Favorite"]')!
-							.getBoundingClientRect();
+						const star = card.querySelector('[data-card-star]')!.getBoundingClientRect();
 						const marks = card.querySelector('[data-marks] button')!;
 						const circle = marks.firstElementChild!.getBoundingClientRect();
 						const row = marks.getBoundingClientRect();
@@ -280,36 +306,6 @@ test(
 				}).toPass();
 			}
 		}
-	}
-);
-
-// Without a count the card's heart is a circle, as the star is: a pill's
-// padding around a lone heart made it an oval. The recipe page's heart is a
-// word in the byline (recipe-head.test.ts).
-// The card’s button shows from md up only.
-test(
-	'a tasty button without a count is as round as the star',
-	{ tag: '@desktop-only' },
-	async ({ page }) => {
-		const token = uniqueToken();
-		const kai = `kai${token}`.slice(0, 20);
-
-		await login(page);
-		await createUser(page, { username: kai, role: 'user' });
-		const recipe = await createRecipe(page, { ...loadFixture(3), title: `Round ${token}` });
-		await uploadImage(page, recipe.id, tinyPng([200, 120, 40], 400, 300));
-		await switchTo(page, kai);
-
-		await page.goto(`/?q=${token}`);
-		await expect(cards(page)).toHaveText([`Round ${token}`]);
-		const tastyButton = page.getByRole('button', { name: 'Tasty', exact: true });
-		const starButton = page.getByRole('button', { name: 'Favorite', exact: true });
-		await expect(async () => {
-			const tasty = (await tastyButton.boundingBox())!;
-			const star = (await starButton.boundingBox())!;
-			expect(tasty.width).toBeCloseTo(tasty.height, 0);
-			expect(tasty.height).toBeCloseTo(star.height, 0);
-		}).toPass();
 	}
 );
 
@@ -357,19 +353,22 @@ test('a text card shows the tasty count in its top-left corner', async ({
 	await login(luPage, lu);
 	await markTasty(luPage, recipe.id);
 	await other.close();
+	await starRecipe(page, recipe.id);
 
+	// A phone's two-column card has no room for the count; one per row shows it.
+	if (isMobile) await page.addInitScript(() => localStorage.setItem('rezepte-phone-columns', '1'));
 	await page.goto(`/?q=${token}`);
 	await expect(cards(page)).toHaveCount(2);
-	// The author's own recipe: the count alone, on both widths, as tall as
-	// the star and as far in from its corner.
-	const size = isMobile ? 24 : 30;
+	// The author's own recipe: the count, as tall as the star and as far in
+	// from its corner.
+	const size = isMobile ? 36 : 30;
 	await expect(async () => {
 		const { tops, heights, insets } = await corners(page, `Plain ${token}`);
 		expect(heights).toEqual([size, size]);
 		expect(tops[0]).toBeCloseTo(tops[1], 0);
 		expect(insets[0]).toBeCloseTo(insets[1], 0);
 	}).toPass();
-	// Nobody finds the other one tasty yet, and it is the viewer's own: no mark.
+	// Nobody finds the other one tasty yet: no mark.
 	await expect(
 		page
 			.getByRole('article', { name: `Unmarked ${token}` })
@@ -377,3 +376,59 @@ test('a text card shows the tasty count in its top-left corner', async ({
 			.filter({ visible: true })
 	).toHaveCount(0);
 });
+
+/** The alpha of a computed color, `rgba(…)` or `color(srgb … / a)`. */
+const alpha = (color: string) => {
+	const m = color.match(/^rgba\(.*,\s*([\d.]+)\)$/) ?? color.match(/\/\s*([\d.]+)\s*\)$/);
+	return m ? parseFloat(m[1]) : 1;
+};
+
+// On a photo the marks are made of the card's own scrim: translucent, with
+// a cream hairline and no drop shadow. A text card keeps its opaque chips.
+// One look covers both widths: the material does not change with the width.
+test(
+	'photo card marks are the scrim, translucent',
+	{ tag: '@desktop-only' },
+	async ({ page, browser }) => {
+		const token = uniqueToken();
+		const ivo = `ivo${token}`.slice(0, 20);
+
+		await login(page);
+		await createUser(page, { username: ivo, role: 'user' });
+		const photo = await createRecipe(page, { ...loadFixture(3), title: `Scrim ${token}` });
+		await uploadImage(page, photo.id, tinyPng([200, 120, 40], 400, 300));
+		const text = await createRecipe(page, { ...loadFixture(2), title: `Cloth ${token}` });
+		const other = await browser.newContext();
+		const ivoPage = await other.newPage();
+		await login(ivoPage, ivo);
+		await markTasty(ivoPage, photo.id);
+		await other.close();
+		await starRecipe(page, photo.id);
+		await starRecipe(page, text.id);
+
+		await page.goto(`/?q=${token}`);
+		await expect(cards(page)).toHaveCount(2);
+		const ground = (title: string, mark: string) =>
+			page
+				.getByRole('article', { name: title })
+				.locator(mark)
+				.filter({ visible: true })
+				.evaluate((el) => {
+					const chip = getComputedStyle(el.closest('[data-cover-chip]')!);
+					return { background: chip.backgroundColor, shadow: chip.boxShadow };
+				});
+		for (const mark of ['[data-card-star]', '[title="1 person finds this tasty"]']) {
+			await expect(async () => {
+				const { background, shadow } = await ground(`Scrim ${token}`, mark);
+				// The light theme's `--photo-chip-alpha`.
+				expect(alpha(background), mark).toBeCloseTo(0.8, 2);
+				expect(shadow, mark).toContain('inset');
+				// One shadow, the hairline: a comma outside parentheses would start a second.
+				expect(shadow.split(/,(?![^(]*\))/), mark).toHaveLength(1);
+			}).toPass();
+		}
+		await expect
+			.poll(async () => alpha((await ground(`Cloth ${token}`, '[data-card-star]')).background))
+			.toBe(1);
+	}
+);

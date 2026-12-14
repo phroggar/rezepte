@@ -1,5 +1,4 @@
 import type { Attachment } from 'svelte/attachments';
-import { runPass, type Measure, type Watch } from '#lib/layout-pass.js';
 
 /** A point of the upright photo, as fractions: 0 is the left or top edge, 1 the right or bottom. */
 export type ImageFocus = { x: number; y: number };
@@ -19,16 +18,16 @@ export function sameFocus(a: ImageFocus, b: ImageFocus): boolean {
 	return Math.abs(a.x - b.x) < 0.0005 && Math.abs(a.y - b.y) < 0.0005;
 }
 
-/** The recipe card keeps the photo's own shape between 4:5 portrait and 16:9 landscape. */
-export const CARD_MIN = 4 / 5,
-	CARD_MAX = 16 / 9;
-
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
-/** The ratio a recipe card gives a photo of `imageRatio`. */
-export function cardRatio(imageRatio: number): number {
-	return Math.min(Math.max(imageRatio, CARD_MIN), CARD_MAX);
-}
+/** A card's photo tile lies no flatter than 8:7, or it read as small beside the tall ones. */
+export const TILE_MAX = 8 / 7;
+
+/** The shape of a recipe card's photo tile for a photo of `imageRatio`: its own, between 4:5 and 8:7. */
+export const tileRatio = (imageRatio: number) => Math.min(Math.max(imageRatio, 4 / 5), TILE_MAX);
+
+/** How far a card zooms its photo at most to lift the dish above the title (`liftPhoto`). */
+export const MAX_LIFT_ZOOM = 1.5;
 
 /**
  * The `object-position` that puts `focus` at the center of a `boxRatio` box as
@@ -73,26 +72,12 @@ export function alwaysVisible(focus: ImageFocus, imageRatio: number, ratios: num
 }
 
 /**
- * The middle of what every shape shows around `focus`. Without zoom a photo
- * is cut on one axis per shape, so a point placed anywhere moves only where
- * moving changes something.
- */
-export function settle(focus: ImageFocus, imageRatio: number, ratios: number[]): ImageFocus {
-	const r = alwaysVisible(focus, imageRatio, ratios);
-	return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
-}
-
-/**
  * Keeps an `<img class="object-cover">` on its photo's focus in whatever box
  * it gets, measuring the box as it resizes. Leaves the image centered
- * without the photo's size. A list of many photos passes the page's layout
- * pass (`watch` from `#lib/layout-pass`), which measures them all before it
- * places any. Without it the image is placed at once, not first at the
- * pass's next delivery: the share card is drawn right after it mounts.
+ * without the photo's size.
  */
 export function objectFocus(
-	get: () => { focus?: ImageFocus | null; width?: number | null; height?: number | null },
-	watch?: Watch
+	get: () => { focus?: ImageFocus | null; width?: number | null; height?: number | null }
 ): Attachment<HTMLImageElement> {
 	return (img) => {
 		const { focus, width, height } = get();
@@ -100,16 +85,58 @@ export function objectFocus(
 			img.style.objectPosition = '';
 			return;
 		}
-		const measure: Measure = () => {
+		const place = () => {
 			if (!img.clientWidth || !img.clientHeight) return;
-			const position = focusPosition(focus, width / height, img.clientWidth / img.clientHeight);
-			return { write: () => (img.style.objectPosition = position) };
+			img.style.objectPosition = focusPosition(
+				focus,
+				width / height,
+				img.clientWidth / img.clientHeight
+			);
 		};
-		if (watch) return watch(measure, img);
-		const place = () => runPass([measure]);
 		place();
 		const observer = new ResizeObserver(place);
 		observer.observe(img);
 		return () => observer.disconnect();
+	};
+}
+
+/**
+ * Where an `object-cover` photo of `imageRatio` in a `w`×`h` box goes so its
+ * focus sits `top` px from the box's top: zoomed by the least that gets it
+ * there and by `max` at most, then held to the box's edges. Returns the
+ * `object-position` and the `transform` (with its origin) to set.
+ */
+export function liftPhoto(
+	focus: ImageFocus,
+	imageRatio: number,
+	w: number,
+	h: number,
+	top: number,
+	max: number
+): { position: string; transform: string; origin: string; rect: Rect } {
+	const [pw, ph] = imageRatio > w / h ? [h * imageRatio, h] : [w, w / imageRatio];
+	const fit = (v: number, size: number, box: number) => Math.min(0, Math.max(box - size, v));
+	const scale = Math.min(max, Math.max(1, (h - top) / (Math.max(0.01, 1 - focus.y) * ph)));
+	const x = fit(w / 2 - focus.x * pw * scale, pw * scale, w);
+	const y = fit(top - focus.y * ph * scale, ph * scale, h);
+	// The part of the photo the box shows, as fractions of the photo.
+	const rect = {
+		x: -x / (pw * scale),
+		y: -y / (ph * scale),
+		w: w / (pw * scale),
+		h: h / (ph * scale)
+	};
+	if (scale === 1) return { position: `${x}px ${y}px`, transform: '', origin: '', rect };
+	// object-fit clips the photo to the box before the transform scales the
+	// box, so the origin must stay inside the box or the scaled box leaves a
+	// strip uncovered: the unscaled offset that keeps it there is the one
+	// nearest x / scale.
+	const x0 = Math.min(0, Math.max(x / scale, w - pw));
+	const y0 = Math.min(0, Math.max(y / scale, h - ph));
+	return {
+		position: `${x0}px ${y0}px`,
+		transform: `scale(${scale})`,
+		origin: `${(x - scale * x0) / (1 - scale)}px ${(y - scale * y0) / (1 - scale)}px`,
+		rect
 	};
 }

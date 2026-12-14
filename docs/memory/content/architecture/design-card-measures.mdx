@@ -1,0 +1,30 @@
+---
+title: Design system - measuring the overview card
+description: How RecipeCard measures itself in the page's one layout pass - the bare card's marks, the cut's copies, the photo's place and the ResizeObserver loop
+---
+
+This page owns how `RecipeCard` measures itself; what the card looks like is [Overview recipe card](/architecture/design-overview-card).
+
+<Callout type="warn" title="Traps">
+
+- A clamped title's last glyph lies hidden below the clamp, so the inline marks of a card without facts measure the whole text and pad it before it is cut ([A bare card's marks](#a-bare-cards-marks)).
+- Measuring the text in the padded layout it was given flipped the answer every time, so both layouts are measured on one copy ([A bare card's marks](#a-bare-cards-marks)).
+- Chromium reports a clamped box's `display: -webkit-box` as `flow-root`, so a measuring copy that took the computed `display` clamped nothing; `look` sets it by hand ([Measuring in one pass](#measuring-in-one-pass)).
+
+</Callout>
+
+## A bare card's marks
+
+**A card with neither time nor tags sets its marks at the end of the last line**, the subtitle's where it shows, else the title's (`fitLastLine`). Whether the subtitle shows is measured (`summaryShown`), since a phone's small tile hides it in CSS. When that line leaves them no room, the text reserves their width at its inline end, so it breaks earlier. A cut text leaves the room after its "…". Only an uncut text that would grow by more than the one line the marks take below sends them below.
+
+**Both layouts are measured on one copy of the whole text**, without the padding and with it, so the answer never depends on the layout it set. The title's drawn layer gets the same padding, so both break alike. The cut's copy takes the padding from state, not from the element, and is measured again after the update that changed it, before the frame paints, so a cut never paints a frame with the old room.
+
+## Measuring in one pass
+
+**Every measure on a card runs from the page's one `ResizeObserver` (`watch` in `#lib/layout-pass.ts`)**: the cut, the bare card's marks, the facts' marks, the tags and the photo's place (`placeCover`). A delivery runs each measure once, in phases: all of them read the cards, then each probes its copy, then all write. A card that writes before the next one reads makes the browser lay the whole overview out again, so the phases keep it to two layouts per delivery. Each `loadingdone` of the web fonts runs one pass over every measure, since a face can arrive after the cards without resizing a box. A measure that throws is reported and skipped.
+
+**`e2e/overview-cost.test.ts` counts the layouts per delivery.** An image's or a font's event ends a count: that task can run before the count's timeout, and its layouts are no delivery's.
+
+**The copies live in one off-flow measurer** (`measuringCopy`, `contain: strict`, appended to `body`), so the halving lays out only the measurer, never the list. A probe makes its copy and removes it, so no second title or link stays in the page. Outside its card a copy matches none of the container queries (`desk:`, `narrow-card:`), so `look` copies the text's computed layout onto it instead of its classes. A measure attached again to elements already observed runs after that update; a new element waits for its first delivery, which comes before the first paint.
+
+**A write may resize no observed box at the depth of that delivery or above**, or the browser reports a "ResizeObserver loop" and delivers a frame late. So `placeCover` observes the title alone, whose size never follows `--lift-room`, while the photo's box and the text grow with it. A new room is state (`liftRoom`), which attaches the measure afresh and places the photo again in the box it made; so does a row of marks or tags that comes or goes and moves the title. `e2e/recipes-overview.test.ts` resizes the overview and fails on a loop error.

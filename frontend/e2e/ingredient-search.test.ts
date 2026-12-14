@@ -8,6 +8,7 @@ import {
 	loadFixture,
 	searchField,
 	signIn,
+	starRecipe,
 	tinyPng,
 	uniqueToken,
 	uploadImage
@@ -1063,6 +1064,11 @@ test.describe('ingredient search', () => {
 	// on text cards and on a photo card alike.
 	test('the stamp mirrors the star, both concentric with the corners', async ({ page }) => {
 		const token = await kitchen(page);
+		// The star shows on a favorite only: every recipe is one here.
+		const listed = await page.request.get(`/api/v1/recipes?tags=${token}&limit=50`);
+		const { items } = (await listed.json()) as { items: { id: string }[] };
+		expect(items).toHaveLength(12);
+		for (const { id } of items) await starRecipe(page, id);
 		await page.goto(`/?tags=${token}&ingredients=Zwiebel`);
 		const main = page.getByRole('main');
 		await expect(main.locator('[data-stamp]')).toHaveCount(11);
@@ -1079,7 +1085,7 @@ test.describe('ingredient search', () => {
 					const round = (n: number) => Math.round(n * 2) / 2;
 					const corner = round(parseFloat(getComputedStyle(card).borderTopLeftRadius));
 					const s = card.querySelector('[data-stamp]')!.getBoundingClientRect();
-					const t = card.querySelector('[aria-label="Favorit"]')!.getBoundingClientRect();
+					const t = card.querySelector('[data-card-star]')!.getBoundingClientRect();
 					const stamp = [
 						round(s.left - c.left + s.height / 2),
 						round(s.top - c.top + s.height / 2)

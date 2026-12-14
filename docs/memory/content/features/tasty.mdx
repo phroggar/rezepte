@@ -27,20 +27,20 @@ A favorite is for the person who sets it; a tasty mark is for the person who wro
 
 ### The heart and the faces
 
-**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, and moves the count with the heart; `readonly` has nothing to press. Its default look is the card's corner chip, `inline` the byline's word.
+**The heart mirrors the star.** `TastyButton.svelte` is optimistic with rollback and a toast like `FavoriteStar.svelte`, and moves the count with the heart; `readonly` has nothing to press. It is a word in the byline; the card shows only the count.
 
 - On the recipe page the heart ends the author's byline (`RecipeByline.svelte` in `RecipeView`'s `byline` snippet), so the title keeps the whole width. `TastyPeople.svelte` follows: at most `max` faces (4, the byline 3) and "+N", with one popover listing every marking person, since a per-face popover could not reach the people behind the count.
 - After a toggle the page adds or removes the reader's own circle in `tastyBy` locally rather than reloading, and marks it `changed` (a writable `$derived` on the recipe, so another recipe starts without one): only that circle moves.
 
 ### On the card
 
-**On a phone the card's heart is display only, and only from the first mark.** Tasty is a verdict given on the recipe page after cooking, not while scrolling, so a tap there opens the recipe. From `md` up it is the button, shown at 0 as an outline heart; on the author's own recipe it stays the read-only count. [Recipe card](/architecture/design-overview-card) owns the chip's look and its pairing with the star.
+**The card's heart is display only on every width, and shows from the first mark.** It is the heart and the count, filled for the viewer's own mark or own recipe, an outline when only others marked somebody else's; a tap on it opens the recipe. A phone's two-column card leaves it out. [Recipe card](/architecture/design-overview-card#corner-marks) owns the chip's look and its pairing with the star.
 
 ## Why it is this way
 
 Feedback to the author is the point, so the author's own mark would only inflate the number everyone reads. Showing who, not only how many, is what makes the mark worth leaving among invited people. The minute before telling the author absorbs a mis-tap.
 
-On a phone a button over a small card photo covers much of it, and a card is mostly tapped to open the recipe, where a stray tap would toggle the mark. So the recipe page takes the input.
+A card is mostly tapped to open the recipe, and a stray tap on a toggle there would write a mark the whole household sees. Tasty is a verdict after cooking, not while scrolling, and 768px does not tell a finger from a mouse, so a tablet would have had the toggle too. So the recipe page takes the input, for the star as well.
 
 A subquery count keeps one source of truth: a counter on `recipes` would be one more value every mark, clear and user deletion has to keep in step.
 
@@ -49,7 +49,7 @@ A subquery count keeps one source of truth: a counter on `recipes` would be one 
 - **Naming it "like".** It reads as social-media approval of anything; "tasty" says what the mark is about, a dish somebody cooked.
 - **A `tasty_count` column on `recipes`.** Faster to sort on, but it drifts the moment a cascade deletes rows without touching it.
 - **Letting the author mark their own recipe.** It turns feedback into a number anyone can raise.
-- **A toggle on phone cards.** It covers the photo and invites stray taps.
+- **A toggle on cards, from `md` up or on phones.** It invites stray taps, and a phone's covers the photo.
 
 ## Limits
 

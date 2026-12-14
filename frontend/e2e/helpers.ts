@@ -279,6 +279,13 @@ export async function createRecipe(page: Page, input: RecipeInput): Promise<Reci
 	return (await response.json()) as Recipe;
 }
 
+/** Stars a recipe through the API, as whoever `page` is signed in as. A
+ * card shows its star only on a favorite, and never as a button. */
+export async function starRecipe(page: Page, recipeId: string) {
+	const response = await page.request.put(`/api/v1/recipes/${recipeId}/favorite`);
+	expect(response.ok(), await response.text()).toBeTruthy();
+}
+
 /** Opens the recipe editor through whichever "new recipe" entry point the viewport shows. */
 export async function openNewRecipe(page: Page) {
 	const topBar = page.getByRole('link', { name: 'New recipe' });

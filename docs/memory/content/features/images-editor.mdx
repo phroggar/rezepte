@@ -53,9 +53,11 @@ The recipe editor shows a recipe's photos as one grid of tiles where an author u
 
 ### The focus dialog
 
-**The dialog keeps the point where it changes a crop.** `ImageFocusDialog` shows the region every place keeps (`alwaysVisible`: the cover's ratios, the card's clamped ratio, the square). After every tap, drag or arrow key its `settle` recenters the point inside that region. It moves only along an axis some place crops, and its grip icon and cursor say which. The stage is named once, with a polite live region for the position.
+**The point marks the dish and moves freely on both axes.** The card zooms to keep it above the title ([lift](/architecture/design-overview-card#shapes-and-scrim)), so it matters even where no place without zoom crops; stored points load unchanged. `ImageFocusDialog` leaves clear the region every place shows without zoom (`alwaysVisible`: the cover's ratios, the card's tile (`tileRatio`), the square). The stage is named once, with a polite live region for the position.
 
-**One opening walks every photo with a size on a stage that never changes height.** It opens on the tapped tile, or from the header button on the cover. Arrows, a neighbor tap, the dots, Enter and PageUp/PageDown, Home/End, a trackpad's sideways scroll and a swipe all move on; a swipe on the current photo counts only where it has no sideways axis. The end arrows are `aria-disabled`, never `disabled`, which would drop focus mid-walk. Points chosen so far stay in `drafts`, and Save sends only changed ones.
+**The card preview is the real `RecipeCard`**, built from the form (`CardDraft`) with the photo and the draft point as its cover, `inert`. It is laid out at a card's width on "/", so card size and phone columns follow. An invisible copy of the page column (`PAGE_COLUMN`, AppShell) holding `RecipeGrid` measures that width in its first cell; a `scale` then shrinks the card to the slot. A phone's slot holds the card's tallest (`onheight` plus the most lift room), so the stage stays put. Only the cover and plan previews draw their crop on hover.
+
+**One opening walks every photo with a size on a stage that never changes height.** It opens on the tapped tile, or from the header button on the cover. Arrows, a neighbor tap, the dots, Enter and PageUp/PageDown, Home/End, a trackpad's sideways scroll and a swipe all move on; a swipe counts only beside the current photo, where a finger moves the point. The end arrows are `aria-disabled`, never `disabled`, which would drop focus mid-walk. Points chosen so far stay in `drafts`, and Save sends only changed ones.
 
 **The slides render only once the stage is measured.** Laid out at width 0 first, they glided in from the corner and a click missed the photo. `frontend/e2e/image-focus.test.ts` uses reduced motion, since a click right after a photo change lands mid-glide.
 
@@ -70,7 +72,7 @@ Removals wait for their toast because a `DELETE` removes the files, so an undo a
 ## Rejected
 
 - **svelte-dnd-action for the photo grid.** It removes the dragged element while Svelte reuses it by key ([Reorderable lists](/conventions/svelte#reorderable-lists)).
-- **A zoom in the focus dialog.** A zoomed card reads from the thumb and goes soft on a 2x screen, and one zoom cannot suit every ratio.
+- **A zoom control in the focus dialog.** The card picks its own zoom from the point (`liftPhoto`); one hand-set zoom cannot suit every card size.
 
 ## Limits
 

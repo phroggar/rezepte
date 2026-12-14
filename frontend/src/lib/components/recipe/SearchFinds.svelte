@@ -6,11 +6,9 @@
 
 	let {
 		finds,
-		photo = false,
 		pantry = false
 	}: {
 		finds: SearchFind[];
-		photo?: boolean;
 		/** Below the pantry lines, whose two-column phone look it takes: one
 		 * line under a hanging rule, the field's icon in place of its label
 		 * row. */
@@ -22,9 +20,8 @@
      the field as a quiet first line, what they were found by below, set off
      by a thin rule in the accent like a quotation rather than a box, which
      on a two-column phone card hangs in the card's padding, so the lines
-     keep the title's edge. The field's name is muted on a photo card's dark
-     ground (RecipeCard sets it in the lightbox's tones there), the text
-     color dimmed on a text card's tint, where the muted gray misses AA. The find stays on one line; the server
+     keep the title's edge. The field's name is the text color dimmed, not the
+     muted gray, which misses AA on a text card's tint. The find stays on one line; the server
      starts an excerpt at the word the match is in, so the ellipsis cuts
      after it, and the tooltip has the rest. -->
 <ul
@@ -47,7 +44,7 @@
 			<span
 				class="flex min-w-0 items-center gap-1 text-micro font-medium {pantry
 					? 'sr-only desk:not-sr-only desk:flex'
-					: ''} {photo ? 'text-text-muted' : 'text-text/75'}"
+					: ''} text-text/75"
 			>
 				<Icon class="size-3.5 shrink-0 @max-[6.5rem]:hidden" aria-hidden="true" />
 				<span class="truncate">{findLabel(find)}<span class="sr-only">:</span></span>

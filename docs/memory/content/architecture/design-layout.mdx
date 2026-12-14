@@ -69,7 +69,7 @@ This page owns the rules that keep a layout intact at 320px, at 200% text and in
 
 ## Cards
 
-**A card that carries its own controls is a stretched link.** The anchor holds the title and grows an `::after` over the card; the star and the author initials are its siblings, since a `<button>` inside an `<a>` is invalid and a focus trap. The wrapper is an `<article>` labeled by the title, and hover and focus hang off it via `card-hover` (`:has(a:hover)`) and `has-[a:focus-visible]`, so the effect covers the card but answers to the link alone.
+**A card that carries its own controls is a stretched link.** The anchor holds the title and grows an `::after` over the card; the author initials and the pantry stamp, the card's buttons, are its siblings, since a `<button>` inside an `<a>` is invalid and a focus trap. The star and tasty marks are display-only siblings that let a tap through to the link. The wrapper is an `<article>` labeled by the title, and hover and focus hang off it via `card-hover` (`:has(a:hover)`) and `has-[a:focus-visible]`, so the effect covers the card but answers to the link alone.
 
 **A card that shares a grid row with others lines up its parts by subgrid, never by stretching.** Its parts are rows of the grid (`row-span-N grid-rows-subgrid`), each keeps one height, and every card renders all of them, so no card stretches into an empty block (`PlanCard`, [Meal plan](/features/meal-plan-week#the-plans-overview)). Things with nothing to show are not cards.
 

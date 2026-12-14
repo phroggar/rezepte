@@ -503,7 +503,8 @@ export function photoErrors(
 	return errors;
 }
 
-function minutesOrNull(value: string): number | null {
+/** A minutes field as the API takes it: a whole number, or null when blank. */
+export function minutesOrNull(value: string): number | null {
 	const parsed = parseNumber(value);
 	return parsed === null ? null : Math.round(parsed);
 }

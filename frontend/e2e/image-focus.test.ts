@@ -256,20 +256,23 @@ test(
 	}
 );
 
+// On the current photo a drag moves the point on both axes; beside it, a
+// sideways drag turns the row.
 test(
-	'a sideways drag on a portrait turns the row and keeps its point',
+	'a sideways drag beside the photo turns the row and sets no point',
 	{ tag: '@desktop-only' },
 	async ({ page }) => {
 		await editorWith(page, 2);
 		await openFocus(page, 1);
 		const box = (await stage(page).boundingBox())!;
-		const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.4];
+		const shown = (await stage(page).locator('[data-current]').boundingBox())!;
+		const [x, y] = [(box.x + shown.x) / 2, box.y + box.height * 0.4];
 		await page.mouse.move(x, y);
 		await page.mouse.down();
 		await page.mouse.move(x - 220, y + 6, { steps: 10 });
 		await page.mouse.up();
 		await expect(page.getByRole('dialog').locator('[data-focus-count]')).toHaveText('2 of 2');
-		// The press landed on the first photo, but a swipe sets no point there.
+		// The first photo keeps its point.
 		await expect(
 			page.getByRole('dialog').getByRole('button', { name: 'Show photo 1' })
 		).toBeVisible();

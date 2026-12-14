@@ -1,11 +1,20 @@
 <script lang="ts" module>
 	import type { ImageFocus } from '#lib/images/focus.js';
+	import type { RecipeCard as RecipeCardData } from '#lib/api/recipes.js';
+
+	/** The recipe's overview card without its cover, which the dialog sets. */
+	export type CardDraft = Omit<
+		RecipeCardData,
+		'coverImageId' | 'coverWidth' | 'coverHeight' | 'coverFocus'
+	>;
 
 	/** One photo of the recipe, as the dialog shows and sets it. */
 	export type FocusPhoto = {
 		key: string;
 		/** The large rendition the point is set on. */
 		src: string;
+		/** The rendition the overview's card shows. */
+		thumb: string;
 		/** The photo's pixel size. */
 		width: number;
 		height: number;
@@ -20,12 +29,11 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { innerWidth } from 'svelte/reactivity/window';
 	import { Dialog } from 'bits-ui';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Pointer from '@lucide/svelte/icons/pointer';
 	import Move from '@lucide/svelte/icons/move';
-	import MoveVertical from '@lucide/svelte/icons/move-vertical';
-	import MoveHorizontal from '@lucide/svelte/icons/move-horizontal';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -39,16 +47,19 @@
 	import { Save } from '#lib/ui/save.svelte.js';
 	import DialogActions from '#lib/components/ui/DialogActions.svelte';
 	import { narrow } from '#lib/ui/narrow.js';
+	import RecipeCard from '#lib/components/recipe/RecipeCard.svelte';
+	import RecipeGrid from '#lib/components/recipe/RecipeGrid.svelte';
+	import { PAGE_COLUMN } from '#lib/components/shell/AppShell.svelte';
+	import { cardSize } from '#lib/recipe/card-size.svelte.js';
 	import {
 		alwaysVisible,
-		CARD_MIN,
-		cardRatio,
 		CENTER,
 		cropRect,
 		focusPosition,
 		isCentered,
 		sameFocus,
-		settle
+		TILE_MAX,
+		tileRatio
 	} from '#lib/images/focus.js';
 	import { formatDate } from '#lib/recipe/format.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -58,7 +69,7 @@
 		open = $bindable(false),
 		photos,
 		start,
-		title,
+		card,
 		onsave
 	}: {
 		open?: boolean;
@@ -66,8 +77,8 @@
 		photos: FocusPhoto[];
 		/** The key of the photo the dialog opens on. */
 		start: string;
-		/** The recipe's title, shown on the card and plan previews. */
-		title: string;
+		/** The recipe's overview card, which the card preview shows with the photo. */
+		card: CardDraft;
 		/**
 		 * Called on Save with the photos whose point changed; resolves to
 		 * whether every one was stored, which closes the dialog after the
@@ -81,9 +92,9 @@
 	const busy = $derived(saving.status === 'saving');
 
 	// The recipe page's cover at both ends of its stretch (4:3 up to 2:3),
-	// the card and the meal plan's square, for a photo of `ratio`: the card
-	// keeps some of the photo's own shape.
-	const shapesOf = (ratio: number) => [4 / 3, 2 / 3, cardRatio(ratio), 1];
+	// the card's tile and the meal plan's square, for a photo of `ratio`: the
+	// tile keeps some of the photo's own shape.
+	const shapesOf = (ratio: number) => [4 / 3, 2 / 3, tileRatio(ratio), 1];
 	const ratioOf = (p: FocusPhoto) => p.width / p.height;
 
 	// The points chosen in this opening, by photo key: a photo not touched yet
@@ -115,12 +126,10 @@
 		});
 	});
 
-	const pointOf = (p: FocusPhoto) =>
-		drafts[p.key] ?? settle(p.focus, ratioOf(p), shapesOf(ratioOf(p)));
+	const pointOf = (p: FocusPhoto) => drafts[p.key] ?? p.focus;
 	const photo = $derived(photos[Math.min(index, photos.length - 1)]);
 	const one = $derived(photos.length === 1);
 	const ratio = $derived(ratioOf(photo));
-	const card = $derived(cardRatio(ratio));
 	const shapes = $derived(shapesOf(ratio));
 	const point = $derived(pointOf(photo));
 	// What Save sends: the photos whose point moved off the saved one.
@@ -141,17 +150,12 @@
 		announcement = m.images_focus_announce({ number: to + 1, count: photos.length });
 	}
 
-	// Without zoom a photo is cut on one axis per shape: a portrait only above
-	// and below, a landscape only at the sides. The point is always the middle
-	// of what stays visible, so it moves only where moving changes something.
-	const place = (f: ImageFocus) => (drafts[photo.key] = settle(f, ratio, shapes));
+	// The point marks the dish and moves freely on both axes: the card
+	// zooms to keep it above its title (`liftPhoto`), so it matters even
+	// where a shape without zoom would not cut the photo. What every shape
+	// shows without zoom stays clear on the stage.
+	const place = (f: ImageFocus) => (drafts[photo.key] = f);
 	const hole = $derived(alwaysVisible(point, ratio, shapes));
-	const axisX = $derived(shapes.some((r) => r < ratio - 0.001));
-	const axisY = $derived(shapes.some((r) => r > ratio + 0.001));
-	const Grip = $derived(axisX && axisY ? Move : axisX ? MoveHorizontal : MoveVertical);
-	const cursor = $derived(
-		axisX && axisY ? 'cursor-move' : axisX ? 'cursor-ew-resize' : 'cursor-ns-resize'
-	);
 	// The preview under the mouse draws its own crop onto the photo.
 	let shown = $state<number | null>(null);
 	const shownRect = $derived(shown === null ? null : cropRect(point, ratio, shown));
@@ -163,6 +167,38 @@
 		},
 		onpointerleave: () => (shown = null)
 	});
+
+	// The card preview is the overview's own card with this photo as its
+	// cover, laid out as wide as a card on "/" is on this device: the
+	// overview's grid, out of sight and as wide as the window, gives that
+	// width in its first cell. Where it does not fit the preview's slot the
+	// whole card is scaled down, so it is the same picture, only smaller.
+	// The point is a getter: the card re-places its photo as it moves, and
+	// nothing else on it lays out again.
+	const preview = $derived({
+		...card,
+		coverImageId: photo.key,
+		coverWidth: photo.width,
+		coverHeight: photo.height,
+		get coverFocus() {
+			return point;
+		}
+	});
+	let cell = $state<DOMRectReadOnly>();
+	let slotW = $state(0);
+	let slotH = $state(0);
+	let cardH = $state(0);
+	// On a phone the card's slot holds the tallest the card can grow to: its
+	// height without the room it grew (`onheight`, measured with that room
+	// in one read) plus the most that room can be, a third of the flattest
+	// tile. The card hangs from the slot's top, so moving the point never
+	// resizes the slot, and the stage above, which takes what the slot
+	// leaves, stays put under the finger.
+	let baseH = $state(0);
+	const tallest = $derived(baseH && cell?.width ? baseH + cell.width / TILE_MAX / 3 : 0);
+	const zoom = $derived(
+		cell?.width ? Math.min(1, slotW / cell.width, !narrow.current && cardH ? slotH / cardH : 1) : 0
+	);
 
 	// The stage: a dark band of fixed size, so nothing around it moves from
 	// photo to photo. The current photo is fitted into it; its neighbors sit
@@ -225,18 +261,14 @@
 		dragging = false;
 	}
 
-	// A sideways swipe moves the row with the finger. On the current photo it
-	// only wins where the photo has no sideways axis: a portrait's point moves
-	// up and down, so a sideways gesture there is clearly a swipe, and the
-	// point goes back to where it was.
+	// A sideways swipe moves the row with the finger, beside the current
+	// photo: on it a finger moves the point, on both axes.
 	let swipe: {
 		id: number;
 		x: number;
 		y: number;
 		t: number;
 		mode: 'maybe' | 'swipe' | 'none';
-		onCurrent: boolean;
-		was: ImageFocus | undefined;
 	} | null = null;
 	// A click that ends a swipe is not a tap on a neighbor.
 	let moved = false;
@@ -250,9 +282,7 @@
 			x: event.clientX,
 			y: event.clientY,
 			t: performance.now(),
-			mode: onCurrent && axisX ? 'none' : 'maybe',
-			onCurrent,
-			was: drafts[photo.key]
+			mode: onCurrent ? 'none' : 'maybe'
 		};
 		moved = false;
 	}
@@ -265,11 +295,6 @@
 				swipe.mode = 'swipe';
 				moved = true;
 				swiping = true;
-				if (swipe.onCurrent) {
-					dragging = false;
-					if (swipe.was) drafts[photo.key] = swipe.was;
-					else delete drafts[photo.key];
-				}
 				trackEl?.setPointerCapture(event.pointerId);
 			} else {
 				if (Math.abs(dy) > 10) swipe.mode = 'none';
@@ -503,7 +528,7 @@
 			>
 				<div
 					class="relative size-full touch-none overflow-hidden rounded-lg shadow-[0_18px_40px_-18px_color-mix(in_srgb,var(--color-lightbox)_90%,transparent)] select-none {current
-						? cursor
+						? 'cursor-move'
 						: ''}"
 					onpointerdown={current ? down : undefined}
 					onpointermove={current ? move : undefined}
@@ -548,7 +573,7 @@
 							style:left="{point.x * 100}%"
 							style:top="{point.y * 100}%"
 						>
-							<Grip class="size-4 text-lightbox-foreground" strokeWidth={2.25} />
+							<Move class="size-4 text-lightbox-foreground" strokeWidth={2.25} />
 						</span>
 					{:else if isChanged(p)}
 						<span
@@ -656,9 +681,9 @@
 	<p class="sr-only" aria-live="polite">{announcement}</p>
 {/snippet}
 
-<!-- Each preview is the place itself in small: the recipe page's cover, a
-     recipe card with its title, a meal plan entry. Pointing at one draws its
-     crop onto the photo. -->
+<!-- Each preview is the place itself in small: the recipe page's cover, the
+     overview's own card, a meal plan entry. Pointing at the cover or the
+     plan entry draws its crop onto the photo. -->
 {#snippet previews(phone: boolean)}
 	{@const long = !phone}
 	<figure class="m-0" {...hover(4 / 3)}>
@@ -673,43 +698,48 @@
 			{long ? m.images_focus_page() : m.images_focus_page_short()}
 		</figcaption>
 	</figure>
-	<figure class="m-0 {long ? 'w-[112px]' : ''}" {...hover(card)}>
-		<!-- The card's slot is as tall as its tallest shape and the card sits
-		     on its floor: from photo to photo the previews never move. -->
-		<div class="grid">
-			{#snippet face(ghost: boolean)}
-				<div
-					aria-hidden={ghost ? 'true' : undefined}
-					class="col-start-1 row-start-1 rounded-xl bg-surface p-1 shadow-card {ghost
-						? 'invisible'
-						: 'self-end'}"
-				>
-					{#if ghost}
-						<div style:aspect-ratio={CARD_MIN}></div>
-					{:else}
-						<img
-							src={photo.src}
-							alt=""
-							class="block w-full rounded-lg object-cover transition-[object-position] duration-200 motion-reduce:transition-none"
-							style:aspect-ratio={card}
-							style:object-position={pos(card)}
-						/>
-					{/if}
-					{#if long}
-						<p
-							class="line-clamp-2 px-1 pt-1.5 pb-1 font-display text-micro leading-tight font-medium text-text"
-						>
-							{title}
-						</p>
-					{/if}
+	<!-- `min-w-0`: the card's own width must not widen the phone's column.
+	     Beside the stage the card takes the column's height the other two
+	     leave, and is scaled to fit it as well. -->
+	<figure class="m-0 min-w-0 {long ? 'flex min-h-0 flex-1 flex-col' : ''}">
+		<!-- The overview's grid, measured out of sight (see `preview`). -->
+		<div aria-hidden="true" inert class="relative h-0 overflow-hidden">
+			<div class="invisible absolute top-0 left-0" style:width="{innerWidth.current}px">
+				<div class={PAGE_COLUMN}>
+					<RecipeGrid><div bind:contentRect={cell}></div></RecipeGrid>
 				</div>
-			{/snippet}
-			{@render face(true)}
-			{@render face(false)}
+			</div>
 		</div>
-		<figcaption class={captionClass}>
+		<!-- Not a link here: a tap stays in the dialog. The size and the
+		     columns the reader chose give the card its look, as RecipeGrid's
+		     attributes do on "/". -->
+		<div
+			bind:clientWidth={slotW}
+			bind:clientHeight={slotH}
+			class="relative {long ? 'min-h-0 flex-1' : ''}"
+			style:height={long ? undefined : `${tallest * zoom}px`}
+		>
+			{#if cell?.width}
+				<div
+					inert
+					data-size={cardSize.desktop}
+					data-wide={cardSize.phone === 1 || undefined}
+					bind:offsetHeight={cardH}
+					class="absolute {long ? 'bottom-0 origin-bottom-left' : 'top-0 origin-top-left'}"
+					style:left="{(slotW - cell.width * zoom) / 2}px"
+					style:width="{cell.width}px"
+					style:scale={zoom}
+				>
+					<RecipeCard recipe={preview} src={photo.thumb} onheight={(px) => (baseH = px)} />
+				</div>
+			{/if}
+		</div>
+		<figcaption class="{captionClass} flex-wrap">
 			<LayoutGrid class="size-3.5 shrink-0" aria-hidden="true" />
 			{long ? m.images_focus_card() : m.images_focus_card_short()}
+			{#if long}
+				<span class="basis-full font-normal">{m.images_focus_card_note()}</span>
+			{/if}
 		</figcaption>
 	</figure>
 	<figure class="m-0" {...hover(1)}>
@@ -724,7 +754,7 @@
 			/>
 			{#if long}
 				<span class="line-clamp-2 min-w-0 text-micro leading-tight font-semibold text-text"
-					>{title}</span
+					>{card.title}</span
 				>
 			{/if}
 		</div>
@@ -785,7 +815,7 @@
 			class="mt-5 grid h-[500px] grid-cols-[minmax(0,1fr)_212px] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl ring-1 ring-border"
 		>
 			{@render stage('h-full')}
-			<div class="flex min-h-0 flex-col justify-between overflow-hidden bg-background p-4">
+			<div class="flex min-h-0 flex-col gap-4 overflow-hidden bg-background p-4">
 				{@render previews(false)}
 			</div>
 		</div>

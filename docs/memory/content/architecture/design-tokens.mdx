@@ -39,6 +39,7 @@ description: What each color, type, radius and shadow token is for, the AI and t
 | `handle` | drop slots, inactive icons, scrollbar thumbs, the cancel ring |
 | `tint-1` to `tint-3` | placeholder tiles for a recipe without a photo |
 | `lightbox` / `-foreground` / `-primary` | the lightbox and marks set on a photo; theme-independent, since it sits behind a photo, not the page. On it `primary` is below 3:1, so a mark takes `lightbox-primary` |
+| `photo-ink` | the cream a photo card's marks are set in (`.photo-chip`, `.photo-disc`); theme-independent like the lightbox |
 | `overlay` | the scrim behind dialogs and sheets; black in dark, or a sheet and a dialog read as the page around them |
 | `scene-ink` / `scene-muted` | text set on a painting (the wordmark on the kitchen scene); theme-independent |
 
@@ -77,7 +78,7 @@ description: What each color, type, radius and shadow token is for, the AI and t
 
 **Radii run `rounded-pill` (buttons, chips, search, stepper, bottom nav) down through `rounded-4xl` to `sm`**, from cards to list options; avatars and icon buttons are circles. Tokens named for their one caller sit outside the scale: `rounded-toast`, `rounded-dock` (the floating phone nav), `rounded-word`, `rounded-time`, `rounded-index-card`, `--radius-tape`, `--radius-segment` and `--radius-5xl` (the large recipe card's corners). A control in a rounded corner follows the [concentric rule](/architecture/design-layout#cards).
 
-**Shadows are warm and brown-based.** `shadow-card`, `shadow-lift` (hovered or picked up), `shadow-cover`, `shadow-dialog` (dialogs and floating lists) and `shadow-sheet` are the grounds' own. `shadow-float` with `dark:shadow-float-dark` lifts a colored person card, `shadow-halo` the top bar's avatar while its menu is pointed at or open, and `shadow-chip` a chip on a card's photo, black in both themes. `drop-shadow-lift` and `drop-shadow-figure` are for a shape with holes, which a box-shadow would lose.
+**Shadows are warm and brown-based.** `shadow-card`, `shadow-lift` (hovered or picked up), `shadow-cover`, `shadow-dialog` (dialogs and floating lists) and `shadow-sheet` are the grounds' own. `shadow-float` with `dark:shadow-float-dark` lifts a colored person card, and `shadow-halo` the top bar's avatar while its menu is pointed at or open. A mark on a card's photo has no shadow ([Corner marks](/architecture/design-overview-card#corner-marks)). `drop-shadow-lift` and `drop-shadow-figure` are for a shape with holes, which a box-shadow would lose.
 
 **Liftable cards on the page ground carry `shadow-card`** (`ListCard`, `PlanCard`, `PlanEntryCard`, `DayRow`, `AddItemCard`, banners); a page-body panel, the page's own sheet of paper, is flat (`SettingsCard`, `IngredientList`, `ShareCard`).
 

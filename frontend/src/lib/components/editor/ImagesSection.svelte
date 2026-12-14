@@ -58,13 +58,13 @@
 	import { flip } from '#lib/sortable/flip.js';
 	import { moveItem } from '#lib/sortable/order.js';
 	import { sortable } from '#lib/sortable/sortable.svelte.js';
-	import ImageFocusDialog from './ImageFocusDialog.svelte';
+	import ImageFocusDialog, { type CardDraft } from './ImageFocusDialog.svelte';
 	import { fresh } from './motion';
 	import { heldDeletes } from '#lib/ui/undo.js';
 
 	let {
 		recipeId,
-		title,
+		card,
 		initialImages = [],
 		pending = $bindable([]),
 		// Only written here, for the parent's `bind:visible`.
@@ -75,8 +75,8 @@
 	}: {
 		/** Set for an existing recipe: every action calls the API at once. Unset: files are queued into `pending`. */
 		recipeId?: string;
-		/** The recipe's title, for the lightbox. */
-		title: string;
+		/** The recipe's overview card without its cover, for the focus dialog; its title names the lightbox. */
+		card: CardDraft;
 		/** In their stored order: the first one is the cover. */
 		initialImages?: Image[];
 		/**
@@ -539,6 +539,7 @@
 			.map((tile) => ({
 				key: tile.key,
 				src: tile.file ? tile.url : imageUrl(recipeId as string, tile.id, 'detail'),
+				thumb: tile.url,
 				width: tile.width,
 				height: tile.height,
 				focus: tile.focus,
@@ -891,7 +892,7 @@
 	bind:open={viewing}
 	bind:index={viewIndex}
 	recipeId={recipeId ?? ''}
-	{title}
+	title={card.title}
 	images={tiles}
 	src={lightboxSrc}
 />
@@ -901,7 +902,7 @@
 		bind:open={focusOpen}
 		photos={focusPhotos}
 		start={focusStart}
-		{title}
+		{card}
 		onsave={saveFocus}
 	/>
 {/if}

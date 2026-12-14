@@ -91,7 +91,6 @@
 			>
 				<span aria-hidden="true" class="w-5 text-center">·</span>
 				<TastyButton
-					inline
 					id={recipe.id}
 					active={recipe.tasty}
 					count={recipe.tastyCount}

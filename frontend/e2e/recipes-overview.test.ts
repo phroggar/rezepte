@@ -11,6 +11,7 @@ import {
 	login,
 	near,
 	search,
+	starRecipe,
 	tinyPng,
 	uniqueToken,
 	uploadImage
@@ -24,13 +25,13 @@ test.beforeEach(async ({ page }) => {
 // would fail the teardown.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
-// From `md` up a card carries the star and the tasty heart over its photo,
-// and the grid, not the card, owns the room they need: four fixed columns
-// squeezed a card to 160px at 768px, where the two 36px controls hid the
+// From `md` up a card carries its corner marks over its photo, and the
+// grid, not the card, owns the room they need: four fixed columns squeezed
+// a card to 160px at 768px, where two marks in the top corners hid the
 // dish. So at every card size and every width of the desktop layout a
 // column stays at 220px or more, which the widest content fits five of.
 test(
-	'overview columns leave a card room for its controls',
+	'overview columns leave a card room for its corner marks',
 	{ tag: ['@desktop-only', '@webkit-desktop'] },
 	async ({ page }) => {
 		const token = uniqueToken();
@@ -171,7 +172,7 @@ test(
 	{ tag: ['@webkit-phone', '@mobile-only'] },
 	async ({ page, browser }) => {
 		const token = uniqueToken();
-		// Somebody else's recipe, so a desktop card would have a tasty button.
+		// Somebody else's recipe, which a member could mark tasty.
 		const ola = `ola${token}`.slice(0, 20);
 		await createUser(page, { username: ola, role: 'user' });
 		const other = await browser.newContext();
@@ -180,7 +181,9 @@ test(
 		const recipe = await createRecipe(olaPage, { ...loadFixture(3), title: `Wide ${token}` });
 		await uploadImage(olaPage, recipe.id, tinyPng([200, 120, 40], 400, 300));
 		await other.close();
-		await createRecipe(page, { ...loadFixture(2), title: `Wide plain ${token}` });
+		const plain = await createRecipe(page, { ...loadFixture(2), title: `Wide plain ${token}` });
+		await starRecipe(page, recipe.id);
+		await starRecipe(page, plain.id);
 		await page.goto(`/?q=${token}`);
 		await expect(cards(page)).toHaveCount(2);
 		await expect.poll(() => columnCount(page)).toBe(2);
@@ -191,28 +194,17 @@ test(
 		// the 34px corner.
 		for (const title of [`Wide ${token}`, `Wide plain ${token}`]) {
 			const article = card(page, title);
-			const star = await article.getByRole('button', { name: 'Favorite' }).boundingBox();
+			const star = await article.locator('[data-card-star]').boundingBox();
 			near(star!.width, 36, `${title}: star`);
 			const initials = await article.getByRole('button', { name: /^Added by/ }).boundingBox();
 			near(initials!.height, 36, `${title}: initials`);
 		}
-		// Still a phone: the star is a 36px disc whose `::after` makes it a 44px
-		// target, and the tasty mark is not a button - a phone gives it on the
-		// recipe page, and somebody else's recipe nobody marked yet shows none.
+		// Nothing on the card writes: the star is a picture, and the tasty mark
+		// is set on the recipe page; somebody else's recipe nobody marked yet
+		// shows none.
 		const photoCard = card(page, `Wide ${token}`);
-		await expect(photoCard.getByRole('button', { name: 'Tasty', exact: true })).toBeHidden();
-		for (const button of [
-			photoCard.getByRole('button', { name: 'Favorite' }),
-			card(page, `Wide plain ${token}`).getByRole('button', { name: 'Favorite' })
-		]) {
-			const target = await button.evaluate((el: HTMLElement) => {
-				const after = getComputedStyle(el, '::after');
-				return after.display === 'none'
-					? el.offsetWidth
-					: el.offsetWidth - 2 * parseFloat(after.left);
-			});
-			expect(target).toBeGreaterThanOrEqual(44);
-		}
+		await expect(photoCard.getByRole('button', { name: /tasty/i })).toHaveCount(0);
+		await expect(page.getByRole('main').getByRole('button', { name: 'Favorite' })).toHaveCount(0);
 
 		await page.reload();
 		await expect(page.getByRole('radio', { name: 'One per row' })).toBeChecked();
@@ -374,8 +366,12 @@ test(
 		}
 		await expect(text.getByText(`${token}t`)).toBeVisible();
 		// The summary stands under a text card's title (its two-line cut is
-		// "a title too long for its card…"'s); a photo card leaves it out.
-		await expect(text.locator('p.italic:not([aria-hidden])')).toBeVisible();
+		// "a title too long for its card…"'s), but not on a phone's small
+		// tile, where it made the card twice as tall as its neighbors; a photo
+		// card leaves it out.
+		const summary = text.locator('p.italic:not([aria-hidden])');
+		if (isMobile) await expect(summary).toBeHidden();
+		else await expect(summary).toBeVisible();
 
 		const pictured = card(page, `Photo ${token}`);
 		await expect(pictured.locator('img[src*="/images/"]')).toBeVisible();
@@ -426,22 +422,45 @@ test(
 								);
 							};
 							const title = lines(card.querySelector('h3')!);
-							const subtitle = lines(card.querySelector('p.italic:not([aria-hidden])')!);
-							const cuts = [...card.querySelectorAll('p[data-cut]')];
+							const cuts = [...card.querySelectorAll('p[data-cut]')].filter((el) =>
+								el.checkVisibility()
+							);
 							return {
 								title: title <= 3.05,
-								subtitle: subtitle <= 2.05,
-								// The title's cut and the subtitle's, each filling every line.
+								// A phone's small tile leaves the subtitle out.
+								subtitle: !card.querySelector('p.italic:not([aria-hidden])')!.checkVisibility(),
+								// The title's cut, filling every line.
 								layers: cuts.map((el) => Math.round(lines(el))),
 								// The "…" never follows a hyphen.
 								afterHyphen: /[-‐‑]\s*…$/.test(cuts[0].textContent!),
-								measured: { title, subtitle, cut: cuts[0].textContent }
+								measured: { title, cut: cuts[0].textContent }
 							};
 						}),
 					{ message: title }
 				)
-				.toMatchObject({ title: true, subtitle: true, layers: [3, 2], afterHyphen: false });
+				.toMatchObject({ title: true, subtitle: true, layers: [3], afterHyphen: false });
 		}
+
+		// One card per row has the desktop look, which shows the subtitle: cut
+		// at two lines, filling both.
+		await page.evaluate(() => localStorage.setItem('rezepte-phone-columns', '1'));
+		await page.reload();
+		const subtitle = page
+			.getByRole('article', { name: words, exact: true })
+			.locator('p[data-cut]')
+			.filter({ visible: true })
+			.last();
+		await expect(subtitle).toHaveText(/…$/);
+		await expect
+			.poll(() =>
+				subtitle.evaluate((el) => {
+					const style = getComputedStyle(el);
+					const lines =
+						(el.clientHeight - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+					return Math.round(lines);
+				})
+			)
+			.toBe(2);
 	}
 );
 
@@ -930,7 +949,8 @@ test(
 // The cards measure themselves in ResizeObserver callbacks; none of them
 // may change an observed size in the same pass, which the browser reports
 // as a "ResizeObserver loop" error and delivers a frame late. Bare cards
-// (titles that pad, wrap and cut), subtitled ones and ones with facts.
+// (titles that pad, wrap and cut), subtitled ones, ones with facts and
+// photo cards.
 test(
 	'the cards settle without a ResizeObserver loop',
 	// Sets its own widths; the mobile project would run the same steps again.
@@ -952,7 +972,16 @@ test(
 					...loadFixture(2),
 					title: `Facts${i} ${token}`,
 					tags: [`${token}t`, `${title.slice(0, 8)}${token.slice(-3)}`]
-				})
+				}),
+				// A photo card's room above its title grows the card and its
+				// photo's box: portrait and landscape, short and long titles.
+				createRecipe(page, { ...loadFixture(3), title: `${title} ${token}` }).then((recipe) =>
+					uploadImage(
+						page,
+						recipe.id,
+						tinyPng([200, 120, 40], ...(i % 2 ? [300, 400] : [400, 300]))
+					)
+				)
 			])
 		);
 		await page.route(
@@ -977,7 +1006,7 @@ test(
 			page.evaluate(() => (window as unknown as { roErrors: string[] }).roErrors);
 		await page.setViewportSize({ width: 390, height: 900 });
 		await page.goto(`/?q=${token}`);
-		await expect(page.getByRole('article')).toHaveCount(titles.length * 3);
+		await expect(page.getByRole('article')).toHaveCount(titles.length * 4);
 		await page.evaluate(() => document.fonts.ready);
 		for (const width of [390, 380, 360, 340, 320, 1440, 1280, 390]) {
 			await page.setViewportSize({ width, height: 900 });
@@ -1011,7 +1040,8 @@ test(
 					...source,
 					id: `${source.id.slice(0, -4)}${String(n).padStart(4, '0')}`,
 					slug: `${source.slug}-${n}`,
-					title: `${title} ${token}`
+					title: `${title} ${token}`,
+					favorite: true
 				});
 				for (const [i, title] of ['Tea', 'Soup', 'Cake', 'Bread', 'Salad', 'Pasta'].entries()) {
 					items.push(card(title, i));
@@ -1047,9 +1077,7 @@ test(
 				[...document.querySelectorAll<HTMLElement>('article[data-card]')]
 					.map((card) => {
 						const svg = card.querySelector<SVGSVGElement>('svg[data-motif]')!;
-						const star = card
-							.querySelector('button[aria-label="Favorite"]')!
-							.getBoundingClientRect();
+						const star = card.querySelector('[data-card-star]')!.getBoundingClientRect();
 						const [cx, cy, r] = [star.x + star.width / 2, star.y + star.height / 2, star.width / 2];
 						let min = Infinity;
 						for (const shape of svg.querySelectorAll<SVGGeometryElement>('path, circle, ellipse')) {
@@ -1078,13 +1106,14 @@ test('the star is a disc on the card corner’s center', async ({ page, isMobile
 	const token = uniqueToken();
 	const recipe = await createRecipe(page, { ...loadFixture(3), title: `Corner ${token}` });
 	await uploadImage(page, recipe.id, tinyPng([200, 120, 40], 400, 300));
-	await createRecipe(page, { ...loadFixture(2), title: `Corner plain ${token}` });
+	const plain = await createRecipe(page, { ...loadFixture(2), title: `Corner plain ${token}` });
+	await starRecipe(page, recipe.id);
+	await starRecipe(page, plain.id);
 	await page.goto(`/?q=${token}`);
 
 	for (const title of [`Corner ${token}`, `Corner plain ${token}`]) {
 		const article = card(page, title);
-		const button = article.getByRole('button', { name: 'Favorite' });
-		await expect(button).toBeVisible();
+		await expect(article.locator('[data-card-star]')).toBeVisible();
 		// 24px in a phone's 24px corner, 30px in the 30px one from md up.
 		const size = isMobile ? 24 : 30;
 		await expect
@@ -1092,7 +1121,7 @@ test('the star is a disc on the card corner’s center', async ({ page, isMobile
 				() =>
 					article.evaluate((el) => {
 						const box = el.getBoundingClientRect();
-						const star = el.querySelector('button[aria-label="Favorite"]')!.getBoundingClientRect();
+						const star = el.querySelector('[data-card-star]')!.getBoundingClientRect();
 						const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
 						const right = box.right - (star.x + star.width / 2) - radius;
 						const top = star.y + star.height / 2 - box.y - radius;
@@ -1106,13 +1135,6 @@ test('the star is a disc on the card corner’s center', async ({ page, isMobile
 				{ message: title }
 			)
 			.toMatchObject({ width: size, radius: size, centered: true });
-		if (isMobile) {
-			// The disc is small; its `::after` makes the target thumb-sized.
-			const target = await button.evaluate(
-				(el: HTMLElement) => el.offsetWidth - 2 * parseFloat(getComputedStyle(el, '::after').left)
-			);
-			expect(target, title).toBeGreaterThanOrEqual(44);
-		}
 	}
 });
 

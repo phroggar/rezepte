@@ -40,10 +40,9 @@
 		/** On a ground in the person's own color (a colored PersonCard): no
 		 * ring, the ground already says whose it is. */
 		ownGround?: boolean;
-		/** On a photo card's scrim: an initial on the surface, as the card's
-		 * star and tasty chips are, rather than a colored disc that would
-		 * shout over the dark; opaque, so two overlapping circles do not show
-		 * through each other. A picture keeps its picture. */
+		/** On a photo card's scrim: an initial keeps the person's color, as
+		 * everywhere else; a picture keeps its picture, with the scrim disc's
+		 * hairline over its edge (`photo-disc`). */
 		scrim?: boolean;
 		/** The picture's address when it is not the session's `/avatars/...`:
 		 * the public page's share-scoped one. */
@@ -101,7 +100,7 @@
 	let failed = $state<string | null>(null);
 	const showImage = $derived(src !== null && failed !== src);
 	const colors = $derived(
-		scrim && !showImage ? 'bg-surface text-text' : userColorClasses(person.color, strong)
+		scrim && showImage ? 'photo-disc' : userColorClasses(person.color, strong)
 	);
 	// `ringed` draws the top bar's finer line, as fine as the track's edge
 	// beside it, so the avatar does not draw the boldest line in the bar.

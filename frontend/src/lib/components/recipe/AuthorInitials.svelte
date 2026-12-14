@@ -12,7 +12,8 @@
 		updatedBy,
 		anchor = null,
 		fresh = false,
-		scrim = false
+		scrim = false,
+		authorOnly = false
 	}: {
 		createdBy: Person;
 		updatedBy: Person;
@@ -22,9 +23,14 @@
 		anchor?: HTMLElement | null;
 		/** Unseen diary entries: a dot on the circles, and the label says so. */
 		fresh?: boolean;
-		/** On a photo card's scrim: the circles raised off it by the chips'
-		 * shadow, an initial on the surface like the chips (see PersonMark). */
+		/** On a photo card's scrim: the circles made of the scrim like the
+		 * card's chips (see PersonMark), the new-entries dot cut out of it. */
 		scrim?: boolean;
+		/** The author's circle alone, where both do not fit (a narrow card's
+		 * time line). The editor's circle stays in the markup, out of the
+		 * flow and unseen, so the card can still measure what both need; the
+		 * label and the panel still name both. */
+		authorOnly?: boolean;
 	} = $props();
 
 	// One circle per person involved, the author first. A recipe its own
@@ -32,7 +38,6 @@
 	// Compared by id: a display name is deliberately not unique, two members
 	// may both be "Mia".
 	const sameAuthor = $derived(createdBy.id === updatedBy.id);
-	const people = $derived(sameAuthor ? [createdBy] : [createdBy, updatedBy]);
 	const edited = $derived(!sameAuthor);
 	const label = $derived(
 		fresh
@@ -69,25 +74,33 @@
 	so the circles stay its first children with no wrapper around them.
 	24px on a phone card, 30px in the desktop card's look, 36px in the large size (`desk:`, not the
 	screen width: a phone showing one card per row shows the desktop card):
-	the star's and the tasty mark's size, with their edge too - the chips'
-	shadow on a photo, their hairline and shadow on a text card - so the
-	three read as one set. The trigger's `::after` makes it 44px to hit on a
+	the star's and the tasty mark's size, with their edge too - the scrim's
+	cream hairline on a photo, the chips' hairline and shadow on a text
+	card - so the three read as one set. The trigger's `::after` makes it 44px to hit on a
 	phone, as the star's does. -->
 {#snippet circles()}
-	{#each people as person, index (person.id)}
-		<PersonMark
-			{person}
-			size="corner"
-			{scrim}
-			class="{scrim ? 'shadow-chip' : 'shadow-card ring-1 ring-border'} {index > 0
-				? '-ml-1.5 roomy:-ml-2'
-				: ''}"
-		/>
-	{/each}
+	<PersonMark
+		person={createdBy}
+		size="corner"
+		{scrim}
+		class={scrim ? '' : 'shadow-card ring-1 ring-border'}
+	/>
+	{#if edited}
+		<span data-editor class="-ml-1.5 flex roomy:-ml-2 {authorOnly ? 'invisible absolute' : ''}">
+			<PersonMark
+				person={updatedBy}
+				size="corner"
+				{scrim}
+				class={scrim ? '' : 'shadow-card ring-1 ring-border'}
+			/>
+		</span>
+	{/if}
 	{#if fresh}
 		<span
 			aria-hidden="true"
-			class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-surface"
+			class="absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 {scrim
+				? 'bg-lightbox-primary ring-(--scrim-ground)'
+				: 'bg-primary ring-surface'}"
 		></span>
 	{/if}
 {/snippet}

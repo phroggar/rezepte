@@ -10,7 +10,6 @@
 		used,
 		missing,
 		finds = [],
-		photo = false,
 		highlightKey = null
 	}: {
 		/** The recipe's own names for what the chips cover. */
@@ -19,7 +18,6 @@
 		missing: PantryItem[];
 		/** The card's text finds: a word found in an ingredient named here is marked in its line. */
 		finds?: SearchFind[];
-		photo?: boolean;
 		/** The ingredient the tick row's hovered pill names, marked in the missing line. */
 		highlightKey?: string | null;
 	} = $props();
@@ -34,10 +32,8 @@
 	);
 	const parts = $derived(missingParts(missing, hits, highlightKey));
 
-	const tone = $derived(photo ? 'text-text-muted' : 'text-text/75');
-	const label = $derived(
-		`sr-only items-center gap-1 text-micro font-medium desk:not-sr-only desk:flex ${tone}`
-	);
+	const label =
+		'sr-only items-center gap-1 text-micro font-medium text-text/75 desk:not-sr-only desk:flex';
 </script>
 
 <!-- What the recipe has of the reader's ingredients and what it still

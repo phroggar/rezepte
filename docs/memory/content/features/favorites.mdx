@@ -36,7 +36,7 @@ Everyone on the instance shares one recipe collection, but a star on a recipe is
 
 ### In the browser
 
-**The star is optimistic.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast; there is no undo toast on success. It never sits inside a link, since a `<button>` inside an `<a>` is invalid HTML: on a card it is the link's sibling. On the recipe page it ends the title, and on a phone it sits in the bar over the cover. Its click still calls `preventDefault` and `stopPropagation`. [Recipe card](/architecture/design-overview-card) owns where the star sits on a card and how it pairs with the tasty chip. The card's controls never hide below a card width; `RecipeGrid` keeps every column wide enough for them instead.
+**The star is optimistic.** `FavoriteStar.svelte` flips the icon, calls the endpoint, and on failure puts the previous value back and raises a toast; there is no undo toast on success. It lives on the recipe page only: it ends the title, and on a phone it sits in the bar over the cover. Its click still calls `preventDefault` and `stopPropagation`. A card shows a favorite's star as a picture, not this button, for the reason the heart is one there ([Tasty](/features/tasty#on-the-card)); [Recipe card](/architecture/design-overview-card#corner-marks) owns where it sits.
 
 ## Why it is this way
 

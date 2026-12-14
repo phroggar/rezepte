@@ -70,10 +70,13 @@ export function formatQuantity(quantity: number | null): string {
  * - An hour or more renders as hours and, when there's a remainder,
  *   minutes (`1 hr 30 min`, `2 hr`).
  *
+ * - `compact` writes hours and minutes as a clock (`2:30 hr`), for the
+ *   overview card's one-line time; whole hours and minutes stay as above.
+ *
  * The unit copy comes from the message catalogs (`duration_*`), not
  * hardcoded here, so the examples read as the active language does.
  */
-export function formatMinutes(minutes: number | null): string {
+export function formatMinutes(minutes: number | null, compact = false): string {
 	if (minutes === null) {
 		return '';
 	}
@@ -83,8 +86,9 @@ export function formatMinutes(minutes: number | null): string {
 
 	const hours = Math.floor(minutes / 60);
 	const rest = minutes % 60;
-	return rest === 0
-		? m.duration_hours({ count: hours })
+	if (rest === 0) return m.duration_hours({ count: hours });
+	return compact
+		? m.duration_hours_minutes_compact({ hours, minutes: String(rest).padStart(2, '0') })
 		: m.duration_hours_minutes({ hours, minutes: rest });
 }
 

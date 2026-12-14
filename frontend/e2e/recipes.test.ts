@@ -15,6 +15,7 @@ import {
 	openWordCard,
 	phoneLayout,
 	selectInStep,
+	starRecipe,
 	switchTo,
 	uniqueToken,
 	type Refusal
@@ -449,31 +450,12 @@ test('filters the overview down to favorites', { tag: '@desktop-only' }, async (
 	// admin's untouched.
 	await loginFresh(page);
 	const token = uniqueToken();
-	await createRecipe(page, { ...loadFixture(1), title: `Starred ${token}` });
+	const starred = await createRecipe(page, { ...loadFixture(1), title: `Starred ${token}` });
 	await createRecipe(page, { ...loadFixture(2), title: `Unstarred ${token}` });
+	await starRecipe(page, starred.id);
 
-	// Sorted by title (S before U) rather than relying on the default
-	// "most recently changed first" order, which is nondeterministic here:
-	// both recipes are created within the same request burst, so which one
-	// counts as "most recent" isn't guaranteed - and `.first()` below needs
-	// to land on "Starred" specifically.
 	await page.goto(`/?q=${token}&sort=title`);
-	const starred = page.getByRole('button', { name: 'Favorite', exact: true, pressed: true });
-	await test.step('stars a recipe from the card and keeps it after a reload', async () => {
-		// The star flips before its PUT lands; a reload before then would read
-		// the old state back.
-		const stored = page.waitForResponse(
-			(r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/favorite')
-		);
-		await page
-			.getByRole('button', { name: 'Favorite', exact: true, pressed: false })
-			.first()
-			.click();
-		await expect(starred).toHaveCount(1);
-		expect((await stored).ok()).toBe(true);
-		await page.reload();
-		await expect(starred).toHaveCount(1);
-	});
+	await expect(cards(page)).toHaveCount(2);
 	await page.getByRole('button', { name: 'Filters' }).click();
 	// `role="switch"`, not checkbox: the control is a Switch, and Playwright's
 	// `check()` only drives a real checkbox or radio - clicking it and reading
@@ -483,6 +465,70 @@ test('filters the overview down to favorites', { tag: '@desktop-only' }, async (
 	await expect(favorites).toHaveAttribute('aria-checked', 'true');
 
 	await expect(cards(page)).toHaveText([`Starred ${token}`]);
+});
+
+// The star is set on the recipe page; a card shows it only on a favorite,
+// as a picture, not a button: a mis-tap on a card never writes.
+test('a favorite shows its star on the card, read-only', async ({ page }) => {
+	await loginFresh(page);
+	const token = uniqueToken();
+	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Star ${token}` });
+	await createRecipe(page, { ...loadFixture(2), title: `Plain ${token}` });
+
+	await page.goto(`/recipes/${recipe.slug}`);
+	await page
+		.getByRole('button', { name: 'Favorite', exact: true, pressed: false })
+		.filter({ visible: true })
+		.click();
+	await expect(
+		page
+			.getByRole('button', { name: 'Favorite', exact: true, pressed: true })
+			.filter({ visible: true })
+	).toBeVisible();
+
+	await page.goto(`/?q=${token}`);
+	await expect(cards(page)).toHaveCount(2);
+	const starred = page.getByRole('article', { name: `Star ${token}` });
+	await expect(starred.locator('[data-card-star]')).toBeVisible();
+	await expect(starred.getByRole('img', { name: 'Favorite', exact: true })).toBeVisible();
+	await expect(
+		page.getByRole('article', { name: `Plain ${token}` }).locator('[data-card-star]')
+	).toHaveCount(0);
+	await expect(
+		page.getByRole('main').getByRole('button', { name: 'Favorite', exact: true })
+	).toHaveCount(0);
+});
+
+// The star on a card is a picture that lets a tap through: it opens the
+// recipe and never takes the favorite back.
+test('a tap on a favorite’s star opens the recipe', async ({ page, isMobile }) => {
+	await loginFresh(page);
+	const token = uniqueToken();
+	const recipe = await createRecipe(page, { ...loadFixture(1), title: `Tap star ${token}` });
+	await starRecipe(page, recipe.id);
+	// A tablet's width and a desktop's; a phone keeps its own two columns.
+	for (const width of isMobile ? [null] : [900, 1280]) {
+		if (width) await page.setViewportSize({ width, height: 900 });
+		const at = width ? `${width}px` : 'phone';
+		await page.goto(`/?q=${token}`);
+		const star = page
+			.getByRole('article', { name: `Tap star ${token}` })
+			.locator('[data-card-star]');
+		await expect(star, at).toBeVisible();
+		// A real tap or click at the star's center, not a click on the star: the
+		// star lets it through, so the card's link under it is what takes it.
+		const box = (await star.boundingBox())!;
+		const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+		if (isMobile) await page.touchscreen.tap(x, y);
+		else await page.mouse.click(x, y);
+		await expect(page, at).toHaveURL(`/recipes/${recipe.slug}`);
+		await expect(
+			page
+				.getByRole('button', { name: 'Favorite', exact: true, pressed: true })
+				.filter({ visible: true }),
+			at
+		).toBeVisible();
+	}
 });
 
 // A search in the best-match order is grouped by where each hit was found,

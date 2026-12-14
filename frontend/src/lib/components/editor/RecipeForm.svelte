@@ -16,13 +16,7 @@
 	import ErrorDot from '#lib/components/ui/ErrorDot.svelte';
 	import { toast } from 'svelte-sonner';
 	import { ApiError } from '#lib/api/client.js';
-	import {
-		MAX_IMAGES,
-		type EditPolicy,
-		type Image,
-		type Recipe,
-		type RecipeInput
-	} from '#lib/api/recipes.js';
+	import { MAX_IMAGES, type EditPolicy, type Recipe, type RecipeInput } from '#lib/api/recipes.js';
 	import { session } from '#lib/auth.svelte.js';
 	import ContentsSheet from '#lib/components/nav/ContentsSheet.svelte';
 	import type { ContentsEntry } from '#lib/components/nav/contents.js';
@@ -38,6 +32,7 @@
 		fromRecipe,
 		isBlank,
 		isDirty,
+		minutesOrNull,
 		newId,
 		photoErrors,
 		sectionsWithErrors,
@@ -60,6 +55,7 @@
 	import EditorBar from './EditorBar.svelte';
 	import EditingSection from './EditingSection.svelte';
 	import ImagesSection from './ImagesSection.svelte';
+	import type { CardDraft } from './ImageFocusDialog.svelte';
 	import IngredientGroupEditor from './IngredientGroupEditor.svelte';
 	import SaveBar from './SaveBar.svelte';
 	import { appliedCount, appliedCounts } from '#lib/refine/applied.js';
@@ -96,7 +92,10 @@
 		/** Where "Abbrechen" goes. */
 		cancelHref: ResolvedPathname;
 		/** Set when editing: lets the images section talk to the API for this recipe. */
-		existing?: { id: string; images: Image[] };
+		existing?: Pick<
+			Recipe,
+			'id' | 'slug' | 'images' | 'createdBy' | 'updatedBy' | 'favorite' | 'tasty' | 'tastyCount'
+		>;
 		/** Set when editing an existing recipe; absent means the caller is creating it and is its author. */
 		access?: { canChangePolicy: boolean; isAuthor: boolean; authorName: string };
 		/**
@@ -222,6 +221,38 @@
 	let photoCount = $state(0);
 	// Its pending deletes are sent before leaving, or the next page still shows them.
 	let images = $state<ImagesSection>();
+	// The overview's card for the recipe as the form stands, which the photo
+	// dialog shows with the photo it sets; a new recipe is the viewer's own.
+	const card = $derived.by((): CardDraft => {
+		const prep = minutesOrNull(form.prepMinutes);
+		const cook = minutesOrNull(form.cookMinutes);
+		const me = session.user!;
+		const author = existing?.createdBy ?? {
+			id: me.id,
+			username: me.username,
+			displayName: me.displayName,
+			color: me.color,
+			avatarId: me.avatarId
+		};
+		return {
+			id: existing?.id ?? '',
+			// The preview is inert, but its link still needs a slug to resolve.
+			slug: existing?.slug ?? 'new',
+			title: form.title.trim(),
+			summary: '',
+			tags: form.tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0),
+			totalMinutes: prep === null && cook === null ? null : (prep ?? 0) + (cook ?? 0),
+			updatedAt: '',
+			favorite: existing?.favorite ?? false,
+			tastyCount: existing?.tastyCount ?? 0,
+			tasty: existing?.tasty ?? false,
+			imageCount: 0,
+			imageBytes: 0,
+			createdBy: author,
+			updatedBy: existing?.updatedBy ?? author,
+			newComments: false
+		};
+	});
 	// The photos a step may link to, as the images section shows them.
 	let photoTiles = $state<PhotoTile[]>([]);
 	// The counter's words around the count, which is set in bold.
@@ -1066,7 +1097,7 @@
 				<ImagesSection
 					bind:this={images}
 					recipeId={existing?.id}
-					title={form.title}
+					{card}
 					initialImages={existing?.images ?? []}
 					bind:pending={pendingFiles}
 					bind:visible={photoTiles}

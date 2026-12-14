@@ -220,6 +220,19 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		((from.route.id === OVERVIEW && to.route.id === DETAIL) ||
 			(from.route.id === DETAIL && to.route.id === OVERVIEW));
 	const named: (HTMLElement | SVGElement)[] = [];
+	// Names `el` for the glide; `data-glide` marks it for the CSS that
+	// changes a named part (app.css), which reads no inline style.
+	const glide = (el: HTMLElement | SVGElement, name: string) => {
+		el.style.setProperty('view-transition-name', name);
+		el.setAttribute('data-glide', '');
+		named.push(el);
+	};
+	const unglide = () => {
+		for (const el of named) {
+			el.style.removeProperty('view-transition-name');
+			el.removeAttribute('data-glide');
+		}
+	};
 	// Each side's corners, read before `name` squares them (see `corners`).
 	const radii: string[] = [];
 	let drawn = false;
@@ -228,12 +241,10 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		if (!el) return;
 		const art = el.querySelector<SVGElement>('[data-motif]');
 		radii.push(corners(el));
-		el.style.setProperty('view-transition-name', art ? CLOTH : COVER);
-		named.push(el);
+		glide(el, art ? CLOTH : COVER);
 		if (!art) return;
 		drawn = true;
-		art.style.setProperty('view-transition-name', ART);
-		named.push(art);
+		glide(art, ART);
 		// The text card's cloth has no ground of its own (the card wears the tint),
 		// so only the recipe page's cloth is pictured (app.css).
 		if (el.closest('[data-card]')) root.style.setProperty(`--cloth-${side}`, 'none');
@@ -251,12 +262,10 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		const box = card?.querySelector<HTMLElement>('[data-cover-over]');
 		if (!card || !box) return;
 		root.style.setProperty('--cover-over-radius', corners(box).split(' ')[3]);
-		box.style.setProperty('view-transition-name', OVER);
-		named.push(box);
+		glide(box, OVER);
 		// The star and the tasty mark follow the scrim, fading in.
 		for (const [i, chip] of card.querySelectorAll<HTMLElement>('[data-cover-chip]').entries()) {
-			chip.style.setProperty('view-transition-name', `${OVER}-chip-${i}`);
-			named.push(chip);
+			glide(chip, `${OVER}-chip-${i}`);
 		}
 	};
 	/** Sets the covered strip of the photo on one side of the glide. */
@@ -278,9 +287,7 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 			await navigation.complete;
 			// Only a pair the old page started can be finished on the new one.
 			if (named.length) {
-				for (const el of named) {
-					el.style.removeProperty('view-transition-name');
-				}
+				unglide();
 				const target = await arrived(to.route.id!, slug!);
 				name('new', target);
 				over(target);
@@ -309,9 +316,7 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 					root.style.removeProperty('--cloth-old');
 					root.style.removeProperty('--cloth-new');
 				}
-				for (const el of named) {
-					el.style.removeProperty('view-transition-name');
-				}
+				unglide();
 			});
 	});
 }
