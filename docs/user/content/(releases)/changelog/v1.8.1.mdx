@@ -1,0 +1,29 @@
+---
+title: "v1.8.1 — Calmer recipe cards"
+description: "A maintenance release: calmer recipe cards, a colorful demo in both languages, updated dependencies and a few fixes for Safari and phones."
+date: 2026-12-14
+upgrade: "Nothing breaks coming from 1.8.0; back up your data directory, then pull and start `ghcr.io/s-frei/rezepte:1.8.1`."
+---
+
+A maintenance release. Rezepte runs on updated dependencies, and behind the scenes its test suite was reworked to be faster and steadier. Upgrade as usual (see [Updates](/operations/updates)).
+
+## Calmer recipe cards
+
+The cards in the overview look different again, the second big change in a row. Reworking the interface this often was never the plan.
+
+1.8.0 let the photo fill the card, so a card shows more of the recipe and never looks empty when a recipe leaves details out. That goal stays, but in daily use those cards felt busy and restless. New, more colorful sample photos made that plain, so the cards were reworked once more, aiming for a look that is likely to stay.
+
+A card is taller now and shows its photo without a color tint, with one neutral shade behind the title. The star and the heart only show your marks; set them on the recipe's page. Times read short, as `1:30 hr`, and the initials of who added the recipe show in that person's color. See [The overview](/guide/recipes#the-overview).
+
+<Screenshot name="overview" caption="The overview with the calmer cards" />
+
+**Photo focus** now previews the real card beside the crops, as your overview shows it on this device. See [Choose what a photo shows](/guide/images#choose-what-a-photo-shows).
+
+## Also in this release
+
+- **New:** `rezepte --demo` brings new, colorful sample recipes with two or three photos each, and seeds the German and the English set together. See [Configuration](/getting-started/configuration).
+- **Improved:** Rezepte is built with Go 1.27.5 and updated libraries.
+- **Fixed:** In Safari, a recipe's cover stays round while it glides to the page, and the import dialog shows no seam.
+- **Fixed:** The author's circle sits centered in a recipe's byline.
+- **Fixed:** On a phone, the meal plan's day strip ends a step once its scroll rests.
+- **Fixed:** On a phone, the sign-in sheet scrolls the focused field into view once it has opened.
