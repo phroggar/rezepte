@@ -8,7 +8,8 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 <Callout type="warn" title="Traps">
 
 - A clamped title's last glyph lies hidden below the clamp, so the inline marks of a card without facts measure the whole text and pad it before it is cut ([A bare card's marks](#a-bare-cards-marks)).
-- Measuring the text in the padded layout it was given flipped the answer every time, so both layouts are measured in one callback ([A bare card's marks](#a-bare-cards-marks)).
+- Measuring the text in the padded layout it was given flipped the answer every time, so both layouts are measured on one copy ([A bare card's marks](#a-bare-cards-marks)).
+- Chromium reports a clamped box's `display: -webkit-box` as `flow-root`, so a measuring copy that took the computed `display` clamped nothing; `look` sets it by hand ([Measuring in one pass](#measuring-in-one-pass)).
 - A hidden copy measured at `clientWidth` is up to half a pixel wider than the element, so the card's cut copy takes the computed `width` ([Titles](#titles)).
 - `line-clamp` sets its "…" after a hyphen or between two letters, so card titles and subtitles are cut by hand ([Titles](#titles)).
 - A cut is measured and drawn with plain wrapping, never `text-pretty`, which lays out differently in the copy and the drawn layer ([Titles](#titles)).
@@ -29,7 +30,7 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **Titles clamp at three lines on every card**, one size for photo and text cards (`text-card`, `text-card-sm` for a title over 40 characters), so the list reads as one set. The em-based hover wave then keeps one ratio to every title. Every title hyphenates (`hyphenate-words`), and title and subtitle may also break after a comma, slash, semicolon or underscore (a `<wbr>`, `pieces`).
 
-**A title that needs more is cut by hand (`watchCut`), and so is a subtitle past two.** The cut is the longest start that fits with a "…" on a hidden copy, found by halving. It goes back to the last whole word only when that still fills every line, so a long word never leaves a line empty. The copy takes the element's computed `width`, never `clientWidth`, and wraps plainly like the drawn layer, never `text-pretty`.
+**A title that needs more is cut by hand (`watchCut`), and so is a subtitle past two.** The cut is the longest start that fits with a "…" on a hidden copy in the measurer ([Measuring in one pass](#measuring-in-one-pass)), found by halving. It goes back to the last whole word only when that still fills every line, so a long word never leaves a line empty. The copy takes the element's computed `width`, never `clientWidth`, and wraps plainly like the drawn layer, never `text-pretty`.
 
 **The whole text stays in place, transparent**, since it sets the height, is the link's name and is what a test reads (`cards()` in the e2e helpers). The cut is drawn on an `aria-hidden` layer in the same grid cell, so a cut measured at an old width never moves the cards. That layer also carries the hover wave (`squiggle`, a `clone` box), and the title's link is a `clone` box too (`box-decoration-clone`), or WebKit breaks the two layers on different words.
 
@@ -39,7 +40,15 @@ This page owns `RecipeCard`, the card the overview grid shows; the grid itself i
 
 **A card with neither time nor tags sets its marks at the end of the last line**, the subtitle's or the title's without one (`fitLastLine`). When that line leaves them no room, the text reserves their width at its inline end, so it breaks earlier, a word hyphenated if need be. A text cut with that padding is cut to leave the room after its "…", so the clamp keeps its height. Only an uncut text that would grow by more than the one line the marks take below sends them below.
 
-**Both layouts are measured in one observer callback**: the padding is set by hand on the whole text, measured and put back, so the answer never depends on the layout it set. The title's drawn layer gets the same padding, so both break alike. The cut's copy takes the padding from state, not from the element, and is measured again at once when it changes, so a cut never paints a frame with the old room. The first measure is left to the observer's first call: each measure lays the list out once, so measuring on mount as well doubled a long list's first frame.
+**Both layouts are measured on one copy of the whole text**, without the padding and with it, so the answer never depends on the layout it set. The title's drawn layer gets the same padding, so both break alike. The cut's copy takes the padding from state, not from the element, and is measured again after the update that changed it, before the frame paints, so a cut never paints a frame with the old room.
+
+### Measuring in one pass
+
+**Every measure on a card runs from the page's one `ResizeObserver` (`watch` in `#lib/layout-pass.ts`)**: the cut, the bare card's marks, the facts' marks, the tags and the photo's focus. A delivery runs each measure once, in phases: all of them read the cards, then each probes its copy, then all write. A card that writes before the next one reads makes the browser lay the whole overview out again, so the phases keep it to two layouts per delivery. Each `loadingdone` of the web fonts runs one pass over every measure, since a face can arrive after the cards without resizing a box. A measure that throws is reported and skipped.
+
+**`e2e/overview-cost.test.ts` counts the layouts per delivery.** An image's or a font's event ends a count: that task can run before the count's timeout, and its layouts are no delivery's.
+
+**The copies live in one off-flow measurer** (`measuringCopy`, `contain: strict`, appended to `body`), so the halving lays out only the measurer, never the list. A probe makes its copy and removes it, so no second title or link stays in the page. Outside its card a copy matches none of the container queries (`desk:`, `narrow-card:`), so `look` copies the text's computed layout onto it instead of its classes. A measure attached again to elements already observed runs after that update; a new element waits for its first delivery, which comes before the first paint.
 
 ## Corner marks
 

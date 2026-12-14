@@ -58,7 +58,7 @@ Recipes carry photos: a cover on the card, a gallery and lightbox on the detail 
 
 ### Showing the point
 
-**`objectFocus` (`#lib/images/focus.ts`) is the only way to place a cropped recipe photo.** It measures the `<img>` with a `ResizeObserver`, so any box works and a hidden one is placed once sized. `RecipeThumb`'s `photoOf` and `coverOf` feed it from a row's fields; a list row never makes a second request for them. `focusPosition` centers the point per cropped axis as far as the edges allow, unlike `object-position: x% y%`. The lightbox, mail and link previews never crop. Gate: `frontend/e2e/image-focus-display.test.ts`.
+**`objectFocus` (`#lib/images/focus.ts`) is the only way to place a cropped recipe photo.** It measures the `<img>` with a `ResizeObserver`, so any box works and a hidden one is placed once sized; an overview card hands it the page's shared pass instead ([Measuring in one pass](/architecture/design-overview-card#measuring-in-one-pass)). `RecipeThumb`'s `photoOf` and `coverOf` feed it from a row's fields; a list row never makes a second request for them. `focusPosition` centers the point per cropped axis as far as the edges allow, unlike `object-position: x% y%`. The lightbox, mail and link previews never crop. Gate: `frontend/e2e/image-focus-display.test.ts`.
 
 ### Gallery and lightbox
 

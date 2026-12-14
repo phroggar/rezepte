@@ -13,6 +13,7 @@
 	import { dedupeTextFinds, missingAfterTicks } from '#lib/recipe/finds.js';
 	import { formatMinutes } from '#lib/recipe/format.js';
 	import { cardRatio, objectFocus } from '#lib/images/focus.js';
+	import { look, measuringCopy, watch } from '#lib/layout-pass.js';
 	import { coverMotifs, type Motif } from '#lib/recipe/motif.js';
 	import { tintFor } from '#lib/recipe/placeholder.js';
 	import { photoTint } from '#lib/recipe/photo-tint.js';
@@ -162,21 +163,10 @@
 		}`
 	);
 
-	// Runs `fit` whenever one of the elements changes size - the observer's
-	// first call comes before the first paint - and again once the web fonts
-	// are in (they change every width), until the attachment is cleaned up.
-	// Whatever `fit` reads is not tracked: an attachment that depends on
-	// state reads it itself.
-	function watch(fit: () => void, ...elements: (Element | null)[]) {
-		let alive = true;
-		if (document.fonts.status !== 'loaded') document.fonts.ready.then(() => alive && fit());
-		const observer = new ResizeObserver(fit);
-		for (const element of elements) if (element) observer.observe(element);
-		return () => {
-			alive = false;
-			observer.disconnect();
-		};
-	}
+	// Every measure below runs in the page's one layout pass (`watch`,
+	// `#lib/layout-pass`): it reads the card and returns what to write, so
+	// every card is read before any of them changes. Whatever a measure reads
+	// is not tracked: an attachment that depends on state reads it itself.
 
 	// The tags show whole or not at all: as many as fit the line, then "+n"
 	// for the rest; when not even the first fits, no line. Every tag stays in
@@ -190,7 +180,7 @@
 		// Read, so the attachment runs again for a new set of tags.
 		void tags;
 		return watch(() => {
-			tagsShown = line.offsetParent !== null;
+			const showing = line.offsetParent !== null;
 			const widths = [...line.querySelectorAll<HTMLElement>('[data-tag]')].map(
 				(tag) => tag.offsetWidth
 			);
@@ -205,7 +195,12 @@
 				used += width;
 				shown = i + 1;
 			}
-			shownTags = shown;
+			return {
+				write: () => {
+					tagsShown = showing;
+					shownTags = shown;
+				}
+			};
 		}, line);
 	}
 
@@ -235,29 +230,23 @@
 	// fits with a "…", found by halving, without the punctuation it would
 	// end on; it goes back to the last whole word when that still fills
 	// every line, so a long word does not leave a line empty. Measured on a
-	// hidden copy of the element, made once: measuring the text itself
-	// would bring the whole text back, and the cut, back and forth. A cut
-	// text keeps the whole text in place, transparent, which sets its
-	// height and is what assistive tech reads; the cut is the layer drawn
-	// over it (see `body`). So a cut measured at an old width never changes
-	// the card's height while it lasts. The copy takes the text's room for
-	// the marks (`pad`, see `fitLastLine`), so a cut leaves them room after
-	// its "…". That room is read from state, not from the element: it is set
-	// in another observer's callback, which may run after this one, while
-	// the element still has the old room. Reading it attaches afresh, and
-	// the cut is measured again at once, before the frame paints. The first
-	// attach leaves its measure to the observer's first call, which comes
-	// before the first paint too: measured twice, 300 cards laid the list
-	// out 300 times more while they mounted.
-	const cutBefore = new WeakSet<Element>();
+	// hidden copy of the element in the off-flow measurer (`measuringCopy`),
+	// so the halving lays out the measurer, never the list: measuring the
+	// text itself would bring the whole text back, and the cut, back and
+	// forth. A cut text keeps the whole text in place, transparent, which
+	// sets its height and is what assistive tech reads; the cut is the layer
+	// drawn over it (see `body`). So a cut measured at an old width never
+	// changes the card's height while it lasts. The copy takes the text's
+	// room for the marks (`pad`, see `fitLastLine`), so a cut leaves them
+	// room after its "…". That room is read from state, not from the
+	// element: `fitLastLine` sets it in the same pass, after this measure
+	// has read. Reading it attaches afresh, and the cut is measured again
+	// once that update is done, before the frame paints.
 	function watchCut(full: () => string, set: (cut: string | null) => void, pad: () => string) {
 		return (element: HTMLElement) => {
 			const whole = full().trim();
 			const room = pad();
-			const copy = element.cloneNode(false) as HTMLElement;
-			copy.removeAttribute('id');
-			copy.setAttribute('aria-hidden', 'true');
-			const fits = (text: string) => {
+			const fits = (copy: HTMLElement, text: string) => {
 				copy.replaceChildren(
 					...pieces(text).flatMap((piece, i) =>
 						i ? [document.createElement('wbr'), piece] : [piece]
@@ -266,14 +255,10 @@
 				return copy.scrollHeight <= copy.clientHeight + 1;
 			};
 			const cutAt = (end: number) => `${whole.slice(0, end).replace(/[\s,;:./_\-–—]+$/, '')}…`;
-			const fit = () => {
-				// The used width, not `clientWidth`: that one is rounded, and a
-				// copy half a pixel wider than the text fits a line the text
-				// does not.
-				copy.style.cssText = `position:absolute;visibility:hidden;width:${getComputedStyle(element).width};padding-inline-end:${room}`;
-				element.after(copy);
-				let shortened: string | null = null;
-				if (!fits(whole)) {
+			const cut = (layout: string) =>
+				measuringCopy(element, false, (copy) => {
+					copy.style.cssText = layout;
+					if (fits(copy, whole)) return null;
 					// A cut fills its lines up to the "…", so it breaks plainly:
 					// `text-pretty` laid one cut out on three lines here and on
 					// two in the drawn layer (WebKit), which left a line empty.
@@ -283,19 +268,22 @@
 					let high = whole.length - 1;
 					while (low < high) {
 						const mid = Math.ceil((low + high) / 2);
-						if (fits(cutAt(mid))) low = mid;
+						if (fits(copy, cutAt(mid))) low = mid;
 						else high = mid - 1;
 					}
 					const word = whole.lastIndexOf(' ', low);
-					shortened =
-						word > 0 && fits(cutAt(word)) && copy.clientHeight === lines ? cutAt(word) : cutAt(low);
-				}
-				copy.remove();
-				set(shortened);
-			};
-			if (cutBefore.has(element)) fit();
-			cutBefore.add(element);
-			return watch(fit, element);
+					return word > 0 && fits(copy, cutAt(word)) && copy.clientHeight === lines
+						? cutAt(word)
+						: cutAt(low);
+				});
+			return watch(() => {
+				// The used width, not `clientWidth` (`look`): that one is
+				// rounded, and a copy half a pixel wider than the text fits a
+				// line the text does not.
+				const layout = look(element, room);
+				let shortened: string | null = null;
+				return { probe: () => (shortened = cut(layout)), write: () => set(shortened) };
+			}, element);
 		};
 	}
 
@@ -309,14 +297,15 @@
 	// would take below, without a cut, do they take the line below. Measured
 	// against the whole text's own line boxes, never the cut, so it follows
 	// the browser's line breaks and hyphens and does not depend on the cut
-	// it sets. Both layouts are measured in one callback, the padding set by
-	// hand and put back: measuring the text in the layout it was given
-	// flipped the answer every time. Inline, the marks are centered on the
-	// last line (`marksShift`): taller than a subtitle's line, they would
-	// otherwise reach up into the line above it, and hang a little below
-	// instead (CSS cannot: aligned by their baseline they still reached into
-	// it). The fit is measured in physical px (`right`) while the padding is
-	// logical (`inline-end`): right to left, this would need `left`.
+	// it sets. Both layouts are measured on one copy of the whole text in
+	// the measurer, without the padding and with it: measuring the text in
+	// the layout it was given flipped the answer every time. Inline, the
+	// marks are centered on the last line (`marksShift`): taller than a
+	// subtitle's line, they would otherwise reach up into the line above it,
+	// and hang a little below instead (CSS cannot: aligned by their baseline
+	// they still reached into it). The fit is measured in physical px
+	// (`right`) while the padding is logical (`inline-end`): right to left,
+	// this would need `left`.
 	let inlineMarks = $state<HTMLElement | null>(null);
 	let marksFit = $state(true);
 	let marksShift = $state(0);
@@ -329,39 +318,44 @@
 		// Read, so a new text is measured even when its size stays.
 		void recipe.title;
 		void summary;
-		return watch(
-			() => {
-				// The marks stand at the last line's right end, clear of its
-				// last glyph.
-				const CLEAR = 6;
-				const width = (marks?.offsetWidth ?? 0) + CLEAR;
-				const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
-				const overflows = () => text.scrollHeight > text.clientHeight + 1;
-				const given = text.style.paddingInlineEnd;
-				text.style.paddingInlineEnd = '0px';
-				let fit = false;
-				let pad = 0;
+		// The marks stand at the last line's right end, clear of its last glyph.
+		const CLEAR = 6;
+		const lastLine = (layout: string, width: number, lineHeight: number) =>
+			measuringCopy(text, true, (copy) => {
+				copy.style.cssText = layout;
+				const overflows = () => copy.scrollHeight > copy.clientHeight + 1;
 				// A text cut without the padding ends in a full line and a "…".
 				if (!overflows()) {
 					const range = document.createRange();
-					range.selectNodeContents(text);
+					range.selectNodeContents(copy);
 					const lines = [...range.getClientRects()].filter((line) => line.width > 0);
 					const last = Math.max(...lines.map((line) => line.bottom));
-					const left = text.getBoundingClientRect().right - width;
-					fit = lines
+					const left = copy.getBoundingClientRect().right - width;
+					const fit = lines
 						.filter((line) => line.bottom > last - lineHeight / 2)
 						.every((line) => line.right <= left);
+					if (fit) return { fit, pad: 0 };
 				}
-				if (!fit) {
-					const height = text.scrollHeight;
-					text.style.paddingInlineEnd = `${width}px`;
-					fit = overflows() || text.scrollHeight <= height + lineHeight + 1;
-					if (fit) pad = width;
-				}
-				text.style.paddingInlineEnd = given;
-				marksFit = fit;
-				marksPad = pad;
-				marksShift = ((marks?.offsetHeight ?? 0) - lineHeight) / 2;
+				const height = copy.scrollHeight;
+				copy.style.paddingInlineEnd = `${width}px`;
+				const fit = overflows() || copy.scrollHeight <= height + lineHeight + 1;
+				return { fit, pad: fit ? width : 0 };
+			});
+		return watch(
+			() => {
+				const width = (marks?.offsetWidth ?? 0) + CLEAR;
+				const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
+				const shift = ((marks?.offsetHeight ?? 0) - lineHeight) / 2;
+				const layout = look(text, '0px');
+				let found = { fit: true, pad: 0 };
+				return {
+					probe: () => (found = lastLine(layout, width, lineHeight)),
+					write: () => {
+						marksFit = found.fit;
+						marksPad = found.pad;
+						marksShift = shift;
+					}
+				};
 			},
 			text,
 			marks
@@ -387,7 +381,8 @@
 				const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
 				// The marks' negative right margin (`desk:-mr-px`) gives room back.
 				const givenBack = marks ? -parseFloat(getComputedStyle(marks).marginRight) || 0 : 0;
-				marksDown = time + gap + (marks?.offsetWidth ?? 0) > line.clientWidth + givenBack;
+				const down = time + gap + (marks?.offsetWidth ?? 0) > line.clientWidth + givenBack;
+				return { write: () => (marksDown = down) };
 			},
 			line,
 			marks
@@ -790,11 +785,14 @@
 				loading="lazy"
 				decoding="async"
 				{@attach seeLoaded}
-				{@attach objectFocus(() => ({
-					focus: recipe.coverFocus,
-					width: recipe.coverWidth,
-					height: recipe.coverHeight
-				}))}
+				{@attach objectFocus(
+					() => ({
+						focus: recipe.coverFocus,
+						width: recipe.coverWidth,
+						height: recipe.coverHeight
+					}),
+					watch
+				)}
 				onload={(event) => seeLoaded(event.currentTarget as HTMLImageElement)}
 				onerror={() => (failed = recipe.coverImageId)}
 				class="col-start-1 row-span-2 row-start-1 size-full object-cover transition-[opacity,scale] duration-500 ease-out motion-reduce:transition-none motion-safe:card-hover:scale-[1.04] {loaded ===

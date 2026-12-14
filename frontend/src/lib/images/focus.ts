@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { runPass, type Measure, type Watch } from '#lib/layout-pass.js';
 
 /** A point of the upright photo, as fractions: 0 is the left or top edge, 1 the right or bottom. */
 export type ImageFocus = { x: number; y: number };
@@ -84,10 +85,14 @@ export function settle(focus: ImageFocus, imageRatio: number, ratios: number[]):
 /**
  * Keeps an `<img class="object-cover">` on its photo's focus in whatever box
  * it gets, measuring the box as it resizes. Leaves the image centered
- * without the photo's size.
+ * without the photo's size. A list of many photos passes the page's layout
+ * pass (`watch` from `#lib/layout-pass`), which measures them all before it
+ * places any. Without it the image is placed at once, not first at the
+ * pass's next delivery: the share card is drawn right after it mounts.
  */
 export function objectFocus(
-	get: () => { focus?: ImageFocus | null; width?: number | null; height?: number | null }
+	get: () => { focus?: ImageFocus | null; width?: number | null; height?: number | null },
+	watch?: Watch
 ): Attachment<HTMLImageElement> {
 	return (img) => {
 		const { focus, width, height } = get();
@@ -95,14 +100,13 @@ export function objectFocus(
 			img.style.objectPosition = '';
 			return;
 		}
-		const place = () => {
+		const measure: Measure = () => {
 			if (!img.clientWidth || !img.clientHeight) return;
-			img.style.objectPosition = focusPosition(
-				focus,
-				width / height,
-				img.clientWidth / img.clientHeight
-			);
+			const position = focusPosition(focus, width / height, img.clientWidth / img.clientHeight);
+			return { write: () => (img.style.objectPosition = position) };
 		};
+		if (watch) return watch(measure, img);
+		const place = () => runPass([measure]);
 		place();
 		const observer = new ResizeObserver(place);
 		observer.observe(img);
