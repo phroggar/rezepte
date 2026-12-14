@@ -90,11 +90,10 @@ function corners(el: HTMLElement): string {
 
 /**
  * The gliding photo's corners turn from the card's into the cover's as it
- * glides. Both pictures are taken square (`name` sets the element's radius
- * to 0 for the transition) and the group rounds them: a picture keeps the
- * corners it was taken with and scales them with the glide, so the card's
- * small photo grew huge corners on its way to the cover, and the cross-over
- * swapped them for the cover's halfway.
+ * glides: the group rounds them, from the card's to the cover's. The card's
+ * photo is square (the card clips it); the cover keeps its own corners,
+ * never larger than the group's on the way. Setting the live element's radius
+ * to 0 for the glide showed in Safari as a square frame before and after it.
  */
 function round(name: string, from: string, to: string): void {
 	const pseudoElement = `::view-transition-group(${name})`;
@@ -230,7 +229,6 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 		const art = el.querySelector<SVGElement>('[data-motif]');
 		radii.push(corners(el));
 		el.style.setProperty('view-transition-name', art ? CLOTH : COVER);
-		el.style.setProperty('border-radius', '0');
 		named.push(el);
 		if (!art) return;
 		drawn = true;
@@ -313,7 +311,6 @@ function transitionFor(navigation: OnNavigate, tapped: boolean): Promise<void> |
 				}
 				for (const el of named) {
 					el.style.removeProperty('view-transition-name');
-					el.style.removeProperty('border-radius');
 				}
 			});
 	});
