@@ -169,7 +169,7 @@
 		</nav>
 	{/if}
 	<div {@attach fitLabel} class="flex min-w-0 shrink-0 justify-end">
-		<div class="flex shrink-0 items-center gap-3">
+		<div class="flex shrink-0 items-center gap-3" data-actions>
 			{#if shell.actions}
 				{@render shell.actions()}
 			{:else}

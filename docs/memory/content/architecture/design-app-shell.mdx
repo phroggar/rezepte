@@ -38,7 +38,7 @@ This page owns the shell around every page: `AppShell`, `TopBar`, `BottomNav`, a
 
 **Only the coupon's inner sheet moves**, so the pointer never falls into the gap a tear opens. It tears loose on hover and focus, rips off on a press (the touch path, so it carries the empty `ontouchstart`), and glides back without a swing; under reduced motion it veils in its ink. The focus ring goes round the whole ticket. A `mask` goes on that inner layer, never on the control, since a mask cuts the hit area to the painted shape.
 
-**The ticket folds only as far as its labels do not fit, the stub first.** `fitLabel` measures the track, since the label's width is the language's and a fixed breakpoint cuts one language or wastes room in another. `e2e/top-bar.test.ts` sweeps the widths in both languages for the exact middle, no overlap and the fold order; the fold is `shell.fold`.
+**The ticket folds only as far as its labels do not fit, the stub first.** `fitLabel` measures the track, since the label's width is the language's and a fixed breakpoint cuts one language or wastes room in another. `e2e/top-bar.test.ts` checks both languages around each fold for the exact middle, no overlap and the fold order; the fold is `shell.fold`.
 
 **The avatar says it is a menu**: `shadow-halo` while hovered or its menu is open, a little give on a press, no chevron. **The user menu sits on the `popover` tokens**, since `surface` merges into the overview's chips in dark. Under the person its order is "Who's cooking?", the install row while the browser offers one, Settings, Appearance, a rule, Sign out and, for the owner, the version band last ([Update check](/features/update-check)); Appearance's segments are `DropdownMenu.RadioItem`s with `closeOnSelect={false}`.
 

@@ -44,6 +44,7 @@
 			class={['coupon stub', { icon: fold > 0 }]}
 			aria-label={fold > 0 ? importLabel : undefined}
 			title={fold > 0 ? importLabel : undefined}
+			data-import
 			onclick={onimport}
 			ontouchstart={() => {}}
 		>

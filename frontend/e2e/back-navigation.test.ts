@@ -13,6 +13,8 @@ import {
 // A finished page (saved, canceled, discarded, deleted, gone) leaves no
 // history entry behind: Back never lands on it again.
 
+// The overview the sign-in opens is the first entry: a Back that skips a
+// finished page lands there.
 test.beforeEach(async ({ page }) => {
 	await login(page);
 });
@@ -38,119 +40,154 @@ async function openEditor(page: Page, slug: string) {
 	await expect(title(page)).toBeVisible();
 }
 
-test('back after saving an edit lands on the overview', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	const renamed = `Renamed ${token}`;
-	await title(page).fill(renamed);
-	await save(page);
-	await expect(page).toHaveURL(`/recipes/${slug}`);
-	await expect(page.getByRole('heading', { level: 1, name: renamed })).toBeVisible();
+test(
+	'back after saving an edit lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		const renamed = `Renamed ${token}`;
+		await title(page).fill(renamed);
+		await save(page);
+		await expect(page).toHaveURL(`/recipes/${slug}`);
+		await expect(page.getByRole('heading', { level: 1, name: renamed })).toBeVisible();
 
-	await page.goBack();
-	await expect(page).toHaveURL(`/?q=${token}`);
-	await expect(cards(page).filter({ hasText: renamed })).toBeVisible();
-});
+		await page.goBack();
+		await expect(page).toHaveURL(`/?q=${token}`);
+		await expect(cards(page).filter({ hasText: renamed })).toBeVisible();
+	}
+);
 
-test('back after canceling an edit lands on the overview', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(page).toHaveURL(`/recipes/${slug}`);
+test(
+	'back after canceling an edit lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(page).toHaveURL(`/recipes/${slug}`);
 
-	await page.goBack();
-	await expect(page).toHaveURL(`/?q=${token}`);
-});
+		await page.goBack();
+		await expect(page).toHaveURL(`/?q=${token}`);
+	}
+);
 
-test('back after discarding an edit left with back lands on the overview', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	await title(page).fill(`Half done ${token}`);
+test(
+	'back after discarding an edit left with back lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		await title(page).fill(`Half done ${token}`);
 
-	await page.goBack();
-	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByText('Discard changes?')).toBeVisible();
-	await dialog.getByRole('button', { name: 'Discard' }).click();
-	await expect(page).toHaveURL(`/recipes/${slug}`);
+		await page.goBack();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Discard changes?')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Discard' }).click();
+		await expect(page).toHaveURL(`/recipes/${slug}`);
 
-	await page.goBack();
-	await expect(page).toHaveURL(`/?q=${token}`);
-});
+		await page.goBack();
+		await expect(page).toHaveURL(`/?q=${token}`);
+	}
+);
 
-test('back after discarding a canceled edit lands on the overview', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	await title(page).fill(`Half done ${token}`);
+test(
+	'back after discarding a canceled edit lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		await title(page).fill(`Half done ${token}`);
 
-	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByText('Discard changes?')).toBeVisible();
-	await dialog.getByRole('button', { name: 'Discard' }).click();
-	await expect(page).toHaveURL(`/recipes/${slug}`);
+		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Discard changes?')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Discard' }).click();
+		await expect(page).toHaveURL(`/recipes/${slug}`);
 
-	await page.goBack();
-	await expect(page).toHaveURL(`/?q=${token}`);
-});
+		await page.goBack();
+		await expect(page).toHaveURL(`/?q=${token}`);
+	}
+);
 
-test('keep editing after cancel leaves the editor where it was', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	await title(page).fill(`Half done ${token}`);
-	const before = await historyLength(page);
+test(
+	'keep editing after cancel leaves the editor where it was',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		await title(page).fill(`Half done ${token}`);
+		const before = await historyLength(page);
 
-	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByText('Discard changes?')).toBeVisible();
-	await dialog.getByRole('button', { name: 'Cancel' }).click();
-	await expect(dialog).toBeHidden();
+		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Discard changes?')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Cancel' }).click();
+		await expect(dialog).toBeHidden();
 
-	await expect(page).toHaveURL(`/recipes/${slug}/edit`);
-	await expect(title(page)).toHaveValue(`Half done ${token}`);
-	expect(await historyLength(page)).toBe(before);
+		await expect(page).toHaveURL(`/recipes/${slug}/edit`);
+		await expect(title(page)).toHaveValue(`Half done ${token}`);
+		expect(await historyLength(page)).toBe(before);
 
-	await page.goBack();
-	await expect(page.getByRole('dialog').getByText('Discard changes?')).toBeVisible();
-});
+		await page.goBack();
+		await expect(page.getByRole('dialog').getByText('Discard changes?')).toBeVisible();
+	}
+);
 
-test('back after saving a new recipe lands on the overview', async ({ page }) => {
-	const name = `Fresh ${uniqueToken()}`;
-	await page.goto('/');
-	await openNewRecipe(page);
-	await title(page).fill(name);
-	await page.getByRole('textbox', { name: 'Ingredient', exact: true }).first().fill('Flour');
-	await page.getByRole('textbox', { name: 'Step 1', exact: true }).fill('Stir.');
-	await save(page);
-	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+test(
+	'back after saving a new recipe lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const name = `Fresh ${uniqueToken()}`;
+		await page.goto('/');
+		await openNewRecipe(page);
+		await title(page).fill(name);
+		await page.getByRole('textbox', { name: 'Ingredient', exact: true }).first().fill('Flour');
+		await page.getByRole('textbox', { name: 'Step 1', exact: true }).fill('Stir.');
+		await save(page);
+		await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 
-	await page.goBack();
-	await expect(page).toHaveURL('/');
-});
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+	}
+);
 
-test('saving an edit opened directly stays in the app', async ({ page }) => {
-	const recipe = await createRecipe(page, { ...loadFixture(4), title: `Direct ${uniqueToken()}` });
-	await page.goto(`/recipes/${recipe.slug}/edit`);
-	await expect(title(page)).toBeVisible();
-	const before = await historyLength(page);
+test(
+	'saving an edit opened directly stays in the app',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const recipe = await createRecipe(page, {
+			...loadFixture(4),
+			title: `Direct ${uniqueToken()}`
+		});
+		await page.goto(`/recipes/${recipe.slug}/edit`);
+		await expect(title(page)).toBeVisible();
+		const before = await historyLength(page);
 
-	await save(page);
-	await expect(page).toHaveURL(`/recipes/${recipe.slug}`);
-	expect(await historyLength(page)).toBe(before);
-});
+		await save(page);
+		await expect(page).toHaveURL(`/recipes/${recipe.slug}`);
+		expect(await historyLength(page)).toBe(before);
+	}
+);
 
-test('back after reloading the editor still lands on the overview', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
-	await openEditor(page, slug);
-	await page.reload();
-	await expect(title(page)).toBeVisible();
-	await save(page);
-	await expect(page).toHaveURL(`/recipes/${slug}`);
+test(
+	'back after reloading the editor still lands on the overview',
+	{ tag: '@desktop-only' },
+	async ({ page }) => {
+		const { slug, token } = await openFromOverview(page);
+		await openEditor(page, slug);
+		await page.reload();
+		await expect(title(page)).toBeVisible();
+		await save(page);
+		await expect(page).toHaveURL(`/recipes/${slug}`);
 
-	await page.goBack();
-	await expect(page).toHaveURL(`/?q=${token}`);
-});
+		await page.goBack();
+		await expect(page).toHaveURL(`/?q=${token}`);
+	}
+);
 
-test('back after deleting a recipe skips it', async ({ page }) => {
-	const { slug, token } = await openFromOverview(page);
+test('back after deleting a recipe skips it', { tag: '@desktop-only' }, async ({ page }) => {
+	const { token } = await openFromOverview(page);
 	await openRecipeMenu(page);
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
@@ -158,7 +195,7 @@ test('back after deleting a recipe skips it', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Nothing found' })).toBeVisible();
 
 	await page.goBack();
-	await expect(page).not.toHaveURL(`/recipes/${slug}`);
+	await expect(page).toHaveURL('/');
 });
 
 test('back after deleting a list skips it', async ({ page, isMobile }) => {
@@ -187,7 +224,7 @@ test('back after deleting a list skips it', async ({ page, isMobile }) => {
 	await expect(page.getByRole('heading', { level: 3, name })).toHaveCount(0);
 
 	await page.goBack();
-	await expect(page).not.toHaveURL(`/lists/${id}`);
+	await expect(page).toHaveURL('/');
 });
 
 test('canceling a new list goes back to the lists', async ({ page, isMobile }) => {
@@ -207,10 +244,10 @@ test('canceling a new list goes back to the lists', async ({ page, isMobile }) =
 	await expect(page).toHaveURL('/lists');
 
 	await page.goBack();
-	await expect(page).not.toHaveURL('/lists/new');
+	await expect(page).toHaveURL('/');
 });
 
-test('finishing cooking returns to the recipe', async ({ page }) => {
+test('finishing cooking returns to the recipe', { tag: '@desktop-only' }, async ({ page }) => {
 	const { slug, token } = await openFromOverview(page);
 	await page
 		.getByRole('link', { name: /^(Start cook|Cook) mode$/ })
@@ -225,23 +262,30 @@ test('finishing cooking returns to the recipe', async ({ page }) => {
 	await expect(page).toHaveURL(`/?q=${token}`);
 });
 
-test("the recipe's back button restores the overview's search", async ({ page, isMobile }) => {
-	test.skip(!isMobile, 'the back button is the phone header’s');
-	const { token } = await openFromOverview(page);
-	await page.getByRole('button', { name: 'Back', exact: true }).click();
-	await expect(page).toHaveURL(`/?q=${token}`);
-});
+// The back button is the phone header's.
+test(
+	"the recipe's back button restores the overview's search",
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		const { token } = await openFromOverview(page);
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+		await expect(page).toHaveURL(`/?q=${token}`);
+	}
+);
 
-test("the plan's back arrow returns to the plans overview", async ({ page, isMobile }) => {
-	test.skip(!isMobile, 'the back arrow is the phone header’s');
-	await page.goto('/plans');
-	await page.getByRole('article').getByRole('link', { name: 'My plan', exact: true }).click();
-	await expect(page).toHaveURL(/\/plans\/[^/]+$/);
-	const plan = page.url();
+// The back arrow is the phone header's.
+test(
+	"the plan's back arrow returns to the plans overview",
+	{ tag: '@mobile-only' },
+	async ({ page }) => {
+		await page.goto('/plans');
+		await page.getByRole('article').getByRole('link', { name: 'My plan', exact: true }).click();
+		await expect(page).toHaveURL(/\/plans\/[^/]+$/);
 
-	await page.getByRole('main').getByRole('link', { name: 'Back', exact: true }).click();
-	await expect(page).toHaveURL(/\/plans$/);
+		await page.getByRole('main').getByRole('link', { name: 'Back', exact: true }).click();
+		await expect(page).toHaveURL(/\/plans$/);
 
-	await page.goBack();
-	await expect(page).not.toHaveURL(plan);
-});
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+	}
+);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login } from './helpers';
+import { login, signIn } from './helpers';
 
 test('serves the app shell', async ({ page }) => {
 	await login(page);
@@ -20,7 +20,7 @@ test('health endpoint answers with a status and a version', async ({ request }) 
 });
 
 test('serves the app shell for deep links', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	await page.goto('/recipes/some-deep-link');
 	// The SPA answers, not the server's 404: the shell's header is there, and
 	// the app's own page says the recipe is missing.
