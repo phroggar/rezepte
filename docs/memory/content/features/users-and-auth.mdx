@@ -71,6 +71,7 @@ Signing in, staying signed in and signing out, in `service/internal/auth` and `s
 - The form is never re-created and is `display: none` on the cover, so iOS autofills no hidden form and a manager sees stable fields.
 - `MediaQuery('width >= 64rem')` is the exact complement of `AuthScene`'s breakpoint, so no width shows neither.
 - The frame is `overflow: clip`, since a `hidden` frame scrolls when a field is revealed.
+- The focused field is revealed when the visible area changes and again once the layout that follows settles (`follow`), since the plate may collapse after the first reveal and push the field below the sheet.
 - A keyboard-height stickiness test must grow from a viewport too flat for the plate to one where it fits; a height that stays too flat passes with the stickiness removed.
 
 ### Contract routes

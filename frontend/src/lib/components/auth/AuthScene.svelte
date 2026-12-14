@@ -63,6 +63,8 @@
 	// taken its new size.
 	async function reveal() {
 		await tick();
+		// Awaited: the page may have gone in the meantime.
+		if (!sheet?.isConnected) return;
 		const focused = document.activeElement;
 		if (focused instanceof HTMLElement && sheet.contains(focused)) {
 			focused.scrollIntoView({ block: 'nearest' });
@@ -340,9 +342,13 @@
 		if (!start || (!main.hasAttribute('data-sheet') && !running().length)) {
 			stop();
 			last = end;
-			return;
+		} else {
+			move(start, 260);
 		}
-		move(start, 260);
+		// The new layout (the plate collapsing) may push the focused field out
+		// of the sheet after `reveal` ran for the frame's resize: revealed again
+		// once the moves end, at once with none.
+		void Promise.allSettled(moves.map((m) => m.finished)).then(reveal);
 	}
 
 	$effect.pre(() => {
