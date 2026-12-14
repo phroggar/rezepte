@@ -23,7 +23,7 @@ mise run mail:up     # mise run mail:down stops it
 
 ## In the e2e suite
 
-**`mise run e2e` hands a running Mailpit to the suite.** It exports `MAILPIT_URL`, `MAILPIT_SMTP_HOST` and `MAILPIT_SMTP_PORT`. `frontend/e2e/mail.test.ts` sets mail up through the UI and reads the inbox with `frontend/e2e/mailpit.ts`.
+**`mise run e2e` hands a running Mailpit to the suite.** It exports `MAILPIT_URL`, `MAILPIT_SMTP_HOST` and `MAILPIT_SMTP_PORT`. Each test in `frontend/e2e/mail.test.ts` stores Mailpit through the API first and puts back the mail settings it found; the first test sets mail up through the card. The inbox is read with `frontend/e2e/mailpit.ts`.
 
 **Locally the spec skips without Mailpit; CI fails instead.** A local run that is green without `mail:up` therefore says nothing about a change that sends mail.
 

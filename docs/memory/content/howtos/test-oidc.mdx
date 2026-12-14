@@ -31,7 +31,7 @@ mise run oidc:up     # mise run oidc:down stops it
 | `gast` | Has no Rezepte account: the not-connected and setup-link cases |
 | `lotte` | Never seeded or linked: the person a first Dex sign-in creates once the create-accounts switch is on |
 
-**`frontend/e2e/oidc.test.ts` runs serially on the desktop project**, signs in as mila and gast and lets lotte sign up, deleting her and switching create-accounts off afterwards; `mail.test.ts` uses demo. Nothing is pre-linked on the e2e instance.
+**`frontend/e2e/oidc.test.ts` runs serially on the desktop project**, signs in as mila and gast and lets lotte sign up, deleting her and putting the sign-in switches back as it found them afterwards; `mail.test.ts` uses demo. Nothing is pre-linked on the e2e instance.
 
 ## Automatic pickup
 
@@ -40,8 +40,8 @@ mise run oidc:up     # mise run oidc:down stops it
 **Without Dex, `oidc.test.ts` skips itself**, except on CI, where a missing Dex fails it:
 
 ```bash
-mise run oidc:up && mise run e2e     # OIDC specs run
-mise run oidc:down && mise run e2e   # OIDC specs skip, the rest is unaffected
+mise run oidc:up && mise run e2e e2e/oidc.test.ts     # OIDC specs run
+mise run oidc:down && mise run e2e e2e/oidc.test.ts   # OIDC specs skip
 ```
 
 `RZP_DEMO_OIDC` picks the demo's provider: `dex` (the default, when Dex answers), `stub` or `off`.

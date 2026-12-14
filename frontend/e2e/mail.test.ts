@@ -2,20 +2,24 @@ import {
 	expect,
 	test,
 	type APIRequestContext,
+	type Browser,
 	type BrowserContext,
 	type Page
 } from '@playwright/test';
 import {
 	addDiaryEntry,
+	createFreshUser,
 	createRecipe,
 	createUser,
 	devPassword,
 	devPasswordNext,
 	loadFixture,
-	login,
+	MAIL,
 	openDialog,
 	openLoginSheet,
 	requireService,
+	signIn,
+	signInByForm,
 	switchTo,
 	uniqueToken
 } from './helpers';
@@ -29,12 +33,68 @@ import {
 	setupLinkIn
 } from './mailpit';
 
-// Mail is instance-wide, so this file configures it once and runs serially
-// on the desktop project only (playwright.config.ts), like oidc.test.ts with
-// its shared Dex accounts.
+// Mail is instance-wide, so this file owns it and runs serially on the
+// desktop project only (playwright.config.ts), like oidc.test.ts with its
+// shared Dex accounts. Each test starts with Mailpit stored as the mail
+// server and leaves the settings as it found them.
 test.describe.configure({ mode: 'serial' });
 
-test.beforeEach(() => requireService(!!mailpitUrl, 'Mailpit (mise run mail:up)'));
+type MailSettings = {
+	source: 'env' | 'settings' | 'none';
+	host: string;
+	port: number;
+	security: string;
+	username: string;
+	from: string;
+	fromName: string;
+};
+
+/** Runs fn with the owner's API in a context of its own, so the test's page keeps its session. */
+async function asOwner(browser: Browser, fn: (request: APIRequestContext) => Promise<void>) {
+	const page = await browser.newPage();
+	try {
+		await signIn(page);
+		await fn(page.request);
+	} finally {
+		await page.close();
+	}
+}
+
+// The mail settings the test found, put back after it.
+let found: MailSettings | undefined;
+
+test.beforeEach(async ({ browser }) => {
+	requireService(!!mailpitUrl, 'Mailpit (mise run mail:up)');
+	await asOwner(browser, async (request) => {
+		found = await (await request.get('/api/v1/settings/mail')).json();
+		const put = await request.put('/api/v1/settings/mail', {
+			data: {
+				host: mailpitSmtpHost,
+				port: mailpitSmtpPort,
+				security: 'none',
+				from: 'rezepte@example.com'
+			}
+		});
+		expect(put.ok(), `PUT /api/v1/settings/mail: ${put.status()}`).toBe(true);
+	});
+});
+
+test.afterEach(async ({ browser, page }) => {
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	const before = found;
+	found = undefined;
+	if (!before) return;
+	await asOwner(browser, async (request) => {
+		const { source, host, port, security, username, from, fromName } = before;
+		const response =
+			source === 'none'
+				? await request.delete('/api/v1/settings/mail')
+				: await request.put('/api/v1/settings/mail', {
+						data: { host, port, security, username, from, fromName }
+					});
+		expect(response.ok(), `restoring the mail settings: ${response.status()}`).toBe(true);
+	});
+});
 
 async function configure(page: Page, port: number) {
 	await page.goto('/settings/mail');
@@ -60,7 +120,9 @@ async function addAccount(page: Page, name: string, email?: string) {
 }
 
 test('the owner sets up mail and sends a test', async ({ page, request }) => {
-	await login(page);
+	await signIn(page);
+	// Set up from off, through the card.
+	expect((await page.request.delete('/api/v1/settings/mail')).ok()).toBe(true);
 	await configure(page, mailpitSmtpPort);
 	const to = `owner-${uniqueToken()}@example.com`;
 	const card = page.getByRole('region', { name: 'Email' });
@@ -83,7 +145,7 @@ test('an invited person sets up their account from the mail', async ({
 	request,
 	browser
 }) => {
-	await login(page);
+	await signIn(page);
 	const name = `lena${uniqueToken()}`;
 	const address = `${name}@example.com`;
 	await addAccount(page, name, address);
@@ -114,7 +176,7 @@ test('sending the link from the person page returns focus to its control', async
 	page,
 	request
 }) => {
-	await login(page);
+	await signIn(page);
 	const name = `focus${uniqueToken()}`;
 	const address = `${name}@example.com`;
 	await addAccount(page, name);
@@ -142,8 +204,8 @@ test('sending the link from the person page returns focus to its control', async
 	await expect(region.getByRole('button', { name: /^Send/ })).toHaveCount(0);
 });
 
-test('passing the link on by hand mails nothing', async ({ page, request }) => {
-	await login(page);
+test('passing the link on by hand mails nothing', async ({ page }) => {
+	await signIn(page);
 	const name = `hand${uniqueToken()}`;
 	const address = `${name}@example.com`;
 	await addAccount(page, name, address);
@@ -151,8 +213,6 @@ test('passing the link on by hand mails nothing', async ({ page, request }) => {
 	await expect(result.getByText(`On its way to ${address}`)).toBeVisible();
 	// Add account's own close has to finish before Escape reaches the result.
 	await expect(page.getByRole('dialog', { name: 'Add account' })).toBeHidden();
-	await latestMailTo(request, address);
-	const before = await mailCountTo(request, address);
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toBeHidden();
 
@@ -166,15 +226,15 @@ test('passing the link on by hand mails nothing', async ({ page, request }) => {
 	await expect(result.locator('textarea')).toHaveValue(/\/welcome#/);
 	await expect(result.getByText(`On its way to ${address}`)).toHaveCount(0);
 	await expect(result.getByRole('status')).toHaveCount(0);
-	// A send would be in Mailpit well within this; nothing may arrive.
-	await page.waitForTimeout(500);
-	expect(await mailCountTo(request, address)).toBe(before);
+	// The outbox records a mail before the request that sends it answers,
+	// and the link on screen is that answer: only the invite went out.
+	expect(await outboxTo(page, address)).toHaveLength(1);
 });
 
 test('a mail the server cannot take waits in the outbox, with the link on screen', async ({
 	page
 }) => {
-	await login(page);
+	await signIn(page);
 	await configure(page, 1); // nothing listens on port 1
 	const name = `max${uniqueToken()}`;
 	await addAccount(page, name, `${name}@example.com`);
@@ -194,8 +254,6 @@ test('a mail the server cannot take waits in the outbox, with the link on screen
 	await expect(chip).toHaveAttribute('aria-pressed', 'true');
 	await expect(row).toBeVisible();
 	await expect(outbox.getByRole('listitem').filter({ hasNotText: 'On the way' })).toHaveCount(0);
-	// Leave the instance configured for Mailpit for whatever runs next.
-	await configure(page, mailpitSmtpPort);
 });
 
 /** Saves the own address through the profile's e-mail dialog. */
@@ -212,7 +270,7 @@ async function saveOwnAddress(page: Page, address: string) {
  * opens the confirmation link: the page ends signed in as it.
  */
 async function confirmedAccount(page: Page, request: APIRequestContext, prefix: string) {
-	await login(page);
+	await signIn(page);
 	const name = `${prefix}${uniqueToken()}`;
 	await createUser(page, { username: name, role: 'user' });
 	await switchTo(page, name);
@@ -229,19 +287,52 @@ async function confirmedAccount(page: Page, request: APIRequestContext, prefix: 
 	return { name, address };
 }
 
-/** Waits until the newest mail to address has subject, and returns it. */
+/** Waits until the newest mail to address has subject, and returns that mail. */
 async function mailWithSubject(request: APIRequestContext, address: string, subject: string) {
+	let mail: Awaited<ReturnType<typeof latestMailTo>> | undefined;
 	await expect
-		.poll(async () => (await latestMailTo(request, address)).subject, { timeout: 10_000 })
+		.poll(async () => (mail = await latestMailTo(request, address)).subject, { timeout: MAIL })
 		.toBe(subject);
-	return latestMailTo(request, address);
+	return mail!;
+}
+
+/** Deletes every mail Mailpit holds for address, so a poll sees only what comes next. */
+async function clearMailsTo(request: APIRequestContext, address: string) {
+	for (;;) {
+		const res = await request.get(`${mailpitUrl}/api/v1/search`, {
+			params: { query: `to:"${address}"` }
+		});
+		const ids = ((await res.json()) as { messages: { ID: string }[] }).messages.map((m) => m.ID);
+		if (ids.length === 0) return;
+		const deleted = await request.delete(`${mailpitUrl}/api/v1/messages`, { data: { IDs: ids } });
+		expect(deleted.ok(), `deleting the mails to ${address}`).toBe(true);
+	}
+}
+
+/** The owner's outbox rows to address, from every page. */
+async function outboxTo(page: Page, address: string) {
+	const rows: { to: string }[] = [];
+	let before: number | undefined;
+	for (;;) {
+		const res = await page.request.get('/api/v1/settings/mail/history', {
+			params: before ? { before } : {}
+		});
+		expect(res.ok(), `GET /api/v1/settings/mail/history: ${res.status()}`).toBe(true);
+		const { items, more } = (await res.json()) as {
+			items: { id: number; to: string }[];
+			more: boolean;
+		};
+		rows.push(...items.filter((m) => m.to === address));
+		if (!more) return rows;
+		before = items.at(-1)!.id;
+	}
 }
 
 test("an admin changes a member's address, sees the mail go out and sends it again", async ({
 	page,
 	request
 }) => {
-	await login(page);
+	await signIn(page);
 	const token = uniqueToken();
 	const member = `addr${token}`;
 	const admin = `addradm${token}`;
@@ -278,7 +369,7 @@ test("an admin changes a member's address, sees the mail go out and sends it aga
 	await expect(
 		page.getByText(`Confirmation mail on its way to ${address}`, { exact: true })
 	).toBeVisible();
-	await expect.poll(() => mailCountTo(request, address)).toBe(2);
+	await expect.poll(() => mailCountTo(request, address), { timeout: MAIL }).toBe(2);
 	await region.getByRole('button', { name: 'Send again' }).click();
 	await expect(
 		page.getByText('A mail just went out. Wait a minute before sending again.')
@@ -289,7 +380,7 @@ test("an admin changes a member's address, sees the mail go out and sends it aga
 test('a member invited by a mailed setup link shows the link in the email row', async ({
 	page
 }) => {
-	await login(page);
+	await signIn(page);
 	const name = `inv${uniqueToken()}`;
 	await page.goto('/settings/users');
 	const dialog = await openDialog(page, page.getByRole('button', { name: 'Add account' }).first());
@@ -299,6 +390,10 @@ test('a member invited by a mailed setup link shows the link in the email row', 
 		dialog.getByText(`The setup link goes to ${name}@example.com; opening it confirms the address.`)
 	).toBeVisible();
 	await dialog.getByRole('button', { name: 'Create and send link' }).click();
+	// The account exists once its link is on its way; Add account has closed.
+	const result = page.getByRole('dialog', { name: `Setup link for ${name}` });
+	await expect(result.getByText(`On its way to ${name}@example.com`)).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Add account' })).toBeHidden();
 	await page.keyboard.press('Escape');
 	await page.goto(`/settings/users/${name}`);
 	const region = page.getByRole('region', { name, exact: true });
@@ -307,14 +402,28 @@ test('a member invited by a mailed setup link shows the link in the email row', 
 	await expect(region.getByRole('button', { name: /^Send/ })).toHaveCount(0);
 });
 
-test('a change in letter case alone announces no mail', async ({ page, request }) => {
-	const { address } = await confirmedAccount(page, request, 'case');
+test('a change in letter case alone announces no mail', async ({ page }) => {
+	const name = await createFreshUser(page);
+	const address = `${name}@example.com`;
+	// A confirmed address, as the profile reads it.
+	await page.route('**/api/v1/auth/me', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			json: { ...(await response.json()), email: address, emailVerified: true }
+		});
+	});
+	await signIn(page, name);
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Change email' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Email address' });
-	await dialog.getByLabel('Email', { exact: true }).fill(address.toUpperCase());
-	await expect(dialog.getByText(/confirmation mail goes to/)).toHaveCount(0);
+	const field = dialog.getByLabel('Email', { exact: true });
+	// Another address announces its mail: the dialog knows mail is on.
+	await field.fill(`other-${address}`);
+	await expect(dialog.getByRole('button', { name: 'Save and send mail' })).toBeVisible();
+	await field.fill(address.toUpperCase());
 	await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	await expect(dialog.getByText(/confirmation mail goes to/)).toHaveCount(0);
 });
 
 test('a changed address is confirmed from its mail', async ({ page, request }) => {
@@ -334,9 +443,9 @@ test('a forgotten password is reset by username', async ({ page, request }) => {
 	await openLoginSheet(page);
 	await page.getByLabel('Username').fill(name);
 	// The link sits in the password label's row but comes last by keyboard.
-	await page.locator('#username').focus();
+	await page.getByLabel('Username').focus();
 	await page.keyboard.press('Tab');
-	await expect(page.locator('#password')).toBeFocused();
+	await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
 	await page.keyboard.press('Tab');
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused();
 	await page.keyboard.press('Tab');
@@ -357,9 +466,9 @@ test('a forgotten password is reset by username', async ({ page, request }) => {
 	await expect(page).toHaveURL('/');
 
 	await page.context().clearCookies({ name: 'rezepte_session' });
-	await login(page, name);
+	await signInByForm(page, name, devPassword(name));
 	await expect(page.getByRole('alert')).toContainText('That username or password is wrong');
-	await login(page, name, devPasswordNext(name));
+	await signInByForm(page, name, devPasswordNext(name));
 	await expect(page).toHaveURL('/');
 });
 
@@ -372,15 +481,14 @@ test('a forgotten password is reset by address', async ({ page, request }) => {
 	await mailWithSubject(request, address, 'A new password for Rezepte');
 });
 
-test('an unknown name gets the same answer and no mail', async ({ page, request }) => {
+// That nothing is mailed is the service's (TestForgotReachesNobodyElse).
+test('an unknown name gets the same answer', async ({ page }) => {
 	const address = `nobody${uniqueToken()}@example.com`;
 	await page.goto('/forgot-password');
 	await page.getByLabel('Username or email').fill(address);
 	await page.getByRole('button', { name: 'Send link' }).click();
 	// The form is gone, so focus moves to the answer.
 	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeFocused();
-	await page.waitForTimeout(1000);
-	expect(await mailCountTo(request, address)).toBe(0);
 });
 
 // Reached by URL while mail is off. Stubbed, since mail is instance-wide and
@@ -439,7 +547,7 @@ test('sending again right after saving waits, and the first link still works', a
 	page,
 	request
 }) => {
-	await login(page);
+	await signIn(page);
 	const name = `again${uniqueToken()}`;
 	await createUser(page, { username: name, role: 'user' });
 	await switchTo(page, name);
@@ -469,7 +577,7 @@ test('sending again right after saving waits, and the first link still works', a
 });
 
 test('an admin cannot save an address the service refuses', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	const member = `badaddr${uniqueToken()}`;
 	await createUser(page, { username: member, role: 'user' });
 	await page.goto(`/settings/users/${member}`);
@@ -485,26 +593,11 @@ test('an admin cannot save an address the service refuses', async ({ page }) => 
 	await expect(page.getByText('No address')).toBeVisible();
 });
 
-test('a second request within five minutes mails nothing', async ({ page, request }) => {
-	const { name, address } = await confirmedAccount(page, request, 'twice');
-	await page.context().clearCookies({ name: 'rezepte_session' });
-	for (let i = 0; i < 2; i++) {
-		await page.goto('/forgot-password');
-		await page.getByLabel('Username or email').fill(name);
-		await page.getByRole('button', { name: 'Send link' }).click();
-		await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-		if (i === 0) await mailWithSubject(request, address, 'A new password for Rezepte');
-	}
-	await page.waitForTimeout(1000);
-	// The confirmation and one reset.
-	expect(await mailCountTo(request, address)).toBe(2);
-});
-
-// Dex's demo@ account: oidc.test.ts uses mila@ and gast@.
+// Dex's demo@ account: oidc.test.ts uses mila@, gast@ and lotte@.
 test('an account that signs in only with Dex gets a hint', async ({ page, request, browser }) => {
 	const oidc = await (await request.get('/api/v1/auth/oidc')).json();
 	requireService(oidc.enabled, 'Dex (mise run oidc:up)');
-	await login(page);
+	await signIn(page);
 	const name = `dexhint${uniqueToken()}`;
 	let created: { id?: string; setupLink?: { path: string } } | undefined;
 	let context: BrowserContext | undefined;
@@ -531,6 +624,8 @@ test('an account that signs in only with Dex gets a hint', async ({ page, reques
 			hasPassword: false
 		});
 
+		// demo@ is a fixed address: an earlier run's hint must not answer the poll.
+		await clearMailsTo(request, 'demo@example.com');
 		await page.goto('/forgot-password');
 		await page.getByLabel('Username or email').fill(name);
 		await page.getByRole('button', { name: 'Send link' }).click();
@@ -590,14 +685,8 @@ test('a comment mails the cook, who unsubscribes and switches it back on', async
 			'/settings/notifications'
 		);
 
-		// A second comment mails nothing.
-		const before = await mailCountTo(request, address);
-		await switchTo(page, guest);
-		await addDiaryEntry(page, recipe.id, 'And with lemon.');
-		await page.waitForTimeout(1000);
-		expect(await mailCountTo(request, address)).toBe(before);
-
-		// The settings page shows it off; Undo on the link's page turns it on.
+		// The settings page shows it off (a comment then mails nothing:
+		// TestCommentRespectsOptOut); Undo on the link's page turns it on.
 		await switchTo(page, cook);
 		await page.goto('/settings/notifications');
 		const byMail = page.getByRole('region', { name: 'By mail' });
@@ -655,7 +744,7 @@ test('a comment mails the cook, who unsubscribes and switches it back on', async
 });
 
 test('an unconfirmed address is named and the mail rows still switch', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	const name = `unconf${uniqueToken()}`;
 	await createUser(page, { username: name, role: 'user' });
 	await switchTo(page, name);

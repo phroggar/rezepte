@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { devPassword, login, openFromPeopleList, pinLocale, uniqueToken } from './helpers';
+import { devPassword, frames, openFromPeopleList, pinLocale, signIn, uniqueToken } from './helpers';
 
 // "Add account" defaults to the "Send a setup link" mode (CreateUserDialog),
 // so these tests never touch the password fields the older account-creation
@@ -9,10 +9,10 @@ test('an invited person sets their own password through the setup link', async (
 	page,
 	browser
 }) => {
-	// uniqueToken(), not Date.now(): desktop and mobile run this file at the
-	// same time against one database, and a bare timestamp can collide.
+	// uniqueToken(), not Date.now(): parallel workers share one database,
+	// and a bare timestamp can collide.
 	const name = `invite${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/users');
 	await page.getByRole('button', { name: 'Add account' }).click();
 	await page.getByLabel('Username').fill(name);
@@ -20,8 +20,8 @@ test('an invited person sets their own password through the setup link', async (
 	// Named, not just `getByRole('dialog')`: the create dialog it replaces can
 	// still be mid-close, and the two would otherwise both match.
 	const linkDialog = page.getByRole('dialog', { name: `Setup link for ${name}` });
+	await expect(linkDialog.getByRole('textbox')).toHaveValue(/\/welcome#/);
 	const url = await linkDialog.getByRole('textbox').inputValue();
-	expect(url).toContain('/welcome#');
 
 	const invited = await (await browser.newContext()).newPage();
 	await invited.goto(url);
@@ -46,12 +46,13 @@ test('an invited person sets their own password through the setup link', async (
 
 test('an admin revokes an open setup link', async ({ page, browser }) => {
 	const name = `revoke${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/users');
 	await page.getByRole('button', { name: 'Add account' }).click();
 	await page.getByLabel('Username').fill(name);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	const linkDialog = page.getByRole('dialog', { name: `Setup link for ${name}` });
+	await expect(linkDialog.getByRole('textbox')).toHaveValue(/\/welcome#/);
 	const url = await linkDialog.getByRole('textbox').inputValue();
 	await page.keyboard.press('Escape');
 
@@ -73,12 +74,13 @@ test('an admin revokes an open setup link', async ({ page, browser }) => {
 
 test('a setup link opened while signed in says whose it is', async ({ page }) => {
 	const name = `signedin${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/users');
 	await page.getByRole('button', { name: 'Add account' }).click();
 	await page.getByLabel('Username').fill(name);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	const linkDialog = page.getByRole('dialog', { name: `Setup link for ${name}` });
+	await expect(linkDialog.getByRole('textbox')).toHaveValue(/\/welcome#/);
 	const url = await linkDialog.getByRole('textbox').inputValue();
 
 	await page.goto(url);
@@ -113,12 +115,24 @@ test('back onto a setup link shows its page again', async ({ browser }) => {
 test("a dead setup link's page shows once whole", async ({ browser }) => {
 	const page = await (await browser.newContext()).newPage();
 	await pinLocale(page);
+	let release = () => {};
+	const held = new Promise<void>((done) => (release = done));
+	let asked = () => {};
+	const askedFor = new Promise<void>((done) => (asked = done));
 	await page.route('**/api/v1/auth/password', async (route) => {
-		await new Promise((done) => setTimeout(done, 300));
+		asked();
+		await held;
 		await route.fulfill({ json: { available: true } });
 	});
 	await page.goto(`/welcome#unknown${uniqueToken()}`);
-	await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+	const heading = page.getByRole('heading', { name: 'This link no longer works' });
+	// While the answer is held, the page does not show.
+	await askedFor;
+	await frames(page);
+	await expect(heading).toHaveCount(0);
+	release();
+	await expect(heading).toBeVisible();
 	// Read at once on purpose: the hint is already the reset's when the page shows.
+	// eslint-disable-next-line no-restricted-syntax -- the read must not wait: a later swap is the bug
 	expect(await page.getByRole('link', { name: 'Forgot password?' }).count()).toBe(1);
 });

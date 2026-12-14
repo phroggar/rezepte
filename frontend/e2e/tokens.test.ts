@@ -1,14 +1,21 @@
-import { expect, test } from '@playwright/test';
-import { createUser, login, uniqueToken } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { createUser, signIn, uniqueToken } from './helpers';
+
+/**
+ * Signs in an admin of the test's own: tokens pile up on whoever creates
+ * them, and the shared `admin` is every worker's.
+ */
+async function signInFreshAdmin(page: Page): Promise<void> {
+	const username = `tok${uniqueToken()}`.slice(0, 20);
+	await signIn(page);
+	await createUser(page, { username, role: 'admin' });
+	await page.context().clearCookies();
+	await signIn(page, username);
+}
 
 test('an admin creates, sees once and revokes an API token', async ({ page }) => {
 	const name = `token-${uniqueToken()}`;
-	await login(page);
-	// Wait for the post-login redirect before navigating again: firing
-	// page.goto() while the login POST is still in flight cancels it (the
-	// server logs "insert session: context canceled") and leaves the page on
-	// /login - every other spec in this suite follows the same order.
-	await expect(page).toHaveURL('/');
+	await signInFreshAdmin(page);
 	await page.goto('/settings/api');
 
 	// One create button, in the token card, with or without tokens.
@@ -61,66 +68,68 @@ test('an admin creates, sees once and revokes an API token', async ({ page }) =>
 	await expect(row).toBeHidden();
 });
 
-test('a Delete recipes token carries the delete scope', async ({ page }) => {
-	const name = `full-${uniqueToken()}`;
-	await login(page);
-	await page.goto('/settings/api');
-	await page.getByRole('button', { name: 'Create token' }).click();
-	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Name').fill(name);
-	const recipes = dialog.getByRole('radiogroup', { name: 'Recipes' });
-	await recipes.getByRole('radio', { name: 'Delete' }).click();
-	// The levels stack, so the sentence under the ladder names all three.
-	await expect(recipes).toHaveAccessibleDescription('Can read, write and delete recipes.');
-	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+test('a Delete recipes token carries the delete scope, a users-only one no MCP snippet', async ({
+	page
+}) => {
+	await signInFreshAdmin(page);
+	await test.step('a Delete recipes token carries the delete scope', async () => {
+		const name = `full-${uniqueToken()}`;
+		await page.goto('/settings/api');
+		await page.getByRole('button', { name: 'Create token' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Name').fill(name);
+		const recipes = dialog.getByRole('radiogroup', { name: 'Recipes' });
+		await recipes.getByRole('radio', { name: 'Delete' }).click();
+		// The levels stack, so the sentence under the ladder names all three.
+		await expect(recipes).toHaveAccessibleDescription('Can read, write and delete recipes.');
+		await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 
-	const reveal = page.getByRole('dialog');
-	await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toBeVisible();
-	await expect(
-		reveal.getByText(/claude mcp add --transport http rezepte http:\/\/.+\/mcp/)
-	).toBeVisible();
-	await reveal.getByRole('radio', { name: 'JSON' }).click();
-	await expect(reveal.getByText('"mcpServers"')).toBeVisible();
+		const reveal = page.getByRole('dialog');
+		await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toBeVisible();
+		await expect(
+			reveal.getByText(/claude mcp add --transport http rezepte http:\/\/.+\/mcp/)
+		).toBeVisible();
+		await reveal.getByRole('radio', { name: 'JSON' }).click();
+		await expect(reveal.getByText('"mcpServers"')).toBeVisible();
 
-	await page.getByRole('dialog').getByRole('button', { name: 'I have saved it' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'I have saved it' }).click();
 
-	// Scoped to this token's own row: the desktop and mobile projects run at
-	// the same time against one shared account, and an unscoped text match
-	// can catch another project's row with the identical scope list.
-	const row = page
-		.getByRole('list', { name: 'API tokens' })
-		.getByRole('listitem')
-		.filter({ hasText: name });
-	// One plaque per area, naming the deepest level rather than the scopes.
-	await expect(row.getByRole('listitem').filter({ hasText: 'Recipes' })).toContainText('Delete');
-	await expect(row.getByRole('listitem').filter({ hasText: 'Accounts' })).toContainText('None');
-});
+		// Scoped to this token's own row: parallel workers share the account,
+		// and an unscoped text match can catch another test's row with the
+		// identical scope list.
+		const row = page
+			.getByRole('list', { name: 'API tokens' })
+			.getByRole('listitem')
+			.filter({ hasText: name });
+		// One plaque per area, naming the deepest level rather than the scopes.
+		await expect(row.getByRole('listitem').filter({ hasText: 'Recipes' })).toContainText('Delete');
+		await expect(row.getByRole('listitem').filter({ hasText: 'Accounts' })).toContainText('None');
+	});
+	await test.step('a users-only token gets no MCP snippet', async () => {
+		const name = `users-${uniqueToken()}`;
+		await page.goto('/settings/api');
+		await page.getByRole('button', { name: 'Create token' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabel('Name').fill(name);
+		await dialog
+			.getByRole('radiogroup', { name: 'Recipes' })
+			.getByRole('radio', { name: 'None' })
+			.click();
+		await dialog
+			.getByRole('radiogroup', { name: 'Accounts' })
+			.getByRole('radio', { name: 'Read' })
+			.click();
+		await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 
-test('a users-only token gets no MCP snippet', async ({ page }) => {
-	const name = `users-${uniqueToken()}`;
-	await login(page);
-	await page.goto('/settings/api');
-	await page.getByRole('button', { name: 'Create token' }).click();
-	const dialog = page.getByRole('dialog');
-	await dialog.getByLabel('Name').fill(name);
-	await dialog
-		.getByRole('radiogroup', { name: 'Recipes' })
-		.getByRole('radio', { name: 'None' })
-		.click();
-	await dialog
-		.getByRole('radiogroup', { name: 'Accounts' })
-		.getByRole('radio', { name: 'Read' })
-		.click();
-	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-
-	const reveal = page.getByRole('dialog');
-	await expect(reveal.getByText(/^rzp_/)).toBeVisible();
-	await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toHaveCount(0);
-	await reveal.getByRole('button', { name: 'I have saved it' }).click();
+		const reveal = page.getByRole('dialog');
+		await expect(reveal.getByText(/^rzp_/)).toBeVisible();
+		await expect(reveal.getByRole('radio', { name: 'Claude Code' })).toHaveCount(0);
+		await reveal.getByRole('button', { name: 'I have saved it' }).click();
+	});
 });
 
 test('a token with no access says so before it is submitted', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/api');
 	await page.getByRole('button', { name: 'Create token' }).click();
 	const dialog = page.getByRole('dialog');
@@ -128,6 +137,7 @@ test('a token with no access says so before it is submitted', async ({ page }) =
 	const recipes = dialog.getByRole('radiogroup', { name: 'Recipes' });
 
 	// Accounts start at None, so taking Recipes down to None leaves nothing.
+	await expect(recipes.getByRole('radio', { name: 'Read' })).toBeChecked();
 	await expect(hint).toBeHidden();
 	await recipes.getByRole('radio', { name: 'None' }).click();
 	await expect(hint).toBeVisible();
@@ -138,20 +148,24 @@ test('a token with no access says so before it is submitted', async ({ page }) =
 test("an admin sees another admin's token only in the everyone view", async ({ page }) => {
 	const issuer = `iss${uniqueToken()}`;
 	const theirs = `theirs-${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: issuer, role: 'admin' });
 
 	// The other admin issues a token of their own.
 	await page.context().clearCookies();
-	await login(page, issuer);
+	await signIn(page, issuer);
 	const created = await page.request.post('/api/v1/tokens', {
 		data: { name: theirs, scopes: ['recipes:read'] }
 	});
 	expect(created.ok()).toBeTruthy();
 
 	await page.context().clearCookies();
-	await login(page);
+	await signIn(page);
+	const listed = page.waitForResponse(
+		(r) => new URL(r.url()).pathname === '/api/v1/tokens' && r.request().method() === 'GET'
+	);
 	await page.goto('/settings/api');
+	await listed;
 	const list = page.getByRole('region', { name: 'API tokens' });
 	// Own tokens by default: theirs is not in the list.
 	await expect(list.getByRole('heading', { name: theirs })).toHaveCount(0);
@@ -165,12 +179,14 @@ test("an admin sees another admin's token only in the everyone view", async ({ p
 	// The everyone view names the issuer on the tag...
 	await expect(tag).toContainText(issuer);
 	// ...by mark and name only: the tag's edge stays neutral, never the issuer's color.
-	expect(
-		await tag.evaluate((el) => {
-			const cs = getComputedStyle(el);
-			return cs.borderLeftColor === cs.borderTopColor;
-		})
-	).toBe(true);
+	await expect
+		.poll(() =>
+			tag.evaluate((el) => {
+				const cs = getComputedStyle(el);
+				return cs.borderLeftColor === cs.borderTopColor;
+			})
+		)
+		.toBe(true);
 
 	// ...and narrows to one issuer by chip.
 	await list.getByRole('button', { name: new RegExp(`^${issuer}`) }).click();
@@ -182,7 +198,7 @@ test("an admin sees another admin's token only in the everyone view", async ({ p
 
 test('a Shopping lists token reaches the lists API', async ({ page, request }) => {
 	const name = `lists-${uniqueToken()}`;
-	await login(page);
+	await signInFreshAdmin(page);
 	await page.goto('/settings/api');
 	await page.getByRole('button', { name: 'Create token' }).click();
 	const dialog = page.getByRole('dialog');

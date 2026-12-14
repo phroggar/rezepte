@@ -1,11 +1,13 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
+	createFreshUser,
 	createRecipe,
 	createUser,
 	devPassword,
 	devPasswordNext,
 	loadFixture,
 	login,
+	signIn,
 	uniqueToken,
 	isPhone,
 	openAccountMenu
@@ -15,8 +17,6 @@ import {
 // second person, switch both ways, sign out as them, remove them, and a cook
 // timer riding through a switch. The device's accounts live in the browser
 // context's cookie jar, so each test starts with an empty device.
-
-test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 /** The signed-in person, as the menu's header names them. */
 async function expectCooking(page: Page, info: TestInfo, name: string) {
@@ -38,11 +38,12 @@ async function openSwitch(page: Page, info: TestInfo) {
 const card = (page: Page, name: string) => page.getByTitle(name, { exact: true });
 
 test('people on one device: add, switch, sign out, remove', async ({ page }, info) => {
-	const token = uniqueToken();
-	const mila = `mila${token}`;
-	await login(page);
+	// People of its own: switching away from the worker's admin, or signing
+	// it out, would end its shared session.
+	const first = await createFreshUser(page);
+	const mila = await createFreshUser(page);
+	await login(page, first);
 	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { displayName: string };
-	await createUser(page, { username: mila, role: 'user' });
 
 	// Add mila through the menu row (nobody else is on the device yet).
 	const menu = await openAccountMenu(page, isPhone(info));
@@ -62,9 +63,11 @@ test('people on one device: add, switch, sign out, remove', async ({ page }, inf
 	await expectCooking(page, info, mila);
 	// The add login replaced the picker and the arrival the login: Back
 	// opens neither again.
-	expect(
-		await page.evaluate(() => navigation.entries().map((entry) => new URL(entry.url!).pathname))
-	).not.toContain('/switch');
+	await expect
+		.poll(() =>
+			page.evaluate(() => navigation.entries().map((entry) => new URL(entry.url!).pathname))
+		)
+		.not.toContain('/switch');
 
 	// Back to admin and to mila again, through the cards.
 	await openSwitch(page, info);
@@ -104,12 +107,12 @@ test('people on one device: add, switch, sign out, remove', async ({ page }, inf
 	await expect(card(page, mila)).toHaveCount(0);
 });
 
-test('a running cook timer survives a switch', async ({ page }, info) => {
+test('a running cook timer survives a switch', { tag: '@desktop-only' }, async ({ page }, info) => {
 	const token = uniqueToken();
-	const mila = `mila${token}`;
-	await login(page);
+	const first = await createFreshUser(page);
+	const mila = await createFreshUser(page);
+	await signIn(page, first);
 	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { displayName: string };
-	await createUser(page, { username: mila, role: 'user' });
 	const fixture = loadFixture(0, 'de');
 	const recipe = await createRecipe(page, { ...fixture, title: `${fixture.title} ${token}` });
 	// Put mila on the device; she is then the one cooking.
@@ -148,82 +151,94 @@ async function signOutHere(page: Page, info: TestInfo) {
 	await page.waitForURL((url) => url.pathname === '/switch');
 }
 
-test('a deep link after the own session ran out lands there after signing in again', async ({
-	page,
-	browser
-}) => {
-	const token = uniqueToken();
-	const mila = `mila${token}`;
-	await login(page);
-	await createUser(page, { username: mila, role: 'user' });
-	const fixture = loadFixture(0);
-	const recipe = await createRecipe(page, { ...fixture, title: `${fixture.title} ${token}` });
-	// A device that knows mila only, whose session is gone: a password
-	// change elsewhere ends every other session of hers.
-	await page.context().clearCookies();
-	await login(page, mila);
-	const elsewhere = await browser.newContext();
-	const there = await elsewhere.newPage();
-	await login(there, mila);
-	const changed = await there.request.patch('/api/v1/auth/me', {
-		data: { currentPassword: devPassword(mila), password: devPasswordNext(mila) }
-	});
-	expect(changed.ok()).toBe(true);
-	await elsewhere.close();
+test(
+	'a deep link after the own session ran out lands there after signing in again',
+	{
+		tag: '@desktop-only'
+	},
+	async ({ page, browser }) => {
+		const token = uniqueToken();
+		const mila = `mila${token}`;
+		await signIn(page);
+		await createUser(page, { username: mila, role: 'user' });
+		const fixture = loadFixture(0);
+		const recipe = await createRecipe(page, { ...fixture, title: `${fixture.title} ${token}` });
+		// A device that knows mila only, whose session is gone: a password
+		// change elsewhere ends every other session of hers.
+		await page.context().clearCookies();
+		await signIn(page, mila);
+		const elsewhere = await browser.newContext();
+		const there = await elsewhere.newPage();
+		await signIn(there, mila);
+		const changed = await there.request.patch('/api/v1/auth/me', {
+			data: { currentPassword: devPassword(mila), password: devPasswordNext(mila) }
+		});
+		expect(changed.ok()).toBe(true);
+		await elsewhere.close();
 
-	await page.goto(`/recipes/${recipe.slug}`);
-	await page.waitForURL((url) => url.pathname === '/switch');
-	await expect(card(page, mila).locator('..')).toContainText('Sign in again');
-	await card(page, mila).click();
-	await page.waitForURL((url) => url.pathname === '/login');
-	await page.getByLabel('Password').fill(devPasswordNext(mila));
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page.waitForURL((url) => url.pathname === `/recipes/${recipe.slug}`);
-});
+		await page.goto(`/recipes/${recipe.slug}`);
+		await page.waitForURL((url) => url.pathname === '/switch');
+		await expect(card(page, mila).locator('..')).toContainText('Sign in again');
+		await card(page, mila).click();
+		await page.waitForURL((url) => url.pathname === '/login');
+		await page.getByLabel('Password').fill(devPasswordNext(mila));
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		await page.waitForURL((url) => url.pathname === `/recipes/${recipe.slug}`);
+	}
+);
 
-test('another open tab follows a switch and a sign-out', async ({ page }, info) => {
-	const mila = `mila${uniqueToken()}`;
-	await login(page);
-	const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { displayName: string };
-	await createUser(page, { username: mila, role: 'user' });
-	await login(page, mila);
-	const other = await page.context().newPage();
-	await other.goto('/');
-	await other.getByRole('main').waitFor();
-	await expectCooking(other, info, mila);
+test(
+	'another open tab follows a switch and a sign-out',
+	{ tag: '@desktop-only' },
+	async ({ page }, info) => {
+		// People of its own: the test signs the first one out.
+		const first = await createFreshUser(page);
+		const mila = await createFreshUser(page);
+		await signIn(page, first);
+		const me = (await (await page.request.get('/api/v1/auth/me')).json()) as {
+			displayName: string;
+		};
+		await signIn(page, mila);
+		const other = await page.context().newPage();
+		await other.goto('/');
+		await other.getByRole('main').waitFor();
+		await expectCooking(other, info, mila);
 
-	await page.goto('/switch');
-	const reloaded = other.waitForEvent('load');
-	await card(page, me.displayName).click();
-	await reloaded;
-	await expectCooking(other, info, me.displayName);
+		await page.goto('/switch');
+		const reloaded = other.waitForEvent('load');
+		await card(page, me.displayName).click();
+		await reloaded;
+		await expectCooking(other, info, me.displayName);
 
-	await signOutHere(page, info);
-	await other.waitForURL((url) => url.pathname === '/switch');
-});
+		await signOutHere(page, info);
+		await other.waitForURL((url) => url.pathname === '/switch');
+	}
+);
 
 test.describe('with motion', () => {
-	test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+	test.use({ reducedMotion: 'no-preference' });
 
 	test('a pick carries the splash into the app and clears it', async ({ page }, info) => {
 		const mila = `mila${uniqueToken()}`;
-		await login(page);
+		await signIn(page);
 		const me = (await (await page.request.get('/api/v1/auth/me')).json()) as {
 			displayName: string;
 		};
 		await createUser(page, { username: mila, role: 'user' });
 		// Signed in on the same page, so admin stays on the device beside her.
-		await login(page, mila);
+		await signIn(page, mila);
 
 		await page.goto('/switch');
 		await card(page, me.displayName).click();
 		await page.waitForURL((url) => url.pathname === '/');
 		// The reload opens under the splash's ground (app.html), which closes
-		// into the avatar and is gone well within 2.5s.
-		await expect(page.locator('html')).not.toHaveAttribute('data-arrival', { timeout: 2500 });
-		expect(
-			await page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)
-		).toBe('none');
+		// into the avatar and clears.
+		await expect(page.locator('html')).not.toHaveAttribute('data-arrival');
+		await expect
+			.poll(() =>
+				page.evaluate(() => getComputedStyle(document.documentElement, '::after').content)
+			)
+			.toBe('none');
 		await expectCooking(page, info, me.displayName);
 
 		// One-shot: a reload later shows nothing.

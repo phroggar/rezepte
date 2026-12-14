@@ -2,8 +2,8 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import {
 	configured,
 	createUser,
-	login,
 	requireService,
+	signIn,
 	signOut,
 	switchTo,
 	uniqueToken
@@ -42,8 +42,10 @@ test('connect Dex in the profile, sign in with it, then disconnect after confirm
 	// An account of its own, not the shared admin: disconnecting ends the
 	// account's other sessions, and other workers are signed in as admin.
 	const name = `dexlink${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
+	// Deleted in afterEach, which frees mila's identity however the test ends.
+	ownAccount = name;
 	await switchTo(page, name);
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Connect Dex' }).click();
@@ -83,34 +85,44 @@ test('an unconnected Dex account is told how to connect', async ({ page }) => {
 	await expect(page.getByText(/not connected to Rezepte yet/)).toBeVisible();
 });
 
+// The account a test linked to a Dex identity. Deleting it in afterEach, as
+// the owner in a context of its own, frees the identity again through
+// ON DELETE CASCADE, whatever session the test's page ended with.
+let ownAccount: string | null = null;
+
+test.afterEach(async ({ browser }) => {
+	if (!ownAccount) return;
+	const name = ownAccount;
+	ownAccount = null;
+	const owner = await browser.newPage();
+	try {
+		await signIn(owner);
+		const list = (await (await owner.request.get('/api/v1/users')).json()) as {
+			items: { id: string; username: string }[];
+		};
+		const created = list.items.find((u) => u.username === name);
+		if (!created) return;
+		const response = await owner.request.delete(`/api/v1/users/${created.id}`);
+		expect(response.ok(), `DELETE /api/v1/users/${created.id}: ${response.status()}`).toBe(true);
+	} finally {
+		await owner.close();
+	}
+});
+
 // The account-creation steps are copied from setup-links.test.ts on purpose
 // (spec files do not import each other); keep the labels in sync with it.
-// Deleting the invited account in afterEach also frees gast's identity again,
-// through ON DELETE CASCADE.
-let inviteeUsername: string | null = null;
-
-test.afterEach(async ({ page }) => {
-	if (!inviteeUsername) return;
-	const name = inviteeUsername;
-	inviteeUsername = null;
-	const list = (await (await page.request.get('/api/v1/users')).json()) as {
-		items: { id: string; username: string }[];
-	};
-	const created = list.items.find((u) => u.username === name);
-	if (!created) return;
-	await page.request.delete(`/api/v1/users/${created.id}`);
-});
 
 test('an invited person sets up their account with Dex', async ({ page, browser }) => {
 	const name = `dex${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/users');
 	await page.getByRole('button', { name: 'Add account' }).click();
 	await page.getByLabel('Username').fill(name);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	const linkDialog = page.getByRole('dialog', { name: `Setup link for ${name}` });
+	await expect(linkDialog.getByRole('textbox')).toHaveValue(/\/welcome#/);
 	const url = await linkDialog.getByRole('textbox').inputValue();
-	inviteeUsername = name;
+	ownAccount = name;
 
 	const context = await browser.newContext();
 	const invited = await context.newPage();
@@ -144,8 +156,10 @@ test('an invited person sets up their account with Dex', async ({ page, browser 
 
 test('switching the provider warns with the number of connected accounts', async ({ page }) => {
 	const name = `dexswitch${uniqueToken()}`;
-	await login(page);
+	await signIn(page);
 	await createUser(page, { username: name, role: 'user' });
+	// Deleted in afterEach, which frees mila's identity however the test ends.
+	ownAccount = name;
 	await switchTo(page, name);
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Connect Dex' }).click();
@@ -154,7 +168,7 @@ test('switching the provider warns with the number of connected accounts', async
 	try {
 		const owner = await page.context().browser()!.newContext();
 		const admin = await owner.newPage();
-		await login(admin);
+		await signIn(admin);
 		await admin.goto('/settings/sign-in');
 		const before = await (await admin.request.get('/api/v1/settings/sign-in')).json();
 		await admin
@@ -172,13 +186,11 @@ test('switching the provider warns with the number of connected accounts', async
 		await expect(confirm).toBeHidden();
 		await dialog.getByLabel('Client secret').fill('another-secret');
 		await save.click();
-		// The count as the server has it: at least mila, whatever else a
-		// spec running beside this one has linked.
+		// At least mila; a spec beside this one may link more at any moment,
+		// so the number is the server's, never one read before.
 		expect(before.connected).toBeGreaterThanOrEqual(1);
 		await expect(confirm).toContainText(
-			before.connected === 1
-				? '1 account is connected to Dex'
-				: `${before.connected} accounts are connected to Dex`
+			/(1 account is|([2-9]|[1-9]\d+) accounts are) connected to Dex/
 		);
 		await confirm.getByRole('button', { name: 'Cancel' }).click();
 		await expect(confirm).toBeHidden();
@@ -192,7 +204,7 @@ test('switching the provider warns with the number of connected accounts', async
 });
 
 test('changing only the name saves without a warning', async ({ page }) => {
-	await login(page);
+	await signIn(page);
 	// The stored name must stay "Dex": the other workers assert it. The PUT is
 	// answered here, so the rename is only checked on its way out.
 	let sent: Record<string, unknown> | undefined;
@@ -216,7 +228,7 @@ test('changing only the name saves without a warning', async ({ page }) => {
 
 test('the redirect URI can be copied', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await login(page);
+	await signIn(page);
 	await page.goto('/settings/sign-in');
 	await page
 		.getByRole('region', { name: 'Sign-in' })
@@ -242,8 +254,14 @@ async function deleteLotte(request: APIRequestContext): Promise<void> {
 }
 
 // Set by the sign-up test before it changes the settings; afterEach puts the
-// stored provider back with both switches off, even after a timeout.
-let restoreSignIn: { issuer: string; clientId: string; name: string } | null = null;
+// stored provider and both switches back as it found them, even after a timeout.
+let restoreSignIn: {
+	issuer: string;
+	clientId: string;
+	name: string;
+	createAccounts: boolean;
+	allowUnverifiedEmail: boolean;
+} | null = null;
 
 test.afterEach(async ({ page }) => {
 	if (!restoreSignIn) return;
@@ -254,22 +272,23 @@ test.afterEach(async ({ page }) => {
 	} finally {
 		// No clientSecret: the stored one is kept.
 		const response = await page.request.put('/api/v1/settings/sign-in', {
-			data: { ...stored, createAccounts: false, allowUnverifiedEmail: false }
+			data: stored
 		});
 		expect(response.ok(), `PUT /api/v1/settings/sign-in failed: ${response.status()}`).toBeTruthy();
 	}
 });
 
 test('the owner lets Dex sign-ins create accounts', async ({ page, browser }) => {
-	await login(page);
+	await signIn(page);
 	// A lotte a crashed run left behind would be linked, not created.
 	await deleteLotte(page.request);
 	const before = await (await page.request.get('/api/v1/settings/sign-in')).json();
-	restoreSignIn = { issuer: before.issuer, clientId: before.clientId, name: before.name };
+	const { issuer, clientId, name, createAccounts, allowUnverifiedEmail } = before;
+	restoreSignIn = { issuer, clientId, name, createAccounts, allowUnverifiedEmail };
 	await page.goto('/settings/sign-in');
 	await page.getByRole('region', { name: 'Sign-in' }).getByRole('button', { name: 'Edit' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Set up sign-in' });
-	await dialog.getByLabel('Create accounts on first sign-in').click();
+	await dialog.getByLabel('Create accounts on first sign-in').check();
 	await expect(
 		dialog.getByText('Anyone who can sign in at your provider becomes a member.')
 	).toBeVisible();
