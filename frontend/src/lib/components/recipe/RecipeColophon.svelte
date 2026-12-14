@@ -72,8 +72,7 @@
 	card. The mark is decoration - the name is the control's name.
 -->
 {#snippet face(person: Person)}
-	<span class="-my-1 mr-1.5 inline-block align-[-4.5px]"><PersonMark {person} size="xs" /></span
-	><span
+	<span class="-my-1 mr-1.5 inline-block align-middle"><PersonMark {person} size="xs" /></span><span
 		class="underline decoration-border decoration-1 underline-offset-4 group-hover:decoration-current"
 		>{person.displayName}</span
 	>
