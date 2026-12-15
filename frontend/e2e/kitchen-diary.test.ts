@@ -722,15 +722,24 @@ async function hold(page: Page, isMobile: boolean, at: { x: number; y: number })
 	};
 }
 
+/** How close to the window's top or bottom a held photo scrolls the page (`EDGE` in sortable.svelte.ts). */
+const SCROLL_EDGE = 64;
+
 /**
  * Drags photo `from` onto photo `to` of the composer (both counted from 1), a
- * finger on a phone, and lets go over the middle of `to`.
+ * finger on a phone, and lets go over `to`: its middle, moved inside the
+ * photo out of the window's edges, where a held photo scrolls the page.
  */
 async function dragPhoto(page: Page, isMobile: boolean, from: number, to: number) {
 	const cells = composerPhotos(page).getByRole('listitem');
 	const [a, b] = [await cells.nth(from - 1).boundingBox(), await cells.nth(to - 1).boundingBox()];
-	const [x0, y0] = [a!.x + a!.width / 2, a!.y + a!.height / 2];
-	const [x1, y1] = [b!.x + b!.width / 2, b!.y + b!.height / 2];
+	const height = page.viewportSize()!.height;
+	const y = (c: { y: number; height: number }) => {
+		const clear = Math.min(Math.max(c.y + c.height / 2, SCROLL_EDGE + 1), height - SCROLL_EDGE - 1);
+		return Math.min(Math.max(clear, c.y + 1), c.y + c.height - 1);
+	};
+	const [x0, y0] = [a!.x + a!.width / 2, y(a!)];
+	const [x1, y1] = [b!.x + b!.width / 2, y(b!)];
 	const at = (i: number) => ({ x: x0 + ((x1 - x0) * i) / 20, y: y0 + ((y1 - y0) * i) / 20 });
 	const finger = await hold(page, isMobile, at(0));
 	for (let i = 1; i <= 20; i++) await finger.move(at(i));
