@@ -444,6 +444,8 @@ test.describe('the overview', () => {
 			await glidesFinished(page, n + 2);
 			await expect(page).toHaveURL(/\/recipes\//);
 			await page.goBack();
+			// The URL changes before the overview has replaced the recipe; its heading has.
+			await expect(page.getByRole('heading', { name: 'What are we cooking today?' })).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`tags=${token}`));
 			await expect(cards(page)).toBeInViewport();
 			await frames(page);

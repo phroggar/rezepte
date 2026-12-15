@@ -8,7 +8,6 @@ description: mise run e2e, its port, and how to read a failure or a race
 - Inside `frontend/`, `mise run e2e` starts no instance and every test fails ([Run it](#run-it)).
 - Every test that signs in fails with a wrong password: a stale process holds the port ([Run the app locally](/howtos/run-dev#known-issues)).
 - `--last-failed` finds nothing without `--output` naming the run's folder ([Run it](#run-it)).
-- A late web font moves `scrollY` ([Races](#races)).
 
 </Callout>
 
@@ -53,12 +52,12 @@ Faster iteration without a production build; `mise run dev` must be up.
 - **A helper that branches on what the page looks like right after a click** takes the wrong branch when the click has already navigated. Wait for the state the branch depends on first.
 - **A helper that returns before what it started has finished** lets the next step race it: `signOut` returns only once the app has reached `/login`.
 - **Content that arrives late moves what is under the pointer**: the page reserves the space from the first frame, and the test waits for what it acts on.
-- **After a click that navigates, wait for the new page's heading** before checking anything, or the check passes against the old page.
+- **After a click that navigates, wait for the new page's heading, not its URL**. A back changes the URL first; a check then reads the old page, or fails at once on two matches.
 - **A message dispatched into the page right after `page.goto` is lost.** `goto` returns at the load event, but the SPA starts its listeners (root layout `onMount`) only once it has rendered, so wait for something on the page first.
 - **A shortcut pressed while a just-closed dialog still fades out is swallowed.** Wait for the dialog to be gone first (`import.test.ts`).
 - **A layout poll right after something slides in can pass on a frame of the slide**, then fail under load once the slide ended first: wait for its `getAnimations()` to finish (`import-photo.test.ts`).
 - **A tap before the page holds the content it acts on does nothing.** The search field scrolls to the top once on focus, and a page without its cards is too short to scroll.
-- **A web font landing after a scroll moves `scrollY`** through Chromium's scroll anchoring: wait for `document.fonts.ready` first (`field-limits.test.ts`).
+- **A web font landing after a scroll moves `scrollY`** by scroll anchoring: await `document.fonts.ready` first (`field-limits.test.ts`).
 
 Three rules follow from those shapes:
 

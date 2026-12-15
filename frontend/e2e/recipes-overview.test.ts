@@ -1270,6 +1270,8 @@ test(
 		await cards(page).click();
 		await expect(page.getByRole('heading', { level: 1, name: `Glide ${token}` })).toBeVisible();
 		await page.getByRole('button', { name: 'Back', exact: true }).click();
+		// The URL changes before the overview has replaced the recipe; its heading has.
+		await expect(page.getByRole('heading', { name: 'What are we cooking today?' })).toBeVisible();
 		await expect(page).toHaveURL(new RegExp(`tags=${token}`));
 		await expect(cards(page)).toBeInViewport();
 	}
@@ -1318,6 +1320,8 @@ test(
 			await page.evaluate((y) => window.scrollTo(0, y), y);
 			await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
 			await back.click();
+			// The URL changes before the overview has replaced the recipe; its heading has.
+			await expect(page.getByRole('heading', { name: 'What are we cooking today?' })).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`tags=${token}`));
 			await expect(cards(page), `scrolled ${y}`).toBeInViewport();
 		}
