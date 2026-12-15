@@ -1144,6 +1144,9 @@ test.describe('diary, settings and sign-in', () => {
 		// Tall enough that the dialog's own body does not scroll: the case
 		// where the nearest scroller would otherwise be the page.
 		const scrolled = async () => {
+			// The web fonts first: a face landing after the scroll reflows the
+			// card, and Chromium's scroll anchoring moves the page 29px.
+			await page.evaluate(() => document.fonts.ready);
 			// Room to scroll whatever the page's length at this width.
 			await page.evaluate(() => {
 				document.body.style.paddingBottom = '1500px';
