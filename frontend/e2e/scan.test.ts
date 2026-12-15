@@ -233,8 +233,10 @@ test(
 		await stubAi(page, { text: qwen, image: null });
 		const seen = await stubScan(page, { watches: ['hold'] });
 		// The chunk with the photo side and the scan run fails until let through.
+		// One load can fetch it twice (the modulepreload, then the import when
+		// the chunk's CSS lands after the preload failed), so the test counts
+		// the loads by their toasts, never by the requests.
 		let blocked = true;
-		let aborts = 0;
 		// Held until the dialog is open: `openImport` takes a toast for a failed form.
 		let opened = () => {};
 		const open = new Promise<void>((resolve) => (opened = resolve));
@@ -244,7 +246,6 @@ test(
 			const body = await response.text();
 			if (!body.includes('id="scan-side"')) return route.fulfill({ response, body });
 			await open;
-			aborts++;
 			return route.abort();
 		});
 		// Each failure's toast, counted as it comes: a 4 s toast may be gone
@@ -267,11 +268,10 @@ test(
 		await field(page).fill('Omas Apfelkuchen, mit Butter, Zucker und Eiern schaumig gerührt.');
 		await expect(d.getByRole('switch', { name: 'AI writes the recipe' })).toBeChecked();
 		// The AI turned on tries again, and fails again.
-		await expect.poll(() => aborts).toBe(2);
+		await expect.poll(failures).toBe(2);
 		const write = d.getByRole('button', { name: 'Write recipe' });
 		// The submit tries once more and says so instead of doing nothing.
 		await write.click();
-		await expect.poll(() => aborts).toBe(3);
 		await expect.poll(failures).toBe(3);
 		expect(seen.starts).toHaveLength(0);
 		blocked = false;

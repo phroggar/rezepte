@@ -39,7 +39,7 @@ A photo scan recognizes text on the member's device with tesseract.js, and every
 
 **No scan code is in any page's first load.** The import dialog sits in the root layout, so every page pays for whatever it imports statically. `ImportDialog` imports `ImportForm` dynamically, once the browser is idle or at once when the dialog is asked for, and opens only once the form is there. `ImportForm` imports `components/import/scan-side.ts` (the scan screen, `PhotoSide` with its picker, tray and mode choice, `ScanNoAi`, `ScanRun`) when it mounts. `ocr.ts` comes only through `readPages` in `scan/recognize.ts`, and `AppShell` loads `ScanCapsule` lazily too.
 
-**A failed chunk load shows the import error toast, and the next opening, the photo side, the AI switch or a submit loads again;** a submit is busy while it loads (`sideNow` in `ImportForm`). Check a change to these imports by comparing `nodes/0.*.js` of a build before and after.
+**A failed chunk load shows the import error toast, and the next opening, the photo side, the AI switch or a submit loads again;** a submit is busy while it loads (`sideNow` in `ImportForm`). A test counts these loads by their toasts, never by requests: WebKit fetches the chunk a second time for one load when its `modulepreload` failed before the chunk's CSS landed (`scan.test.ts`). Check a change to these imports by comparing `nodes/0.*.js` of a build before and after.
 
 ## Why it is this way
 
