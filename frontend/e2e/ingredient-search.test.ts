@@ -156,7 +156,7 @@ test.describe('ingredient search', () => {
 		await signIn(page, username);
 		return token;
 	}
-	// The page clock of the tests that drive the re-sort's wait: installed
+	// The page clock of the tests that drive the app's timers: installed
 	// at START, paused at PAUSED once the page has loaded.
 	const START = new Date('2026-03-02T09:00:00Z');
 	const PAUSED = new Date('2026-03-02T09:05:00Z');
@@ -915,8 +915,13 @@ test.describe('ingredient search', () => {
 		{ tag: '@desktop-only' },
 		async ({ page }) => {
 			const token = await kitchen(page);
+			await page.clock.install({ time: START });
 			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 			await expect(general(page)).toBeVisible();
+			// A list still loading after 0.3 s swaps the old cards for its
+			// skeleton, which takes the stamp along; the paused clock keeps
+			// the old cards up for as long as the list is held.
+			await page.clock.pauseAt(PAUSED);
 			let release = () => {};
 			const held = new Promise<void>((resolve) => (release = resolve));
 			await page.route(

@@ -22,7 +22,7 @@ A reader taps a card's pantry stamp to tick only that card's missing ingredients
 
 **Escape is "Done", and both hand focus back to the stamp** (`data-stamp`). `focusCard` reads the focus before the row changes, since "Done" leaves the document with the focused row.
 
-**Focus ends with a new list.** `refilter`, a text change and `followUrl` release it. A list arriving for a card focused on the old cards releases it too (`show` in `fetchPage`). The keyboard then goes to that card's stamp, or to the search field when the card is gone.
+**Focus ends with a new list.** `refilter`, a text change and `followUrl` release it. A list arriving for a card focused on the old cards releases it too (`show` in `fetchPage`). The keyboard then goes to that card's stamp, or to the search field when the card is gone. The old cards last only until the skeleton's 300ms timer, so the e2e test that focuses one while a held list loads pauses the page clock first. On a real clock a slow runner lost the stamp before its Enter.
 
 **A focused row keeps the phone layout up to `lg`, and folds after two rows.** Below 1024px the header is a quiet line: "Missing for" with the title truncated on one line, and "Done" as the orange text action at its right, 44px under a finger. The pills take the full width underneath. `TickRow` measures which pills start below the second row in the full layout; while folded those are `invisible` (out of the tab order, place kept). The tag row's own "+N more" pill is the second row's last one, placed by that measure, which also drops the pills it needs room from. Opening is kept per card title, so ticking never folds it again.
 
