@@ -6,7 +6,6 @@ import {
 	createRecipe,
 	createUser,
 	frames,
-	GLIDE,
 	loadFixture,
 	login,
 	near,
@@ -151,15 +150,32 @@ test(
 		const before = await first();
 		const article = page.getByRole('main').getByRole('article').nth(before.index);
 		// Clicked in place: Playwright's click would scroll the control into view first.
-		// The glide marks the page for its length, from the click on.
+		// The glide marks the page for its length, from the click on, and is
+		// kept to be ended once its change is in: only where the card lands
+		// counts here, and a Linux WebKit paints the glide itself for seconds.
 		const glides = await page
 			.getByRole('radio', { name: isMobile ? 'One per row' : 'Small cards' })
 			.evaluate((radio: HTMLElement) => {
+				// A glide that keeps a place runs over the whole document.
+				const start = document.startViewTransition.bind(document);
+				document.startViewTransition = (update) => {
+					const transition = start(update);
+					(window as unknown as { glide: ViewTransition }).glide = transition;
+					return transition;
+				};
 				radio.click();
 				return 'cardTransition' in document.documentElement.dataset;
 			});
 		expect(glides, 'the size change glides').toBe(true);
-		await expect(page.locator('html[data-card-transition]')).toHaveCount(0, { timeout: GLIDE });
+		// Ended as a click during the glide ends it (`takeClick` on the page),
+		// after the change and the scroll that keeps the place.
+		await page.evaluate(async () => {
+			const transition = (window as unknown as { glide: ViewTransition }).glide;
+			await transition.updateCallbackDone;
+			transition.skipTransition();
+			await transition.finished.catch(() => {});
+		});
+		await expect(page.locator('html[data-card-transition]')).toHaveCount(0);
 		expect(await columnCount(page)).not.toBe(was);
 		await expect
 			.poll(async () => Math.abs((await article.boundingBox())!.y - before.top))

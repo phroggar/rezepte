@@ -393,12 +393,6 @@ export const TOAST = 15_000;
  * fix): 0.7 to 5.4 s measured at one CPU, where Chromium takes under one.
  */
 export const DRAW = 20_000;
-/**
- * The overview's card glide, a view transition over every card near the
- * screen. Linux WebKit paints it on the CPU: 11 to 12 s measured at one CPU
- * for 24 cards, where macOS WebKit takes under one.
- */
-export const GLIDE = 30_000;
 
 /** The stored sign-in configuration, without the connection counts other specs change in parallel. */
 export function configured({ source, issuer, clientId, secretSet, name }: Record<string, unknown>) {
