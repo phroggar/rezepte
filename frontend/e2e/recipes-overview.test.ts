@@ -112,7 +112,7 @@ test(
 test(
 	'switching the card size keeps the card at the top in place',
 	{ tag: '@webkit-desktop' },
-	async ({ page, isMobile }) => {
+	async ({ page, isMobile, browserName }) => {
 		// The size change glides only with motion on, and the glide is what held
 		// the results at their old height.
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -152,20 +152,25 @@ test(
 		// Clicked in place: Playwright's click would scroll the control into view first.
 		// The glide marks the page for its length, from the click on, and is
 		// kept to be ended once its change is in: only where the card lands
-		// counts here, and a Linux WebKit paints the glide itself for seconds.
+		// counts here. Chromium pictures the old cards first, the step that
+		// held the results at their old height. A Linux WebKit paints those
+		// pictures on the CPU, 3 to over 20 s, so there the glide ends before
+		// it takes them; its change and the scroll that keeps the place run all
+		// the same.
 		const glides = await page
 			.getByRole('radio', { name: isMobile ? 'One per row' : 'Small cards' })
-			.evaluate((radio: HTMLElement) => {
+			.evaluate((radio: HTMLElement, now) => {
 				// A glide that keeps a place runs over the whole document.
 				const start = document.startViewTransition.bind(document);
 				document.startViewTransition = (update) => {
 					const transition = start(update);
+					if (now) transition.skipTransition();
 					(window as unknown as { glide: ViewTransition }).glide = transition;
 					return transition;
 				};
 				radio.click();
 				return 'cardTransition' in document.documentElement.dataset;
-			});
+			}, browserName === 'webkit');
 		expect(glides, 'the size change glides').toBe(true);
 		// Ended as a click during the glide ends it (`takeClick` on the page),
 		// after the change and the scroll that keeps the place.
