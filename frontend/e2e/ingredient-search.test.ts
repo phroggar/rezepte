@@ -459,18 +459,16 @@ test.describe('ingredient search', () => {
 	// scroll anchoring would make up for the row's new height a second time
 	// (Sauerbraten, Maultaschen). The last card is let go of from the page's
 	// end, inside the room its focus kept. The glide is the `motion` project's.
-	test('a card let go of with Done holds its place, or moves down with the end', async ({
-		page,
-		isMobile
-	}) => {
-		const token = await kitchen(page);
-		const url = `/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`;
-		await page.goto(url);
-		await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
-		const margin = await tail(page);
-		for (const title of ['Sauerbraten', 'Maultaschen in der Brühe', '']) {
-			await page.goto(url);
+	// One test per card: three page loads in one test outran its time.
+	for (const title of ['Sauerbraten', 'Maultaschen in der Brühe', '']) {
+		test(`a card let go of with Done holds its place, or moves down with the end: ${title || 'the last card'}`, async ({
+			page,
+			isMobile
+		}) => {
+			const token = await kitchen(page);
+			await page.goto(`/?tags=${token}&ingredients=Kartoffel&ingredients=Zwiebel`);
 			await expect(page.getByRole('main').getByRole('article')).toHaveCount(14);
+			const margin = await tail(page);
 			const atEnd = title === '';
 			const name = atEnd ? await lastCard(page) : title;
 			const box = card(page, name);
@@ -492,7 +490,7 @@ test.describe('ingredient search', () => {
 			await frames(page);
 			const from = (await box.boundingBox())!;
 			await done(page);
-			await expect.poll(() => tail(page), name).toBeLessThanOrEqual(margin + 1);
+			await expect.poll(() => tail(page)).toBeLessThanOrEqual(margin + 1);
 			// Where it held, or lower with the page's end. Safari scrolls by
 			// whole pixels, and "Done" corrects twice (the row's new height,
 			// then the re-sort), each up to a pixel off.
@@ -505,10 +503,10 @@ test.describe('ingredient search', () => {
 					return (end && to.y > from.y) || Math.abs(to.y - from.y) <= 2
 						? 'held'
 						: `${from.y} -> ${to.y}`;
-				}, name)
+				})
 				.toBe('held');
-		}
-	});
+		});
+	}
 
 	// "Done" while "Load more" still loads: the re-sort cut that answer off
 	// and fetched only the pages already shown, so the reader's next page
