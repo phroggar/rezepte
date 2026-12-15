@@ -736,6 +736,9 @@ test(
 		await page.request.post(`/api/v1/meal-plans/${staleId}/entries`, { data: { title: 'Suppe' } });
 		await page.goto('/lists');
 		await page.goto('/plans');
+		// The card first: `goto` returns before the SPA has read the week, and
+		// a read after the stubs below would never show it.
+		await expect(page.getByRole('article', { name: stale })).toBeVisible();
 		const toast = page.getByText('You no longer have access to this plan.');
 		await expect(toast).toHaveCount(0);
 		// Gone for the reader from now on, as the server would say it: a real
