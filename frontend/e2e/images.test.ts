@@ -606,17 +606,18 @@ test('a photo held at the window’s bottom edge scrolls the page and lands furt
 		await page.mouse.down();
 	}
 	for (let i = 1; i <= 8; i++) await to({ x: a.x, y: a.y + ((edge.y - a.y) * i) / 8 });
+	// Held at the edge, the page scrolls on, and the slot takes each photo the
+	// finger passes. Once the photos have scrolled above the finger the slot
+	// stays put, however long the page goes on scrolling, so the drop waits
+	// for that. A drop aimed at the slot while it still moves races the
+	// scroll: a busy runner reads its place after it has left the window.
 	await page.waitForFunction(
-		() =>
-			scrollY + innerHeight >= document.documentElement.scrollHeight - 1 ||
-			document.querySelector('#editor-section-images li:last-of-type')!.getBoundingClientRect()
-				.bottom < innerHeight
+		(y) =>
+			document
+				.querySelector('#editor-section-images li[data-sortable-key]')!
+				.parentElement!.getBoundingClientRect().bottom < y,
+		edge.y
 	);
-	// Let go over the slot's middle, once it rests below the 64px at the top
-	// that scroll the page up: over its top edge, a release a few frames
-	// late - a busy runner's - had already scrolled it back a place.
-	await expect.poll(async () => (await center(lifted(page))).y).toBeGreaterThan(64);
-	await to(await center(lifted(page)));
 	if (cdp) {
 		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await cdp.detach();
