@@ -2,6 +2,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepFocus } from '#lib/ui/keep-focus.js';
 	import { unitOptions, unitSuggestions } from '#lib/recipe/units.js';
 
 	// Free text with a list of suggestions, drawn by the app rather than the
@@ -190,10 +191,7 @@
 		bind:this={toggle}
 		bind:offsetWidth={toggleWidth}
 		aria-label={m.editor_unit_show_suggestions()}
-		onpointerdown={(event) => {
-			// Keeps the focus in the field, so opening does not blur it first.
-			event.preventDefault();
-		}}
+		{@attach keepFocus()}
 		onclick={() => {
 			// Not on pointerdown: a finger that lands here may be starting a
 			// scroll, and only a tap ends in a click.
@@ -235,12 +233,7 @@
 				id="{id}-listbox"
 				role="listbox"
 				aria-label={m.editor_unit_suggestions()}
-				onpointerdown={(event) => {
-					// Keeps the focus in the field, so the list does not close
-					// under the finger. The pick waits for the click, which a swipe
-					// through the list never produces.
-					event.preventDefault();
-				}}
+				{@attach keepFocus()}
 				class="max-h-60 overflow-y-auto overscroll-contain"
 			>
 				{#each options as unit, index (unit)}

@@ -8,6 +8,7 @@ description: Runes, Bits UI, Tailwind, i18n
 - A keyed photo grid on `svelte-dnd-action` deletes a tile on every drop ([Reorderable lists](#reorderable-lists)).
 - An `await` before `navigator.share`, a clipboard write or a permission prompt spends the tap and Safari refuses ([User activation](#user-activation)).
 - After `replaceState`, `page.url` still holds the loaded address ([Navigation](#navigation)).
+- Canceling only `pointerdown` under a listbox lets iOS Safari blur the field on a tap, so the list closes before the pick ([Touch and iOS](#touch-and-ios)).
 
 </Callout>
 
@@ -55,6 +56,8 @@ The rules for Bits UI primitives (Combobox, RadioGroup, Escape) have a page of t
 **A link on a card a finger drags is a `CardLink` (`#lib/components/ui/CardLink.svelte`), never a bare `<a href>`.** iOS previews any `<a href>` under a long press, and Chrome on iOS opens that preview whatever `-webkit-touch-callout` says. With any coarse pointer (`any-pointer: coarse`, not `hover`, which an iPad with a trackpad reports) `CardLink` is a `role="link"` that opens with `goto`.
 
 **`CardLink` listens for keys on its own element, not by delegation.** Without an `href` the drag zone takes Enter and Space for a keyboard drag. `CardLink` opens on Enter and keeps Space from the card. An e2e step reading a card's `href` runs only on the desktop projects, never the mobile one ([Dragging plan cards](/features/meal-plan-drag#a-held-finger)).
+
+**A listbox or button pressed while a field keeps its focus attaches `keepFocus` from `#lib/ui/keep-focus.ts`.** iOS Safari moves focus on the `mousedown` after a tap whatever `pointerdown` said. A bare `onpointerdown` cancel let the field's blur close a combobox before the option's click. The attachment cancels both and leaves the click, the keys and a swipe's scroll alone. Headless WebKit does not reproduce it; check on an iPhone.
 
 **A horizontal swipe read from pointer events needs `touch-pan-y` on its element and every scroll container inside.** `touch-action` does not carry past a scroll container, and at `auto` the phone takes the pan and cancels the pointer ([Cooking](/features/cooking), [Images](/features/images)).
 

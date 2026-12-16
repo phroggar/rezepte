@@ -13,6 +13,7 @@
 	import { listIngredients, type IngredientSuggestion } from '#lib/api/ingredients.js';
 	import type { PantryItem, Tag } from '#lib/api/recipes.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepFocus } from '#lib/ui/keep-focus.js';
 	import { palette } from '#lib/palette.svelte.js';
 	import { matchedPart } from '#lib/recipe/step-references.js';
 	import { rankTags } from '#lib/recipe/tag-suggestions.js';
@@ -633,11 +634,7 @@
 				aria-multiselectable="true"
 				aria-label={m.overview_search_suggestions()}
 				{@attach fit}
-				onpointerdown={(event) => {
-					// Keeps focus in the field so its blur doesn't close the list
-					// before the option's click lands (see TagInput).
-					event.preventDefault();
-				}}
+				{@attach keepFocus()}
 				class="max-h-[50dvh] overflow-y-auto overscroll-contain md:max-h-[26rem]"
 			>
 				{#if query}

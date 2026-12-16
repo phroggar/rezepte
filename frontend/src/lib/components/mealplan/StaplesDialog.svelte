@@ -17,6 +17,7 @@
 	import ResponsiveDialog from '#lib/components/ui/ResponsiveDialog.svelte';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import TypingFold from '#lib/components/ui/TypingFold.svelte';
+	import { keepFocus } from '#lib/ui/keep-focus.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import { phone } from '#lib/ui/phone.svelte.js';
 	import { settleHeight, STALE_ROW } from '#lib/ui/settle-height.js';
@@ -249,9 +250,7 @@
 	 * keyboard stays up, and the footer it hides does not come back under the
 	 * finger between press and release, which moved the button away.
 	 */
-	function keepField(event: PointerEvent) {
-		if (typing) event.preventDefault();
-	}
+	const keepField = keepFocus(() => typing);
 
 	/** Escape anywhere in the search, its close button too, folds it; the next Escape closes the sheet. */
 	function escape(event: KeyboardEvent) {
@@ -358,7 +357,7 @@
 								<button
 									type="button"
 									aria-label={m.plan_staples_search_close()}
-									onpointerdown={keepField}
+									{@attach keepField}
 									onclick={() => void fold()}
 									class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:size-10"
 								>
@@ -388,7 +387,7 @@
 									tabindex="-1"
 									aria-label={m.plan_staples_search()}
 									aria-busy={pending}
-									onpointerdown={(event) => event.preventDefault()}
+									{@attach keepFocus()}
 									class={rows.length > 0
 										? view.staples.length > 0
 											? 'pt-2 pb-4.5'
@@ -464,7 +463,7 @@
 										aria-label={m.plan_staples_remove({ name: staple.name })}
 										aria-busy={busy === staple.nameKey}
 										disabled={busy !== ''}
-										onpointerdown={keepField}
+										{@attach keepField}
 										onclick={() => void remove(staple, i)}
 										class="flex size-11 shrink-0 items-center justify-center rounded-full hover-tint text-text-muted transition hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 md:size-10"
 									>

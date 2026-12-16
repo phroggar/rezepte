@@ -17,6 +17,7 @@
 	import { FormValidation } from '#lib/validation/form-state.svelte.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { capQuery } from '#lib/recipe/query.js';
+	import { keepFocus } from '#lib/ui/keep-focus.js';
 	import { narrow } from '#lib/ui/narrow.js';
 	import { phone } from '#lib/ui/phone.svelte.js';
 	import { settleHeight, STALE_ROW } from '#lib/ui/settle-height.js';
@@ -262,7 +263,7 @@
 					<button
 						bind:this={dayChip}
 						type="button"
-						onpointerdown={(event) => event.preventDefault()}
+						{@attach keepFocus()}
 						onclick={showDays}
 						onblur={leave}
 						class="relative inline-flex h-8 items-center gap-1 rounded-pill border border-primary bg-primary px-3 text-caption text-primary-foreground transition after:absolute after:inset-x-0 after:-inset-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -301,7 +302,7 @@
 				role="listbox"
 				aria-label={m.plan_add_results()}
 				aria-busy={pending}
-				onpointerdown={(event) => event.preventDefault()}
+				{@attach keepFocus()}
 				class="-mx-2 pb-1 {shown.some((r) => r.recipe) ? '' : 'mt-3'}"
 			>
 				{#each shown as option (option.id)}

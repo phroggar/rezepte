@@ -11,6 +11,7 @@
 	import { listTags } from '#lib/api/recipes.js';
 	import TagChip from '#lib/components/ui/TagChip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepFocus } from '#lib/ui/keep-focus.js';
 	import { MAX_TAGS, normalizeTag } from '#lib/recipe/form.js';
 	import { matchedPart } from '#lib/recipe/step-references.js';
 	import { tagSuggestions, tagToCommit } from '#lib/recipe/tag-suggestions.js';
@@ -378,12 +379,7 @@
 					role="listbox"
 					tabindex="-1"
 					aria-label={m.editor_tag_suggestions()}
-					onpointerdown={(event) => {
-						// Keeps focus in the field so `onblur` doesn't close the
-						// list before the option's handler runs. On the list
-						// itself, so its scrollbar is covered too.
-						event.preventDefault();
-					}}
+					{@attach keepFocus()}
 					{@attach fit}
 					class="max-h-48 overflow-y-auto overscroll-contain md:max-h-64"
 				>
