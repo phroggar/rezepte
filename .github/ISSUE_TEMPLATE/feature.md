@@ -1,7 +1,7 @@
 ---
 name: Feature (accepted)
 about: The plan for a feature that is going to be built. It usually comes out of a discussion; ideas and wishes start there.
-labels: enhancement
+type: Feature
 ---
 
 Discussion: #

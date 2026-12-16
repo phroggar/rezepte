@@ -6,6 +6,3 @@ contact_links:
   - name: Question
     url: https://github.com/s-frei/rezepte/discussions/categories/q-a
     about: Help with installing or using Rezepte.
-  - name: Security problem
-    url: https://github.com/s-frei/rezepte/security/advisories/new
-    about: Report it privately, never as a public issue.
