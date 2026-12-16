@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Feature idea
+    url: https://github.com/s-frei/rezepte/discussions/categories/ideas
+    about: Ideas and wishes start as a discussion. An accepted idea becomes an issue with the plan.
+  - name: Question
+    url: https://github.com/s-frei/rezepte/discussions/categories/q-a
+    about: Help with installing or using Rezepte.
+  - name: Security problem
+    url: https://github.com/s-frei/rezepte/security/advisories/new
+    about: Report it privately, never as a public issue.

@@ -1,0 +1,91 @@
+name: Bug
+description: Something does not work as the documentation says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. The first two fields are all it takes to report a bug.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      description: Pick every place you saw it.
+      multiple: true
+      options:
+        - In the browser
+        - In the installed app (added to the home screen)
+        - MCP
+        - API
+        - Server (installation, update, backup)
+        - Not sure
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        **Everything below is optional.** Each answer saves a question back to you, so fill in what you know and skip the rest.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or a recording
+      description: A picture of what you see often says more than the description. Drag files into the field or paste them.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did right before it happened, step by step.
+      placeholder: |
+        1. Open the recipe list on the phone
+        2. Tap the tag filter
+        3. Pick a tag
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the app under Settings → About. Whoever runs your Rezepte can also use `rezepte --version`.
+      placeholder: "1.8.1"
+  - type: input
+    id: device
+    attributes:
+      label: Device, system and browser
+      description: Leave empty for MCP, API and server bugs.
+      placeholder: "iPhone 16, iOS 27.2, Safari"
+  - type: input
+    id: works
+    attributes:
+      label: Where does it work?
+      description: Another device, another browser or an earlier version without the problem narrows it down a lot.
+      placeholder: "Fine on Android and on the Mac; worked in 1.7"
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        **If you run Rezepte yourself or know your way around the code**
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How does Rezepte run?
+      options:
+        - Docker image
+        - Binary
+        - Built from source
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server log lines from the moment it happened, or the failing request and its response. Remove tokens and passwords first.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A guess at the cause, a pointer into the code, the reverse proxy or sign-in setup, whether you would open a pull request.

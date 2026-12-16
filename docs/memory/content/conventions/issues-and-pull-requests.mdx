@@ -1,0 +1,41 @@
+---
+title: Issues and pull requests
+description: The path from idea to issue to pull request, and what the GitHub templates ask for
+---
+
+**An idea is discussed, a decision becomes an issue, and a pull request closes it.** The templates in `.github/ISSUE_TEMPLATE/` and `.github/pull_request_template.md` give each step its shape; `CONTRIBUTING.md` tells outsiders the same path. Blank issues are off, so every issue starts from a template or leaves through a link in `config.yml`.
+
+| Step | Lives in | Holds |
+|---|---|---|
+| Idea, wish | an Ideas discussion | whether to build it, and in which direction |
+| Feature | an issue from `feature.md`, label `enhancement` | the plan: why, decision, mockups, approach, scope, parts |
+| Bug | an issue from `bug.yml`, label `bug` | what happened and where, then whatever the reporter knows |
+| Change | a pull request | what and why, the technical changes, screenshots, how to check |
+
+## Feature issues
+
+A feature issue is written once it is decided that the feature gets built, usually by the maintainer and out of a discussion it links. It describes the implementation, not the idea.
+
+**Anything people will see is settled on mockups before the UI is built.** HTML mockups hang on the issue as artifacts ("Add artifact", or `gh issue artifact`), a changed look lands in a new version of the artifact, and the work on the UI starts once the issue agrees on them. Discussions carry no artifacts, so the issue may open while the look is still being worked out.
+
+A feature that lands in several pull requests lists them under `Parts`. Each of those pull requests says `Part of #<issue>`, which links without closing; the last one says `Closes #<issue>`. Closing keywords work because `develop` is the default branch.
+
+## Bug reports
+
+**Only two fields are required, so that someone who only cooks can file a bug**: what happened, and where. Everything after the first rule in the form is optional, and the last block is for people who run Rezepte or read its code. The version field points at Settings → About because most reporters have no shell.
+
+GitHub renders `bug.yml` as a form only from the default branch, and a schema error drops the template from the chooser without a message. After changing it, open "New issue" on GitHub once it has landed.
+
+## Pull requests
+
+The template's headings are a guide: a small fix keeps only `What and why`, and sections that do not apply are deleted. `Screenshots` names where the result differs from the mockups the issue agreed on. Translations need no issue ([Add a language](/howtos/add-language)).
+
+## When an agent writes one
+
+**An agent reads the template before it drafts an issue, a pull request or a discussion, and follows it exactly**: the same headings in the same order, the label the template names, and no heading of its own. `gh issue create` and `gh pr create` skip the templates as soon as they get a `--body`, so the body is built from the file by hand.
+
+- A pull request or feature issue keeps the template's headings, drops the HTML comments and deletes the sections that do not apply.
+- A bug report turns each field label of `bug.yml` into a `###` heading, in the form's order, with `_No response_` under a field it cannot fill. That is what GitHub writes when a person submits the form.
+- A feature issue gets its mockups as artifacts, never as pictures pasted into the text.
+
+Opening any of them still waits for the owner's word: [Commits and branches](/conventions/commits#branches-git-flow).
